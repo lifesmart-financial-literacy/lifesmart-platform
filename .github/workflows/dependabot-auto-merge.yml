@@ -1,0 +1,255 @@
+# Reusable Dependabot auto-merge for LifeSmart repos.
+#
+# Caller example (.github/workflows/dependabot-automerge.yml):
+#
+#   on:
+#     pull_request_target:
+#       types: [opened, reopened, synchronize, ready_for_review]
+#   permissions:
+#     contents: write
+#     pull-requests: write
+#     issues: write
+#   jobs:
+#     dependabot:
+#       if: github.event.pull_request.user.login == 'dependabot[bot]'
+#       uses: lifesmart-financial-literacy/lifesmart-platform/.github/workflows/dependabot-auto-merge.yml@main
+#
+# Policy:
+#   - npm (and other non-Actions) semver patch / minor, including grouped
+#     minor+patch PRs, are squash-merged once CI is green
+#   - GitHub Actions updates (including action majors) are treated the same
+#   - Other semver majors are labelled needs-review, commented, and left open
+#
+# This workflow never checks out PR code. It only reads metadata and calls gh.
+#
+# Native "Allow auto-merge" plus required status checks would let `gh pr merge
+# --auto` wait for CI without holding a runner. Private repos on GitHub Free
+# cannot enable branch protection or Allow auto-merge, and none of the public
+# repos currently have required checks, so this job waits for PR checks itself
+# and then merges. If required checks are later added, it uses --auto instead.
+name: dependabot-auto-merge
+
+on:
+  workflow_call:
+    inputs:
+      merge-method:
+        description: squash, merge, or rebase
+        type: string
+        default: squash
+      ignore-checks:
+        description: Comma-separated check or workflow names to ignore while waiting for CI
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  dependabot:
+    name: Auto-merge or hold
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    steps:
+      - name: Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2.5.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Classify, wait for checks, merge or hold
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+          PACKAGE_ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          UPDATED_DEPS: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          MERGE_METHOD: ${{ inputs.merge-method }}
+          IGNORE_CHECKS: ${{ inputs.ignore-checks }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_REF: ${{ github.base_ref }}
+          MAJOR_COMMENT: |
+            **Held for review** — this is a semver **major** bump (or a group that includes one).
+
+            Auto-merge only applies to patch and minor updates, plus GitHub Actions updates. CI going green is necessary but not always sufficient for a major (breaking API, new lint rules, or a framework migration).
+
+            Please review the changelog and merge this one by hand if the upgrade is intentional.
+        run: |
+          set -euo pipefail
+
+          method_flag="--squash"
+          case "${MERGE_METHOD}" in
+            merge) method_flag="--merge" ;;
+            rebase) method_flag="--rebase" ;;
+            squash|"") method_flag="--squash" ;;
+            *)
+              echo "Unknown merge-method '${MERGE_METHOD}', using squash."
+              method_flag="--squash"
+              ;;
+          esac
+
+          is_actions_eco() {
+            local eco
+            eco="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]' | tr '-' '_')"
+            [ "${eco}" = "github_actions" ]
+          }
+
+          has_non_actions_major=false
+          if [ -n "${UPDATED_DEPS:-}" ] && [ "${UPDATED_DEPS}" != "[]" ] && [ "${UPDATED_DEPS}" != "null" ]; then
+            majors="$(printf '%s' "${UPDATED_DEPS}" | jq -r '
+              .[]
+              | select((.updateType // "") == "version-update:semver-major")
+              | select((.packageEcosystem // "" | ascii_downcase | gsub("-"; "_")) != "github_actions")
+              | .dependencyName
+            ')"
+            if [ -n "${majors}" ]; then
+              has_non_actions_major=true
+            fi
+          else
+            if ! is_actions_eco "${PACKAGE_ECOSYSTEM:-}" && [ "${UPDATE_TYPE:-}" = "version-update:semver-major" ]; then
+              has_non_actions_major=true
+            fi
+          fi
+
+          if [ "${has_non_actions_major}" = "true" ]; then
+            echo "Holding semver-major update for human review."
+            gh label create "needs-review" \
+              --repo "${REPOSITORY}" \
+              --description "Major dependency update; do not auto-merge" \
+              --color "E4B820" \
+              --force >/dev/null 2>&1 || true
+            gh pr edit "${PR_URL}" --add-label "needs-review" || true
+            if [ "${EVENT_ACTION}" = "opened" ]; then
+              gh pr comment "${PR_URL}" --body "${MAJOR_COMMENT}"
+            fi
+            exit 0
+          fi
+
+          echo "Eligible for auto-merge (patch/minor or GitHub Actions)."
+          echo "update-type=${UPDATE_TYPE:-empty} ecosystem=${PACKAGE_ECOSYSTEM:-unknown}"
+
+          has_required_checks=false
+          if gh api "repos/${REPOSITORY}/branches/${BASE_REF}/protection/required_status_checks" >/tmp/required-checks.json 2>/dev/null; then
+            if jq -e '((.contexts // []) + ([.checks[]?.name // empty])) | length > 0' /tmp/required-checks.json >/dev/null; then
+              has_required_checks=true
+            fi
+          fi
+          if [ "${has_required_checks}" != "true" ]; then
+            if gh api "repos/${REPOSITORY}/rules/branches/${BASE_REF}" >/tmp/branch-rules.json 2>/dev/null; then
+              if jq -e '[.[] | select(.type == "required_status_checks")] | length > 0' /tmp/branch-rules.json >/dev/null; then
+                has_required_checks=true
+              fi
+            fi
+          fi
+
+          if [ "${has_required_checks}" = "true" ]; then
+            echo "Required status checks are configured; enabling native auto-merge."
+            for attempt in 1 2 3 4 5; do
+              if gh pr merge "${PR_URL}" --auto "${method_flag}" --delete-branch; then
+                echo "Native auto-merge enabled (attempt ${attempt})."
+                exit 0
+              fi
+              echo "Attempt ${attempt} to enable auto-merge failed; retrying in 15s."
+              sleep 15
+            done
+            echo "::warning::Could not enable native auto-merge; waiting for checks and merging directly."
+          else
+            echo "No required status checks (typical on GitHub Free). Waiting for CI, then merging."
+          fi
+
+          appear_deadline=$((SECONDS + 90))
+          finish_deadline=$((SECONDS + 1200))
+          checks_file="$(mktemp)"
+
+          while true; do
+            if ! gh pr checks "${PR_URL}" --json name,state,conclusion,bucket,workflow >"${checks_file}" 2>/dev/null; then
+              printf '[]\n' >"${checks_file}"
+            fi
+
+            filtered="$(jq --arg ignore "${IGNORE_CHECKS}" --arg self "dependabot-auto-merge" --arg self_job "Auto-merge or hold" '
+              def ignored:
+                ($ignore | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)))
+                + [$self, $self_job, "Dependabot auto-merge"];
+              [
+                .[]
+                | select((.name as $n | ignored | index($n)) | not)
+                | select((.workflow as $w | ignored | index($w)) | not)
+              ]
+            ' "${checks_file}")"
+
+            count="$(printf '%s' "${filtered}" | jq 'length')"
+            pending="$(printf '%s' "${filtered}" | jq '[.[] | select(.bucket == "pending" or .state == "IN_PROGRESS" or .state == "QUEUED" or .state == "PENDING")] | length')"
+            failed="$(printf '%s' "${filtered}" | jq '[.[] | select(
+              .bucket == "fail" or .bucket == "cancel"
+              or (.conclusion == "FAILURE")
+              or (.conclusion == "CANCELLED")
+              or (.conclusion == "TIMED_OUT")
+              or (.conclusion == "STARTUP_FAILURE")
+              or (.conclusion == "ACTION_REQUIRED")
+            )] | length')"
+            passed="$(printf '%s' "${filtered}" | jq '[.[] | select(.bucket == "pass" or .conclusion == "SUCCESS")] | length')"
+
+            if [ "${count}" -eq 0 ]; then
+              if [ "${SECONDS}" -lt "${appear_deadline}" ]; then
+                echo "No checks yet; waiting for CI to start..."
+                sleep 10
+                continue
+              fi
+              echo "::warning::No CI checks appeared within 90s; merging without status checks."
+              break
+            fi
+
+            if [ "${pending}" -gt 0 ]; then
+              if [ "${SECONDS}" -gt "${finish_deadline}" ]; then
+                echo "::error::Timed out waiting for checks to finish."
+                exit 1
+              fi
+              echo "Waiting for checks: ${pending} pending, ${passed} passed, ${failed} failed (of ${count})."
+              sleep 15
+              continue
+            fi
+
+            if [ "${failed}" -gt 0 ]; then
+              echo "::error::Checks failed; not merging."
+              printf '%s' "${filtered}" | jq -r '
+                .[]
+                | select(
+                    .bucket == "fail" or .bucket == "cancel"
+                    or (.conclusion != null
+                        and .conclusion != "SUCCESS"
+                        and .conclusion != "SKIPPED"
+                        and .conclusion != "NEUTRAL")
+                  )
+                | "- \(.name): \(.conclusion // .bucket)"
+              '
+              exit 1
+            fi
+
+            if [ "${passed}" -eq 0 ]; then
+              echo "::error::All checks were skipped or neutral; not merging without a passing check."
+              exit 1
+            fi
+
+            echo "All checks passed (${passed})."
+            break
+          done
+
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge "${PR_URL}" "${method_flag}" --delete-branch; then
+              echo "Merged (attempt ${attempt})."
+              exit 0
+            fi
+            echo "Merge attempt ${attempt} failed (mergeability may still be computing); retrying in 15s."
+            sleep 15
+          done
+
+          echo "::error::Could not merge ${PR_URL} after waiting for checks."
+          exit 1

@@ -1,7 +1,7 @@
 # Reusable workflows
 
-Two `workflow_call` workflows live in `.github/workflows/`. App repos call them instead of
-copying CI YAML. A starter caller is in `templates/github/ci.yml`.
+Three `workflow_call` workflows live in `.github/workflows/`. App repos call them instead of
+copying CI or auto-merge YAML. Starter callers are in `templates/github/`.
 
 ## Access from other repos
 
@@ -50,8 +50,41 @@ the deploy job runs in the environment.
 Always put the deploy job behind `needs: ci` in the caller so staging only deploys from a
 green master.
 
+## `dependabot-auto-merge.yml`
+
+Auto-merges low-risk Dependabot PRs once CI is green. A starter caller is in
+`templates/github/dependabot-automerge.yml`. The caller must use `pull_request_target`
+(so the workflow comes from the default branch, never from the PR) and grant
+`contents: write`, `pull-requests: write`, and `issues: write`.
+
+| Input           | Default  | Notes                                                          |
+| --------------- | -------- | -------------------------------------------------------------- |
+| `merge-method`  | `squash` | `squash`, `merge`, or `rebase`                                 |
+| `ignore-checks` | `""`     | Comma-separated check or workflow names to ignore while waiting |
+
+Policy:
+
+- npm (and other non-Actions) semver **patch** and **minor**, including grouped
+  minor+patch PRs, are squash-merged once checks pass
+- GitHub Actions updates, including action majors such as `actions/checkout` v4 to
+  v7, are treated the same because CI will catch a broken workflow
+- Any group that includes a non-Actions semver **major** is labelled `needs-review`,
+  commented on, and left open
+
+The job never checks out PR code. It classifies the PR with
+`dependabot/fetch-metadata`, then either holds it or waits for checks and merges.
+
+Native **Allow auto-merge** plus branch protection / rulesets with required status
+checks would let `gh pr merge --auto` wait for CI without holding a runner. Private
+repositories on GitHub Free cannot enable branch protection or Allow auto-merge.
+When required checks are not configured, this workflow polls `gh pr checks` itself
+and only merges after they pass (or after 90 seconds if the repo has no checks).
+If required checks are later added, it uses `--auto` instead.
+
 ## Shared Dependabot and PR template
 
 GitHub has no cross-repo include for `dependabot.yml`, so `templates/github/` holds the
-baseline copy. The PR template can be made org-wide by putting it in an org `.github`
+baseline copy. It uses a **weekly Monday** schedule and groups patch/minor updates (and
+all Actions updates) to cut PR volume. Framework majors stay ungrouped so they can be
+held for review. The PR template can be made org-wide by putting it in an org `.github`
 repo (`lifesmart-financial-literacy/.github`); until then copy it per repo.
