@@ -117,8 +117,9 @@ describe("consent gate", () => {
     expect(gtagCalls("consent").some((c) => c[1] === "update")).toBe(true);
     const cfg = gtagCalls("config")[0]!;
     expect(cfg[2]).toMatchObject({ send_page_view: false, allow_google_signals: false });
-    // The tag's own automatic page_view covers this load, so no second one is sent by us.
-    expect(events()).toHaveLength(0);
+    // We send the entry page_view ourselves, with the redacted path.
+    expect(events()).toHaveLength(1);
+    expect(events()[0]![2]).toMatchObject({ path: "/tools/a" });
     const sets = gtagCalls("set").map((c) => JSON.stringify(c));
     expect(sets.some((s) => s.includes("email="))).toBe(false);
     // The redacted location (and our standing params) must be set before the tag configures, or
@@ -255,8 +256,7 @@ describe("audienceFor (mixed surfaces)", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(document.querySelector('script[src*="googletagmanager"]')).not.toBeNull();
-    // The tag's automatic page_view covers the first load of GA on /guide.
-    expect(events()).toHaveLength(0);
+    expect(events().map((e) => (e[2] as { path: string }).path)).toEqual(["/guide"]);
     const guideSet = gtagCalls("set").find((c) =>
       (c[1] as { page_location?: string }).page_location?.endsWith("/guide"),
     );
@@ -265,13 +265,13 @@ describe("audienceFor (mixed surfaces)", () => {
     window.history.pushState({}, "", "/trust");
     await Promise.resolve();
     await Promise.resolve();
-    expect(events().map((e) => (e[2] as { path: string }).path)).toEqual(["/trust"]);
+    expect(events().map((e) => (e[2] as { path: string }).path)).toEqual(["/guide", "/trust"]);
 
     window.history.pushState({}, "", "/play/K7QX2M");
     track("tool_started", { tool: "wheel" });
     await Promise.resolve();
     await Promise.resolve();
-    expect(events()).toHaveLength(1);
+    expect(events()).toHaveLength(2);
     expect((window as unknown as Record<string, unknown>)[`ga-disable-${GA}`]).toBe(true);
     expect(document.getElementById("ls-consent-settings")).toBeNull();
   });
@@ -295,8 +295,7 @@ describe("page views", () => {
     await Promise.resolve();
     await Promise.resolve();
     const paths = events().map((e) => (e[2] as { path: string }).path);
-    // The first load is covered by the tag's automatic page_view; navigations after it are ours.
-    expect(paths).toEqual(["/a/:id"]);
+    expect(paths).toEqual(["/", "/a/:id"]);
   });
 });
 
