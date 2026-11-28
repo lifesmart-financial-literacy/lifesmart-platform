@@ -21,6 +21,11 @@ track("tool_started", { tool: "compound-interest", entry: "direct" });
 track("tool_completed", { tool: "compound-interest", duration_s: 42 });
 ```
 
+Apps that mix surfaces (for example a classroom app whose join page is for pupils and whose guide
+page is public) pass `audienceFor: (path) => ...` instead of `audience`. It is re-evaluated on every
+page view, so pupil routes stay dark and adult routes light up after consent. The Cloudflare beacon
+is ignored in that mode because a loaded script cannot follow the audience.
+
 `page_view` is sent automatically on load and on every History API change, with a redacted path.
 
 ## What it will and will not send
@@ -29,7 +34,8 @@ track("tool_completed", { tool: "compound-interest", duration_s: 42 });
   integers or redacted paths. No free text, so no names, emails, school names or answers.
 - Unknown or invalid events are dropped (set `debug: true` to see why).
 - GA4 loads only after the visitor clicks **Yes**. Global Privacy Control and Do Not Track mean no.
-  `audience: "pupil"` means no.
+  `audience: "pupil"` means no, and so does being embedded in an iframe (override with
+  `embeddedAudience`).
 - An ID that is missing, empty, `"undefined"` or a placeholder such as `G-XXXXXXXXXX` is ignored.
 - If a `gtag.js` tag for the same ID is already on the page, the module will not add a second one.
   Remove hard-coded tags when you adopt it.
@@ -45,8 +51,9 @@ node packages/analytics/scripts/vendor.mjs ../<app>/src/lib/lifesmart-analytics 
 node packages/analytics/scripts/vendor.mjs ../<app>/src/lib/lifesmart-analytics --check   # drift check
 ```
 
-Add a "Cookie settings" link that calls `getAnalytics().consent.openBanner()` so visitors can
-change their mind. Re-vendor whenever the package version changes.
+Once a visitor has chosen, a small "Analytics settings" button lets them change their mind
+(`settingsLink: false` hides it if the app offers its own link to `getAnalytics().consent.openBanner()`).
+Re-vendor whenever the package version changes.
 
 ## Setup Humza has to do once
 

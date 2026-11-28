@@ -36,7 +36,8 @@ Age Appropriate Design Code and PECR, UK GDPR, and in the US COPPA (under 13) an
    with PECR and with an audience that includes children. `ad_storage`, `ad_user_data` and
    `ad_personalization` are denied permanently; Google Signals and ad personalisation are off.
 3. **Pupil surfaces get no third-party analytics at all.** `audience: "pupil"` disables GA4 and CWA
-   whatever else is set. Pupil-facing screens rely on first-party, server-side classroom metrics
+   whatever else is set. A page shown inside an iframe (for example a tool embedded in a classroom
+   lesson) counts as a pupil surface unless `embeddedAudience` says otherwise. Pupil-facing screens rely on first-party, server-side classroom metrics
    (Buzzer's existing analytics) and Cloudflare's zone-level analytics, which need no script.
 4. **A closed event catalogue.** Every event is declared in `EVENT_SCHEMAS`. Parameters can only be
    an id slug, an enum, a bounded integer or a redacted path: **no free text**. Anything that does

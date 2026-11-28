@@ -267,6 +267,19 @@ export type AnalyticsConfig = {
   app: AppId;
   /** Defaults to `public`. `pupil` disables all third-party analytics. */
   audience?: Audience;
+  /**
+   * For apps that mix surfaces (for example a classroom app whose join page is a pupil surface and
+   * whose guide page is public), pick the audience from the redacted path. Evaluated at start-up
+   * and on every page view, and it overrides `audience`. Because Cloudflare Web Analytics is a
+   * per-document script that cannot follow the audience, `cloudflareBeaconToken` is ignored when
+   * this is set.
+   */
+  audienceFor?: (path: string) => Audience;
+  /**
+   * Audience to use when the page is shown inside an iframe, for example a tool embedded in a
+   * classroom lesson. Defaults to `pupil`, so embedded tools never run third-party analytics.
+   */
+  embeddedAudience?: Audience;
   /** GA4 measurement ID (`G-...`). Missing or malformed means GA4 is off. */
   ga4MeasurementId?: string;
   /** Cloudflare Web Analytics site token (32 hex chars). Cookieless. Optional. */
@@ -277,6 +290,11 @@ export type AnalyticsConfig = {
   privacyUrl?: string;
   /** Show the built-in banner when the visitor has not chosen. Default true. */
   banner?: boolean;
+  /**
+   * Show a small "Analytics settings" button once a choice exists, so visitors can change their
+   * mind. Default true; turn it off only if the app offers its own link to `openBanner()`.
+   */
+  settingsLink?: boolean;
   /** Send `page_view` on load and on every history change. Default true. */
   autoPageViews?: boolean;
   /** Log what would be sent and why events were dropped. */
@@ -289,6 +307,8 @@ export type AnalyticsClient = {
   track<N extends EventName>(name: N, ...args: TrackArgs<N>): void;
   pageView(path?: string): void;
   consent: {
+    /** True when a consent choice is meaningful here (GA4 configured, not a pupil surface). */
+    readonly available: boolean;
     get(): ConsentState;
     grant(): void;
     deny(): void;
@@ -310,6 +330,7 @@ type AnalyticsWindow = Window & {
 const GA_SCRIPT = "https://www.googletagmanager.com/gtag/js";
 const CF_SCRIPT = "https://static.cloudflareinsights.com/beacon.min.js";
 const BANNER_ID = "ls-consent-banner";
+const SETTINGS_ID = "ls-consent-settings";
 
 let current: AnalyticsClient | undefined;
 
@@ -318,6 +339,7 @@ const noopClient: AnalyticsClient = {
   track() {},
   pageView() {},
   consent: {
+    available: false,
     get: () => ({ analytics: null, blockedBySignal: false }),
     grant() {},
     deny() {},
@@ -360,14 +382,29 @@ export function resetAnalytics(): void {
   current = undefined;
 }
 
+function isFramed(win: Window): boolean {
+  try {
+    return win.self !== win.top;
+  } catch {
+    return true; // a cross-origin parent throws: we are framed
+  }
+}
+
 function createClient(
   config: AnalyticsConfig,
   win: AnalyticsWindow,
   doc: Document,
 ): AnalyticsClient {
   const gaId = normalizeGa4Id(config.ga4MeasurementId);
-  const cfToken = normalizeCfToken(config.cloudflareBeaconToken);
-  let audience: Audience = config.audience ?? "public";
+  const cfToken = config.audienceFor ? undefined : normalizeCfToken(config.cloudflareBeaconToken);
+  const framed = isFramed(win);
+  const audienceAt = (path: string): Audience =>
+    framed
+      ? (config.embeddedAudience ?? "pupil")
+      : config.audienceFor
+        ? config.audienceFor(path)
+        : (config.audience ?? "public");
+  let audience: Audience = audienceAt(sanitizePath(win.location.pathname));
   const debug = config.debug === true;
   const log = (...a: unknown[]) => {
     if (debug) console.info("[ls-analytics]", ...a);
@@ -473,6 +510,7 @@ function createClient(
   }
 
   function send(name: EventName, params: Record<string, string | number>) {
+    syncAudience(sanitizePath(win.location.pathname));
     const payload = { ...params, app: config.app, audience };
     if (!ga4Allowed()) {
       log("dropped (no consent, pupil audience or no GA4)", name);
@@ -508,6 +546,7 @@ function createClient(
 
   function pageView(pathOverride?: string) {
     const p = sanitizePath(pathOverride ?? win.location.pathname);
+    syncAudience(p);
     if (p === lastPath) return;
     lastPath = p;
     track("page_view", { path: p } as EventParams<"page_view">);
@@ -544,6 +583,7 @@ function createClient(
     stored = granted;
     writeConsentCookie(doc, win, granted, config.consentCookieDomain);
     removeBanner();
+    showSettingsLink();
     if (granted && ga4Allowed()) {
       ensureGa4();
       setGa4Granted(true);
@@ -559,8 +599,50 @@ function createClient(
     doc.getElementById(BANNER_ID)?.remove();
   }
 
+  function syncAudience(path: string) {
+    if (!config.audienceFor && !framed) return;
+    const next = audienceAt(path);
+    if (next !== audience) applyAudience(next);
+  }
+
+  function applyAudience(next: Audience) {
+    if (destroyed || next === audience) return;
+    audience = next;
+    if (next === "pupil") {
+      setGa4Granted(false);
+      removeBanner();
+      doc.getElementById(SETTINGS_ID)?.remove();
+      return;
+    }
+    if (ga4Allowed()) {
+      ensureGa4();
+      setGa4Granted(true);
+      showSettingsLink();
+    } else if (gaId && stored === null && !signal && config.banner !== false) {
+      openBanner();
+    } else if (stored !== null) {
+      showSettingsLink();
+    }
+  }
+
+  function showSettingsLink() {
+    if (destroyed || !gaId || audience === "pupil" || config.settingsLink === false) return;
+    if (doc.getElementById(SETTINGS_ID) || !doc.body) return;
+    const b = doc.createElement("button");
+    b.id = SETTINGS_ID;
+    b.type = "button";
+    b.textContent = "Analytics settings";
+    b.setAttribute("data-testid", "consent-settings");
+    b.style.cssText =
+      "position:fixed;left:8px;bottom:8px;z-index:2147482999;padding:4px 8px;border:0;border-radius:6px;" +
+      "background:rgba(17,24,39,.75);color:#e5e7eb;font:11px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer";
+    b.addEventListener("click", () => openBanner());
+    doc.body.appendChild(b);
+  }
+
   function openBanner() {
     if (destroyed || !gaId || audience === "pupil" || signal) return;
+    doc.getElementById(SETTINGS_ID)?.remove();
     mountBanner(
       doc,
       config.privacyUrl,
@@ -576,6 +658,9 @@ function createClient(
     track,
     pageView,
     consent: {
+      get available() {
+        return !destroyed && !!gaId && audience !== "pupil";
+      },
       get: state,
       grant: () => choose(true),
       deny: () => choose(false),
@@ -586,16 +671,13 @@ function createClient(
       openBanner,
     },
     setAudience(next) {
-      audience = next;
-      if (next === "pupil") {
-        setGa4Granted(false);
-        removeBanner();
-      }
+      applyAudience(next);
     },
     destroy() {
       destroyed = true;
       restoreHistory?.();
       removeBanner();
+      doc.getElementById(SETTINGS_ID)?.remove();
       listeners.clear();
       if (ga4InjectedByUs) {
         doc.querySelector(`script[src*="googletagmanager.com/gtag/js?id=${gaId}"]`)?.remove();
@@ -618,6 +700,10 @@ function createClient(
         else show();
       }
     }
+  }
+  if (stored !== null && !signal) {
+    if (doc.body) showSettingsLink();
+    else doc.addEventListener("DOMContentLoaded", showSettingsLink, { once: true });
   }
   if (config.autoPageViews !== false) {
     hookHistory();

@@ -84,6 +84,7 @@ describe("no-op without an ID", () => {
   it("touches nothing", () => {
     const client = initAnalytics({ app: "home", ga4MeasurementId: "undefined" });
     expect(client.enabled).toBe(false);
+    expect(client.consent.available).toBe(false);
     track("tool_started", { tool: "calc" });
     expect(document.head.querySelector("script")).toBeNull();
     expect((window as unknown as { dataLayer?: unknown }).dataLayer).toBeUndefined();
@@ -97,7 +98,8 @@ describe("no-op without an ID", () => {
 
 describe("consent gate", () => {
   it("loads nothing and shows the banner until the visitor chooses", () => {
-    initAnalytics({ app: "calculator", ga4MeasurementId: GA });
+    const client = initAnalytics({ app: "calculator", ga4MeasurementId: GA });
+    expect(client.consent.available).toBe(true);
     expect(document.querySelector('script[src*="googletagmanager"]')).toBeNull();
     expect(document.querySelector('[data-testid="consent-banner"]')).not.toBeNull();
     track("tool_started", { tool: "compound-interest" });
@@ -123,6 +125,26 @@ describe("consent gate", () => {
     expect(sets.some((s) => s.includes("email="))).toBe(false);
     expect(document.cookie).toContain("ls_consent=v1.a1");
     expect(document.getElementById("ls-consent-banner")).toBeNull();
+  });
+
+  it("offers a settings button after a choice so visitors can change their mind", () => {
+    initAnalytics({ app: "marketing", ga4MeasurementId: GA });
+    expect(document.querySelector('[data-testid="consent-settings"]')).toBeNull();
+    (document.querySelector('[data-testid="consent-decline"]') as HTMLButtonElement).click();
+    const link = document.querySelector('[data-testid="consent-settings"]') as HTMLButtonElement;
+    expect(link).not.toBeNull();
+    link.click();
+    expect(document.querySelector('[data-testid="consent-banner"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="consent-settings"]')).toBeNull();
+    (document.querySelector('[data-testid="consent-accept"]') as HTMLButtonElement).click();
+    expect(document.querySelector('script[src*="googletagmanager"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="consent-settings"]')).not.toBeNull();
+  });
+
+  it("can hide the settings button", () => {
+    document.cookie = "ls_consent=v1.a0; Path=/";
+    initAnalytics({ app: "marketing", ga4MeasurementId: GA, settingsLink: false });
+    expect(document.querySelector('[data-testid="consent-settings"]')).toBeNull();
   });
 
   it("remembers a decline and never loads GA4", () => {
@@ -181,6 +203,59 @@ describe("consent gate", () => {
     initAnalytics({ app: "home", ga4MeasurementId: GA });
     expect(document.querySelectorAll('script[src*="googletagmanager"]')).toHaveLength(1);
     expect(gtagCalls("config")).toHaveLength(0);
+  });
+});
+
+describe("embedded tools", () => {
+  it("count as pupil surfaces by default", () => {
+    document.cookie = "ls_consent=v1.a1; Path=/";
+    const top = Object.getOwnPropertyDescriptor(window, "top");
+    Object.defineProperty(window, "top", { value: {}, configurable: true });
+    try {
+      const client = initAnalytics({ app: "lifebalance", ga4MeasurementId: GA });
+      expect(client.consent.available).toBe(false);
+      track("tool_started", { tool: "life-balance" });
+      expect(document.querySelector('script[src*="googletagmanager"]')).toBeNull();
+    } finally {
+      if (top) Object.defineProperty(window, "top", top);
+    }
+  });
+});
+
+describe("audienceFor (mixed surfaces)", () => {
+  const audienceFor = (path: string) =>
+    path === "/" || path.startsWith("/play") ? ("pupil" as const) : ("public" as const);
+
+  it("keeps pupil routes dark and lights up public routes after consent", async () => {
+    document.cookie = "ls_consent=v1.a1; Path=/";
+    window.history.replaceState({}, "", "/");
+    initAnalytics({ app: "buzzer", ga4MeasurementId: GA, audienceFor });
+    expect(document.querySelector('script[src*="googletagmanager"]')).toBeNull();
+    track("tool_started", { tool: "wheel" });
+    expect(events()).toHaveLength(0);
+
+    window.history.pushState({}, "", "/guide");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.querySelector('script[src*="googletagmanager"]')).not.toBeNull();
+    expect(events().map((e) => (e[2] as { path: string }).path)).toEqual(["/guide"]);
+
+    window.history.pushState({}, "", "/play/K7QX2M");
+    track("tool_started", { tool: "wheel" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(events()).toHaveLength(1);
+    expect((window as unknown as Record<string, unknown>)[`ga-disable-${GA}`]).toBe(true);
+    expect(document.getElementById("ls-consent-settings")).toBeNull();
+  });
+
+  it("ignores the Cloudflare beacon because it cannot follow the audience", () => {
+    initAnalytics({
+      app: "buzzer",
+      cloudflareBeaconToken: "0123456789abcdef0123456789abcdef",
+      audienceFor,
+    });
+    expect(document.querySelector('script[src*="cloudflareinsights"]')).toBeNull();
   });
 });
 
