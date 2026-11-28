@@ -1,0 +1,124 @@
+# Reusable Node CI for LifeSmart repos.
+#
+# Caller example (.github/workflows/ci.yml in an app repo):
+#
+#   jobs:
+#     ci:
+#       uses: lifesmart-financial-literacy/lifesmart-platform/.github/workflows/ci-node.yml@main
+#       with:
+#         lint-script: lint
+#         test-script: test
+#
+# Every script input is the NAME of an npm script; leave it empty to skip that step.
+name: ci-node
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Explicit Node version. Leave empty to read node-version-file.
+        type: string
+        default: ""
+      node-version-file:
+        description: File to read the Node version from when node-version is empty.
+        type: string
+        default: .nvmrc
+      working-directory:
+        description: Directory containing package.json.
+        type: string
+        default: "."
+      install-command:
+        description: Dependency install command.
+        type: string
+        default: npm ci
+      format-script:
+        description: npm script that checks formatting (e.g. format:check). Empty to skip.
+        type: string
+        default: ""
+      lint-script:
+        description: npm script that lints. Empty to skip.
+        type: string
+        default: lint
+      typecheck-script:
+        description: npm script that typechecks. Empty to skip.
+        type: string
+        default: ""
+      test-script:
+        description: npm script that runs unit tests. Empty to skip.
+        type: string
+        default: test
+      build-script:
+        description: npm script that builds. Empty to skip.
+        type: string
+        default: ""
+      github-packages:
+        description: Authenticate npm to GitHub Packages (npm.pkg.github.com) for @lifesmart-financial-literacy packages.
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner label.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  checks:
+    name: Node checks
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node (explicit version)
+        if: inputs.node-version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+          registry-url: ${{ inputs.github-packages && 'https://npm.pkg.github.com' || '' }}
+          scope: ${{ inputs.github-packages && '@lifesmart-financial-literacy' || '' }}
+
+      - name: Set up Node (version file)
+        if: inputs.node-version == ''
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ${{ inputs.working-directory }}/${{ inputs.node-version-file }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+          registry-url: ${{ inputs.github-packages && 'https://npm.pkg.github.com' || '' }}
+          scope: ${{ inputs.github-packages && '@lifesmart-financial-literacy' || '' }}
+
+      - name: Install
+        run: ${{ inputs.install-command }}
+        env:
+          NODE_AUTH_TOKEN: ${{ inputs.github-packages && github.token || '' }}
+
+      - name: Format
+        if: inputs.format-script != ''
+        run: npm run "${{ inputs.format-script }}"
+
+      - name: Lint
+        if: inputs.lint-script != ''
+        run: npm run "${{ inputs.lint-script }}"
+
+      - name: Typecheck
+        if: inputs.typecheck-script != ''
+        run: npm run "${{ inputs.typecheck-script }}"
+
+      - name: Test
+        if: inputs.test-script != ''
+        run: npm run "${{ inputs.test-script }}"
+
+      - name: Build
+        if: inputs.build-script != ''
+        run: npm run "${{ inputs.build-script }}"

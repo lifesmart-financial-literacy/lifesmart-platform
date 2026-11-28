@@ -1,0 +1,247 @@
+# Reusable Cloudflare Worker deploy for LifeSmart repos.
+#
+# Target is decided from the ref that triggered the caller:
+#   push to the staging branch (default: master)  -> wrangler env "staging"
+#   push of a tag matching vX.Y.Z                 -> production (top-level env by default)
+#   anything else                                 -> no deploy (job is skipped, not failed)
+#
+# The deploy job runs inside a GitHub Environment named "staging" or "production", so
+# environment secrets are used. Before any build or deploy, a preflight step checks that
+# every name in `required-secrets` / `required-vars` is set and non-empty. It only ever
+# prints names, never values.
+#
+# Caller example:
+#
+#   on:
+#     push:
+#       branches: [master]
+#       tags: ["v*.*.*"]
+#   jobs:
+#     ci:
+#       uses: lifesmart-financial-literacy/lifesmart-platform/.github/workflows/ci-node.yml@main
+#     deploy:
+#       needs: ci
+#       uses: lifesmart-financial-literacy/lifesmart-platform/.github/workflows/deploy-worker.yml@main
+#       secrets: inherit
+#       with:
+#         staging-url: https://staging.example.lifesmartfinance.com
+#         production-url: https://example.lifesmartfinance.com
+#         required-secrets: |
+#           CLOUDFLARE_API_TOKEN
+#           CLOUDFLARE_ACCOUNT_ID
+name: deploy-worker
+
+on:
+  workflow_call:
+    inputs:
+      staging-branch:
+        description: Branch whose pushes deploy to staging.
+        type: string
+        default: master
+      working-directory:
+        type: string
+        default: "."
+      node-version-file:
+        type: string
+        default: .nvmrc
+      install-command:
+        type: string
+        default: npm ci
+      build-command:
+        description: Command run before deploy (empty to skip). Gets DEPLOY_TARGET=staging|production.
+        type: string
+        default: ""
+      deploy-command:
+        description: Base deploy command. "--env <name>" is appended when the wrangler env is non-empty.
+        type: string
+        default: npx wrangler deploy
+      wrangler-env-staging:
+        type: string
+        default: staging
+      wrangler-env-production:
+        description: Wrangler env for production. Empty means the top-level (default) env.
+        type: string
+        default: ""
+      required-secrets:
+        description: Newline-separated secret names that must be set in the target environment.
+        type: string
+        default: |
+          CLOUDFLARE_API_TOKEN
+          CLOUDFLARE_ACCOUNT_ID
+      required-vars:
+        description: Newline-separated variable names (vars.*) that must be set.
+        type: string
+        default: ""
+      expose-secrets:
+        description: Newline-separated secret names exported as env vars to build and deploy steps.
+        type: string
+        default: ""
+      staging-url:
+        type: string
+        default: ""
+      production-url:
+        type: string
+        default: ""
+      health-path:
+        description: Path appended to the URL for the post-deploy check. Empty to skip.
+        type: string
+        default: /api/health
+      health-attempts:
+        type: number
+        default: 6
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  resolve:
+    name: Resolve deploy target
+    runs-on: ubuntu-24.04
+    outputs:
+      target: ${{ steps.pick.outputs.target }}
+      wrangler-env: ${{ steps.pick.outputs.wrangler_env }}
+      url: ${{ steps.pick.outputs.url }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          STAGING_BRANCH: ${{ inputs.staging-branch }}
+          STAGING_ENV: ${{ inputs.wrangler-env-staging }}
+          PROD_ENV: ${{ inputs.wrangler-env-production }}
+          STAGING_URL: ${{ inputs.staging-url }}
+          PROD_URL: ${{ inputs.production-url }}
+        run: |
+          target=""
+          if [[ "$EVENT" == "push" && "$REF" == "refs/heads/$STAGING_BRANCH" ]]; then
+            target=staging
+            echo "wrangler_env=$STAGING_ENV" >> "$GITHUB_OUTPUT"
+            echo "url=$STAGING_URL" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT" == "push" && "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            target=production
+            echo "wrangler_env=$PROD_ENV" >> "$GITHUB_OUTPUT"
+            echo "url=$PROD_URL" >> "$GITHUB_OUTPUT"
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          if [[ -z "$target" ]]; then
+            echo "::notice::No deploy for $EVENT on $REF (staging deploys on pushes to $STAGING_BRANCH, production on vX.Y.Z tags)."
+          else
+            echo "::notice::Deploy target: $target"
+          fi
+
+  deploy:
+    name: Deploy (${{ needs.resolve.outputs.target }})
+    needs: resolve
+    if: needs.resolve.outputs.target != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: ${{ needs.resolve.outputs.target }}
+      url: ${{ needs.resolve.outputs.url }}
+    concurrency:
+      group: deploy-${{ github.repository }}-${{ needs.resolve.outputs.target }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preflight - required secrets and vars
+        shell: bash
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+          VARS_JSON: ${{ toJSON(vars) }}
+          REQUIRED_SECRETS: ${{ inputs.required-secrets }}
+          REQUIRED_VARS: ${{ inputs.required-vars }}
+          TARGET: ${{ needs.resolve.outputs.target }}
+        run: |
+          node - <<'JS'
+          const secrets = JSON.parse(process.env.SECRETS_JSON || "{}");
+          const vars = JSON.parse(process.env.VARS_JSON || "{}");
+          const names = (s) => (s || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+          const missing = [];
+          for (const n of names(process.env.REQUIRED_SECRETS)) if (!secrets[n]) missing.push(`secret ${n}`);
+          for (const n of names(process.env.REQUIRED_VARS)) if (!vars[n]) missing.push(`var ${n}`);
+          if (missing.length) {
+            for (const m of missing) console.log(`::error::Missing ${m} in the "${process.env.TARGET}" environment`);
+            process.exit(1);
+          }
+          console.log(`Preflight ok for ${process.env.TARGET}.`);
+          JS
+
+      - name: Export selected secrets to the job env
+        if: inputs.expose-secrets != ''
+        shell: bash
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+          EXPOSE: ${{ inputs.expose-secrets }}
+        run: |
+          node - <<'JS'
+          const fs = require("node:fs");
+          const secrets = JSON.parse(process.env.SECRETS_JSON || "{}");
+          const out = [];
+          for (const n of (process.env.EXPOSE || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+            const v = secrets[n];
+            if (v === undefined) continue;
+            for (const line of String(v).split(/\r?\n/)) if (line) console.log(`::add-mask::${line}`);
+            const delim = `EOF_${n}_${Date.now()}`;
+            out.push(`${n}<<${delim}\n${v}\n${delim}`);
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, out.join("\n") + (out.length ? "\n" : ""));
+          JS
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ${{ inputs.working-directory }}/${{ inputs.node-version-file }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Install
+        run: ${{ inputs.install-command }}
+
+      - name: Build
+        if: inputs.build-command != ''
+        run: ${{ inputs.build-command }}
+        env:
+          DEPLOY_TARGET: ${{ needs.resolve.outputs.target }}
+
+      - name: Deploy
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_TARGET: ${{ needs.resolve.outputs.target }}
+          WRANGLER_ENV: ${{ needs.resolve.outputs.wrangler-env }}
+          DEPLOY_COMMAND: ${{ inputs.deploy-command }}
+        run: |
+          if [[ -n "$WRANGLER_ENV" ]]; then
+            $DEPLOY_COMMAND --env "$WRANGLER_ENV"
+          else
+            $DEPLOY_COMMAND
+          fi
+
+      - name: Health check
+        if: needs.resolve.outputs.url != '' && inputs.health-path != ''
+        shell: bash
+        env:
+          URL: ${{ needs.resolve.outputs.url }}${{ inputs.health-path }}
+          ATTEMPTS: ${{ inputs.health-attempts }}
+        run: |
+          # Cloudflare bot protection sometimes answers GitHub runners with 403; treat a
+          # persistent 403 as a warning (the Worker answered), anything else as a failure.
+          code=000
+          for i in $(seq 1 "$ATTEMPTS"); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -A "lifesmart-deploy-check" "$URL" || echo 000)
+            echo "Attempt $i: HTTP $code"
+            [[ "$code" =~ ^2 ]] && exit 0
+            sleep $(( i * 5 ))
+          done
+          if [[ "$code" == "403" ]]; then
+            echo "::warning::$URL returned 403 (likely Cloudflare bot protection); check it manually."
+            exit 0
+          fi
+          echo "::error::$URL did not become healthy (last HTTP $code)"
+          exit 1
