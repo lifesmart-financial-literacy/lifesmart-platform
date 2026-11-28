@@ -128,6 +128,10 @@ describe("consent gate", () => {
     );
     const firstSet = layer.findIndex((a) => a[0] === "set");
     const firstConfig = layer.findIndex((a) => a[0] === "config");
+    // Consent is granted before the tag configures, so the automatic page_view is not cookieless.
+    const firstUpdate = layer.findIndex((a) => a[0] === "consent" && a[1] === "update");
+    expect(firstUpdate).toBeGreaterThanOrEqual(0);
+    expect(firstUpdate).toBeLessThan(firstConfig);
     expect(firstSet).toBeGreaterThanOrEqual(0);
     expect(firstSet).toBeLessThan(firstConfig);
     expect(layer[firstSet]![1]).toMatchObject({

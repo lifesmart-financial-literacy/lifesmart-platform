@@ -466,6 +466,10 @@ function createClient(
       ad_personalization: "denied",
       analytics_storage: "denied",
     });
+    // We only get here after opt-in, so grant analytics storage before the tag configures.
+    // Otherwise the tag's first (automatic) page_view goes out as a consent-denied, cookieless
+    // ping and the visit's entry page is not attributed.
+    if (ga4Allowed()) gtagFn("consent", "update", { analytics_storage: "granted" });
     // The Google tag sends its own automatic page_view (and user_engagement) as soon as it loads,
     // using the real URL unless a location has been `set` first. `send_page_view: false` does not
     // stop it. So set the redacted location (and our standing params) BEFORE the tag loads, or a
