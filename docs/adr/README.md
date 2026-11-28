@@ -1,0 +1,8 @@
+# Architecture decision records
+
+One file per decision, numbered in order. Status is one of Proposed, Accepted,
+Superseded (link the replacement) or Rejected.
+
+| ADR                              | Title                                           | Status   |
+| -------------------------------- | ----------------------------------------------- | -------- |
+| [0001](./0001-single-sign-on.md) | Single sign-on at accounts.lifesmartfinance.com | Proposed |
