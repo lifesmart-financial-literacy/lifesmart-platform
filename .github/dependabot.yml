@@ -1,5 +1,6 @@
 # Keep npm and Actions current without surprise majors. Shared baseline for the suite:
 # templates/github/dependabot.yml is the copy other repos start from.
+# Patch and minor PRs auto-merge once CI is green (see .github/workflows/dependabot-automerge.yml).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -38,3 +39,6 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      github-actions:
+        patterns: ["*"]
