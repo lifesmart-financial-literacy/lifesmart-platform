@@ -57,9 +57,9 @@ Auto-merges low-risk Dependabot PRs once CI is green. A starter caller is in
 (so the workflow comes from the default branch, never from the PR) and grant
 `contents: write`, `pull-requests: write`, and `issues: write`.
 
-| Input           | Default  | Notes                                                          |
-| --------------- | -------- | -------------------------------------------------------------- |
-| `merge-method`  | `squash` | `squash`, `merge`, or `rebase`                                 |
+| Input           | Default  | Notes                                                           |
+| --------------- | -------- | --------------------------------------------------------------- |
+| `merge-method`  | `squash` | `squash`, `merge`, or `rebase`                                  |
 | `ignore-checks` | `""`     | Comma-separated check or workflow names to ignore while waiting |
 
 Policy:
