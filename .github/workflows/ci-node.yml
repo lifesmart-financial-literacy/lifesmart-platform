@@ -76,11 +76,11 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node (explicit version)
         if: inputs.node-version != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
           cache: npm
@@ -90,7 +90,7 @@ jobs:
 
       - name: Set up Node (version file)
         if: inputs.node-version == ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: ${{ inputs.working-directory }}/${{ inputs.node-version-file }}
           cache: npm
