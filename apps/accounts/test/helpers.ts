@@ -1,0 +1,69 @@
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { generateKeyPairSync } from "node:crypto";
+import { createApp } from "../src/app";
+import type { Deps } from "../src/app";
+import { createAuth } from "../src/auth";
+import type { Env } from "../src/env";
+import { memoryLinkStore } from "../src/links";
+
+export const ACCOUNTS = "https://accounts.lifesmartfinance.com";
+export const HOME = "https://home.lifesmartfinance.com";
+
+export function testKeys() {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return {
+    privatePem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    publicKey,
+  };
+}
+
+export function makeEnv(overrides: Partial<Env> = {}): Env {
+  return {
+    DATABASE_URL: "postgres://unused",
+    BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-0123456789",
+    ACCOUNTS_URL: ACCOUNTS,
+    COOKIE_DOMAIN: "lifesmartfinance.com",
+    COOKIE_PREFIX: "lifesmart",
+    EXTRA_TRUSTED_ORIGINS: "http://localhost:3000",
+    ...overrides,
+  };
+}
+
+/** App wired to in-memory Better Auth + link store; one instance per test. */
+export function makeApp(fetchImpl?: typeof fetch) {
+  const db: Record<string, unknown[]> = { user: [], session: [], account: [], verification: [] };
+  const database = memoryAdapter(db);
+  const links = memoryLinkStore();
+  const deps: Partial<Deps> = {
+    auth: (env) =>
+      createAuth(env, {
+        database,
+        links,
+        rateLimit: false,
+        ...(fetchImpl ? { fetch: fetchImpl } : {}),
+      }),
+    links: () => links,
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  };
+  return { app: createApp(deps), db, links };
+}
+
+/** Joins Set-Cookie headers into a Cookie header value. */
+export function cookieFrom(res: Response): string {
+  return res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+}
+
+export function json(body: unknown, origin = ACCOUNTS, cookie?: string): RequestInit {
+  return {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin,
+      ...(cookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  };
+}

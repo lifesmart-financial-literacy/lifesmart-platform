@@ -1,0 +1,32 @@
+# CI for apps/accounts (accounts.lifesmartfinance.com). The app is a standalone npm
+# project, so it gets its own job rather than riding on the root workspace checks.
+name: Accounts app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/accounts/**"
+      - ".github/workflows/accounts.yml"
+  pull_request:
+    paths:
+      - "apps/accounts/**"
+      - ".github/workflows/accounts.yml"
+
+concurrency:
+  group: accounts-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      working-directory: apps/accounts
+      lint-script: ""
+      typecheck-script: typecheck
+      test-script: test
+      build-script: build
