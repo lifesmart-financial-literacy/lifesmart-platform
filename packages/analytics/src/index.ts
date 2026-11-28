@@ -424,6 +424,9 @@ function createClient(
   let lastPath: string | undefined;
   let ga4Loaded = false;
   let ga4InjectedByUs = false;
+  // True from the moment we add the tag until our first event: the tag's own automatic page_view
+  // covers that first load, so our initial page_view must not be sent on top of it.
+  let autoPageViewPending = false;
   let restoreHistory: (() => void) | undefined;
   let destroyed = false;
 
@@ -463,6 +466,15 @@ function createClient(
       ad_personalization: "denied",
       analytics_storage: "denied",
     });
+    // We only get here after opt-in, so grant analytics storage before the tag configures.
+    // Otherwise the tag's first (automatic) page_view goes out as a consent-denied, cookieless
+    // ping and the visit's entry page is not attributed.
+    if (ga4Allowed()) gtagFn("consent", "update", { analytics_storage: "granted" });
+    // The Google tag sends its own automatic page_view (and user_engagement) as soon as it loads,
+    // using the real URL unless a location has been `set` first. `send_page_view: false` does not
+    // stop it. So set the redacted location (and our standing params) BEFORE the tag loads, or a
+    // query string such as ?token=... would reach Google.
+    gtagFn("set", { ...safeLocation(), app: config.app, audience });
     const existing = doc.querySelector(`script[src*="googletagmanager.com/gtag/js?id=${gaId}"]`);
     if (existing) {
       log("a gtag.js script for this ID is already on the page; not adding another");
@@ -472,6 +484,7 @@ function createClient(
       s.src = `${GA_SCRIPT}?id=${encodeURIComponent(gaId)}`;
       doc.head.appendChild(s);
       ga4InjectedByUs = true;
+      autoPageViewPending = true;
       gtagFn("js", new Date());
       gtagFn("config", gaId, {
         send_page_view: false,
@@ -517,7 +530,15 @@ function createClient(
       return;
     }
     ensureGa4();
-    gtagFn("set", safeLocation());
+    gtagFn("set", { ...safeLocation(), app: config.app, audience });
+    const covered = autoPageViewPending && name === "page_view";
+    autoPageViewPending = false;
+    if (covered) {
+      // The tag's automatic page_view for this load carries the redacted location, so sending ours
+      // as well would count the visit twice.
+      log("page_view covered by the tag's automatic page_view", payload);
+      return;
+    }
     log("event", name, payload);
     gtagFn("event", name, payload);
   }

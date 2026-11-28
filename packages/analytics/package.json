@@ -1,6 +1,6 @@
 {
   "name": "@lifesmart-financial-literacy/analytics",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Consent-aware, PII-free analytics for the LifeSmart suite: typed event catalogue, consent gate, GA4 Consent Mode v2 and Cloudflare Web Analytics",
   "license": "UNLICENSED",
   "type": "module",

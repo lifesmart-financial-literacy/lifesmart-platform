@@ -117,12 +117,29 @@ describe("consent gate", () => {
     expect(gtagCalls("consent").some((c) => c[1] === "update")).toBe(true);
     const cfg = gtagCalls("config")[0]!;
     expect(cfg[2]).toMatchObject({ send_page_view: false, allow_google_signals: false });
-    const [pv] = events();
-    expect(pv![1]).toBe("page_view");
-    expect(JSON.stringify(pv)).not.toContain("jo@x.org");
-    expect(pv![2]).toMatchObject({ path: "/tools/a", app: "calculator", audience: "public" });
+    // The tag's own automatic page_view covers this load, so no second one is sent by us.
+    expect(events()).toHaveLength(0);
     const sets = gtagCalls("set").map((c) => JSON.stringify(c));
     expect(sets.some((s) => s.includes("email="))).toBe(false);
+    // The redacted location (and our standing params) must be set before the tag configures, or
+    // the automatic page_view would carry the raw URL.
+    const layer = ((window as unknown as { dataLayer?: ArrayLike<unknown>[] }).dataLayer ?? []).map(
+      (a) => Array.from(a),
+    );
+    const firstSet = layer.findIndex((a) => a[0] === "set");
+    const firstConfig = layer.findIndex((a) => a[0] === "config");
+    // Consent is granted before the tag configures, so the automatic page_view is not cookieless.
+    const firstUpdate = layer.findIndex((a) => a[0] === "consent" && a[1] === "update");
+    expect(firstUpdate).toBeGreaterThanOrEqual(0);
+    expect(firstUpdate).toBeLessThan(firstConfig);
+    expect(firstSet).toBeGreaterThanOrEqual(0);
+    expect(firstSet).toBeLessThan(firstConfig);
+    expect(layer[firstSet]![1]).toMatchObject({
+      page_location: `${window.location.origin}/tools/a`,
+      page_referrer: "",
+      app: "calculator",
+      audience: "public",
+    });
     expect(document.cookie).toContain("ls_consent=v1.a1");
     expect(document.getElementById("ls-consent-banner")).toBeNull();
   });
@@ -238,7 +255,17 @@ describe("audienceFor (mixed surfaces)", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(document.querySelector('script[src*="googletagmanager"]')).not.toBeNull();
-    expect(events().map((e) => (e[2] as { path: string }).path)).toEqual(["/guide"]);
+    // The tag's automatic page_view covers the first load of GA on /guide.
+    expect(events()).toHaveLength(0);
+    const guideSet = gtagCalls("set").find((c) =>
+      (c[1] as { page_location?: string }).page_location?.endsWith("/guide"),
+    );
+    expect(guideSet![1]).toMatchObject({ app: "buzzer", audience: "public" });
+    // A later navigation to another public page is ours to report.
+    window.history.pushState({}, "", "/trust");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(events().map((e) => (e[2] as { path: string }).path)).toEqual(["/trust"]);
 
     window.history.pushState({}, "", "/play/K7QX2M");
     track("tool_started", { tool: "wheel" });
@@ -268,7 +295,8 @@ describe("page views", () => {
     await Promise.resolve();
     await Promise.resolve();
     const paths = events().map((e) => (e[2] as { path: string }).path);
-    expect(paths).toEqual(["/", "/a/:id"]);
+    // The first load is covered by the tag's automatic page_view; navigations after it are ours.
+    expect(paths).toEqual(["/a/:id"]);
   });
 });
 
