@@ -1,0 +1,60 @@
+# Publishes every workspace package whose package.json version is not yet on
+# GitHub Packages. Runs on pushes to main that touch packages/ (i.e. after a
+# "version packages" PR merges) and on manual dispatch.
+name: Release packages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: release-packages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Publish unpublished versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          registry-url: https://npm.pkg.github.com
+          scope: "@lifesmart-financial-literacy"
+
+      - run: npm ci
+
+      - name: Check, test and build
+        run: npm run check
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in packages/*/; do
+            name=$(node -p "require('./${dir}package.json').name")
+            version=$(node -p "require('./${dir}package.json').version")
+            private=$(node -p "Boolean(require('./${dir}package.json').private)")
+            if [[ "$private" == "true" ]]; then
+              echo "skip $name (private)"; continue
+            fi
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "skip $name@$version (already published)"; continue
+            fi
+            echo "::notice::Publishing $name@$version"
+            npm publish --workspace "$dir"
+          done
