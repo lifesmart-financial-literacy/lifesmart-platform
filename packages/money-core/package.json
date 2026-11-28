@@ -1,0 +1,48 @@
+{
+  "name": "@lifesmart-financial-literacy/money-core",
+  "version": "0.1.0",
+  "description": "Pure TypeScript money maths for the LifeSmart suite: net worth, projections, debt payoff and Life Balance scoring",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lifesmart-financial-literacy/lifesmart-platform.git",
+    "directory": "packages/money-core"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./net-worth": {
+      "types": "./dist/net-worth/index.d.ts",
+      "import": "./dist/net-worth/index.js"
+    },
+    "./life-balance": {
+      "types": "./dist/life-balance/index.d.ts",
+      "import": "./dist/life-balance/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run build"
+  }
+}
