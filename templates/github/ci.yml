@@ -1,0 +1,36 @@
+# Starter CI + deploy for a LifeSmart Worker app using the shared reusable workflows.
+# Pin @main to a tag (e.g. @v1) once lifesmart-platform starts tagging releases.
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*.*.*"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  packages: read
+  deployments: write
+
+jobs:
+  ci:
+    uses: lifesmart-financial-literacy/lifesmart-platform/.github/workflows/ci-node.yml@main
+    with:
+      lint-script: lint
+      typecheck-script: typecheck
+      test-script: test
+      build-script: build
+
+  deploy:
+    needs: ci
+    if: github.event_name == 'push'
+    uses: lifesmart-financial-literacy/lifesmart-platform/.github/workflows/deploy-worker.yml@main
+    secrets: inherit
+    with:
+      staging-url: https://staging.APP.lifesmartfinance.com
+      production-url: https://APP.lifesmartfinance.com

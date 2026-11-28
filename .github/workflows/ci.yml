@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # Dogfood the reusable workflow so changes to it are exercised on every PR.
+  node:
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      format-script: format:check
+      lint-script: lint
+      typecheck-script: typecheck
+      test-script: test
+      build-script: build
+
+  workflow-lint:
+    name: actionlint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color
