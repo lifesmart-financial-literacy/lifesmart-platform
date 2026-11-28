@@ -1,5 +1,11 @@
 # @lifesmart-financial-literacy/analytics
 
+## 0.1.3
+
+### Patch Changes
+
+- Send our own `page_view` again. With analytics storage granted before the tag configures (0.1.2), the tag sent no automatic page_view at all, so nothing was counted. The location is still `set` to the redacted URL before the tag loads, so any automatic hit stays clean, and opted-in visits are now attributed (`gcs=G101`, client id present). Verified against a real stream with the collect call intercepted: one page_view, no query string. Apps should re-vendor.
+
 ## 0.1.2
 
 ### Patch Changes
