@@ -1,0 +1,36 @@
+/** Worker bindings. Secrets are set with `wrangler secret put`; vars live in wrangler.toml. */
+export interface Env {
+  /** Neon connection string for the accounts database (secret). */
+  DATABASE_URL: string;
+  /** Better Auth signing secret, 32+ random bytes (secret). */
+  BETTER_AUTH_SECRET: string;
+  /** Public origin of this Worker, e.g. https://accounts.lifesmartfinance.com (var). */
+  ACCOUNTS_URL: string;
+  /** Cookie domain shared by every app, e.g. lifesmartfinance.com (var). Empty = host-only cookie. */
+  COOKIE_DOMAIN?: string;
+  /**
+   * Cookie name prefix (var). Staging and production share the parent domain, so they
+   * must use different prefixes or a staging sign-in would overwrite the production cookie.
+   */
+  COOKIE_PREFIX?: string;
+  /**
+   * Comma-separated extra origins allowed to read /api/session and to be redirect targets,
+   * on top of https://*.<COOKIE_DOMAIN>. Use for localhost dev and *.pages.dev previews (var).
+   */
+  EXTRA_TRUSTED_ORIGINS?: string;
+  /** Google OAuth client (secrets). Google sign-in is only offered when both are set. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  /**
+   * Legacy Firebase project whose email/password users are migrated on first sign-in
+   * (Home: lifesmart-home). Web API key is public (it ships in Home's bundle), so it is a var.
+   */
+  LEGACY_FIREBASE_PROJECT_ID?: string;
+  LEGACY_FIREBASE_WEB_API_KEY?: string;
+  /**
+   * JSON object mapping Firebase project id -> service-account JSON (secret). Enables
+   * POST /api/firebase-token for those projects, so Firebase apps (Home, Financial Quiz)
+   * can keep using Firestore rules keyed on request.auth.uid.
+   */
+  FIREBASE_SERVICE_ACCOUNTS?: string;
+}
