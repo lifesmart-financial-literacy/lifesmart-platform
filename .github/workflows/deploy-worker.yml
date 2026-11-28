@@ -147,7 +147,7 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Preflight - required secrets and vars
         shell: bash
@@ -193,7 +193,7 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_ENV, out.join("\n") + (out.length ? "\n" : ""));
           JS
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: ${{ inputs.working-directory }}/${{ inputs.node-version-file }}
           cache: npm
