@@ -1,0 +1,39 @@
+# accounts.lifesmartfinance.com: LifeSmart single sign-on (see docs/adr/0001-single-sign-on.md).
+#
+# Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
+# and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS.
+#
+# Production has no route yet on purpose: it is not deployed until the ADR's
+# rollout step 4. Only the staging environment is wired for deploys.
+name = "lifesmart-accounts"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[vars]
+ACCOUNTS_URL = "https://accounts.lifesmartfinance.com"
+COOKIE_DOMAIN = "lifesmartfinance.com"
+COOKIE_PREFIX = "lifesmart"
+EXTRA_TRUSTED_ORIGINS = ""
+LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
+# Public web API key of the legacy project (the same value Home ships in its bundle).
+LEGACY_FIREBASE_WEB_API_KEY = ""
+
+[env.staging]
+name = "lifesmart-accounts-staging"
+workers_dev = true
+routes = [{ pattern = "staging-accounts.lifesmartfinance.com", custom_domain = true }]
+
+[env.staging.vars]
+ACCOUNTS_URL = "https://staging-accounts.lifesmartfinance.com"
+COOKIE_DOMAIN = "lifesmartfinance.com"
+# Different prefix so a staging sign-in never overwrites the production cookie
+# (both live on .lifesmartfinance.com).
+COOKIE_PREFIX = "lifesmart-staging"
+# Only *.lifesmartfinance.com works with the shared cookie: a *.pages.dev or localhost
+# page is cross-site, so the browser would not send the cookie. For local dev run this
+# Worker locally (npm run dev) with an empty COOKIE_DOMAIN instead.
+EXTRA_TRUSTED_ORIGINS = ""
+LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
+LEGACY_FIREBASE_WEB_API_KEY = ""

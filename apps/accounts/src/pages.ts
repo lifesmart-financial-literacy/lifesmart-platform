@@ -1,0 +1,163 @@
+// Server-rendered pages for accounts.lifesmartfinance.com. Deliberately tiny: no
+// framework, one external script (CSP script-src 'self'), LifeSmart colours inline.
+
+type Kind = "sign-in" | "sign-up" | "sign-out" | "account";
+
+export interface PageOptions {
+  redirect: string;
+  google: boolean;
+  email?: string;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+const TITLES: Record<Kind, string> = {
+  "sign-in": "Sign in to LifeSmart",
+  "sign-up": "Create your LifeSmart account",
+  "sign-out": "Signing you out",
+  account: "Your LifeSmart account",
+};
+
+export function page(kind: Kind, opts: PageOptions): string {
+  const redirectQs = opts.redirect ? `?redirect=${encodeURIComponent(opts.redirect)}` : "";
+  let main = "";
+  if (kind === "sign-in" || kind === "sign-up") {
+    const isUp = kind === "sign-up";
+    main = `
+      <form id="auth-form" data-mode="${kind}" novalidate>
+        ${isUp ? `<label>Name<input name="name" autocomplete="name" required></label>` : ""}
+        <label>Email<input name="email" type="email" autocomplete="email" required></label>
+        <label>Password<input name="password" type="password" minlength="8"
+          autocomplete="${isUp ? "new-password" : "current-password"}" required></label>
+        <button type="submit">${isUp ? "Create account" : "Sign in"}</button>
+        <p id="error" role="alert" hidden></p>
+      </form>
+      ${opts.google ? `<button id="google" type="button" class="secondary">Continue with Google</button>` : ""}
+      <p class="switch">${
+        isUp
+          ? `Already have an account? <a href="/sign-in${esc(redirectQs)}">Sign in</a>`
+          : `New to LifeSmart? <a href="/sign-up${esc(redirectQs)}">Create an account</a>`
+      }</p>
+      <p class="hint">One account for every LifeSmart tool. Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
+  } else if (kind === "sign-out") {
+    main = `<p id="sign-out" data-mode="sign-out">Signing you out of every LifeSmart tool…</p>`;
+  } else {
+    main = `<p>Signed in as <strong>${esc(opts.email ?? "")}</strong>.</p>
+      <p><a href="https://home.lifesmartfinance.com">Go to LifeSmart Home</a></p>
+      <p><a href="/sign-out">Sign out</a></p>`;
+  }
+  return `<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${esc(TITLES[kind])}</title>
+<style>
+  :root { --brand:#5a2fd6; --ink:#1d1b2c; --muted:#5d5a72; --bg:#f6f4ff; }
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg);
+    font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink) }
+  main { width:min(420px,92vw); background:#fff; border-radius:16px; padding:32px;
+    box-shadow:0 8px 32px rgba(40,20,120,.12) }
+  h1 { font-size:1.4rem; margin:0 0 20px }
+  label { display:block; font-weight:600; margin-bottom:14px }
+  input { display:block; width:100%; margin-top:6px; padding:10px 12px; font:inherit;
+    border:1px solid #cfcae6; border-radius:10px }
+  button { width:100%; padding:12px; font:inherit; font-weight:700; border:0; border-radius:10px;
+    background:var(--brand); color:#fff; cursor:pointer; margin-top:6px }
+  button.secondary { background:#fff; color:var(--ink); border:1px solid #cfcae6; margin-top:12px }
+  button[disabled] { opacity:.6; cursor:wait }
+  #error { color:#b3261e; margin:12px 0 0 }
+  .switch, .hint { color:var(--muted); font-size:.92rem }
+  a { color:var(--brand) }
+</style>
+</head>
+<body>
+<main data-redirect="${esc(opts.redirect)}">
+  <h1>${esc(TITLES[kind])}</h1>
+  ${main}
+</main>
+<script src="/assets/accounts.js" defer></script>
+</body>
+</html>`;
+}
+
+/** Browser script for the pages above (served at /assets/accounts.js). */
+export const CLIENT_JS = `"use strict";
+(function () {
+  var root = document.querySelector("main");
+  var redirect = (root && root.getAttribute("data-redirect")) || "/";
+  var form = document.getElementById("auth-form");
+  var errorEl = document.getElementById("error");
+
+  function post(path, body) {
+    return fetch(path, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body || {})
+    });
+  }
+  function showError(message) {
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+  }
+  function messageFor(res, data) {
+    if (res.status === 401) return "That email and password don't match.";
+    if (res.status === 429) return "Too many attempts. Wait a minute and try again.";
+    if (data && data.code === "USER_ALREADY_EXISTS") return "That email already has an account. Sign in instead.";
+    if (data && data.code === "PASSWORD_TOO_SHORT") return "Use at least 8 characters for your password.";
+    return (data && data.message) || "Something went wrong. Please try again.";
+  }
+
+  if (form) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var mode = form.getAttribute("data-mode");
+      var fd = new FormData(form);
+      var email = String(fd.get("email") || "").trim();
+      var password = String(fd.get("password") || "");
+      var name = String(fd.get("name") || "").trim();
+      if (!email || password.length < 8) {
+        showError("Enter your email and a password of at least 8 characters.");
+        return;
+      }
+      var button = form.querySelector("button[type=submit]");
+      button.disabled = true;
+      var req = mode === "sign-up"
+        ? post("/api/auth/sign-up/email", { email: email, password: password, name: name || email.split("@")[0] })
+        : post("/api/auth/sign-in/email", { email: email, password: password });
+      req.then(function (res) {
+        if (res.ok) { window.location.assign(redirect); return; }
+        return res.json().catch(function () { return null; }).then(function (data) {
+          showError(messageFor(res, data));
+          button.disabled = false;
+        });
+      }).catch(function () {
+        showError("Network error. Check your connection and try again.");
+        button.disabled = false;
+      });
+    });
+  }
+
+  var google = document.getElementById("google");
+  if (google) {
+    google.addEventListener("click", function () {
+      google.disabled = true;
+      post("/api/auth/sign-in/social", { provider: "google", callbackURL: redirect })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          if (data && data.url) window.location.assign(data.url);
+          else { google.disabled = false; showError("Google sign-in is unavailable right now."); }
+        })
+        .catch(function () { google.disabled = false; showError("Google sign-in is unavailable right now."); });
+    });
+  }
+
+  if (document.getElementById("sign-out")) {
+    post("/api/auth/sign-out").finally(function () { window.location.assign(redirect); });
+  }
+})();
+`;
