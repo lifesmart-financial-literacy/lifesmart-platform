@@ -1,0 +1,48 @@
+{
+  "name": "@lifesmart-financial-literacy/analytics",
+  "version": "0.1.0",
+  "description": "Consent-aware, PII-free analytics for the LifeSmart suite: typed event catalogue, consent gate, GA4 Consent Mode v2 and Cloudflare Web Analytics",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lifesmart-financial-literacy/lifesmart-platform.git",
+    "directory": "packages/analytics"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "src",
+    "scripts",
+    "!src/**/*.test.ts",
+    "CHANGELOG.md",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "lifesmart-analytics-vendor": "./scripts/vendor.mjs"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}
