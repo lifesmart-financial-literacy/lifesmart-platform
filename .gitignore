@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+coverage/
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*service-account*.json
+
+# Tooling
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+npm-debug.log*
+.wrangler/
+.turbo/
