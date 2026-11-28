@@ -8,6 +8,7 @@ Apps keep their own repos and release schedules; this repo holds the pieces they
 | Path                                  | What it is                                                            |
 | ------------------------------------- | --------------------------------------------------------------------- |
 | `packages/*`                          | Shared, framework-free packages published to GitHub Packages          |
+| `apps/accounts/`                      | accounts.lifesmartfinance.com single sign-on Worker (own lockfile)    |
 | `.github/workflows/ci-node.yml`       | Reusable Node CI (`workflow_call`)                                    |
 | `.github/workflows/deploy-worker.yml` | Reusable Cloudflare Worker deploy (`workflow_call`)                   |
 | `templates/github/`                   | Baseline Dependabot config, PR template and a starter caller workflow |
