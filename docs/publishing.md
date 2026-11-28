@@ -23,11 +23,17 @@ In GitHub Actions, `ci-node.yml` with `github-packages: true` sets that up using
 `GITHUB_TOKEN`; each package's settings must grant the consuming repo read access
 (Package settings -> Manage Actions access).
 
-## Releasing (manual for now)
+## Releasing
+
+`.github/workflows/release.yml` publishes automatically: on every push to `main` that
+touches `packages/`, it runs `npm run check` and then publishes each package whose
+`package.json` version is not on GitHub Packages yet, using the workflow's `GITHUB_TOKEN`
+(`packages: write`). It can also be run by hand from the Actions tab.
 
 1. Merge PRs with changesets.
-2. `npm run version-packages` on a branch, open a PR, merge it.
-3. From an up-to-date `main`: `npm run build` then
-   `npm publish --workspace packages/<name>` with a token that has `write:packages`.
+2. `npm run version-packages` on a branch, open a PR, merge it. The release workflow then
+   publishes the bumped packages.
 
-Automating step 2-3 with `changesets/action` is a follow-up once the first consumer exists.
+Packages published this way are linked to this repo. To let another repo's Actions install
+them, open each package on GitHub -> Package settings -> Manage Actions access -> Add
+repository (read).

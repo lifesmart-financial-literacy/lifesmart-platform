@@ -21,6 +21,7 @@
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "CHANGELOG.md",
     "README.md"
   ],
   "main": "./dist/index.js",
