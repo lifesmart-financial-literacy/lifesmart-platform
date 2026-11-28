@@ -18,7 +18,7 @@ COOKIE_PREFIX = "lifesmart"
 EXTRA_TRUSTED_ORIGINS = ""
 LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
 # Public web API key of the legacy project (the same value Home ships in its bundle).
-LEGACY_FIREBASE_WEB_API_KEY = ""
+LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
 
 [env.staging]
 name = "lifesmart-accounts-staging"
@@ -36,4 +36,4 @@ COOKIE_PREFIX = "lifesmart-staging"
 # Worker locally (npm run dev) with an empty COOKIE_DOMAIN instead.
 EXTRA_TRUSTED_ORIGINS = ""
 LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
-LEGACY_FIREBASE_WEB_API_KEY = ""
+LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
