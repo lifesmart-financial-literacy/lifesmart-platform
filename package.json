@@ -16,6 +16,7 @@
     "packages/*"
   ],
   "scripts": {
+    "release:accounts": "npm run release --prefix apps/accounts",
     "build": "node scripts/run-workspaces.mjs build",
     "typecheck": "node scripts/run-workspaces.mjs typecheck",
     "lint": "eslint .",

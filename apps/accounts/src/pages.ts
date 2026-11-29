@@ -3,6 +3,9 @@
 // (packages/tokens: Marketing-Site palette, type and radii), self-hosted brand fonts,
 // light and dark mode, mobile first, labelled controls and live regions.
 
+
+import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
+
 export { ACCOUNT_JS as CLIENT_JS } from "./client";
 
 export type Kind =
@@ -462,7 +465,7 @@ export function page(kind: Kind, opts: PageOptions): string {
   <h1>${esc(title)}</h1>
   ${body(kind, opts)}
 </main>
-<footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a></footer>
+<footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>
 <script src="${script}" defer></script>
 </body>
 </html>`;
