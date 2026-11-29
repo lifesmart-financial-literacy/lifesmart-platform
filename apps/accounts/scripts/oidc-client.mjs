@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Registers (or updates) a first-party OIDC client in the accounts database.
 //
 //   DATABASE_URL=... node scripts/oidc-client.mjs --id buzzer-staging --name "Buzzer (staging)" \
