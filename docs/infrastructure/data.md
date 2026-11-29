@@ -26,8 +26,11 @@ stays on the owner/migrate role.
 ### Neon outside this org
 
 **SPZero** uses Postgres (`POSTGRES_URL`) on Neon, but not in the LifeSmart
-organisation (it lives in a partner org). **TODO**: record the project name
-and id here once confirmed. Ops notes mention the role `spzero_owner`.
+organisation. It is also not in the personal, KERBSIDE or Bgr8 Neon orgs
+visible to this workspace, and the project name and id are not stored in
+the repo. It remains in a partner (Paras) org; read the name and id from
+that org's Neon console or from the production `POSTGRES_URL`. Ops notes
+mention the role `spzero_owner`.
 
 Marketing, Home, Financial Quiz, Life Balance and the calculator do not use
 Neon.

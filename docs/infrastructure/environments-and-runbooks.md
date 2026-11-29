@@ -16,8 +16,10 @@ Most apps have a dedicated staging site and a production site (see the
   `VITE_SUITE_ENV` is unset; every other host (localhost, `*.pages.dev`) is
   treated as staging for launcher URLs. `staging-home.lifesmartfinance.com`
   is a live `*.lifesmartfinance.com` host, so the accounts cookie *can*
-  reach it. **TODO**: confirm it is built with `VITE_ACCOUNTS_URL=staging`
-  and is not just an alias of the production Pages project.
+  reach it. It is a **separate** Cloudflare Pages project
+  (`lifesmart-home-staging`), not an alias of `lifesmart-home`. The live
+  bundle is built with `VITE_ACCOUNTS_URL=staging` (and `VITE_SSO_ENABLED=true`).
+  Production stays on project `lifesmart-home`.
 
 ## Feature flags
 
