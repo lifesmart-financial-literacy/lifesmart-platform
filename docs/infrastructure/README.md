@@ -7,8 +7,9 @@ App-specific pages live in each repo as `docs/LIFESMART-INFRASTRUCTURE.md` and
 link here for the shared picture. If an app doc and this guide disagree, treat
 this guide as the source of truth and open a docs PR.
 
-Verified against the repos and live sites on 29 November 2026 (Europe/London).
-Facts that could not be confirmed are marked **TODO**.
+Verified against the repos, Cloudflare, Neon and live sites on 29 November
+2026 (Europe/London). The remaining gap is the SPZero Neon project name and
+id, which sit in a partner org this workspace cannot list.
 
 ## Contents
 

@@ -26,8 +26,9 @@ EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 # Who may create an account: "invite" (an invite link, or an email domain on the allowlist,
 # managed at /admin or with npm run sso:invite / sso:domains) or "open" (anyone).
 SIGNUP_MODE = "invite"
-# Linked from the sign-up consent checkbox. Add TERMS_URL once the site has a terms page.
+# Linked from the sign-up consent checkbox.
 PRIVACY_URL = "https://lifesmartfinance.com/privacy"
+TERMS_URL = "https://lifesmartfinance.com/terms"
 
 [env.staging]
 name = "lifesmart-accounts-staging"
@@ -51,5 +52,6 @@ EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 # Who may create an account: "invite" (an invite link, or an email domain on the allowlist,
 # managed at /admin or with npm run sso:invite / sso:domains) or "open" (anyone).
 SIGNUP_MODE = "invite"
-# Linked from the sign-up consent checkbox. Add TERMS_URL once the site has a terms page.
+# Linked from the sign-up consent checkbox.
 PRIVACY_URL = "https://lifesmartfinance.com/privacy"
+TERMS_URL = "https://lifesmartfinance.com/terms"

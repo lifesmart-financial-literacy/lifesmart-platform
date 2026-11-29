@@ -43,9 +43,9 @@ Local: `apps/api/.dev.vars`. `npm run keys:generate` fills empty key fields.
 
 GitHub secrets include `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
 `DATABASE_URL`, `PRODUCTION_DATABASE_URL`, `PRODUCTION_MIGRATE_DATABASE_URL`,
-`RESEND_API_KEY`, `CI_DATABASE_URL`, and a leftover `SENTRY_DSN` (**TODO**:
-Sentry was removed — see Buzzer ADR 0016; consider deleting the stale
-secret). Variable: `GA_MEASUREMENT_ID`.
+`RESEND_API_KEY`, and `CI_DATABASE_URL`. The leftover `SENTRY_DSN` GitHub
+Actions secret was deleted on 29 November 2026 (Sentry was removed — see
+Buzzer ADR 0016). Variable: `GA_MEASUREMENT_ID`.
 
 ## Financial Quiz
 
@@ -110,8 +110,9 @@ GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable
 
 ## Life Balance and calculator
 
-- No Cloudflare secrets in GitHub for Life Balance (**TODO**: if Pages is
-  connected via the dashboard, credentials live there, not in the repo).
+- No Cloudflare secrets in GitHub for Life Balance. Deploys use the
+  Cloudflare Pages dashboard Git integration on project `lifebalance`;
+  credentials live in the Cloudflare dashboard, not in the repo.
 - Calculator GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`;
   variable `GA_MEASUREMENT_ID`. Optional local `VITE_CF_BEACON_TOKEN`.
 

@@ -32,8 +32,8 @@ repo's npm script so the right wrangler env and build flags are used.
 | Net Worth | `npm run deploy:staging` (web + API) | `npm run deploy:production` |
 | SPZero | `cd website && npm run deploy:staging` | `cd website && npm run deploy:production` |
 | Marketing | `npm run cf:deploy:staging` | `npm run cf:deploy` |
-| Home | **TODO**: confirm the intended staging Pages deploy. Production: build with the production `VITE_*` flags, then `npm run deploy` (`wrangler pages deploy build --project-name=lifesmart-home`). Pages may also auto-deploy from the dashboard Git integration — avoid double deploys |
-| Life Balance | No deploy script in the repo. **TODO**: confirm whether the Cloudflare Pages Git integration deploys `master` automatically |
+| Home | Staging: build with `VITE_ACCOUNTS_URL=staging` (and the other staging `VITE_*` flags), then `npx wrangler pages deploy build --project-name=lifesmart-home-staging`. Production: build with the production `VITE_*` flags, then `npm run deploy` (`wrangler pages deploy build --project-name=lifesmart-home`). Production may also auto-deploy from the dashboard Git integration — avoid double deploys. Staging is a separate Pages project with no Git source; it is ad-hoc wrangler deploys only |
+| Life Balance | No deploy script in the repo. The Cloudflare Pages Git integration on project `lifebalance` deploys `master` automatically (`npm install && npm run build`, output `build/`) |
 | Calculator | No separate staging. `npm run deploy` (`wrangler deploy`) |
 
 Home SSO flags are **build-time**. A wrangler-only Pages upload of an old
