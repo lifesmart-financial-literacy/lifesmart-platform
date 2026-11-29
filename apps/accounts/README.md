@@ -29,6 +29,14 @@ account is created with that password and linked to their Firebase uid (`firebas
 the existing Firestore rules are untouched. Firebase users with a verified email (e.g. Google)
 are matched by email only when the LifeSmart account's email is verified too.
 
+## Email (verification and password reset)
+
+With the `RESEND_API_KEY` secret set, sign-up sends a confirmation email, the account page can
+resend it, and `/forgot-password` → `/reset-password` resets a password (link valid one hour,
+other sessions revoked). Sign-in never requires a confirmed email, so existing users are not
+locked out; apps that need a proven email (Buzzer, Firebase email matching) check
+`emailVerified` / the `email_verified` claim. Sender: `EMAIL_FROM` (Resend-verified domain).
+
 ## OIDC provider (apps on other domains)
 
 Apps that cannot read the shared cookie (Buzzer on `lifesmart.live`) sign in with standard

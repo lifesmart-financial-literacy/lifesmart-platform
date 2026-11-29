@@ -21,6 +21,8 @@ LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
 LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
 # OIDC provider for apps on other domains (Buzzer). Needs migrations/0002_oidc.sql.
 OIDC_PROVIDER_ENABLED = "false"
+# Verification / password-reset sender (needs the RESEND_API_KEY secret; off without it).
+EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 
 [env.staging]
 name = "lifesmart-accounts-staging"
@@ -40,3 +42,4 @@ EXTRA_TRUSTED_ORIGINS = ""
 LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
 LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
 OIDC_PROVIDER_ENABLED = "true"
+EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"

@@ -9,6 +9,7 @@ import type { Env } from "./env";
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { legacyMigrationHook } from "./migration";
+import { emailEnabled, sendMail } from "./email";
 import { hashClientSecret } from "./oidc";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
@@ -56,6 +57,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
       : undefined;
   const oidc = oidcEnabled(env);
+  const mail = emailEnabled(env);
 
   return betterAuth({
     appName: "LifeSmart",
@@ -68,9 +70,56 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       enabled: true,
       autoSignIn: true,
       minPasswordLength: 8,
-      // Email verification needs a mail sender (Resend); tracked in the ADR rollout.
+      // Verification is sent (when email is on) but not required to sign in, so existing
+      // Home users keep signing in exactly as before. Apps that need a proven email (Buzzer,
+      // Firebase email matching) check emailVerified / the email_verified claim.
       requireEmailVerification: false,
+      ...(mail
+        ? {
+            resetPasswordTokenExpiresIn: 60 * 60,
+            revokeSessionsOnPasswordReset: true,
+            sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) =>
+              sendMail(
+                env,
+                {
+                  to: user.email,
+                  subject: "Reset your LifeSmart password",
+                  heading: "Reset your password",
+                  body: "Someone asked to reset the password for your LifeSmart account. The link works for one hour.",
+                  action: { label: "Choose a new password", url },
+                },
+                fetchImpl,
+              ),
+          }
+        : {}),
     },
+    ...(mail
+      ? {
+          emailVerification: {
+            sendOnSignUp: true,
+            autoSignInAfterVerification: true,
+            expiresIn: 60 * 60 * 24,
+            sendVerificationEmail: async ({
+              user,
+              url,
+            }: {
+              user: { email: string };
+              url: string;
+            }) =>
+              sendMail(
+                env,
+                {
+                  to: user.email,
+                  subject: "Confirm your LifeSmart email",
+                  heading: "Confirm your email",
+                  body: "Confirm this is your email address so you can use your LifeSmart account across every LifeSmart tool.",
+                  action: { label: "Confirm email", url },
+                },
+                fetchImpl,
+              ),
+          },
+        }
+      : {}),
     ...(google ? { socialProviders: google } : {}),
     account: {
       accountLinking: { enabled: true, trustedProviders: ["google"] },

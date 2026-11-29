@@ -38,4 +38,8 @@ export interface Env {
    * for apps outside lifesmartfinance.com. Needs migrations/0002_oidc.sql (var).
    */
   OIDC_PROVIDER_ENABLED?: string;
+  /** Resend API key (secret). Turns on email verification and password reset. */
+  RESEND_API_KEY?: string;
+  /** From address for those emails, on a Resend-verified domain (var). */
+  EMAIL_FROM?: string;
 }

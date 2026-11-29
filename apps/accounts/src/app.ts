@@ -8,6 +8,7 @@ import {
 } from "@better-auth/oauth-provider";
 import type { Auth } from "./auth";
 import { createAuth, oidcEnabled } from "./auth";
+import { emailEnabled } from "./email";
 import type { Env } from "./env";
 import { createCustomToken, lookupUidByEmail, serviceAccounts } from "./firebase/serviceAccount";
 import type { LinkStore } from "./links";
@@ -138,19 +139,32 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth(c.env).handler(c.req.raw));
 
   // Pages. `redirect` is validated against the same origin policy as CORS.
-  const pageRoute = (kind: "sign-in" | "sign-up" | "sign-out") => (c: Context<AppEnv>) => {
-    const redirect = safeRedirect(
-      c.env,
-      c.req.query("redirect"),
-      new URL("/", c.env.ACCOUNTS_URL).toString(),
-    );
-    const google = Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET);
-    c.header("cache-control", "no-store");
-    return c.html(page(kind, { redirect, google }));
-  };
+  const pageRoute =
+    (kind: "sign-in" | "sign-up" | "sign-out" | "forgot-password") => (c: Context<AppEnv>) => {
+      const redirect = safeRedirect(
+        c.env,
+        c.req.query("redirect"),
+        new URL("/", c.env.ACCOUNTS_URL).toString(),
+      );
+      const google = Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET);
+      c.header("cache-control", "no-store");
+      return c.html(page(kind, { redirect, google, mail: emailEnabled(c.env) }));
+    };
   app.get("/sign-in", pageRoute("sign-in"));
   app.get("/sign-up", pageRoute("sign-up"));
   app.get("/sign-out", pageRoute("sign-out"));
+  // Password reset (only when email is configured).
+  app.get("/forgot-password", (c) => {
+    if (!emailEnabled(c.env)) return c.redirect("/sign-in");
+    return pageRoute("forgot-password")(c);
+  });
+  app.get("/reset-password", (c) => {
+    if (!emailEnabled(c.env)) return c.redirect("/sign-in");
+    c.header("cache-control", "no-store");
+    c.header("referrer-policy", "no-referrer");
+    const token = c.req.query("error") ? "" : (c.req.query("token") ?? "");
+    return c.html(page("reset-password", { redirect: "", google: false, token }));
+  });
   // OIDC consent. First-party clients skip it; a client registered without skip_consent lands here.
   app.get("/consent", (c) => {
     if (!oidcEnabled(c.env)) return c.notFound();
@@ -163,7 +177,15 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const session = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.redirect("/sign-in");
     c.header("cache-control", "no-store");
-    return c.html(page("account", { redirect: "", google: false, email: session.user.email }));
+    return c.html(
+      page("account", {
+        redirect: "",
+        google: false,
+        email: session.user.email,
+        emailVerified: session.user.emailVerified,
+        mail: emailEnabled(c.env),
+      }),
+    );
   });
   app.get("/assets/accounts.js", (c) => {
     c.header("content-type", "text/javascript; charset=utf-8");
