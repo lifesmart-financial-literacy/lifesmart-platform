@@ -40,7 +40,7 @@ Neon.
 | Project id | Used by |
 | ---------- | ------- |
 | `lifesmart-home` | LifeSmart Home (Auth + Firestore). Accounts also uses a service account on this project for the custom-token bridge and for lazy migration of legacy Home users |
-| `lifesmart-investing-tool` | Financial Quiz **production** (Auth + Firestore) |
+| `lifesmart-investing-tool` | Financial Quiz **production** (Auth + Firestore), and the Balinca client app at `balinca.lifesmartfinance.com` |
 | `lifesmart-investing-staging` | Financial Quiz **staging** (Auth + Firestore) |
 
 Financial Quiz aliases these as `--project production` and `--project staging`
