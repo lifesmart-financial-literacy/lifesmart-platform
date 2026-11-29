@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS "oauth_client" (
   "jwks_uri" text,
   "grant_types" text[],
   "response_types" text[],
-  "require_p_k_c_e" boolean,
+  "require_pkce" boolean,
   "dpop_bound_access_tokens" boolean,
   "reference_id" text,
   "metadata" jsonb
