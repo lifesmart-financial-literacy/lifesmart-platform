@@ -15,6 +15,19 @@ function prefixed<T extends Record<string, string>>(prefix: string, o: T): Recor
   return Object.fromEntries(Object.entries(o).map(([k, v]) => [`${prefix}${k}`, v]));
 }
 
+/**
+ * Brand colour families whose name is also a Tailwind v3 default palette (`blue-500`, `green-600`...).
+ * `theme.extend.colors.blue = "#4a7ff7"` replaces the whole default `blue` scale, so adding the preset
+ * would silently delete `bg-blue-500` and friends. These are exposed as `ls-blue`, `ls-green-600`... instead.
+ */
+const CLASHING_FAMILIES = ["blue", "green", "teal", "violet", "cyan", "pink"];
+
+function namespaceClashes(o: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(o).map(([k, v]) => [CLASHING_FAMILIES.includes(k.split("-")[0] ?? "") ? `ls-${k}` : k, v]),
+  );
+}
+
 const stack = (s: string): string[] => s.split(/,\s*/).map((f) => f.replace(/^'|'$/g, ""));
 
 /**
@@ -41,8 +54,7 @@ export const lifesmartTailwind3Preset: Tailwind3Preset = {
   theme: {
     extend: {
       colors: {
-        ...brandColors,
-        ...neutralColors,
+        ...namespaceClashes({ ...brandColors, ...neutralColors }),
         ...prefixed("classroom-", classroomColors),
         ...prefixed("choice-", choiceColors),
       },

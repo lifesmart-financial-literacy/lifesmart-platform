@@ -35,8 +35,7 @@ import { lifesmartTailwind3Preset } from "@lifesmart-financial-literacy/tokens/t
 export default { presets: [lifesmartTailwind3Preset] /* ... */ };
 ```
 
-Everything is under `theme.extend` and classroom colours are prefixed, so adding the preset
-changes nothing visually until a class uses it (Buzzer's own `primary`, `accent`, `fg` ...
+Everything is under `theme.extend`, classroom colours are prefixed, and brand families that share a name with a Tailwind default palette (`blue`, `green`, `teal`, `violet`, `cyan`, `pink`) are exposed as `ls-blue`, `ls-green-600` ... so `bg-blue-500` keeps working. Adding the preset changes nothing visually until a class uses it (Buzzer's own `primary`, `accent`, `fg` ...
 keep working).
 
 **Plain CSS** (Lifebalance, anything else):
@@ -78,3 +77,19 @@ Buzzer's alternative non-LifeSmart themes, and Buzzer's 150/250/400ms fast/base/
 
 Tests also check WCAG contrast for the main text/background pairs and compile `theme.css`
 with Tailwind v4 to make sure the utilities exist.
+
+## Vendoring (private package, public repos)
+
+The package is private on GitHub Packages, so public repos such as Marketing-Site cannot install it.
+Copy the built files into the app instead (same approach as `packages/analytics`):
+
+```sh
+npm run build -w @lifesmart-financial-literacy/tokens
+node packages/tokens/scripts/vendor.mjs ../Marketing-Site/src/app --theme          # lifesmart-theme.css
+node packages/tokens/scripts/vendor.mjs ../Lifebalance/src --vars                  # lifesmart-tokens.css
+node packages/tokens/scripts/vendor.mjs ../lifesmart-calculator/src/lib/lifesmart-tokens --tailwind3
+# add --check to any of these to fail when the copy is stale
+```
+
+Tailwind v3 apps that vendor the preset should exclude the vendored folder from `content`, otherwise
+Tailwind scans words such as `shadow` in the generated files and emits extra utilities.
