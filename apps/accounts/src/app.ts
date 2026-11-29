@@ -19,17 +19,26 @@ import {
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { isTrustedOrigin, safeRedirect } from "./origins";
-import { CLIENT_JS, page } from "./pages";
+import type { AccessStore } from "./access";
+import { inviteForToken, neonAccessStore, signupMode } from "./access";
+import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
+import { appNameFor } from "./apps";
+import { ACCOUNT_JS, ADMIN_JS } from "./client";
+import { fontBytes } from "./fonts";
+import type { Kind, PageOptions } from "./pages";
+import { errorCopy, page } from "./pages";
 
 export interface Deps {
   auth: (env: Env) => Auth;
   links: (env: Env) => LinkStore;
+  access: (env: Env) => AccessStore;
   fetch: typeof fetch;
 }
 
 const defaultDeps: Deps = {
   auth: (env) => createAuth(env),
   links: (env) => neonLinkStore(env),
+  access: (env) => neonAccessStore(env),
   fetch: (...args) => fetch(...args),
 };
 // Sign-in, sign-up, sign-out and Google all go through Better Auth under /api/auth/*
@@ -111,7 +120,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const sa = serviceAccounts(c.env).get(projectId);
     if (!sa) return c.json({ error: "UNKNOWN_PROJECT" }, 404);
 
-    const session = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
+    // Fresh from the database (not the 5-minute cookie cache), so a disabled account stops here.
+    const session = await deps
+      .auth(c.env)
+      .api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
     if (!session) return c.json({ error: "UNAUTHENTICATED" }, 401);
     const { user } = session;
 
@@ -159,20 +171,56 @@ export function createApp(overrides: Partial<Deps> = {}) {
       : c.notFound(),
   );
 
+  // Better Auth's admin plugin routes are only used server-side (admin.ts checks, rate limits
+  // and audit-logs every change), so they are not reachable over HTTP.
+  app.all("/api/auth/admin/*", (c) => c.json({ error: "NOT_FOUND" }, 404));
   app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth(c.env).handler(c.req.raw));
 
+  registerAdminRoutes(app, deps);
+
+  // Apps this person has used with LifeSmart (account page).
+  app.get("/api/me/apps", async (c) => {
+    c.header("cache-control", "no-store");
+    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    return c.json({ apps: await deps.access(c.env).linkedApps(user.id) });
+  });
+
   // Pages. `redirect` is validated against the same origin policy as CORS.
-  const pageRoute =
-    (kind: "sign-in" | "sign-up" | "sign-out" | "forgot-password") => (c: Context<AppEnv>) => {
-      const redirect = safeRedirect(
-        c.env,
-        c.req.query("redirect"),
-        new URL("/", c.env.ACCOUNTS_URL).toString(),
-      );
-      const google = Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET);
-      c.header("cache-control", "no-store");
-      return c.html(page(kind, { redirect, google, mail: emailEnabled(c.env) }));
-    };
+  const home = (env: Env) => new URL("/", env.ACCOUNTS_URL).toString();
+  const common = (c: Context<AppEnv>, redirect: string): PageOptions => ({
+    redirect,
+    google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+    mail: emailEnabled(c.env),
+    inviteOnly: signupMode(c.env) === "invite",
+    privacyUrl: c.env.PRIVACY_URL,
+    termsUrl: c.env.TERMS_URL,
+    appName: appNameFor(redirect, c.req.query("client_id")),
+  });
+  const render = (c: Context<AppEnv>, kind: Kind, opts: PageOptions, status = 200) => {
+    c.header("cache-control", "no-store");
+    return c.html(page(kind, opts), status as 200);
+  };
+  const errorPage = (c: Context<AppEnv>, code: string, status = 200) => {
+    const copy = errorCopy(code);
+    return render(
+      c,
+      "error",
+      {
+        ...common(c, home(c.env)),
+        errorTitle: copy.title,
+        errorBody: copy.body,
+        ...(copy.action ? { errorAction: copy.action } : {}),
+      },
+      status,
+    );
+  };
+  const pageRoute = (kind: "sign-in" | "sign-up" | "sign-out" | "forgot-password") => (c: Context<AppEnv>) => {
+    const redirect = safeRedirect(c.env, c.req.query("redirect"), home(c.env));
+    const notice =
+      kind === "sign-in" && c.req.query("deleted") ? "Your LifeSmart account has been deleted." : undefined;
+    return render(c, kind, { ...common(c, redirect), ...(notice ? { notice } : {}) });
+  };
   app.get("/sign-in", pageRoute("sign-in"));
   app.get("/sign-up", pageRoute("sign-up"));
   app.get("/sign-out", pageRoute("sign-out"));
@@ -183,37 +231,90 @@ export function createApp(overrides: Partial<Deps> = {}) {
   });
   app.get("/reset-password", (c) => {
     if (!emailEnabled(c.env)) return c.redirect("/sign-in");
-    c.header("cache-control", "no-store");
     c.header("referrer-policy", "no-referrer");
     const token = c.req.query("error") ? "" : (c.req.query("token") ?? "");
-    return c.html(page("reset-password", { redirect: "", google: false, token }));
+    return render(c, "reset-password", { ...common(c, ""), google: false, token });
   });
+  // Invitation link: name and email prefilled; the token goes with the sign-up request.
+  app.get("/invite", async (c) => {
+    c.header("referrer-policy", "no-referrer");
+    const token = c.req.query("token") ?? "";
+    const invite = await inviteForToken(deps.access(c.env), token);
+    if (!invite) return errorPage(c, "invite_invalid", 410);
+    return render(c, "invite", {
+      ...common(c, ""),
+      token,
+      email: invite.email,
+      name: invite.name ?? "",
+    });
+  });
+  // "Check your email" after sign-up, with resend.
+  app.get("/check-email", (c) => {
+    const next = safeRedirect(c.env, c.req.query("continue"), home(c.env));
+    const email = (c.req.query("email") ?? "").slice(0, 254);
+    return render(c, "check-email", { ...common(c, next), email });
+  });
+  app.get("/error", (c) => errorPage(c, c.req.query("error") ?? ""));
   // OIDC consent. First-party clients skip it; a client registered without skip_consent lands here.
   app.get("/consent", (c) => {
     if (!oidcEnabled(c.env)) return c.notFound();
-    c.header("cache-control", "no-store");
-    return c.html(
-      page("consent", { redirect: "", google: false, client: c.req.query("client_id") ?? "" }),
-    );
+    return render(c, "consent", { ...common(c, ""), google: false, client: c.req.query("client_id") ?? "" });
   });
+  const NOTICES: Record<string, string> = {
+    verified: "Thanks, your email is confirmed.",
+    "email-changed": "Your email address has been changed and confirmed.",
+    linked: "Google is now connected to your account.",
+    welcome: "Welcome to LifeSmart! Your account is ready.",
+  };
   app.get("/", async (c) => {
-    const session = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
+    const error = c.req.query("error");
+    if (error) return errorPage(c, error);
+    const session = await deps
+      .auth(c.env)
+      .api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
     if (!session) return c.redirect("/sign-in");
-    c.header("cache-control", "no-store");
-    return c.html(
-      page("account", {
-        redirect: "",
-        google: false,
-        email: session.user.email,
-        emailVerified: session.user.emailVerified,
-        mail: emailEnabled(c.env),
-      }),
-    );
+    const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
+    const user = session.user as typeof session.user & { role?: string | null; banned?: boolean | null };
+    return render(c, "account", {
+      ...common(c, ""),
+      email: user.email,
+      name: user.name,
+      emailVerified: user.emailVerified,
+      isAdmin: isAdmin(user),
+      ...(notice ? { notice: NOTICES[notice] } : {}),
+    });
   });
-  app.get("/assets/accounts.js", (c) => {
+  app.get("/admin", async (c) => {
+    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
+    if (!user) return c.redirect("/sign-in?redirect=%2Fadmin");
+    if (!isAdmin(user)) {
+      return render(
+        c,
+        "error",
+        {
+          ...common(c, ""),
+          errorTitle: "Staff only",
+          errorBody: "The admin area is only for LifeSmart staff.",
+          errorAction: { label: "Your account", href: "/" },
+        },
+        403,
+      );
+    }
+    return render(c, "admin", { ...common(c, ""), google: false });
+  });
+  const script = (body: string) => (c: Context<AppEnv>) => {
     c.header("content-type", "text/javascript; charset=utf-8");
     c.header("cache-control", "public, max-age=300");
-    return c.body(CLIENT_JS);
+    return c.body(body);
+  };
+  app.get("/assets/accounts.js", script(ACCOUNT_JS));
+  app.get("/assets/admin.js", script(ADMIN_JS));
+  app.get("/assets/fonts/:name", (c) => {
+    const bytes = fontBytes(c.req.param("name"));
+    if (!bytes) return c.notFound();
+    c.header("content-type", "font/woff2");
+    c.header("cache-control", "public, max-age=31536000, immutable");
+    return c.body(bytes as unknown as ArrayBuffer);
   });
 
   return app;

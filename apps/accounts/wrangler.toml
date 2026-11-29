@@ -23,6 +23,11 @@ LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
 OIDC_PROVIDER_ENABLED = "true"
 # Verification / password-reset sender (needs the RESEND_API_KEY secret; off without it).
 EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
+# Who may create an account: "invite" (an invite link, or an email domain on the allowlist,
+# managed at /admin or with npm run sso:invite / sso:domains) or "open" (anyone).
+SIGNUP_MODE = "invite"
+# Linked from the sign-up consent checkbox. Add TERMS_URL once the site has a terms page.
+PRIVACY_URL = "https://lifesmartfinance.com/privacy"
 
 [env.staging]
 name = "lifesmart-accounts-staging"
@@ -43,3 +48,8 @@ LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
 LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
 OIDC_PROVIDER_ENABLED = "true"
 EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
+# Who may create an account: "invite" (an invite link, or an email domain on the allowlist,
+# managed at /admin or with npm run sso:invite / sso:domains) or "open" (anyone).
+SIGNUP_MODE = "invite"
+# Linked from the sign-up consent checkbox. Add TERMS_URL once the site has a terms page.
+PRIVACY_URL = "https://lifesmartfinance.com/privacy"

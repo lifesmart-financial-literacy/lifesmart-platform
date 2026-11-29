@@ -3,8 +3,11 @@ import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { jwt } from "better-auth/plugins";
+import { admin, jwt } from "better-auth/plugins";
+import { APIError } from "better-auth/api";
 import { oauthProvider } from "@better-auth/oauth-provider";
+import type { AccessStore } from "./access";
+import { INVITE_HEADER, neonAccessStore, normalizeEmail, signupDecision } from "./access";
 import type { Env } from "./env";
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
@@ -42,6 +45,7 @@ export function neonDatabase(env: Env): Database {
 export interface AuthDeps {
   database?: Database;
   links?: LinkStore;
+  access?: AccessStore;
   fetch?: typeof fetch;
   /** Tests turn this off; the limiter is per-isolate memory and shared across test cases. */
   rateLimit?: boolean;
@@ -50,6 +54,7 @@ export interface AuthDeps {
 export function createAuth(env: Env, deps: AuthDeps = {}) {
   const database = deps.database ?? neonDatabase(env);
   const links = deps.links ?? neonLinkStore(env);
+  const access = deps.access ?? neonAccessStore(env);
   const fetchImpl = deps.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const domain = (env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
   const google =
@@ -57,6 +62,14 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
       : undefined;
   const oidc = oidcEnabled(env);
+  // Roles and disabled ("banned") accounts. Its HTTP endpoints are blocked in app.ts; the
+  // admin area calls auth.api.* server-side so every action is checked and audit-logged.
+  const adminPlugin = admin({
+    defaultRole: "user",
+    adminRoles: ["admin"],
+    bannedUserMessage:
+      "This LifeSmart account has been disabled. Contact LifeSmart if you think this is a mistake.",
+  });
   const mail = emailEnabled(env);
 
   return betterAuth({
@@ -99,14 +112,20 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             sendOnSignUp: true,
             autoSignInAfterVerification: true,
             expiresIn: 60 * 60 * 24,
-            sendVerificationEmail: async ({
-              user,
-              url,
-            }: {
-              user: { email: string };
-              url: string;
-            }) =>
-              sendMail(
+            sendVerificationEmail: async (
+              {
+                user,
+                url,
+              }: {
+                user: { email: string; emailVerified?: boolean };
+                url: string;
+              },
+              request?: Request,
+            ) => {
+              // Invited sign-ups are confirmed by the invite link already: no second email.
+              // (Change-email links also arrive here with a verified user, so check the route.)
+              if (user.emailVerified && request?.url.includes("/sign-up/email")) return;
+              await sendMail(
                 env,
                 {
                   to: user.email,
@@ -116,11 +135,56 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                   action: { label: "Confirm email", url },
                 },
                 fetchImpl,
-              ),
+              );
+            },
           },
         }
       : {}),
     ...(google ? { socialProviders: google } : {}),
+    user: {
+      // New address must be confirmed (link sent to it) before it replaces the old one.
+      changeEmail: { enabled: mail },
+      deleteUser: { enabled: true },
+    },
+    // Errors from Google sign-in etc. land on our friendly page (/error?error=CODE).
+    onAPIError: { errorURL: new URL("/error", env.ACCOUNTS_URL).toString() },
+    databaseHooks: {
+      user: {
+        create: {
+          // Restricted sign-up: the one place every new account passes through.
+          before: async (user, ctx) => {
+            const headers = ctx?.headers ?? ctx?.request?.headers;
+            const decision = await signupDecision(access, env, {
+              email: user.email,
+              path: ctx?.path,
+              inviteToken: headers?.get(INVITE_HEADER) ?? null,
+            });
+            if (!decision.ok) {
+              throw new APIError("FORBIDDEN", {
+                code: decision.code,
+                message:
+                  decision.code === "INVITE_INVALID"
+                    ? "This invitation link has expired or was already used."
+                    : "LifeSmart accounts are by invitation only.",
+              });
+            }
+            return decision.emailVerified
+              ? { data: { ...user, emailVerified: true } }
+              : { data: user };
+          },
+          after: async (user, ctx) => {
+            await access.acceptInvites(normalizeEmail(user.email), user.id);
+            await access.audit({
+              actorId: user.id,
+              actorEmail: user.email,
+              action: "account.created",
+              target: user.id,
+              detail: { via: ctx?.path ?? "unknown" },
+            });
+          },
+        },
+      },
+    },
     account: {
       accountLinking: { enabled: true, trustedProviders: ["google"] },
     },
@@ -145,6 +209,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       ? {
           disabledPaths: ["/token"],
           plugins: [
+            adminPlugin,
             jwt({ disableSettingJwtHeader: true }),
             oauthProvider({
               loginPage: "/sign-in",
@@ -165,7 +230,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             }),
           ],
         }
-      : {}),
+      : { plugins: [adminPlugin] }),
   });
 }
 

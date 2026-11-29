@@ -12,6 +12,10 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 | Route                                   | What it does                                                                                    |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `GET /sign-in`, `/sign-up`, `/sign-out` | Pages. `?redirect=` must be on a trusted origin (`*.lifesmartfinance.com`), otherwise ignored.  |
+| `GET /`, `/invite`, `/check-email`      | Account page; invite acceptance (`?token=`); "check your email" with resend.                    |
+| `GET /forgot-password`, `/error`        | Password reset request; friendly errors (`?error=invite_required`, expired links, …).           |
+| `GET /admin`, `/api/admin/*`            | Staff-only admin area (role `admin`): invites, users, allowed domains, audit log.               |
+| `GET /api/me/apps`                      | The LifeSmart apps linked to the signed-in account (account page).                              |
 | `/api/auth/*`                           | Better Auth (email + password, Google when configured, sign-out). Rate limited, origin checked. |
 | `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps. |
 | `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working. |
@@ -28,6 +32,13 @@ account is created with that password and linked to their Firebase uid (`firebas
 `/api/firebase-token` then signs them into Home's Firestore as the same uid, so their data and
 the existing Firestore rules are untouched. Firebase users with a verified email (e.g. Google)
 are matched by email only when the LifeSmart account's email is verified too.
+
+## Who can sign up
+
+Invite only (`SIGNUP_MODE = "invite"`): new accounts need an invite link or an allowlisted email
+domain; existing users and legacy Home users are unaffected. Staff manage invites, users and
+domains at `/admin` or with `npm run sso:invite` and friends. See
+[`docs/accounts-access.md`](../../docs/accounts-access.md).
 
 ## Email (verification and password reset)
 
