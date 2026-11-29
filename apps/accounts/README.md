@@ -54,6 +54,9 @@ DATABASE_URL=... node scripts/oidc-client.mjs --id buzzer --name Buzzer \
 
 The secret is written only to `--out` (hand it to the app's secret store, then delete the file).
 
+**Adding a new app?** Use `npm run sso:add-client` (also `sso:list-clients`, `sso:remove-client`,
+`sso:firebase-projects`) and follow [`docs/add-sso-to-an-app.md`](../../docs/add-sso-to-an-app.md).
+
 ## Develop
 
 ```sh

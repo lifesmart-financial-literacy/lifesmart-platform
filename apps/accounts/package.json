@@ -14,7 +14,11 @@
     "test": "vitest run",
     "build": "wrangler deploy --dry-run --outdir dist",
     "deploy:staging": "wrangler deploy --env staging",
-    "db:migrate": "node scripts/migrate.mjs"
+    "db:migrate": "node scripts/migrate.mjs",
+    "sso:add-client": "node scripts/sso-clients.mjs add",
+    "sso:list-clients": "node scripts/sso-clients.mjs list",
+    "sso:remove-client": "node scripts/sso-clients.mjs remove",
+    "sso:firebase-projects": "node scripts/sso-clients.mjs firebase"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.29",
