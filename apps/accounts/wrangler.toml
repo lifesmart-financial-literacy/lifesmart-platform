@@ -20,7 +20,7 @@ LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
 # Public web API key of the legacy project (the same value Home ships in its bundle).
 LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
 # OIDC provider for apps on other domains (Buzzer). Needs migrations/0002_oidc.sql.
-OIDC_PROVIDER_ENABLED = "false"
+OIDC_PROVIDER_ENABLED = "true"
 # Verification / password-reset sender (needs the RESEND_API_KEY secret; off without it).
 EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 
