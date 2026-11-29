@@ -1,0 +1,127 @@
+# Secrets
+
+This page lists **names and locations only**. Never commit values, never
+paste them into tickets or docs, and never print them in logs.
+
+## Accounts Worker
+
+Cloudflare secrets (`wrangler secret put [--env staging] NAME`):
+
+- `DATABASE_URL`
+- `BETTER_AUTH_SECRET`
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (optional until Google SSO on accounts is enabled)
+- `RESEND_API_KEY`
+- `FIREBASE_SERVICE_ACCOUNTS` (JSON for the Firebase projects the bridge signs tokens for: staging `{home, investing-staging}`, production `{home, investing-tool}`)
+
+GitHub (lifesmart-platform `staging` environment, for the accounts staging
+workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID`, `ACCOUNTS_DATABASE_URL`,
+`ACCOUNTS_BETTER_AUTH_SECRET`, optional `ACCOUNTS_GOOGLE_CLIENT_ID`,
+`ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
+
+Local: `apps/accounts/.dev.vars` (from `.dev.vars.example`).
+
+`LEGACY_FIREBASE_WEB_API_KEY` is a **public** Firebase web API key stored as
+a wrangler *var* (the same class of value Home ships in its client bundle).
+It is not a service-account key.
+
+## LifeSmart.live (Buzzer)
+
+Cloudflare secrets per `staging` / `production` env, names from
+`apps/api/.dev.vars.example`:
+
+- `DATABASE_URL`, `STAFF_DATABASE_URL`
+- `BETTER_AUTH_SECRET`, optional `BETTER_AUTH_API_KEY`
+- `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`
+- `STAFF_REVIEW_TOKEN`
+- `ANALYTICS_CONTINUITY_HMAC_SECRET`
+- `TEACHER_SOCKET_PRIVATE_KEY` (public half may also be set)
+- `LIFESMART_SSO_CLIENT_ID`, `LIFESMART_SSO_CLIENT_SECRET`
+
+Local: `apps/api/.dev.vars`. `npm run keys:generate` fills empty key fields.
+`BETTER_AUTH_URL` is not a secret (site URL).
+
+GitHub secrets include `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+`DATABASE_URL`, `PRODUCTION_DATABASE_URL`, `PRODUCTION_MIGRATE_DATABASE_URL`,
+`RESEND_API_KEY`, `CI_DATABASE_URL`, and a leftover `SENTRY_DSN` (**TODO**:
+Sentry was removed — see Buzzer ADR 0016; consider deleting the stale
+secret). Variable: `GA_MEASUREMENT_ID`.
+
+## Financial Quiz
+
+- Cloudflare secret: `FIREBASE_SERVICE_ACCOUNT` (per Worker env).
+- Build-time web config: GitHub **variables** named
+  `VUE_APP_FIREBASE_*` (production) and `STAGING_VUE_APP_FIREBASE_*`
+  (staging), plus `GA_MEASUREMENT_ID`. These are client values; still do
+  not copy them into docs casually.
+- GitHub secret: `CLOUDFLARE_API_TOKEN`.
+- Local: `.env` / `.env.staging` from `.env.example`.
+  `FIREBASE_ADMIN_SDK_PATH` points at a git-ignored service-account file
+  (`*-service-account*.json`).
+- No extra LifeSmart SSO secrets (the bridge uses the accounts cookie plus
+  `FIREBASE_SERVICE_ACCOUNTS` on the accounts Worker).
+
+## Net Worth Tool
+
+API Cloudflare secrets / `apps/api/.dev.vars`, names include:
+
+- `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `DATABASE_URL_READONLY`
+- `ENCRYPTION_SECRET`, `BETTER_AUTH_SECRET`
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+- `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_FROM_ADDRESS`
+- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
+- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_R2_ACCESS_KEY_ID`,
+  `CLOUDFLARE_R2_SECRET_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_HOSTNAME`
+- Bunny keys (`BUNNY_*`) when that storage path is used
+- `LIFESMART_SSO_CLIENT_ID`, `LIFESMART_SSO_CLIENT_SECRET`
+
+GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable
+`GA_MEASUREMENT_ID`. Local root `.env.example` and `apps/web/.env.example`
+(`VITE_API_URL`).
+
+## SPZero
+
+- Cloudflare secrets / `website/.dev.vars`: `POSTGRES_URL`,
+  `JWT_SECRET_KEY`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`,
+  `LIFESMART_SSO_CLIENT_ID`, `LIFESMART_SSO_CLIENT_SECRET`,
+  plus `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` for some scripts.
+- `VITE_CLOUDFLARE_R2_BUCKET_URL` is a public asset base URL.
+- GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variables
+  `GA_MEASUREMENT_ID`, `ANALYTICS_AUDIENCE`.
+
+## Home
+
+- GitHub secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the
+  Firebase web config still named `REACT_APP_FIREBASE_*` (the CI workflow
+  maps them to `VITE_FIREBASE_*`).
+- GitHub variables: `GA_MEASUREMENT_ID`, `SSO_ENABLED`, `ACCOUNTS_URL`,
+  `SSO_FIREBASE_PROJECT`.
+- Local: `.env` from `.env.example`. Optional `VITE_CF_BEACON_TOKEN`.
+
+## Marketing site
+
+- Cloudflare secrets per env: `RESEND_API_KEY`, `CONTACT_TO_EMAIL`,
+  `RESEND_FROM_EMAIL`, and Turnstile names (`TURNSTILE_SECRET_KEY`,
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_HOSTNAMES`) even though
+  `TURNSTILE_ENABLED` is currently `"false"`.
+- GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable
+  `GA_MEASUREMENT_ID`.
+- Local: `.dev.vars` from `.dev.vars.example`.
+
+## Life Balance and calculator
+
+- No Cloudflare secrets in GitHub for Life Balance (**TODO**: if Pages is
+  connected via the dashboard, credentials live there, not in the repo).
+- Calculator GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`;
+  variable `GA_MEASUREMENT_ID`. Optional local `VITE_CF_BEACON_TOKEN`.
+
+## Shared rules
+
+- Use `wrangler secret put NAME [--env ENV]` for Worker secrets. Some apps
+  have a helper (Net Worth: `npm run cf:secrets`).
+- Put the accounts or Neon URL in a file **outside** the repo when running
+  `sso:add-client --database-url-file`, then delete any `--out` client
+  file after putting the secret.
+- The GitHub token used by Actions historically could not manage the
+  `lifesmart.live` zone; prefer a desktop login for Buzzer deploys until
+  that is fixed.

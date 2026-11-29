@@ -1,0 +1,130 @@
+# Auth and SSO
+
+Design: [ADR 0001 — single sign-on](../adr/0001-single-sign-on.md).
+How to add an app: [Add SSO to an app](../add-sso-to-an-app.md).
+Accounts service: [apps/accounts/README.md](../../apps/accounts/README.md).
+
+**Standing rule:** every app keeps its existing login. LifeSmart SSO is
+additive, behind a per-app flag, and reversible.
+
+## Accounts service
+
+People sign up or sign in at
+[accounts.lifesmartfinance.com](https://accounts.lifesmartfinance.com)
+(staging: [staging-accounts.lifesmartfinance.com](https://staging-accounts.lifesmartfinance.com)).
+
+It is a Cloudflare Worker running Better Auth on Neon. It stores users,
+sessions, linked logins, email-confirmation tokens, registered OIDC clients
+(`oauth_client`), and which Firebase uid each person has in each Firebase
+project (`firebase_link`). Passwords and client secrets are stored only as
+hashes.
+
+The session cookie is `HttpOnly; Secure; SameSite=Lax; Domain=lifesmartfinance.com`.
+Production uses prefix `lifesmart`; staging uses `lifesmart-staging`, so a
+staging sign-in never overwrites the production cookie.
+
+Useful routes: `/sign-in`, `/sign-up`, `/sign-out`, `/forgot-password`,
+`/reset-password`, `/api/session`, `/api/firebase-token`, `/api/health`,
+and `/api/auth/*` (Better Auth, including the OIDC provider).
+
+Sign-in itself does not require a confirmed email (so existing users are not
+locked out). Linking to an existing app account does.
+
+**Google sign-in on the accounts site** needs these authorised redirect URIs
+on the Google OAuth client:
+
+- `https://accounts.lifesmartfinance.com/api/auth/callback/google`
+- `https://staging-accounts.lifesmartfinance.com/api/auth/callback/google`
+
+Until those are added, email sign-in works and Google sign-up/sign-in on
+accounts will not. New apps never need a Google change; only accounts does.
+
+Invite-only sign-up and an accounts admin area are being added separately
+and are not documented as live behaviour until that work lands.
+
+## Two integration patterns
+
+| Pattern | Used by | How it works |
+| ------- | ------- | ------------ |
+| **OIDC** (“Sign in with your LifeSmart account”) | Buzzer, Net Worth Tool, SPZero | The app redirects to accounts, gets a one-time code, and swaps it (client id + secret) for the person's name and email. The app then signs them into its **own** account system |
+| **Firebase custom-token bridge** | Home, Financial Quiz | The app is on `*.lifesmartfinance.com`, so it can read the shared cookie. It calls `POST /api/firebase-token` and signs in with `signInWithCustomToken`. Firestore and its rules do not change |
+
+OIDC issuer:
+
+- Production: `https://accounts.lifesmartfinance.com/api/auth`
+- Staging: `https://staging-accounts.lifesmartfinance.com/api/auth`
+
+Discovery: `<issuer>/.well-known/openid-configuration`.
+Scopes: `openid profile email` (accounts also offers `offline_access`).
+
+## Linking and safeguards
+
+A LifeSmart user is matched to an existing app account **by email**, and only
+when the email is confirmed on both sides. Otherwise a new normal user is
+created, or an unconfirmed local account sees “account not linked” and keeps
+the old login. This stops someone taking over an account by signing up with
+someone else's address.
+
+Admin access is never granted through SSO in any app.
+
+App-specific gates still apply after SSO:
+
+- **Buzzer** — the person must already be on the teacher access list (`/staff`).
+- **Financial Quiz** — non-admin users only see games they have been granted
+  in the admin console.
+- **SPZero** — SSO users get the ordinary user role, not admin.
+
+## Flags (one switch per app and environment)
+
+| App | Flag | Where | Staging | Production |
+| --- | ---- | ----- | ------- | ---------- |
+| Accounts | `OIDC_PROVIDER_ENABLED` | wrangler vars | `"true"` | `"true"` |
+| Buzzer | `LIFESMART_SSO_ENABLED` | wrangler vars (`apps/api/wrangler.toml`) | `"true"` | `"true"` (top-level default is `"false"`; the named envs turn it on) |
+| Net Worth | `LIFESMART_SSO_ENABLED` | `apps/api/wrangler.{staging,production}.toml` | `"true"` | `"true"` |
+| SPZero | `LIFESMART_SSO_ENABLED` | `website/wrangler.jsonc` | `"true"` | `"true"` |
+| Financial Quiz | `LIFESMART_SSO_ENABLED` | `wrangler.toml` | `"true"` | File default is **`"false"`**. Production is currently turned on at deploy time with `--var LIFESMART_SSO_ENABLED:true`. A plain `wrangler deploy --env=` without that var will hide the button |
+| Home | `VITE_SSO_ENABLED`, `VITE_ACCOUNTS_URL`, `VITE_SSO_FIREBASE_PROJECT` | Build-time (`.env` / GitHub vars `SSO_ENABLED`, `ACCOUNTS_URL`, `SSO_FIREBASE_PROJECT`) | Use `VITE_ACCOUNTS_URL=staging` and serve from a `*.lifesmartfinance.com` host | Repo vars currently `SSO_ENABLED=true`, `ACCOUNTS_URL=production`, `SSO_FIREBASE_PROJECT=lifesmart-home`. Home must be rebuilt to change this |
+
+OIDC apps also have wrangler vars `LIFESMART_SSO_ISSUER` and secrets
+`LIFESMART_SSO_CLIENT_ID` / `LIFESMART_SSO_CLIENT_SECRET`.
+
+Home escape hatch during rollout: `?legacy=1` on a Home URL uses the old
+Firebase login for that tab (`?legacy=0` to undo).
+
+To switch SSO off for one app: set its flag to `"false"` and redeploy (Home:
+rebuild). The button disappears and existing logins are unchanged. For an
+emergency stop at the source, from `apps/accounts`:
+
+```sh
+npm run sso:remove-client -- --env production --app <app> --disable --yes
+```
+
+## Adding a new app
+
+From `apps/accounts`:
+
+```powershell
+npm run sso:add-client -- --env staging --app myapp --name "My App" `
+  --origin https://myapp-staging.lifesmartfinance.com --database-url-file $HOME\accounts-staging-url.txt
+```
+
+Companion commands: `sso:list-clients`, `sso:remove-client` (optional
+`--disable`), `sso:firebase-projects`. The generated secret is written only
+to an `--out` file (never printed) and must be stored as a Cloudflare secret,
+then the file deleted. Full checklist: [add-sso-to-an-app.md](../add-sso-to-an-app.md).
+
+OIDC callback path for Better Auth apps is
+`<origin>/api/auth/callback/lifesmart`.
+Buzzer's production callback is
+`https://lifesmart.live/api/auth/oauth2/callback/lifesmart`.
+
+## How people get an account today
+
+There is no “invite this person” button yet. A person:
+
+1. Signs up at accounts.lifesmartfinance.com with email and password (Google
+   once the redirect URIs are in place).
+2. Confirms their email from the Resend message.
+3. In an app, presses “Continue with your LifeSmart account”.
+
+Teachers still need Buzzer access and Financial Quiz game grants as above.
