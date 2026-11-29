@@ -35,8 +35,7 @@ import { lifesmartTailwind3Preset } from "@lifesmart-financial-literacy/tokens/t
 export default { presets: [lifesmartTailwind3Preset] /* ... */ };
 ```
 
-Everything is under `theme.extend` and classroom colours are prefixed, so adding the preset
-changes nothing visually until a class uses it (Buzzer's own `primary`, `accent`, `fg` ...
+Everything is under `theme.extend`, classroom colours are prefixed, and brand families that share a name with a Tailwind default palette (`blue`, `green`, `teal`, `violet`, `cyan`, `pink`) are exposed as `ls-blue`, `ls-green-600` ... so `bg-blue-500` keeps working. Adding the preset changes nothing visually until a class uses it (Buzzer's own `primary`, `accent`, `fg` ...
 keep working).
 
 **Plain CSS** (Lifebalance, anything else):
