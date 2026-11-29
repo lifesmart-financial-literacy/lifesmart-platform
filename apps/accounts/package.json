@@ -17,6 +17,7 @@
     "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
+    "@better-auth/oauth-provider": "^1.7.29",
     "@neondatabase/serverless": "^1.0.2",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",

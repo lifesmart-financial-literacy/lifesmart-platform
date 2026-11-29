@@ -1,12 +1,14 @@
 // Server-rendered pages for accounts.lifesmartfinance.com. Deliberately tiny: no
 // framework, one external script (CSP script-src 'self'), LifeSmart colours inline.
 
-type Kind = "sign-in" | "sign-up" | "sign-out" | "account";
+type Kind = "sign-in" | "sign-up" | "sign-out" | "account" | "consent";
 
 export interface PageOptions {
   redirect: string;
   google: boolean;
   email?: string;
+  /** OIDC client id shown on the consent page. */
+  client?: string;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -16,6 +18,7 @@ const TITLES: Record<Kind, string> = {
   "sign-up": "Create your LifeSmart account",
   "sign-out": "Signing you out",
   account: "Your LifeSmart account",
+  consent: "Allow access to your LifeSmart account?",
 };
 
 export function page(kind: Kind, opts: PageOptions): string {
@@ -39,6 +42,11 @@ export function page(kind: Kind, opts: PageOptions): string {
           : `New to LifeSmart? <a href="/sign-up${esc(redirectQs)}">Create an account</a>`
       }</p>
       <p class="hint">One account for every LifeSmart tool. Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
+  } else if (kind === "consent") {
+    main = `<p>The app <strong>${esc(opts.client ?? "")}</strong> wants to sign you in with your LifeSmart account and see your name and email.</p>
+      <button id="consent-allow" type="button">Allow</button>
+      <button id="consent-deny" type="button" class="secondary">Cancel</button>
+      <p id="error" role="alert" hidden></p>`;
   } else if (kind === "sign-out") {
     main = `<p id="sign-out" data-mode="sign-out">Signing you out of every LifeSmart tool…</p>`;
   } else {
@@ -91,6 +99,36 @@ export const CLIENT_JS = `"use strict";
   var form = document.getElementById("auth-form");
   var errorEl = document.getElementById("error");
 
+  // OIDC: when /api/auth/oauth2/authorize sent the user here, the page query carries a
+  // signed authorization request. Pass it back on sign-in so Better Auth continues the flow.
+  function signedOAuthQuery() {
+    var params = new URLSearchParams(window.location.search);
+    if (!params.has("sig")) return "";
+    var names = params.getAll("ba_param");
+    if (!names.length) return "";
+    var out = new URLSearchParams();
+    params.forEach(function (value, key) {
+      if (key === "sig" || key === "ba_param" || names.indexOf(key) !== -1) out.append(key, value);
+    });
+    return out.toString();
+  }
+  var oauthQuery = signedOAuthQuery();
+  function withOAuth(body) {
+    if (oauthQuery) body.oauth_query = oauthQuery;
+    return body;
+  }
+  function follow(res) {
+    return res.json().catch(function () { return null; }).then(function (data) {
+      window.location.assign(data && data.url && (data.redirect || oauthQuery) ? data.url : redirect);
+    });
+  }
+  if (oauthQuery) {
+    // Keep the authorization request when switching between sign-in and sign-up.
+    Array.prototype.forEach.call(document.querySelectorAll(".switch a"), function (a) {
+      a.setAttribute("href", a.getAttribute("href").split("?")[0] + window.location.search);
+    });
+  }
+
   function post(path, body) {
     return fetch(path, {
       method: "POST",
@@ -127,10 +165,10 @@ export const CLIENT_JS = `"use strict";
       var button = form.querySelector("button[type=submit]");
       button.disabled = true;
       var req = mode === "sign-up"
-        ? post("/api/auth/sign-up/email", { email: email, password: password, name: name || email.split("@")[0] })
-        : post("/api/auth/sign-in/email", { email: email, password: password });
+        ? post("/api/auth/sign-up/email", withOAuth({ email: email, password: password, name: name || email.split("@")[0] }))
+        : post("/api/auth/sign-in/email", withOAuth({ email: email, password: password }));
       req.then(function (res) {
-        if (res.ok) { window.location.assign(redirect); return; }
+        if (res.ok) return follow(res);
         return res.json().catch(function () { return null; }).then(function (data) {
           showError(messageFor(res, data));
           button.disabled = false;
@@ -146,7 +184,7 @@ export const CLIENT_JS = `"use strict";
   if (google) {
     google.addEventListener("click", function () {
       google.disabled = true;
-      post("/api/auth/sign-in/social", { provider: "google", callbackURL: redirect })
+      post("/api/auth/sign-in/social", withOAuth({ provider: "google", callbackURL: redirect }))
         .then(function (res) { return res.json(); })
         .then(function (data) {
           if (data && data.url) window.location.assign(data.url);
@@ -155,6 +193,21 @@ export const CLIENT_JS = `"use strict";
         .catch(function () { google.disabled = false; showError("Google sign-in is unavailable right now."); });
     });
   }
+
+  function consent(accept) {
+    post("/api/auth/oauth2/consent", { accept: accept, oauth_query: oauthQuery })
+      .then(function (res) { return res.json().catch(function () { return null; }); })
+      .then(function (data) {
+        var url = data && (data.url || data.redirect_uri || data.redirectURI);
+        if (url) window.location.assign(url);
+        else showError("Something went wrong. Please try again.");
+      })
+      .catch(function () { showError("Network error. Check your connection and try again."); });
+  }
+  var allow = document.getElementById("consent-allow");
+  var deny = document.getElementById("consent-deny");
+  if (allow) allow.addEventListener("click", function () { consent(true); });
+  if (deny) deny.addEventListener("click", function () { consent(false); });
 
   if (document.getElementById("sign-out")) {
     post("/api/auth/sign-out").finally(function () { window.location.assign(redirect); });
