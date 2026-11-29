@@ -10,7 +10,12 @@ import type { Auth } from "./auth";
 import { createAuth, oidcEnabled } from "./auth";
 import { emailEnabled } from "./email";
 import type { Env } from "./env";
-import { createCustomToken, lookupUidByEmail, serviceAccounts } from "./firebase/serviceAccount";
+import {
+  createCustomToken,
+  createFirebaseUser,
+  lookupUidByEmail,
+  serviceAccounts,
+} from "./firebase/serviceAccount";
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { isTrustedOrigin, safeRedirect } from "./origins";
@@ -115,7 +120,25 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!uid && user.emailVerified) {
       // Verified email (e.g. Google): adopt the existing Firebase account for that email.
       const existing = await lookupUidByEmail(sa, user.email, deps.fetch);
-      if (existing) uid = await links.put(user.id, projectId, existing);
+      if (existing) {
+        uid = await links.put(user.id, projectId, existing);
+      } else {
+        // No Firebase user for this email yet: create one that carries the verified email
+        // (Firestore rules may read request.auth.token.email). Best effort: on failure the
+        // custom token still works, it just signs in an email-less user as before.
+        try {
+          await createFirebaseUser(
+            sa,
+            { localId: user.id, email: user.email, displayName: user.name },
+            deps.fetch,
+          );
+        } catch (error) {
+          console.error("firebase user create failed", {
+            projectId,
+            message: error instanceof Error ? error.message : "unknown",
+          });
+        }
+      }
     }
     if (!uid) uid = await links.put(user.id, projectId, user.id);
 
