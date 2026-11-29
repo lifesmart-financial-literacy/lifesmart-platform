@@ -1,0 +1,73 @@
+# CI/CD, deploys and Dependabot
+
+## Current operating mode (November 2026)
+
+GitHub Actions is **blocked by a billing / spending-limit error**. Until that
+is fixed:
+
+- Do not rely on Actions to test, deploy or publish.
+- **Deploy from the desktop** with a logged-in Wrangler
+  (`npx wrangler login`, or `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`
+  in the environment). The token used by GitHub historically lacked the
+  `lifesmart.live` zone; desktop login uses the LifeSmart Cloudflare account.
+- **Do not cut new release versions or tags** until asked. Several production
+  deploy scripts normally only accept `vX.Y.Z` tags (notably Financial Quiz
+  `npm run deploy:prod`). In this period, production is deployed by building
+  `master` (or `main`) and running `wrangler deploy` by hand.
+
+When Actions is unblocked, the workflows listed in each repo will apply
+again. Reusable workflows live in this repo: see
+[reusable-workflows.md](../reusable-workflows.md).
+
+## Typical deploy commands (desktop)
+
+Always work from a clean checkout of the latest default branch. Prefer each
+repo's npm script so the right wrangler env and build flags are used.
+
+| App | Staging | Production |
+| --- | ------- | ---------- |
+| Accounts | `cd apps/accounts && npm run deploy:staging` | `cd apps/accounts && npx wrangler deploy` (default env) |
+| LifeSmart.live | `npm run deploy:staging` (or `deploy:staging:full`) | `npm run deploy:prod` (or `deploy:prod:full`) |
+| Financial Quiz | `npm run deploy:staging`. Also `npm run firebase:deploy:staging` for rules/indexes | Build with production Firebase / GA vars, then `npx wrangler deploy --env= --var LIFESMART_SSO_ENABLED:true`. `npm run deploy:prod` only accepts tags, so do not use it while tags are paused. Also `npm run firebase:deploy:prod` |
+| Net Worth | `npm run deploy:staging` (web + API) | `npm run deploy:production` |
+| SPZero | `cd website && npm run deploy:staging` | `cd website && npm run deploy:production` |
+| Marketing | `npm run cf:deploy:staging` | `npm run cf:deploy` |
+| Home | **TODO**: confirm the intended staging Pages deploy. Production: build with the production `VITE_*` flags, then `npm run deploy` (`wrangler pages deploy build --project-name=lifesmart-home`). Pages may also auto-deploy from the dashboard Git integration — avoid double deploys |
+| Life Balance | No deploy script in the repo. **TODO**: confirm whether the Cloudflare Pages Git integration deploys `master` automatically |
+| Calculator | No separate staging. `npm run deploy` (`wrangler deploy`) |
+
+Home SSO flags are **build-time**. A wrangler-only Pages upload of an old
+`build/` folder will not pick up flag changes.
+
+## Rollbacks
+
+- Workers: from the app's wrangler directory,
+  `npx wrangler rollback <VERSION> [--env <env>]`.
+  Find `<VERSION>` with `npx wrangler deployments list [--env <env>]` or the
+  Cloudflare dashboard. Do not reuse a version id from an old chat message
+  without checking it is still the one you mean.
+- Pages (Home, Life Balance): roll back the deployment in the Cloudflare
+  dashboard (Workers & Pages → the project → Deployments).
+- Financial Quiz Firestore rules are deployed separately; rolling back the
+  Worker does not roll back rules. Redeploy the previous rules if needed.
+
+## Dependabot
+
+Each app has Dependabot plus an auto-merge workflow (many call the shared
+template in this repo).
+
+- **Patch and minor** updates are grouped and auto-merged once CI is green.
+- **Major** updates are not auto-merged. They should be labelled or left
+  ungrouped for a human (`needs-review`). Shared ignore rules hold majors
+  for framework packages such as `react`, `vue`, `next`, `vite`, `wrangler`,
+  `eslint` and `tailwindcss` — see `templates/github/dependabot.yml`.
+
+While Actions billing is blocked, auto-merge will not run; Dependabot PRs
+will pile up and still need a human for majors.
+
+## GitHub environments and variables
+
+Several repos use Actions **variables** (not secrets) for public config such
+as `GA_MEASUREMENT_ID` and Firebase *web* config names. Secret names are
+listed in [secrets](./secrets.md). Home also has `SSO_ENABLED`,
+`ACCOUNTS_URL` and `SSO_FIREBASE_PROJECT`.

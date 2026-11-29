@@ -1,7 +1,7 @@
 # accounts app (accounts.lifesmartfinance.com)
 
 The LifeSmart single sign-on service: one LifeSmart account for every tool on
-`*.lifesmartfinance.com`. Design and rollout: [`docs/adr/0001-single-sign-on.md`](../../docs/adr/0001-single-sign-on.md).
+`*.lifesmartfinance.com`. Design and rollout: [`docs/adr/0001-single-sign-on.md`](../../docs/adr/0001-single-sign-on.md). Suite infrastructure: [`docs/infrastructure/`](../../docs/infrastructure/README.md) and [`docs/LIFESMART-INFRASTRUCTURE.md`](../../docs/LIFESMART-INFRASTRUCTURE.md).
 
 Cloudflare Worker, [Hono](https://hono.dev), [Better Auth](https://better-auth.com) 1.7 on Neon
 (Drizzle adapter over the Neon HTTP driver). It is a standalone npm project, not part of the
