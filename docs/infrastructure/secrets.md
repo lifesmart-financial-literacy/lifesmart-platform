@@ -9,14 +9,14 @@ Cloudflare secrets (`wrangler secret put [--env staging] NAME`):
 
 - `DATABASE_URL`
 - `BETTER_AUTH_SECRET`
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (optional until Google SSO on accounts is enabled)
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (set on production and staging; the OAuth client is in GCP project `lifesmart-accounts` on `humzabutt1711@gmail.com`)
 - `RESEND_API_KEY`
 - `FIREBASE_SERVICE_ACCOUNTS` (JSON for the Firebase projects the bridge signs tokens for: staging `{home, investing-staging}`, production `{home, investing-tool}`)
 
 GitHub (lifesmart-platform `staging` environment, for the accounts staging
 workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,
 `CLOUDFLARE_ACCOUNT_ID`, `ACCOUNTS_DATABASE_URL`,
-`ACCOUNTS_BETTER_AUTH_SECRET`, optional `ACCOUNTS_GOOGLE_CLIENT_ID`,
+`ACCOUNTS_BETTER_AUTH_SECRET`, `ACCOUNTS_GOOGLE_CLIENT_ID`,
 `ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
 
 Local: `apps/accounts/.dev.vars` (from `.dev.vars.example`).
@@ -107,6 +107,14 @@ GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable
 - GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable
   `GA_MEASUREMENT_ID`.
 - Local: `.dev.vars` from `.dev.vars.example`.
+
+## Budget Tool
+
+- No Cloudflare secrets. Public GitHub variable `GA_MEASUREMENT_ID`
+  (`G-10SYDHT7VZ`), baked in at build time as `VITE_GA_MEASUREMENT_ID`.
+- Desktop Wrangler Pages deploys (Actions is billing-blocked): project
+  `lifesmart-budget` for production (`budget.lifesmartfinance.com`), project
+  `lifesmart-budget-staging` for staging (`staging-budget.lifesmartfinance.com`).
 
 ## Life Balance and calculator
 

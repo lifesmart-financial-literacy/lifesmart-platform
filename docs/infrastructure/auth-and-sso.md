@@ -30,14 +30,24 @@ and `/api/auth/*` (Better Auth, including the OIDC provider).
 Sign-in itself does not require a confirmed email (so existing users are not
 locked out). Linking to an existing app account does.
 
-**Google sign-in on the accounts site** needs these authorised redirect URIs
-on the Google OAuth client:
+**Google sign-in on the accounts site** uses one OAuth web client in GCP
+project `lifesmart-accounts`, currently owned by `humzabutt1711@gmail.com`
+(ownership can be moved later). Better Auth default scopes are `email`,
+`profile` and `openid`. The **Continue with Google** button appears when
+both Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set
+(they are, on production and staging).
+
+Authorised redirect URIs:
 
 - `https://accounts.lifesmartfinance.com/api/auth/callback/google`
 - `https://staging-accounts.lifesmartfinance.com/api/auth/callback/google`
+- `http://localhost:8787/api/auth/callback/google` (local `npm run dev`)
 
-Until those are added, email sign-in works and Google sign-up/sign-in on
-accounts will not. New apps never need a Google change; only accounts does.
+Authorised JavaScript origins: the same three origins without the path.
+
+New apps never need a Google change; only accounts does. An app's own
+existing “Sign in with Google” (Net Worth, or Firebase Google on Home,
+Financial Quiz and Balinca) keeps its own client.
 
 Invite-only sign-up and an accounts admin area are being added separately
 and are not documented as live behaviour until that work lands.
@@ -122,8 +132,8 @@ Buzzer's production callback is
 
 There is no “invite this person” button yet. A person:
 
-1. Signs up at accounts.lifesmartfinance.com with email and password (Google
-   once the redirect URIs are in place).
+1. Signs up at accounts.lifesmartfinance.com with email and password, or
+   Continue with Google.
 2. Confirms their email from the Resend message.
 3. In an app, presses “Continue with your LifeSmart account”.
 

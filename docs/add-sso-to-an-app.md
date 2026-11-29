@@ -104,9 +104,11 @@ shared `*.lifesmartfinance.com` session cookie and signs in with `signInWithCust
 - [ ] Repeat for **production** (`--env production --yes`), then turn the production flag on
 - [ ] Delete every `*-client.json` / key file you created
 - [ ] **Google:** nothing to add for a new app. Google sign-in happens on the accounts service,
-      whose redirect URIs are already registered:
+      whose OAuth web client lives in GCP project `lifesmart-accounts` (currently
+      on `humzabutt1711@gmail.com`). Redirect URIs already registered:
       `https://staging-accounts.lifesmartfinance.com/api/auth/callback/google` and
-      `https://accounts.lifesmartfinance.com/api/auth/callback/google`.
+      `https://accounts.lifesmartfinance.com/api/auth/callback/google`
+      (plus `http://localhost:8787/api/auth/callback/google` for local dev).
       (An app's own existing "Sign in with Google" keeps its own URIs.)
 
 **Switch it off:** set `LIFESMART_SSO_ENABLED="false"` for that app/env and redeploy (button and
