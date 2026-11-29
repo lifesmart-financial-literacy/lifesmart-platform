@@ -243,11 +243,21 @@ describe("Tailwind v3 preset", () => {
     const ext = lifesmartTailwind3Preset.theme.extend;
     expect(Object.keys(lifesmartTailwind3Preset.theme)).toEqual(["extend"]);
     expect(ext.colors.ink).toBe("#06081a");
+    expect(ext.colors["ls-green"]).toBe("#1fcb6a");
+    expect(ext.colors["ls-green-600"]).toBe("#27df79");
     expect(ext.colors["classroom-primary"]).toBe("#0e3a70");
     expect(ext.colors).not.toHaveProperty("primary");
     expect(ext.fontFamily.classroom).toEqual(["Outfit", "system-ui", "sans-serif"]);
     expect(ext.fontSize.hero?.[0]).toBe("clamp(2.75rem, 1.2rem + 5.2vw, 5rem)");
     expect(ext.transitionDuration).toEqual({ reveal: "650ms", leaderboard: "1800ms" });
+  });
+
+  it("never replaces a Tailwind default palette (blue, green, teal, violet, cyan, pink)", () => {
+    const colors = lifesmartTailwind3Preset.theme.extend.colors;
+    for (const family of ["blue", "green", "teal", "violet", "cyan", "pink"]) {
+      expect(Object.keys(colors).filter((k) => k === family || k.startsWith(`${family}-`))).toEqual([]);
+      expect(colors).toHaveProperty(`ls-${family}`);
+    }
   });
 
   it("does not override Tailwind's default sans stack", () => {
