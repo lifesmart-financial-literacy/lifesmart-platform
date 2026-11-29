@@ -137,4 +137,93 @@ describe("POST /api/firebase-token", () => {
     const body = (await res.json()) as { uid: string };
     expect(body.uid).toBe("fb-legacy-uid");
   });
+
+  describe("verified email", () => {
+    async function verifiedSession(
+      app: ReturnType<typeof makeApp>["app"],
+      db: Record<string, unknown[]>,
+    ) {
+      await app.request(
+        "/api/auth/sign-up/email",
+        json({ email: "v@example.com", password: "correct horse", name: "Vee" }),
+        env,
+      );
+      for (const u of db.user ?? []) (u as { emailVerified: boolean }).emailVerified = true;
+      // Sign in again so the session reflects the verified email.
+      const res = await app.request(
+        "/api/auth/sign-in/email",
+        json({ email: "v@example.com", password: "correct horse" }),
+        env,
+      );
+      return cookieFrom(res);
+    }
+    function google(handler: (url: string, body: Record<string, unknown>) => Response) {
+      return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith("https://oauth2.googleapis.com/token")) {
+          return Response.json({ access_token: "at", expires_in: 3600 });
+        }
+        return handler(url, init?.body ? JSON.parse(String(init.body)) : {});
+      });
+    }
+
+    it("creates a Firebase user carrying the verified email when none exists", async () => {
+      const calls: { url: string; body: Record<string, unknown> }[] = [];
+      const fetchImpl = google((url, body) => {
+        calls.push({ url, body });
+        return url.endsWith(":lookup")
+          ? Response.json({})
+          : Response.json({ localId: body.localId });
+      });
+      const { app, db } = makeApp(fetchImpl as unknown as typeof fetch);
+      const cookie = await verifiedSession(app, db);
+      const res = await app.request(
+        "/api/firebase-token",
+        json({ projectId: "lifesmart-home" }, HOME, cookie),
+        env,
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { uid: string };
+      const create = calls.find((c) => c.url.endsWith("/accounts"));
+      expect(create?.body).toEqual({
+        localId: body.uid,
+        email: "v@example.com",
+        emailVerified: true,
+        displayName: "Vee",
+      });
+    });
+
+    it("adopts the existing Firebase user for the email and creates nothing", async () => {
+      const calls: string[] = [];
+      const fetchImpl = google((url) => {
+        calls.push(url);
+        return Response.json({ users: [{ localId: "fb-existing" }] });
+      });
+      const { app, db } = makeApp(fetchImpl as unknown as typeof fetch);
+      const cookie = await verifiedSession(app, db);
+      const res = await app.request(
+        "/api/firebase-token",
+        json({ projectId: "lifesmart-home" }, HOME, cookie),
+        env,
+      );
+      expect(((await res.json()) as { uid: string }).uid).toBe("fb-existing");
+      expect(calls.some((u) => u.endsWith("/accounts"))).toBe(false);
+    });
+
+    it("still mints a token when creating the Firebase user fails", async () => {
+      const fetchImpl = google((url) =>
+        url.endsWith(":lookup")
+          ? Response.json({})
+          : Response.json({ error: { message: "PERMISSION_DENIED" } }, { status: 403 }),
+      );
+      const { app, db } = makeApp(fetchImpl as unknown as typeof fetch);
+      const cookie = await verifiedSession(app, db);
+      const res = await app.request(
+        "/api/firebase-token",
+        json({ projectId: "lifesmart-home" }, HOME, cookie),
+        env,
+      );
+      expect(res.status).toBe(200);
+    });
+  });
 });

@@ -112,3 +112,38 @@ export async function lookupUidByEmail(
   const body = (await res.json()) as { users?: { localId: string }[] };
   return body.users?.[0]?.localId ?? null;
 }
+
+/**
+ * Creates the Firebase Auth user a LifeSmart account will sign in as, carrying its
+ * (verified) email, so apps whose Firestore rules read `request.auth.token.email`
+ * (Financial Quiz self-registration) work after a custom-token sign-in. Without this,
+ * signInWithCustomToken creates an email-less user. Only call for verified emails.
+ * Returns "exists" when the uid is already taken (nothing to do) and "email-taken"
+ * when another Firebase user already has the email (the caller keeps the email-less uid).
+ */
+export async function createFirebaseUser(
+  sa: ServiceAccount,
+  user: { localId: string; email: string; displayName?: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<"created" | "exists" | "email-taken"> {
+  const token = await accessToken(sa, fetchImpl);
+  const res = await fetchImpl(
+    `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/accounts`,
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        localId: user.localId,
+        email: user.email,
+        emailVerified: true,
+        ...(user.displayName ? { displayName: user.displayName } : {}),
+      }),
+    },
+  );
+  if (res.ok) return "created";
+  const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+  const message = body.error?.message ?? "";
+  if (message.startsWith("DUPLICATE_LOCAL_ID")) return "exists";
+  if (message.startsWith("EMAIL_EXISTS")) return "email-taken";
+  throw new Error(`Firebase accounts create failed (${res.status})`);
+}
