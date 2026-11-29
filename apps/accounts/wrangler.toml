@@ -3,13 +3,13 @@
 # Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
 # and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS.
 #
-# Production has no route yet on purpose: it is not deployed until the ADR's
-# rollout step 4. Only the staging environment is wired for deploys.
+# Production: accounts.lifesmartfinance.com (custom domain).
 name = "lifesmart-accounts"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = false
+routes = [{ pattern = "accounts.lifesmartfinance.com", custom_domain = true }]
 
 [vars]
 ACCOUNTS_URL = "https://accounts.lifesmartfinance.com"

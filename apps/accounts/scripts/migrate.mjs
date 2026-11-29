@@ -4,6 +4,7 @@
 import { neon } from "@neondatabase/serverless";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -11,7 +12,7 @@ if (!url) {
   process.exit(1);
 }
 const sql = neon(url);
-const dir = new URL("../migrations/", import.meta.url).pathname;
+const dir = fileURLToPath(new URL("../migrations/", import.meta.url));
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
   .sort()) {
