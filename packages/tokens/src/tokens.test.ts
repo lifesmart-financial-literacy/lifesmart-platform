@@ -255,12 +255,51 @@ describe("Tailwind v3 preset", () => {
   it("never replaces a Tailwind default palette (blue, green, teal, violet, cyan, pink)", () => {
     const colors = lifesmartTailwind3Preset.theme.extend.colors;
     for (const family of ["blue", "green", "teal", "violet", "cyan", "pink"]) {
-      expect(Object.keys(colors).filter((k) => k === family || k.startsWith(`${family}-`))).toEqual([]);
+      expect(Object.keys(colors).filter((k) => k === family || k.startsWith(`${family}-`))).toEqual(
+        [],
+      );
       expect(colors).toHaveProperty(`ls-${family}`);
     }
   });
 
   it("does not override Tailwind's default sans stack", () => {
     expect(lifesmartTailwind3Preset.theme.extend.fontFamily).not.toHaveProperty("sans");
+  });
+});
+
+describe("motion tokens", () => {
+  it("exposes Marketing and suite spring presets", () => {
+    expect(tokens.spring.soft).toEqual({ type: "spring", stiffness: 260, damping: 30, mass: 0.9 });
+    expect(tokens.spring.snappy.stiffness).toBe(500);
+    expect(tokens.spring.gentle.stiffness).toBe(180);
+    expect(tokens.motion.enterOffsetPx).toBe(16);
+    expect(tokens.motion.staggerChildren).toBe(0.07);
+  });
+
+  it("emits spring and motion CSS variables, and zeroes durations for reduced motion", () => {
+    const css = tokensCss();
+    expect(css).toContain("--ls-spring-soft-stiffness: 260;");
+    expect(css).toContain("--ls-motion-enter-offset: 16px;");
+    expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*--ls-duration-base: 0ms;/);
+  });
+});
+
+describe("motion.css utilities", () => {
+  it("ships page-enter, interactive, card and skeleton classes that honour reduced motion", async () => {
+    const { motionCss } = await import("./motion-css.js");
+    const css = motionCss();
+    for (const cls of [
+      ".ls-page-enter",
+      ".ls-interactive",
+      ".ls-card-interactive",
+      ".ls-skeleton",
+      ".ls-fade-in",
+    ]) {
+      expect(css).toContain(cls);
+    }
+    expect(css).toContain("translateY(16px)");
+    expect(css).toContain("prefers-reduced-motion: reduce");
+    expect(css).toContain("transform");
+    expect(css).not.toMatch(/\.ls-page-enter[^{]*\{[^}]*width\s*:/);
   });
 });

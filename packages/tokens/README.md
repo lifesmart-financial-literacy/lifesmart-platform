@@ -1,11 +1,12 @@
 # @lifesmart-financial-literacy/tokens
 
-LifeSmart design tokens (colour, type, radius, motion, shadow) in three shapes:
+LifeSmart design tokens (colour, type, radius, motion, shadow) in four shapes:
 
 | Entry point                                       | For                                                                      |
 | ------------------------------------------------- | ------------------------------------------------------------------------ |
 | `@lifesmart-financial-literacy/tokens/tokens.css` | Any app: plain CSS custom properties, all `--ls-*`                       |
 | `@lifesmart-financial-literacy/tokens/theme.css`  | Tailwind CSS **v4** preset (`@theme` block)                              |
+| `@lifesmart-financial-literacy/tokens/motion.css` | Page-enter, interactive, card and skeleton utilities                     |
 | `@lifesmart-financial-literacy/tokens/tailwind3`  | Tailwind CSS **v3** preset object                                        |
 | `@lifesmart-financial-literacy/tokens`            | The same values as typed JS (`tokens`, `brandColors`, `rgbChannels` ...) |
 
@@ -49,8 +50,13 @@ keep working).
 ```
 
 `tokens.css` also has `--ls-classroom-*-rgb` channel variables for Buzzer-style
-`rgb(var(--x) / <alpha-value>)`, a `[data-ls-theme="classroom-night"]` palette, and zeroes
+`rgb(var(--x) / <alpha-value>)`, a `[data-ls-theme="classroom-night"]` palette, spring
+physics variables (`--ls-spring-soft-stiffness` …), motion numbers, and zeroes
 every `--ls-duration-*` under `prefers-reduced-motion: reduce`.
+
+`motion.css` adds `.ls-page-enter`, `.ls-fade-in`, `.ls-interactive`,
+`.ls-card-interactive` and `.ls-skeleton`, all of which stop under reduced motion.
+The suite design and motion standard is in [docs/design](../../docs/design/README.md).
 
 Fonts are referenced by family name only; each app keeps loading its own font files.
 

@@ -1,7 +1,7 @@
 {
   "name": "@lifesmart-financial-literacy/tokens",
   "version": "0.1.0",
-  "description": "LifeSmart design tokens: CSS variables, a Tailwind v4 @theme preset and a Tailwind v3 preset",
+  "description": "LifeSmart design tokens: CSS variables, a Tailwind v4 @theme preset, a Tailwind v3 preset, and motion utilities",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": [
@@ -35,6 +35,7 @@
     },
     "./tokens.css": "./dist/tokens.css",
     "./theme.css": "./dist/theme.css",
+    "./motion.css": "./dist/motion.css",
     "./tailwind3": {
       "types": "./dist/tailwind3.d.ts",
       "import": "./dist/tailwind3.js"

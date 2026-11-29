@@ -190,6 +190,30 @@ export const duration = {
   leaderboard: "1800ms",
 } as const;
 
+/**
+ * Spring physics for Motion / motion-v. CSS should keep using `ease` + `duration`.
+ * `soft` is copied from Marketing-Site `src/lib/motion.ts` (`transition.spring`).
+ * `snappy` and `gentle` are the suite standard for controls and large panels
+ * (design decision, November 2026 — see docs/design/README.md).
+ */
+export const spring = {
+  snappy: { type: "spring", stiffness: 500, damping: 35, mass: 0.8 },
+  soft: { type: "spring", stiffness: 260, damping: 30, mass: 0.9 },
+  gentle: { type: "spring", stiffness: 180, damping: 24, mass: 1 },
+} as const;
+
+export type SpringPreset = (typeof spring)[keyof typeof spring];
+
+/** Shared motion numbers that are not durations or easings. */
+export const motion = {
+  /** Entrances travel this far or less (Marketing motion rule). */
+  enterOffsetPx: 16,
+  /** Default stagger between children, in seconds. */
+  staggerChildren: 0.07,
+  /** Skeleton pulse duration, as CSS time. */
+  skeleton: "1.2s",
+} as const;
+
 /** Elevation (Marketing, plus Buzzer's classroom card). */
 export const shadow = {
   card: "0 1px 2px rgb(9 18 35 / 0.04), 0 8px 24px -12px rgb(9 18 35 / 0.12)",
@@ -213,6 +237,8 @@ export const tokens = {
   radius,
   ease,
   duration,
+  spring,
+  motion,
   shadow,
 } as const;
 
