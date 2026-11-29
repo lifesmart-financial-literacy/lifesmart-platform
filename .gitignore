@@ -23,3 +23,7 @@ Thumbs.db
 npm-debug.log*
 .wrangler/
 .turbo/
+
+# Local env files (templates stay tracked)
+!.dev.vars.example
+!**/.dev.vars.example

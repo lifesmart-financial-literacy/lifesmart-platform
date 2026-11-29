@@ -16,12 +16,22 @@ Apps keep their own repos and release schedules; this repo holds the pieces they
 | `docs/infrastructure/`                | Canonical suite infrastructure guide (hosting, data, SSO, deploys)    |
 | `docs/LIFESMART-INFRASTRUCTURE.md`    | This repo's place in that guide (accounts service + packages)         |
 
-## Develop
-
-Node 22 (`.nvmrc`), npm workspaces.
+## Getting started
 
 ```sh
-npm ci
+npm run setup
+npm run dev --prefix apps/accounts
+```
+
+`npm run setup` checks your Node and npm versions, installs the shared packages *and* `apps/accounts` (it has its own lockfile), and creates `apps/accounts/.dev.vars` from the committed template without overwriting a file you already have. Then open http://localhost:8787.
+
+Fill a Neon connection string for `lifesmart-accounts-staging` (or a dev branch) from the Neon console. Google sign-in needs the OAuth client from the Google Cloud console or the team password manager. Accounts is invite-only — ask the team for an invite.
+
+Every LifeSmart app has the same `npm run setup` command. See [docs/onboarding.md](docs/onboarding.md).
+
+Node 22 (`.nvmrc`), npm workspaces. After setup you can also run:
+
+```sh
 npm run check      # typecheck, lint, format check, tests, build
 npm run changeset  # when a published package changes
 ```

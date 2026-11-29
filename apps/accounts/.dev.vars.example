@@ -1,10 +1,41 @@
-# Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
-DATABASE_URL=postgresql://user:password@host/accounts?sslmode=require
+# Local Worker secrets for accounts.lifesmartfinance.com.
+# `npm run setup` (from the repo root) copies this to apps/accounts/.dev.vars
+# without overwriting an existing file. Never commit .dev.vars.
+
+# Neon console → LifeSmart org → lifesmart-accounts-staging (or a dev branch). Never use production.
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/accounts?sslmode=require
+
+# Better Auth secret: a random 32+ byte string. Generate your own; do not copy production.
 BETTER_AUTH_SECRET=change-me-to-32-plus-random-bytes
+
+# Public origin of this app when you run `npm run dev --prefix apps/accounts`.
 ACCOUNTS_URL=http://localhost:8787
+
+# Leave empty for localhost. Production uses .lifesmartfinance.com.
 COOKIE_DOMAIN=
 COOKIE_PREFIX=lifesmart-dev
-EXTRA_TRUSTED_ORIGINS=http://localhost:3000
-# GOOGLE_CLIENT_ID=
-# GOOGLE_CLIENT_SECRET=
-# FIREBASE_SERVICE_ACCOUNTS={"lifesmart-home":{...service account json...}}
+
+# Extra browser origins allowed to talk to this Worker (comma-separated).
+EXTRA_TRUSTED_ORIGINS=http://localhost:3000,http://localhost:5173
+
+# Google Cloud console → OAuth client (humzabutt1711 account for now), or the team password manager.
+# Callback URL: ${ACCOUNTS_URL}/api/auth/callback/google
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# Resend dashboard, or the team password manager. Leave empty to skip sending mail locally.
+RESEND_API_KEY=
+
+# Optional legal links shown on sign-in.
+TERMS_URL=
+PRIVACY_URL=
+
+# invite (default) or open. Local testing of the public sign-up form can use open.
+# SIGNUP_MODE=invite
+
+# Optional. JSON map of Firebase projectId → service account, for linking Home users.
+# Get a service account from the Firebase console. Never commit the real JSON.
+# FIREBASE_SERVICE_ACCOUNTS={"your-firebase-project":{}}
+
+# Optional OIDC provider flag.
+# OIDC_PROVIDER_ENABLED=false
