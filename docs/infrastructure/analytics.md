@@ -32,12 +32,23 @@ is separate from the suite GA4 ID.
 These are the `GA_MEASUREMENT_ID` GitHub Actions **variables** (public
 `G-` IDs), as of 29 November 2026. The package README allows “one GA4
 property per environment, or one stream per app”. The suite currently has a
-**different ID per app**, which fits “one stream per app”, but **TODO**:
-confirm in GA4 Admin whether these are streams of one property or separate
-properties, and finish the outstanding admin settings (Google signals off,
-user-provided data collection off, 2-month retention, enhanced-measurement
-site search / form interactions off, custom definitions listed in the
-package README).
+**different ID per app**, which fits “one stream per app”.
+
+On 29 November 2026 a GA4 account **LifeSmart** with property **LifeSmart
+Suite** (Europe/London, GBP) was created on `humzabutt1711@gmail.com`, in
+the same Google account as GCP project `lifesmart-accounts`. Ownership can
+be moved later. The Budget Tool stream (`G-10SYDHT7VZ`) lives in that
+property. The other IDs below were already live and belong to an unknown
+Google account, so they were left unchanged and cannot be administered from
+this account. Outstanding admin settings (Google signals off, user-provided
+data collection off, 2-month retention, enhanced-measurement site search /
+form interactions off, custom definitions in the package README) still apply
+to those older properties if their owner is found.
+
+The accounts site has no suite analytics package yet. Balinca ships Firebase
+Analytics id `G-E5MWPG1SGK` (`REACT_APP_FIREBASE_MEASUREMENT_ID`, same
+Firebase project as Financial Quiz) and does not yet use the consent-gated
+package.
 
 | App | `GA_MEASUREMENT_ID` |
 | --- | ------------------- |
@@ -49,6 +60,7 @@ package README).
 | Net Worth Tool | `G-7YGYJDJPC7` |
 | LifeSmart.live (Buzzer) | `G-KCCBB49XFT` |
 | SPZero | `G-JRSWNFSKVT` |
+| Budget Tool | `G-10SYDHT7VZ` |
 
 Buzzer also has wrangler vars `ANALYTICS_GA4_ENABLED` (`"true"` on staging
 and production, `"false"` at the wrangler top level) so the Worker CSP can
