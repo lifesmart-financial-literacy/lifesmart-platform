@@ -5,6 +5,7 @@ import type { Deps } from "../src/app";
 import { createAuth } from "../src/auth";
 import type { Env } from "../src/env";
 import { memoryLinkStore } from "../src/links";
+import { memoryAccessStore } from "../src/access";
 
 export const ACCOUNTS = "https://accounts.lifesmartfinance.com";
 export const HOME = "https://home.lifesmartfinance.com";
@@ -25,6 +26,8 @@ export function makeEnv(overrides: Partial<Env> = {}): Env {
     COOKIE_DOMAIN: "lifesmartfinance.com",
     COOKIE_PREFIX: "lifesmart",
     EXTRA_TRUSTED_ORIGINS: "http://localhost:3000",
+    // Most flow tests predate restricted sign-up; access.test.ts covers "invite" (the default).
+    SIGNUP_MODE: "open",
     ...overrides,
   };
 }
@@ -34,18 +37,21 @@ export function makeApp(fetchImpl?: typeof fetch) {
   const db: Record<string, unknown[]> = { user: [], session: [], account: [], verification: [] };
   const database = memoryAdapter(db);
   const links = memoryLinkStore();
+  const access = memoryAccessStore();
   const deps: Partial<Deps> = {
     auth: (env) =>
       createAuth(env, {
         database,
         links,
+        access,
         rateLimit: false,
         ...(fetchImpl ? { fetch: fetchImpl } : {}),
       }),
     links: () => links,
+    access: () => access,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   };
-  return { app: createApp(deps), db, links };
+  return { app: createApp(deps), db, links, access };
 }
 
 /** Joins Set-Cookie headers into a Cookie header value. */

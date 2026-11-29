@@ -42,4 +42,12 @@ export interface Env {
   RESEND_API_KEY?: string;
   /** From address for those emails, on a Resend-verified domain (var). */
   EMAIL_FROM?: string;
+  /**
+   * Who may create an account (var): "invite" (default, also when unset) = only people with
+   * an invite or an allow-listed email domain; "open" = anyone. Existing users always sign in.
+   */
+  SIGNUP_MODE?: string;
+  /** Privacy policy and (optional) terms pages linked from sign-up (vars). */
+  PRIVACY_URL?: string;
+  TERMS_URL?: string;
 }

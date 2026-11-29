@@ -18,7 +18,15 @@
     "sso:add-client": "node scripts/sso-clients.mjs add",
     "sso:list-clients": "node scripts/sso-clients.mjs list",
     "sso:remove-client": "node scripts/sso-clients.mjs remove",
-    "sso:firebase-projects": "node scripts/sso-clients.mjs firebase"
+    "sso:firebase-projects": "node scripts/sso-clients.mjs firebase",
+    "sso:invite": "node scripts/sso-admin.mjs invite",
+    "sso:invites": "node scripts/sso-admin.mjs invites",
+    "sso:revoke-invite": "node scripts/sso-admin.mjs revoke-invite",
+    "sso:domains": "node scripts/sso-admin.mjs domains",
+    "sso:users": "node scripts/sso-admin.mjs users",
+    "sso:disable-user": "node scripts/sso-admin.mjs disable-user",
+    "sso:enable-user": "node scripts/sso-admin.mjs enable-user",
+    "sso:make-admin": "node scripts/sso-admin.mjs make-admin"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.29",
