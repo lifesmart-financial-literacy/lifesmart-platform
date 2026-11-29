@@ -148,6 +148,7 @@ describe("OIDC provider (OIDC_PROVIDER_ENABLED)", () => {
     const idClaims = JSON.parse(Buffer.from(tokens.id_token.split(".")[1], "base64url").toString());
     expect(idClaims.iss).toBe(`${ACCOUNTS}/api/auth`);
     expect(idClaims.aud).toBe(CLIENT_ID);
+    expect(idClaims).toMatchObject({ email: "teacher@example.com", name: "Ms Teacher" });
 
     const ui = await app.request(
       "/api/auth/oauth2/userinfo",

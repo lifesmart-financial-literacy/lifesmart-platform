@@ -103,6 +103,16 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               scopes: ["openid", "profile", "email", "offline_access"],
               storeClientSecret: { hash: hashClientSecret },
               allowDynamicClientRegistration: false,
+              // Standard claims in the ID token too, so clients that read only the ID token
+              // (e.g. Better Auth genericOAuth) get the email without a UserInfo call.
+              customIdTokenClaims: ({ user, scopes }) => ({
+                ...(scopes.includes("email")
+                  ? { email: user.email, email_verified: user.emailVerified }
+                  : {}),
+                ...(scopes.includes("profile")
+                  ? { name: user.name, picture: user.image ?? undefined }
+                  : {}),
+              }),
             }),
           ],
         }
