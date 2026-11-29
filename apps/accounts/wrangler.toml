@@ -19,6 +19,8 @@ EXTRA_TRUSTED_ORIGINS = ""
 LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
 # Public web API key of the legacy project (the same value Home ships in its bundle).
 LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
+# OIDC provider for apps on other domains (Buzzer). Needs migrations/0002_oidc.sql.
+OIDC_PROVIDER_ENABLED = "false"
 
 [env.staging]
 name = "lifesmart-accounts-staging"
@@ -37,3 +39,4 @@ COOKIE_PREFIX = "lifesmart-staging"
 EXTRA_TRUSTED_ORIGINS = ""
 LEGACY_FIREBASE_PROJECT_ID = "lifesmart-home"
 LEGACY_FIREBASE_WEB_API_KEY = "AIzaSyCzNS8CYZMcAgzpndT4VAWNrtCT6LLa_zE"
+OIDC_PROVIDER_ENABLED = "true"

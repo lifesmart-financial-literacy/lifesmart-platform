@@ -33,4 +33,9 @@ export interface Env {
    * can keep using Firestore rules keyed on request.auth.uid.
    */
   FIREBASE_SERVICE_ACCOUNTS?: string;
+  /**
+   * "true" turns on the OIDC provider at /api/auth/oauth2/* (issuer `${ACCOUNTS_URL}/api/auth`)
+   * for apps outside lifesmartfinance.com. Needs migrations/0002_oidc.sql (var).
+   */
+  OIDC_PROVIDER_ENABLED?: string;
 }

@@ -2,8 +2,12 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
+import {
+  oauthProviderAuthServerMetadata,
+  oauthProviderOpenIdConfigMetadata,
+} from "@better-auth/oauth-provider";
 import type { Auth } from "./auth";
-import { createAuth } from "./auth";
+import { createAuth, oidcEnabled } from "./auth";
 import type { Env } from "./env";
 import { createCustomToken, lookupUidByEmail, serviceAccounts } from "./firebase/serviceAccount";
 import type { LinkStore } from "./links";
@@ -118,6 +122,19 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return c.json({ token, uid, expiresIn: 3600 });
   });
 
+  // OIDC discovery (the plugin marks these server-only, so they need explicit routes).
+  const publicMeta = { headers: { "Access-Control-Allow-Origin": "*" } };
+  app.get("/api/auth/.well-known/openid-configuration", (c) =>
+    oidcEnabled(c.env)
+      ? oauthProviderOpenIdConfigMetadata(oidcApi(deps.auth(c.env)), publicMeta)(c.req.raw)
+      : c.notFound(),
+  );
+  app.get("/.well-known/oauth-authorization-server/api/auth", (c) =>
+    oidcEnabled(c.env)
+      ? oauthProviderAuthServerMetadata(oidcApi(deps.auth(c.env)), publicMeta)(c.req.raw)
+      : c.notFound(),
+  );
+
   app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth(c.env).handler(c.req.raw));
 
   // Pages. `redirect` is validated against the same origin policy as CORS.
@@ -134,6 +151,14 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.get("/sign-in", pageRoute("sign-in"));
   app.get("/sign-up", pageRoute("sign-up"));
   app.get("/sign-out", pageRoute("sign-out"));
+  // OIDC consent. First-party clients skip it; a client registered without skip_consent lands here.
+  app.get("/consent", (c) => {
+    if (!oidcEnabled(c.env)) return c.notFound();
+    c.header("cache-control", "no-store");
+    return c.html(
+      page("consent", { redirect: "", google: false, client: c.req.query("client_id") ?? "" }),
+    );
+  });
   app.get("/", async (c) => {
     const session = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.redirect("/sign-in");
@@ -155,6 +180,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
  */
 function sameSiteRequest(c: Context<AppEnv>): boolean {
   return isTrustedOrigin(c.env, c.req.header("origin"));
+}
+
+/** The OIDC endpoints exist only when the plugin is on, so the static Auth type lacks them. */
+function oidcApi(auth: Auth) {
+  return auth as unknown as Parameters<typeof oauthProviderOpenIdConfigMetadata>[0] &
+    Parameters<typeof oauthProviderAuthServerMetadata>[0];
 }
 
 async function readJson<T>(c: Context<AppEnv>): Promise<Partial<T>> {

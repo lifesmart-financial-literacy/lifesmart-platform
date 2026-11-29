@@ -3,14 +3,23 @@ import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
+import { jwt } from "better-auth/plugins";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import type { Env } from "./env";
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { legacyMigrationHook } from "./migration";
+import { hashClientSecret } from "./oidc";
+import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
 import { schema } from "./schema";
 
 export type Database = NonNullable<BetterAuthOptions["database"]>;
+
+/** OIDC provider (for apps on other domains, e.g. Buzzer on lifesmart.live). Off unless "true". */
+export function oidcEnabled(env: Env): boolean {
+  return env.OIDC_PROVIDER_ENABLED?.trim().toLowerCase() === "true";
+}
 
 export function cookiePrefix(env: Env): string {
   return env.COOKIE_PREFIX?.trim() || "lifesmart";
@@ -18,8 +27,9 @@ export function cookiePrefix(env: Env): string {
 
 /** Better Auth database adapter for Neon (HTTP driver: no connection to open or close). */
 export function neonDatabase(env: Env): Database {
-  const db = drizzle(neon(env.DATABASE_URL), { schema });
-  return drizzleAdapter(db, { provider: "pg", schema });
+  const all = { ...schema, ...oidcSchema };
+  const db = drizzle(neon(env.DATABASE_URL), { schema: all });
+  return drizzleAdapter(db, { provider: "pg", schema: all });
 }
 
 /**
@@ -45,6 +55,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
       : undefined;
+  const oidc = oidcEnabled(env);
 
   return betterAuth({
     appName: "LifeSmart",
@@ -78,6 +89,24 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     },
     rateLimit: { enabled: deps.rateLimit ?? true, window: 60, max: 30 },
     hooks: { before: legacyMigrationHook(env, links, fetchImpl) },
+    // OIDC provider: clients are first-party apps registered with scripts/oidc-client.mjs
+    // (skip_consent). The JWT plugin signs ID tokens; its /token route is disabled so the
+    // browser never gets a session JWT signed with the same key.
+    ...(oidc
+      ? {
+          disabledPaths: ["/token"],
+          plugins: [
+            jwt({ disableSettingJwtHeader: true }),
+            oauthProvider({
+              loginPage: "/sign-in",
+              consentPage: "/consent",
+              scopes: ["openid", "profile", "email", "offline_access"],
+              storeClientSecret: { hash: hashClientSecret },
+              allowDynamicClientRegistration: false,
+            }),
+          ],
+        }
+      : {}),
   });
 }
 

@@ -16,6 +16,7 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 | `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps. |
 | `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working. |
 | `GET /api/health`                       | Liveness.                                                                                       |
+| `/api/auth/oauth2/*`, `GET /consent`    | OIDC provider (when `OIDC_PROVIDER_ENABLED=true`), for apps outside `lifesmartfinance.com`.     |
 
 The session cookie (`<COOKIE_PREFIX>.session_token`) is `HttpOnly; Secure; SameSite=Lax;
 Domain=lifesmartfinance.com`. Staging uses the `lifesmart-staging` prefix so it never clobbers
@@ -27,6 +28,23 @@ account is created with that password and linked to their Firebase uid (`firebas
 `/api/firebase-token` then signs them into Home's Firestore as the same uid, so their data and
 the existing Firestore rules are untouched. Firebase users with a verified email (e.g. Google)
 are matched by email only when the LifeSmart account's email is verified too.
+
+## OIDC provider (apps on other domains)
+
+Apps that cannot read the shared cookie (Buzzer on `lifesmart.live`) sign in with standard
+OpenID Connect (authorization code + PKCE). Issuer: `https://accounts.lifesmartfinance.com/api/auth`
+(staging: `https://staging-accounts.lifesmartfinance.com/api/auth`); discovery at
+`<issuer>/.well-known/openid-configuration`. Scopes: `openid profile email offline_access`.
+
+Turn it on per environment with `OIDC_PROVIDER_ENABLED = "true"` after applying
+`migrations/0002_oidc.sql`. Clients are first-party and skip consent; register one with:
+
+```sh
+DATABASE_URL=... node scripts/oidc-client.mjs --id buzzer --name Buzzer \
+  --redirect https://lifesmart.live/api/auth/oauth2/callback/lifesmart --out ./buzzer-client.json
+```
+
+The secret is written only to `--out` (hand it to the app's secret store, then delete the file).
 
 ## Develop
 
@@ -40,10 +58,12 @@ npm test                         # Vitest, Better Auth on the memory adapter
 npm run typecheck
 ```
 
-## Deploy (staging only)
+## Deploy
 
 Run the **Accounts staging deploy** workflow (Actions → workflow_dispatch). It needs, in the
 repo's `staging` environment: secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
 `ACCOUNTS_DATABASE_URL`, `ACCOUNTS_BETTER_AUTH_SECRET`; optional `ACCOUNTS_GOOGLE_CLIENT_ID`,
-`ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`. Production is
-deliberately not wired up yet.
+`ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
+
+Production (`accounts.lifesmartfinance.com`, the default env) is deployed by a maintainer with
+`npx wrangler deploy` and the same secrets set via `wrangler secret put`.
