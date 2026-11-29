@@ -30,3 +30,7 @@ npm run changeset  # when a published package changes
 - Versioning with Changesets; see `docs/publishing.md`.
 - Reusable workflows: see `docs/reusable-workflows.md`.
 - Suite infrastructure: see `docs/infrastructure/` and `docs/LIFESMART-INFRASTRUCTURE.md`.
+
+## Design and motion
+
+The suite design and motion standard lives in [docs/design](docs/design/README.md).

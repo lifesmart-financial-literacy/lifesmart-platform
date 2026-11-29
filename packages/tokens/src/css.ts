@@ -6,10 +6,12 @@ import {
   duration,
   ease,
   fonts,
+  motion,
   neutralColors,
   radius,
   rgbChannels,
   shadow,
+  spring,
   text,
   type TextToken,
 } from "./tokens.js";
@@ -55,6 +57,14 @@ export function tokensCss(): string {
   for (const [k, v] of entries(radius)) lines.push(`--ls-radius-${k}: ${v};`);
   for (const [k, v] of entries(ease)) lines.push(`--ls-ease-${k}: ${v};`);
   for (const [k, v] of entries(duration)) lines.push(`--ls-duration-${k}: ${v};`);
+  for (const [name, preset] of Object.entries(spring)) {
+    lines.push(`--ls-spring-${name}-stiffness: ${preset.stiffness};`);
+    lines.push(`--ls-spring-${name}-damping: ${preset.damping};`);
+    lines.push(`--ls-spring-${name}-mass: ${preset.mass};`);
+  }
+  lines.push(`--ls-motion-enter-offset: ${motion.enterOffsetPx}px;`);
+  lines.push(`--ls-motion-stagger: ${motion.staggerChildren}s;`);
+  lines.push(`--ls-motion-skeleton: ${motion.skeleton};`);
   for (const [k, v] of entries(shadow)) lines.push(`--ls-shadow-${k}: ${v};`);
 
   const night: string[] = [];
@@ -97,6 +107,14 @@ export function tailwindThemeCss(): string {
   // Tailwind v4 has no duration namespace; these become plain variables for
   // `duration-(--duration-base)` / `var(--duration-base)`.
   for (const [k, v] of entries(duration)) lines.push(`--duration-${k}: ${v};`);
+  for (const [name, preset] of Object.entries(spring)) {
+    lines.push(`--spring-${name}-stiffness: ${preset.stiffness};`);
+    lines.push(`--spring-${name}-damping: ${preset.damping};`);
+    lines.push(`--spring-${name}-mass: ${preset.mass};`);
+  }
+  lines.push(`--motion-enter-offset: ${motion.enterOffsetPx}px;`);
+  lines.push(`--motion-stagger: ${motion.staggerChildren}s;`);
+  lines.push(`--motion-skeleton: ${motion.skeleton};`);
   for (const [k, v] of entries(shadow)) lines.push(`--shadow-${k}: ${v};`);
   return [HEADER, block("@theme", lines)].join("\n");
 }

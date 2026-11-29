@@ -6,12 +6,13 @@ names are `@lifesmart-financial-literacy/<name>`. Apps that prefer the short
 `@lifesmart/<name>` import path can alias it; see
 [docs/publishing.md](../publishing.md).
 
-| Package | What it is |
-| ------- | ---------- |
-| `@lifesmart-financial-literacy/analytics` | Consent-gated GA4 / Cloudflare analytics |
-| `@lifesmart-financial-literacy/auth-client` | Client helpers for talking to the accounts service |
-| `@lifesmart-financial-literacy/money-core` | Shared money / Life Balance maths |
-| `@lifesmart-financial-literacy/tokens` | Design tokens (including a Tailwind v3 preset; `ls-` prefixed families) |
+| Package                                      | What it is                                                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `@lifesmart-financial-literacy/analytics`    | Consent-gated GA4 / Cloudflare analytics                                                                     |
+| `@lifesmart-financial-literacy/auth-client`  | Client helpers for talking to the accounts service                                                           |
+| `@lifesmart-financial-literacy/money-core`   | Shared money / Life Balance maths                                                                            |
+| `@lifesmart-financial-literacy/tokens`       | Design tokens (including a Tailwind v3 preset, springs, and `motion.css` utilities; `ls-` prefixed families) |
+| `@lifesmart-financial-literacy/motion-react` | React helpers on top of Motion and the tokens (Reveal, PageTransition, Skeleton, reduced-motion hook)        |
 
 Apps often vendor analytics (and sometimes tokens) so production builds do
 not need a registry token.

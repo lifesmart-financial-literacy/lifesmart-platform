@@ -13,20 +13,20 @@ id, which sit in a partner org this workspace cannot list.
 
 ## Contents
 
-| Page | What it covers |
-| ---- | -------------- |
-| [Suite map](./suite-map.md) | Every app, its URLs, repo, stack, and how Home / Teacher Hub / redirects link them |
-| [Hosting](./hosting.md) | Cloudflare Workers and Pages, zones, Bot Fight Mode |
-| [Data](./data.md) | Neon projects in the LifeSmart org, Firebase projects |
-| [Auth and SSO](./auth-and-sso.md) | Accounts service, OIDC vs the Firebase bridge, flags, `sso:add-client` |
-| [Analytics](./analytics.md) | Shared consent-gated package and GA4 measurement IDs |
-| [Shared packages](./shared-packages.md) | GitHub Packages, tokens, analytics, auth-client, money-core |
-| [Email](./email.md) | Resend senders and secrets |
-| [Stripe](./stripe.md) | Payments (work in progress) |
-| [CI/CD](./ci-cd.md) | GitHub Actions, desktop wrangler deploys, Dependabot, rollbacks |
-| [Secrets](./secrets.md) | Where each secret lives, by name only |
-| [Environments, flags and runbooks](./environments-and-runbooks.md) | Staging vs production, feature flags, local run, rollback |
-| [Glossary](./glossary.md) | Terms used across the suite |
+| Page                                                               | What it covers                                                                     |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| [Suite map](./suite-map.md)                                        | Every app, its URLs, repo, stack, and how Home / Teacher Hub / redirects link them |
+| [Hosting](./hosting.md)                                            | Cloudflare Workers and Pages, zones, Bot Fight Mode                                |
+| [Data](./data.md)                                                  | Neon projects in the LifeSmart org, Firebase projects                              |
+| [Auth and SSO](./auth-and-sso.md)                                  | Accounts service, OIDC vs the Firebase bridge, flags, `sso:add-client`             |
+| [Analytics](./analytics.md)                                        | Shared consent-gated package and GA4 measurement IDs                               |
+| [Shared packages](./shared-packages.md)                            | GitHub Packages, tokens, analytics, auth-client, money-core                        |
+| [Email](./email.md)                                                | Resend senders and secrets                                                         |
+| [Stripe](./stripe.md)                                              | Payments (work in progress)                                                        |
+| [CI/CD](./ci-cd.md)                                                | GitHub Actions, desktop wrangler deploys, Dependabot, rollbacks                    |
+| [Secrets](./secrets.md)                                            | Where each secret lives, by name only                                              |
+| [Environments, flags and runbooks](./environments-and-runbooks.md) | Staging vs production, feature flags, local run, rollback                          |
+| [Glossary](./glossary.md)                                          | Terms used across the suite                                                        |
 
 ## Related guides in this repo
 
@@ -36,3 +36,4 @@ id, which sit in a partner org this workspace cannot list.
 - [Analytics design](../adr/0001-analytics.md)
 - [Publishing packages](../publishing.md)
 - [Reusable workflows](../reusable-workflows.md)
+- [Design and motion](../design/README.md)
