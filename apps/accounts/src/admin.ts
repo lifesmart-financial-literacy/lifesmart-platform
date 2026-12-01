@@ -254,6 +254,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/users", async (c) => {
     const g = await guard(c, false, "accounts.users.view");
     if ("error" in g) return g.error;
+    try {
     const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
     const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
     const result = await g.auth.api.listUsers({
@@ -266,7 +267,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
       },
     });
-    const raw = result.users as (SessionUser & { emailVerified: boolean; createdAt: Date })[];
+    const raw = (result?.users ?? []) as (SessionUser & { emailVerified: boolean; createdAt: Date })[];
     const ids = raw.map((u) => u.id);
     const profiles = await g.access.getStaffProfiles(ids);
     const roleMap = await g.access.getUsersRoleIds(ids);
@@ -280,6 +281,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         email: u.email,
         legacyAdmin: u.role === "admin",
       });
+      const created = u.createdAt ? new Date(u.createdAt) : new Date();
       users.push({
         id: u.id,
         email: u.email,
@@ -293,10 +295,15 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         overrides: effective.overrides,
         disabled: Boolean(u.banned),
         emailVerified: u.emailVerified,
-        createdAt: new Date(u.createdAt).toISOString(),
+        createdAt: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString(),
       });
     }
     return c.json({ users, total: (result as { total?: number }).total ?? users.length });
+    } catch (err) {
+      console.error("list users failed", err);
+      const message = err instanceof Error ? err.message : "Could not load users.";
+      return c.json({ error: "LIST_USERS_FAILED", message }, 500);
+    }
   });
 
   for (const action of ["disable", "enable"] as const) {
