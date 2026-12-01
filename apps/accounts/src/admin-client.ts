@@ -25,7 +25,7 @@ ${labelsRuntimeJs()}
   function badge(text, cls) { return el("span", "badge " + (cls || (text || "").toLowerCase()), text || ""); }
   var TYPE_LABELS = { intern: "Intern", "full-time": "Full-time", "part-time": "Part-time", fractional: "Fractional", contractor: "Contractor" };
   function typeLabel(v) { return (v && TYPE_LABELS[v]) || v || ""; }
-  function shortStatus(s) { return s ? statusLabel(s) : "—"; }
+  function shortStatus(s) { return s ? statusLabel(s) : "-"; }
   function statusBadge(code) { return badge(statusLabel(code), statusTone(code)); }
   function directory() {
     var people = [];
@@ -815,7 +815,7 @@ ${labelsRuntimeJs()}
     stat("#users", usersReady ? (userTotal || userCache.length || 0) : "…", "People", "usersView");
     stat("#invites", pending.length, pending.length === 1 ? "Pending invite" : "Pending invites", "invitesView");
     var latest = emailCache[0];
-    stat("#emails", latest ? statusLabel(latest.status) : "—", latest ? "Latest email" : "No emails yet", "emailsView");
+    stat("#emails", latest ? statusLabel(latest.status) : "-", latest ? "Latest email" : "No emails yet", "emailsView");
 
     function fill(id, nodes, title, hint) {
       var root = $(id); if (!root) return;
@@ -989,8 +989,8 @@ ${labelsRuntimeJs()}
         var val = $("key-secret-value");
         if (!val || !val.textContent) return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(val.textContent).then(function () { say("Secret copied."); }, function () { say("Could not copy — select it manually."); });
-        } else say("Could not copy — select it manually.");
+          navigator.clipboard.writeText(val.textContent).then(function () { say("Secret copied."); }, function () { say("Could not copy - select it manually."); });
+        } else say("Could not copy - select it manually.");
       });
     }
   }

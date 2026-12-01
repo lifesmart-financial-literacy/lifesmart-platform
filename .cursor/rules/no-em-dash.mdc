@@ -1,0 +1,6 @@
+---
+description: Never use the em dash character (U+2014) anywhere in the repo
+alwaysApply: true
+---
+
+Never write the em dash character in code, comments, docs, commit messages or UI copy. Use a hyphen (-), a comma, a colon or two sentences instead. Run `npm run fix:dashes` if any slip in.

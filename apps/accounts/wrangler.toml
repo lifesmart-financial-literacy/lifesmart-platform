@@ -32,10 +32,9 @@ SIGNUP_MODE = "invite"
 # Linked from the sign-up consent checkbox.
 PRIVACY_URL = "https://lifesmartfinance.com/privacy"
 TERMS_URL = "https://lifesmartfinance.com/terms"
-# Consent-gated GA4 (suite helper). Blank until a LifeSmart property stream exists for accounts.
-# TODO: set to the production G-… ID once the LifeSmart GA4 web stream for
-# accounts.lifesmartfinance.com is created (property ID TBD).
-GA_MEASUREMENT_ID = ""
+# Consent-gated GA4 (suite helper). Stream "Accounts" in the LifeSmart Suite property
+# (properties/566218074, stream 16458701260, accounts.lifesmartfinance.com).
+GA_MEASUREMENT_ID = "G-JP00FY389Z"
 # Optional per-site Cloudflare Web Analytics beacon. Zone-level CWA already covers this host.
 CF_BEACON_TOKEN = ""
 

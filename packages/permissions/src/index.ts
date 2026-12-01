@@ -7,7 +7,7 @@
  * keeps its existing local roles/gates. When it is on, use the `permissions`
  * claim from the OIDC ID token or userinfo (issued under the profile or
  * permissions scope). Teachers who only have a local app role and no claim
- * keep that local role — the flag only tightens LifeSmart staff paths when
+ * keep that local role - the flag only tightens LifeSmart staff paths when
  * a permissions claim is present.
  *
  * Access levels (high → low): Owner > Admin > Leadership > Staff > Intern > Viewer.
@@ -84,7 +84,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { group: "accounts", groupLabel: "Accounts", key: "accounts.roles.manage", label: "Manage roles", description: "Create, rename, edit and delete custom roles and their permission checklists." },
   { group: "accounts", groupLabel: "Accounts", key: "api_keys.manage", label: "Manage API keys", description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app." },
 
-  // Buzzer (LifeSmart.live) — mirrors teacher vs staff vs admin gates in the Buzzer app
+  // Buzzer (LifeSmart.live) - mirrors teacher vs staff vs admin gates in the Buzzer app
   { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.sessions.run", label: "Run sessions", description: "Host or run a live classroom session." },
   { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.staff.view", label: "View staff area", description: "Open the Buzzer staff dashboard (read-only)." },
   { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.staff.manage", label: "Manage staff area", description: "Make changes in the Buzzer staff dashboard (ops, release notes, team names)." },
@@ -112,7 +112,7 @@ export const PERMISSIONS: PermissionDef[] = [
   // Wrapped (shared across apps that ship a yearly story)
   { group: "wrapped", groupLabel: "Wrapped", key: "wrapped.view_all", label: "View all of LifeSmart Wrapped", description: "See the platform-wide Wrapped, not only your own." },
 
-  // Other SSO apps — reserved for when those apps switch the enforcement flag on
+  // Other SSO apps - reserved for when those apps switch the enforcement flag on
   { group: "networth", groupLabel: "Net Worth Tool", key: "networth.admin", label: "Net Worth admin", description: "Open Net Worth Tool staff or admin tools." },
   { group: "networth", groupLabel: "Net Worth Tool", key: "networth.billing.manage", label: "Manage Net Worth billing", description: "Manage Net Worth Tool billing." },
   { group: "spzero", groupLabel: "SPZero", key: "spzero.admin", label: "SPZero admin", description: "Open SPZero staff or admin tools." },
@@ -397,6 +397,7 @@ export function matchesDomainDefault(
 export type EffectiveInput = {
   roleIds: string[];
   /** Permissions granted by each role id (Owner/Admin may omit — implicit all current). */
+  /** Permissions granted by each role id (Admin may omit - implicit all). */
   permissionsByRole: Record<string, string[]>;
   overrides?: PermissionOverride[];
   /** Legacy user.role === "admin". Treated as Admin level. */

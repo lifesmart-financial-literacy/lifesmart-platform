@@ -179,7 +179,7 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .dock a.is-active svg,.dock button.is-active svg{color:var(--primary)}
 .dock .hidden-section,[hidden]{display:none !important}
 
-/* FAB — icon-led, compact */
+/* FAB - icon-led, compact */
 .fab{position:fixed;right:calc(12px + var(--safe-right));bottom:calc(var(--dock) + var(--safe-bottom) + 12px);z-index:35;display:inline-flex;align-items:center;justify-content:center;gap:0;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;margin:0;border:0;border-radius:var(--pill);background:var(--primary);color:var(--primary-ink);font:700 .8rem var(--ui);box-shadow:0 8px 18px color-mix(in srgb, var(--primary) 45%, transparent);cursor:pointer}
 .fab svg{width:22px;height:22px;display:block}
 .fab .fab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -196,7 +196,7 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .chip{flex:0 0 auto;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:var(--pill);background:var(--bg);color:var(--ink);font:700 .75rem var(--ui);cursor:pointer}
 .chip[aria-pressed=true],.chip.is-on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 
-/* Compact list rows — full width, no wrapping card */
+/* Compact list rows - full width, no wrapping card */
 .card-list{display:flex;flex-direction:column;gap:0}
 .item-card,.item-row-compact{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:2px;width:100%;text-align:left;padding:8px 0;min-height:var(--tap);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none;box-shadow:none;transition:background var(--duration-fast) var(--ease-out)}
 .item-card > .avatar{grid-row:1 / span 2}

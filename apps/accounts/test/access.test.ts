@@ -208,7 +208,7 @@ describe("invites", () => {
     const target = (db.user as { id: string; email: string; role?: string }[]).find(
       (u) => u.email !== "staff@lifesmartfinance.com",
     );
-    // Use the admin themselves if setup only created the admin — create a user via invite? 
+    // Use the admin themselves if setup only created the admin - create a user via invite? 
     // setup() creates an admin; list users or sign up open? invite env is invite-only.
     // We'll update the admin's own staff details (allowed).
     const me = (db.user as { id: string; email: string }[]).find((u) => u.email === "staff@lifesmartfinance.com")!;

@@ -69,6 +69,10 @@ still helps immediately.
 
 `scripts/sync-access-group.mjs` rebuilds the staff group from the accounts database. Disabled (banned)
 users drop out on the next run (useful after CLI disables, which do not call the Cloudflare API).
+## Keeping the group in sync
+
+`scripts/sync-access-group.mjs` rebuilds the group from the accounts database. Disabled (banned) users drop
+out on the next run, so run it after disabling an account.
 
 ```
 CF_API_TOKEN=... CF_ACCOUNT_ID=... DATABASE_URL=... node scripts/sync-access-group.mjs --dry-run
@@ -76,6 +80,9 @@ CF_API_TOKEN=... CF_ACCOUNT_ID=... DATABASE_URL=... node scripts/sync-access-gro
 ```
 
 Output is counts only. The token needs _Access: Organizations, Identity Providers, and Groups Edit_.
+Domain users (`@lifesmartfinance.com`) are allowed by the domain rule; disabling one of those needs removing
+them from the domain rule path, so for hard revocation of a domain account use an Access block policy or
+revoke their sessions in Zero Trust.
 
 ## Option: accounts as the identity provider
 

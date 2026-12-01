@@ -47,7 +47,7 @@ LifeSmart.live (lesson pack `money-and-life`). They can be toggled
 Non-admin teacher accounts only see games they have been granted in the
 Financial Quiz admin console (Finance Quest, School Quiz, School Starter,
 Adult Simulation, and the original quiz games). Admins see all games.
-There is no wrangler flag for this — it is access data in Firestore.
+There is no wrangler flag for this - it is access data in Firestore.
 
 ### Marketing Turnstile
 

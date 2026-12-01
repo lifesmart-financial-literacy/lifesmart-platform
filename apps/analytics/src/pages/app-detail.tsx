@@ -173,7 +173,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                   <p className="text-sm">
                     Status:{" "}
                     <span className="font-ui font-bold">{data.appApi.status}</span>
-                    {data.appApi.message ? ` — ${data.appApi.message}` : ""}
+                    {data.appApi.message ? ` - ${data.appApi.message}` : ""}
                   </p>
                   {data.appApi.status === "ok" && data.appApi.metrics && (
                     <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">

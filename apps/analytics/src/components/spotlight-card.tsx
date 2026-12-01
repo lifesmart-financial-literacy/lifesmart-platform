@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * React Bits–inspired spotlight hover on a card surface.
- * Only animates opacity/background via a radial gradient — never layout.
+ * Only animates opacity/background via a radial gradient - never layout.
  */
 export function SpotlightCard({
   children,

@@ -12,8 +12,8 @@ Cloudflare secrets (`wrangler secret put [--env staging] NAME`):
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (set on production and staging; the OAuth client is in GCP project `lifesmart-accounts` on `humzabutt1711@gmail.com`)
 - `RESEND_API_KEY`
 - `FIREBASE_SERVICE_ACCOUNTS` (JSON for the Firebase projects the bridge signs tokens for: staging `{home, investing-staging}`, production `{home, investing-tool}`)
-- `ANALYTICS_API_KEY` (comma-separated OK) — Analytics API v1; see [API-KEYS.md](../API-KEYS.md)
-- `KEYS_INTROSPECT_SECRET` — `POST /api/keys/introspect`
+- `ANALYTICS_API_KEY` (comma-separated OK) - Analytics API v1; see [API-KEYS.md](../API-KEYS.md)
+- `KEYS_INTROSPECT_SECRET` - `POST /api/keys/introspect`
 
 GitHub (lifesmart-platform `staging` environment, for the accounts staging
 workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,
@@ -46,7 +46,7 @@ Local: `apps/api/.dev.vars`. `npm run keys:generate` fills empty key fields.
 GitHub secrets include `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
 `DATABASE_URL`, `PRODUCTION_DATABASE_URL`, `PRODUCTION_MIGRATE_DATABASE_URL`,
 `RESEND_API_KEY`, and `CI_DATABASE_URL`. The leftover `SENTRY_DSN` GitHub
-Actions secret was deleted on 29 November 2026 (Sentry was removed — see
+Actions secret was deleted on 29 November 2026 (Sentry was removed - see
 Buzzer ADR 0016). Variable: `GA_MEASUREMENT_ID`.
 
 ## Financial Quiz

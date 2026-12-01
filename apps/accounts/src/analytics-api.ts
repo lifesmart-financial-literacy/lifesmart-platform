@@ -1,5 +1,5 @@
 /**
- * Accounts Analytics API v1 — aggregates only, no personal data.
+ * Accounts Analytics API v1 - aggregates only, no personal data.
  * Spec: /cursor/stores/bot/specs/analytics-api-v1.md
  */
 import { neon } from "@neondatabase/serverless";
@@ -281,7 +281,7 @@ async function requireAnalyticsAuth(c: Context<{ Bindings: Env }>, deps: Analyti
   const local = verifyLocalAnalyticsKey(extractBearerOrApiKey(c.req.raw.headers), c.env.ANALYTICS_API_KEY);
   if (local === "ok") return { ok: true as const };
   if (local === "disabled") {
-    // Fail closed when no local secret — do not fall through to registry unless explicitly enabled.
+    // Fail closed when no local secret - do not fall through to registry unless explicitly enabled.
     return { ok: false as const, status: 503 as const, body: { error: "analytics_api_disabled" } };
   }
   return { ok: false as const, status: 401 as const, body: { error: "unauthorized" } };
@@ -338,7 +338,7 @@ export function registerAnalyticsApi(
       return c.json({ error: "unknown_metric", message: `No timeseries for "${metric}".` }, 400);
     }
     if (interval === "week") {
-      // Collapse to ISO week start (Monday) sums — still aggregates only.
+      // Collapse to ISO week start (Monday) sums - still aggregates only.
       const map = new Map<string, number>();
       for (const p of points) {
         const d = new Date(`${p.date}T12:00:00Z`);
