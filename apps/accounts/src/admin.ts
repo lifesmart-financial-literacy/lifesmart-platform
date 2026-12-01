@@ -28,6 +28,12 @@ import {
   parseOnboardingPatch,
   publicOnboardingSettings,
 } from "./onboarding";
+import {
+  applyProfilePatch,
+  loadPublicProfile,
+  parseProfilePatch,
+  persistProfilePatch,
+} from "./profile";
 import { parseEmployeeType, parseJobTitle } from "./staff";
 import {
   ACCESS_LEVELS,
@@ -112,6 +118,7 @@ type SessionUser = {
   id: string;
   email: string;
   name: string;
+  image?: string | null;
   role?: string | null;
   banned?: boolean | null;
 };
@@ -648,13 +655,61 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         400,
       );
     const before = await g.access.getStaffProfile(userId);
-    await g.access.setStaffProfile(userId, { jobTitle, employeeType });
+    const next = applyProfilePatch(before, { jobTitle, employeeType });
+    await g.access.setStaffProfile(userId, next);
     await log(c, g.access, g.user, "staff.updated", target.email, {
       userId,
       from: before,
       to: { jobTitle, employeeType },
     });
     return c.json({ ok: true, jobTitle, employeeType });
+  });
+
+  app.get("/api/admin/users/:id/profile", async (c) => {
+    const g = await guard(c, false, "accounts.users.staff");
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const profile = await loadPublicProfile(g.access, {
+      id: target.id,
+      email: target.email,
+      name: target.name,
+      image: target.image ?? null,
+      emailVerified: (target as { emailVerified?: boolean }).emailVerified,
+    });
+    return c.json({ profile });
+  });
+
+  app.patch("/api/admin/users/:id/profile", async (c) => {
+    const g = await guard(c, true, "accounts.users.staff");
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const raw = await body(c);
+    const parsed = parseProfilePatch(raw as Record<string, unknown>);
+    if ("error" in parsed) {
+      return c.json(
+        { error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) },
+        400,
+      );
+    }
+    const beforeStaff = await g.access.getStaffProfile(userId);
+    const result = await persistProfilePatch(g.auth, g.access, userId, parsed);
+    if (!result.ok) {
+      const status = (result.status === 404 ? 404 : 400) as 400 | 404;
+      return c.json({ error: result.error }, status);
+    }
+    const profile = await loadPublicProfile(g.access, result.user);
+    await log(c, g.access, g.user, "profile.updated", target.email, {
+      userId,
+      from: beforeStaff,
+      patch: parsed,
+    });
+    return c.json({ profile });
   });
 
   // ---- email log
@@ -716,7 +771,6 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/me", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    const perms = g.effective.permissions;
     void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
       actorEmail: g.user.email,
     });
@@ -734,20 +788,6 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         assignable: id === "owner" ? g.effective.owner || g.effective.alwaysOwner : Boolean(level && ACCESS_LEVELS[level].rank > ACCESS_LEVELS[id].rank),
       })),
       can: {
-        invitesView: perms.includes("accounts.invites.view"),
-        invitesSend: perms.includes("accounts.invites.send"),
-        invitesRevoke: perms.includes("accounts.invites.revoke"),
-        usersView: perms.includes("accounts.users.view"),
-        usersManage: perms.includes("accounts.users.manage"),
-        usersStaff: perms.includes("accounts.users.staff"),
-        usersRoles: perms.includes("accounts.users.roles"),
-        domains: perms.includes("accounts.domains.manage"),
-        audit: perms.includes("accounts.audit.view"),
-        emailsView: perms.includes("accounts.email_log.view"),
-        emailsRefresh: perms.includes("accounts.email_log.refresh"),
-        rolesManage: perms.includes("accounts.roles.manage"),
-        apiKeysManage: perms.includes("api_keys.manage"),
-        onboardingManage: perms.includes("accounts.onboarding.manage"),
         invitesView: hasKey(perms, "accounts.invites.view"),
         invitesSend: hasKey(perms, "accounts.invites.send"),
         invitesRevoke: hasKey(perms, "accounts.invites.revoke"),
@@ -763,6 +803,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         emailsRefresh: hasKey(perms, "accounts.email_log.refresh"),
         rolesManage: hasKey(perms, "accounts.roles.manage"),
         apiKeysManage: hasKey(perms, "api_keys.manage"),
+        onboardingManage: hasKey(perms, "accounts.onboarding.manage"),
       },
     });
   });

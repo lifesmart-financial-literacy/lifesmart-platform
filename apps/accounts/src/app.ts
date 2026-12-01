@@ -28,7 +28,15 @@ import { isTrustedOrigin, safeRedirect } from "./origins";
 import type { AccessStore } from "./access";
 import { inviteForToken, neonAccessStore, signupMode } from "./access";
 import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
-import { canOpenAccountsAdmin } from "./rbac";
+import { canOpenAccountsAdmin, hasKey } from "./rbac";
+import {
+  loadPublicProfile,
+  markOnboardingProfileDone,
+  parseProfilePatch,
+  persistProfilePatch,
+  resolveProfileUser,
+  storeAvatarInR2,
+} from "./profile";
 import { appNameFor } from "./apps";
 import { ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS } from "./client";
 import { LIFESMART_ANALYTICS_JS } from "./analytics-vendor";
@@ -391,6 +399,83 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return c.json({ apps: await deps.access(c.env).linkedApps(user.id) });
   });
 
+  function profilePatchAllowed(c: Context<AppEnv>): boolean {
+    const authz = c.req.header("authorization") ?? "";
+    if (/^Bearer\s+\S+/i.test(authz)) return true;
+    return sameSiteRequest(c);
+  }
+
+  app.get("/api/profile/me", async (c) => {
+    c.header("cache-control", "no-store");
+    const auth = deps.auth(c.env);
+    const user = await resolveProfileUser(auth, c.env, c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const session = await auth.api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
+    const profile = await loadPublicProfile(deps.access(c.env), {
+      ...user,
+      emailVerified: session?.user
+        ? (session.user as { emailVerified?: boolean }).emailVerified
+        : undefined,
+    });
+    return c.json({ profile });
+  });
+
+  app.patch("/api/profile/me", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!profilePatchAllowed(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const auth = deps.auth(c.env);
+    const user = await resolveProfileUser(auth, c.env, c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const body = await readJson<Record<string, unknown>>(c);
+    const parsed = parseProfilePatch(body as Record<string, unknown>);
+    if ("error" in parsed) {
+      return c.json(
+        { error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) },
+        400,
+      );
+    }
+    const access = deps.access(c.env);
+    const result = await persistProfilePatch(auth, access, user.id, parsed);
+    if (!result.ok) {
+      const status = (result.status === 404 ? 404 : 400) as 400 | 404;
+      return c.json({ error: result.error }, status);
+    }
+    await markOnboardingProfileDone(access, user.id, {
+      name: result.user.name,
+      image: result.user.image,
+    });
+    const profile = await loadPublicProfile(access, result.user);
+    return c.json({ profile });
+  });
+
+  app.post("/api/profile/avatar", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const auth = deps.auth(c.env);
+    const user = await sessionUser(auth, c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const contentType = c.req.header("content-type") || "";
+    if (!contentType.startsWith("image/")) return c.json({ error: "INVALID_IMAGE" }, 400);
+    const bytes = await c.req.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 500 * 1024) {
+      return c.json({ error: "INVALID_IMAGE" }, 400);
+    }
+    const url = await storeAvatarInR2(c.env, user.id, bytes, contentType);
+    if (!url) return c.json({ error: "AVATAR_STORAGE_DISABLED" }, 503);
+    const access = deps.access(c.env);
+    const result = await persistProfilePatch(auth, access, user.id, { image: url });
+    if (!result.ok) {
+      const status = (result.status === 404 ? 404 : 400) as 400 | 404;
+      return c.json({ error: result.error }, status);
+    }
+    await markOnboardingProfileDone(access, user.id, { name: result.user.name, image: url });
+    const profile = await loadPublicProfile(access, result.user);
+    return c.json({ url, profile });
+  });
+
   // First-login onboarding checklist + permission-driven apps directory.
   app.get("/api/me/onboarding", async (c) => {
     c.header("cache-control", "no-store");
@@ -594,11 +679,69 @@ export function createApp(overrides: Partial<Deps> = {}) {
       name: user.name,
       emailVerified: user.emailVerified,
       isAdmin: canOpenAccountsAdmin(effective.permissions, isAdmin(user)),
+      image: user.image ?? null,
       jobTitle: staff.jobTitle ?? undefined,
       employeeType: staff.employeeType ?? undefined,
+      pronouns: staff.pronouns,
+      organisation: staff.organisation,
+      timezone: staff.timezone,
+      themePreference: staff.themePreference,
+      notifyEmailProduct: staff.notifyEmailProduct,
+      notifyEmailSecurity: staff.notifyEmailSecurity,
       roleNames: effective.roles.map((r) => r.name),
       permissions: effective.permissionsClaim ?? effective.permissions,
       ...(notice ? { notice: NOTICES[notice] } : {}),
+    });
+  });
+  app.get("/profile", async (c) => {
+    const error = c.req.query("error");
+    if (error) return errorPage(c, error);
+    const auth = deps.auth(c.env);
+    const actor = await sessionUser(auth, c.req.raw.headers);
+    if (!actor) return c.redirect("/sign-in?redirect=%2Fprofile");
+    const access = deps.access(c.env);
+    const actorEffective = await access.effectivePermissions(actor.id, {
+      email: actor.email,
+      legacyAdmin: actor.role === "admin",
+    });
+    const targetId = (c.req.query("user") ?? "").trim();
+    const ctx = await auth.$context;
+    let subjectId = actor.id;
+    let editingOther = false;
+    if (targetId && targetId !== actor.id) {
+      const claim = actorEffective.permissionsClaim ?? actorEffective.permissions;
+      if (!hasKey(claim, "accounts.users.staff")) return errorPage(c, "not_found", 404);
+      const found = await ctx.internalAdapter.findUserById(targetId);
+      if (!found) return errorPage(c, "not_found", 404);
+      subjectId = found.id;
+      editingOther = true;
+    }
+    const subjectRow = await ctx.internalAdapter.findUserById(subjectId);
+    if (!subjectRow) return errorPage(c, "not_found", 404);
+    const staff = await access.getStaffProfile(subjectRow.id);
+    const effective = await access.effectivePermissions(subjectRow.id, {
+      email: subjectRow.email,
+      legacyAdmin: (subjectRow as { role?: string | null }).role === "admin",
+    });
+    return render(c, "profile", {
+      ...common(c, ""),
+      path: editingOther ? `/profile?user=${encodeURIComponent(subjectRow.id)}` : "/profile",
+      email: subjectRow.email,
+      name: subjectRow.name,
+      emailVerified: subjectRow.emailVerified,
+      image: subjectRow.image ?? null,
+      isAdmin: canOpenAccountsAdmin(actorEffective.permissions, isAdmin(actor)),
+      jobTitle: staff.jobTitle ?? undefined,
+      employeeType: staff.employeeType ?? undefined,
+      pronouns: staff.pronouns,
+      organisation: staff.organisation,
+      timezone: staff.timezone,
+      themePreference: staff.themePreference,
+      notifyEmailProduct: staff.notifyEmailProduct,
+      notifyEmailSecurity: staff.notifyEmailSecurity,
+      roleNames: effective.roles.map((r) => r.name),
+      profileUserId: editingOther ? subjectRow.id : undefined,
+      profileEditingOther: editingOther,
     });
   });
   app.get("/admin", async (c) => {

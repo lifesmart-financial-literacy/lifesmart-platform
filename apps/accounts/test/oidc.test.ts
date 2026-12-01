@@ -149,6 +149,10 @@ describe("OIDC provider (OIDC_PROVIDER_ENABLED)", () => {
     expect(idClaims.iss).toBe(`${ACCOUNTS}/api/auth`);
     expect(idClaims.aud).toBe(CLIENT_ID);
     expect(idClaims).toMatchObject({ email: "teacher@example.com", name: "Ms Teacher" });
+    expect(idClaims.lifesmart_profile).toMatchObject({
+      display_name: "Ms Teacher",
+      job_title: null,
+    });
     expect(idClaims.permissions).toEqual([]);
 
     const ui = await app.request(
@@ -157,7 +161,12 @@ describe("OIDC provider (OIDC_PROVIDER_ENABLED)", () => {
       env,
     );
     expect(ui.status).toBe(200);
-    expect(await ui.json()).toMatchObject({ email: "teacher@example.com", name: "Ms Teacher", permissions: [] });
+    expect(await ui.json()).toMatchObject({
+      email: "teacher@example.com",
+      name: "Ms Teacher",
+      permissions: [],
+      lifesmart_profile: { display_name: "Ms Teacher" },
+    });
 
     // Already signed in: the next app gets a code straight away (single sign-on).
     const cookie = cookieFrom(signUp);

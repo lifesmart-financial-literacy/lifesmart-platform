@@ -389,6 +389,12 @@ ${labelsRuntimeJs()}
         });
       }));
       body.appendChild(staff);
+      var fullProfile = document.createElement("a");
+      fullProfile.href = "/profile?user=" + encodeURIComponent(u.id);
+      fullProfile.className = "btn btn-outline btn-small";
+      fullProfile.textContent = "Edit full profile";
+      fullProfile.style.marginTop = "8px";
+      body.appendChild(fullProfile);
     } else {
       var summary = [u.jobTitle, typeLabel(u.employeeType)].filter(Boolean).join(" · ");
       if (summary) body.appendChild(el("p", "hint", summary));
@@ -631,7 +637,7 @@ ${labelsRuntimeJs()}
     ]).forEach(function (lvl) {
       var opt = document.createElement("option");
       opt.value = lvl.id;
-      opt.textContent = lvl.name + (lvl.summary ? " — " + lvl.summary : "");
+      opt.textContent = lvl.name + (lvl.summary ? " - " + lvl.summary : "");
       if (lvl.id === currentLevel) opt.selected = true;
       if (lvl.assignable === false && lvl.id !== currentLevel) opt.disabled = true;
       levelSel.appendChild(opt);

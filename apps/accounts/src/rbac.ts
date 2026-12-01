@@ -160,7 +160,7 @@ export function actorIsOwner(actor: {
   );
 }
 
-/** Full Admin or Owner — may assign Admin (but only Owner may assign Owner). */
+/** Full Admin or Owner - may assign Admin (but only Owner may assign Owner). */
 export function actorIsFullAdmin(actor: {
   legacyAdmin?: boolean;
   roleIds?: string[];

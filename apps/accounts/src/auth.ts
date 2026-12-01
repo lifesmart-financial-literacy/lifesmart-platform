@@ -19,6 +19,8 @@ import { afterInvitedSignup, maybeSendInviteReminders } from "./onboarding-flow"
 import { hashClientSecret } from "./oidc";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
+import { LIFESMART_PROFILE_CLAIM } from "./profile";
+import { pictureForUser, toLifeSmartProfileClaim } from "./staff";
 import { schema } from "./schema";
 
 export type Database = NonNullable<BetterAuthOptions["database"]>;
@@ -76,13 +78,27 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       "This LifeSmart account has been disabled. Contact LifeSmart if you think this is a mistake.",
   });
   const mail = emailEnabled(env);
-  const profileClaims = async (userId: string, email?: string, legacyAdmin?: boolean) => {
-    if (email) await access.applyAccessDefaults(userId, email);
-    const profile = await access.getStaffProfile(userId);
-    const effective = await access.effectivePermissions(userId, { email, legacyAdmin });
+  const profileClaims = async (
+    user: { id: string; name: string; email?: string; image?: string | null },
+    legacyAdmin?: boolean,
+  ) => {
+    if (user.email) await access.applyAccessDefaults(user.id, user.email);
+    const profile = await access.getStaffProfile(user.id);
+    const effective = await access.effectivePermissions(user.id, {
+      email: user.email,
+      legacyAdmin,
+    });
+    const lifesmart_profile = toLifeSmartProfileClaim({
+      name: user.name,
+      email: user.email,
+      image: user.image,
+      profile,
+    });
     return {
       ...(profile.jobTitle ? { job_title: profile.jobTitle } : {}),
       ...(profile.employeeType ? { employee_type: profile.employeeType } : {}),
+      ...(profile.timezone ? { zoneinfo: profile.timezone } : {}),
+      [LIFESMART_PROFILE_CLAIM]: lifesmart_profile,
       // Owners get `*` plus every current key so consumers that understand the
       // wildcard cover future permissions, and ones that only check concrete keys still work.
       permissions: effective.permissionsClaim ?? effective.permissions,
@@ -274,10 +290,18 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                 ...(scopes.includes("profile")
                   ? {
                       name: user.name,
-                      picture: user.image ?? undefined,
+                      picture: pictureForUser({
+                        image: user.image,
+                        name: user.name,
+                        email: user.email,
+                      }),
                       ...(await profileClaims(
-                        user.id,
-                        user.email,
+                        {
+                          id: user.id,
+                          name: user.name,
+                          email: user.email,
+                          image: user.image,
+                        },
                         (user as { role?: string }).role === "admin",
                       )),
                     }
@@ -285,8 +309,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                     ? {
                         permissions: (
                           await profileClaims(
-                            user.id,
-                            user.email,
+                            {
+                              id: user.id,
+                              name: user.name,
+                              email: user.email,
+                              image: user.image,
+                            },
                             (user as { role?: string }).role === "admin",
                           )
                         ).permissions,
@@ -294,10 +322,24 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                     : {}),
               }),
               customUserInfoClaims: async ({ user, scopes }) => ({
+                ...(scopes.includes("profile")
+                  ? {
+                      name: user.name,
+                      picture: pictureForUser({
+                        image: user.image,
+                        name: user.name,
+                        email: user.email,
+                      }),
+                    }
+                  : {}),
                 ...(scopes.includes("profile") || scopes.includes("permissions")
                   ? await profileClaims(
-                      user.id,
-                      user.email,
+                      {
+                        id: user.id,
+                        name: user.name,
+                        email: user.email,
+                        image: user.image,
+                      },
                       (user as { role?: string }).role === "admin",
                     )
                   : {}),

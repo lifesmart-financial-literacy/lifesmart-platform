@@ -77,7 +77,7 @@ export async function revokeOidcTokensForUser(
 
 /**
  * Revoke active API keys created by this person (created_by is their email).
- * Service keys have owners only in that sense — no-op when none match.
+ * Service keys have owners only in that sense - no-op when none match.
  */
 export async function revokeApiKeysCreatedBy(
   store: KeyStore,

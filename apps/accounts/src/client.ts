@@ -14,6 +14,14 @@ export const ACCOUNT_JS = String.raw`"use strict";
     if (headers) for (var k in headers) h[k] = headers[k];
     return fetch(path, { method: "POST", credentials: "include", headers: h, body: JSON.stringify(body || {}) });
   }
+  function patch(path, body) {
+    return fetch(path, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+  }
   function getJson(path) {
     return fetch(path, { credentials: "include" }).then(function (r) { return r.ok ? r.json() : null; });
   }
@@ -302,10 +310,79 @@ export const ACCOUNT_JS = String.raw`"use strict";
 
   // ---------- account page
   if (pageKind === "account") account();
+  if (pageKind === "profile") profilePage();
+
+  function profilePage() {
+    var form = $("profile-form");
+    if (!form) return;
+    var adminUserId = (root && root.getAttribute("data-user-id")) || form.getAttribute("data-user-id");
+    var savePath = adminUserId ? ("/api/admin/users/" + adminUserId + "/profile") : "/api/profile/me";
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      clearErrors(form);
+      var fd = new FormData(form);
+      var name = String(fd.get("name") || "").trim();
+      if (!name) { fieldError(form, "name", "Enter your display name.").focus(); return; }
+      var payload = {
+        name: name,
+        pronouns: String(fd.get("pronouns") || "").trim() || null,
+        jobTitle: String(fd.get("jobTitle") || "").trim() || null,
+        employeeType: String(fd.get("employeeType") || "") || null,
+        organisation: String(fd.get("organisation") || "").trim() || null,
+        timezone: String(fd.get("timezone") || "").trim() || null,
+        image: String(fd.get("image") || "").trim() || null,
+        themePreference: String(fd.get("themePreference") || "") || "system",
+        notifyEmailProduct: !!form.querySelector("[name=notifyEmailProduct]").checked,
+        notifyEmailSecurity: !!form.querySelector("[name=notifyEmailSecurity]").checked,
+      };
+      patch(savePath, payload).then(function (res) {
+        return readJson(res).then(function (data) {
+          if (res.ok) {
+            status(form, "Profile saved.");
+            if (!adminUserId) post("/api/me/onboarding", { profileDone: true }).catch(function () {});
+            var avatar = document.querySelector(".profile-avatar");
+            if (avatar && data && data.profile && data.profile.picture) avatar.setAttribute("src", data.profile.picture);
+            return;
+          }
+          var msg = (data && data.message) || (data && data.error) || "Couldn't save your profile. Try again.";
+          status(form, msg);
+        });
+      }).catch(function () { status(form, NETWORK); });
+    });
+    var avatarForm = $("profile-avatar-form");
+    if (avatarForm) {
+      avatarForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var input = avatarForm.querySelector("[name=avatar]");
+        var file = input && input.files && input.files[0];
+        if (!file) { status(avatarForm, "Choose a photo first."); return; }
+        if (file.size > 500 * 1024) { status(avatarForm, "Keep the photo under 500 KB."); return; }
+        fetch("/api/profile/avatar", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": file.type || "application/octet-stream" },
+          body: file,
+        }).then(function (res) {
+          return readJson(res).then(function (data) {
+            if (res.ok) {
+              status(avatarForm, "Photo uploaded.");
+              post("/api/me/onboarding", { profileDone: true }).catch(function () {});
+              var imgField = $("f-image");
+              if (imgField && data.url) imgField.value = data.url;
+              var avatar = document.querySelector(".profile-avatar");
+              if (avatar && data.profile && data.profile.picture) avatar.setAttribute("src", data.profile.picture);
+              return;
+            }
+            status(avatarForm, (data && data.error) || "Couldn't upload that photo.");
+          });
+        }).catch(function () { status(avatarForm, NETWORK); });
+      });
+    }
+  }
 
   function account() {
     var nameForm = $("name-form");
-    nameForm.addEventListener("submit", function (e) {
+    if (nameForm) nameForm.addEventListener("submit", function (e) {
       e.preventDefault(); clearErrors(nameForm);
       var name = String(new FormData(nameForm).get("name") || "").trim();
       if (!name) { fieldError(nameForm, "name", "Enter your name.").focus(); return; }
@@ -460,7 +537,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
       }
       var profileBtn = document.createElement("button");
       profileBtn.type = "button"; profileBtn.className = "btn btn-outline btn-small"; profileBtn.textContent = "Edit profile";
-      profileBtn.addEventListener("click", function () { ($("name-form") || {}).scrollIntoView({ behavior: "smooth", block: "center" }); });
+      profileBtn.addEventListener("click", function () { window.location.assign("/profile"); });
       row(!!d.progress.profileDone, "Complete your profile", "Add your name and a photo so teammates recognise you.", [profileBtn]);
 
       var securityBtn = document.createElement("button");

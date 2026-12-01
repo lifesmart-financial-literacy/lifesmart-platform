@@ -1,4 +1,4 @@
-/** Staff profile fields, kept separate from the permission role (admin / user). */
+/** Staff profile fields for LifeSmart accounts. Staff only (not pupils/guests). */
 
 export const EMPLOYEE_TYPES = [
   "intern",
@@ -18,10 +18,30 @@ export const EMPLOYEE_TYPE_LABELS: Record<EmployeeType, string> = {
   contractor: "Contractor",
 };
 
+export const THEME_PREFERENCES = ["system", "light", "dark"] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+
 export interface StaffProfile {
   jobTitle: string | null;
   employeeType: EmployeeType | null;
+  pronouns: string | null;
+  organisation: string | null;
+  timezone: string | null;
+  themePreference: ThemePreference;
+  notifyEmailProduct: boolean;
+  notifyEmailSecurity: boolean;
 }
+
+export const EMPTY_STAFF_PROFILE: StaffProfile = {
+  jobTitle: null,
+  employeeType: null,
+  pronouns: null,
+  organisation: null,
+  timezone: null,
+  themePreference: "system",
+  notifyEmailProduct: true,
+  notifyEmailSecurity: true,
+};
 
 export function isEmployeeType(value: string): value is EmployeeType {
   return (EMPLOYEE_TYPES as readonly string[]).includes(value);
@@ -41,8 +61,147 @@ export function parseJobTitle(value: unknown): string | null | undefined {
   return v || null;
 }
 
+export function parsePronouns(value: unknown): string | null | undefined {
+  if (value == null) return null;
+  if (typeof value !== "string") return undefined;
+  const v = value.trim().slice(0, 40);
+  return v || null;
+}
+
+export function parseOrganisation(value: unknown): string | null | undefined {
+  if (value == null) return null;
+  if (typeof value !== "string") return undefined;
+  const v = value.trim().slice(0, 160);
+  return v || null;
+}
+
+export function parseTimezone(value: unknown): string | null | undefined {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+  const v = value.trim().slice(0, 80);
+  if (!v) return null;
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: v });
+    return v;
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseThemePreference(value: unknown): ThemePreference | undefined {
+  if (value == null || value === "") return "system";
+  if (typeof value !== "string") return undefined;
+  const v = value.trim().toLowerCase();
+  return (THEME_PREFERENCES as readonly string[]).includes(v) ? (v as ThemePreference) : undefined;
+}
+
+export function parseNotifyFlag(value: unknown, fallback: boolean): boolean | undefined {
+  if (value == null) return fallback;
+  if (typeof value === "boolean") return value;
+  if (value === "true" || value === "1" || value === "on") return true;
+  if (value === "false" || value === "0" || value === "off") return false;
+  return undefined;
+}
+
 export function staffSummary(profile: StaffProfile): string {
   const title = profile.jobTitle?.trim() || "";
   const type = profile.employeeType ? EMPLOYEE_TYPE_LABELS[profile.employeeType] : "";
-  return [title, type].filter(Boolean).join(" · ");
+  const org = profile.organisation?.trim() || "";
+  return [title, type, org].filter(Boolean).join(" · ");
+}
+
+/** Two-letter initials for avatar fallbacks. */
+export function initialsFromName(name: string | null | undefined, email?: string | null): string {
+  const cleaned = (name || "").trim();
+  if (cleaned) {
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return ((parts[0]?.[0] ?? "") + (parts[parts.length - 1]?.[0] ?? "")).toUpperCase();
+    }
+    return cleaned.slice(0, 2).toUpperCase();
+  }
+  const local = (email || "").split("@")[0] || "?";
+  return local.slice(0, 2).toUpperCase();
+}
+
+/** Tiny SVG data-URL avatar when no photo is set. */
+export function initialsAvatarDataUrl(name: string | null | undefined, email?: string | null): string {
+  const initials = initialsFromName(name, email).replace(/[<>&"']/g, "") || "?";
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
+    `<rect width="128" height="128" rx="64" fill="#14616e"/>` +
+    `<text x="64" y="64" dy=".35em" text-anchor="middle" fill="#faf7f3" ` +
+    `font-family="Schibsted Grotesk,Hanken Grotesk,system-ui,sans-serif" font-size="48" font-weight="700">${initials}</text>` +
+    `</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function pictureForUser(opts: {
+  image: string | null | undefined;
+  name: string | null | undefined;
+  email?: string | null;
+}): string {
+  const image = (opts.image || "").trim();
+  if (image) return image;
+  return initialsAvatarDataUrl(opts.name, opts.email);
+}
+
+/** Public JSON shape for /api/profile/me and the lifesmart_profile claim. */
+export interface LifeSmartProfileClaim {
+  display_name: string;
+  picture: string;
+  pronouns: string | null;
+  job_title: string | null;
+  employee_type: EmployeeType | null;
+  organisation: string | null;
+  timezone: string | null;
+  theme: ThemePreference;
+  notify_email: {
+    product: boolean;
+    security: boolean;
+  };
+}
+
+export function toLifeSmartProfileClaim(input: {
+  name: string;
+  email?: string | null;
+  image?: string | null;
+  profile: StaffProfile;
+}): LifeSmartProfileClaim {
+  const p = input.profile;
+  return {
+    display_name: input.name,
+    picture: pictureForUser({ image: input.image, name: input.name, email: input.email }),
+    pronouns: p.pronouns,
+    job_title: p.jobTitle,
+    employee_type: p.employeeType,
+    organisation: p.organisation,
+    timezone: p.timezone,
+    theme: p.themePreference,
+    notify_email: {
+      product: p.notifyEmailProduct,
+      security: p.notifyEmailSecurity,
+    },
+  };
+}
+
+export function mergeStaffProfile(
+  current: StaffProfile,
+  patch: Partial<StaffProfile>,
+): StaffProfile {
+  return {
+    jobTitle: patch.jobTitle !== undefined ? patch.jobTitle : current.jobTitle,
+    employeeType: patch.employeeType !== undefined ? patch.employeeType : current.employeeType,
+    pronouns: patch.pronouns !== undefined ? patch.pronouns : current.pronouns,
+    organisation: patch.organisation !== undefined ? patch.organisation : current.organisation,
+    timezone: patch.timezone !== undefined ? patch.timezone : current.timezone,
+    themePreference:
+      patch.themePreference !== undefined ? patch.themePreference : current.themePreference,
+    notifyEmailProduct:
+      patch.notifyEmailProduct !== undefined ? patch.notifyEmailProduct : current.notifyEmailProduct,
+    notifyEmailSecurity:
+      patch.notifyEmailSecurity !== undefined
+        ? patch.notifyEmailSecurity
+        : current.notifyEmailSecurity,
+  };
 }

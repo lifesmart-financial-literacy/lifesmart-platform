@@ -85,4 +85,11 @@ export interface Env {
   CF_ACCESS_STAFF_GROUP?: string;
   /** Deny/block group for disabled @lifesmartfinance.com users (var). Default lifesmart-disabled-accounts. */
   CF_ACCESS_DENY_GROUP?: string;
+  /**
+   * Optional R2 bucket for staff avatar uploads (binding). When unset, avatars are a
+   * URL on user.image or a generated initials SVG data-URL.
+   */
+  PROFILE_AVATARS?: R2Bucket;
+  /** Public base URL for objects in PROFILE_AVATARS (var), e.g. https://avatars.example.com */
+  PROFILE_AVATARS_PUBLIC_BASE?: string;
 }
