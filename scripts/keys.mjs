@@ -18,6 +18,7 @@ import {
   createApiKey,
   introspectKey,
   isAppId,
+  keyStatus,
   neonKeyStore,
   revokeApiKey,
   rotateApiKey,
@@ -38,6 +39,7 @@ function usage(code = 1) {
   npm run keys -- push    --app <id> --key-file <f> [--env ...] [--apply]   # dry-run by default
   npm run keys -- verify  --app <id> --key-file <f> [--env ...] [--database-url-file <f>] [--url <base>]
   npm run keys -- audit   [--app <id>] [--env ...] [--database-url-file <f>]
+  npm run keys -- bootstrap --all [--dry-run] [--rotate] [--env ...] [--database-url-file <f>] [--yes]
 
 Apps: home fq spzero lifebalance budget networth live balinca calculator accounts marketing
 `);
@@ -53,7 +55,7 @@ function parseArgs(argv) {
       continue;
     }
     const key = a.slice(2);
-    if (["yes", "apply", "dry-run", "help"].includes(key)) {
+    if (["yes", "apply", "dry-run", "help", "all", "rotate"].includes(key)) {
       out[key] = true;
       continue;
     }
@@ -78,11 +80,11 @@ function appEntry(registry, id) {
 function setupStore(args) {
   const envName = args.env || "staging";
   if (!["staging", "production"].includes(envName)) throw new Error("--env must be staging or production");
-  if (envName === "production" && ["create", "rotate", "revoke", "push"].includes(args._[0]) && !args.yes && args._[0] !== "push") {
-    // push uses --apply instead; create/rotate print secrets and need --yes only for production revoke-like? Spec: create prints once.
-    // Require --yes for production mutations that change the DB (create/rotate/revoke).
-  }
-  if (envName === "production" && ["create", "rotate", "revoke"].includes(args._[0]) && !args.yes) {
+  if (
+    envName === "production" &&
+    ["create", "rotate", "revoke", "bootstrap"].includes(args._[0]) &&
+    !args.yes
+  ) {
     throw new Error("this changes PRODUCTION accounts keys; re-run with --yes");
   }
   const url = args["database-url-file"]
@@ -313,6 +315,142 @@ async function cmdAudit(args) {
   );
 }
 
+function activeKeys(rows) {
+  const now = Date.now();
+  return rows.filter((k) => keyStatus(k, now) === "active" || keyStatus(k, now) === "overlapping");
+}
+
+async function pushPlaintext(registry, app, envName, plaintext, { apply }) {
+  const steps = pushPlan(registry, app, envName, app.push?.secretName);
+  for (const step of steps) {
+    console.log(`  → ${step.label}`);
+    if (!apply) continue;
+    if (step.kind === "wrangler") {
+      run("npx", ["wrangler", ...step.args], { input: plaintext, stdio: ["pipe", "inherit", "inherit"] });
+    } else if (step.kind === "pages") {
+      run(
+        "npx",
+        ["wrangler", "pages", "secret", "put", step.secretName, "--project-name", step.project],
+        { input: plaintext, stdio: ["pipe", "inherit", "inherit"] },
+      );
+    } else if (step.kind === "firebase") {
+      const file = writeTempKey(plaintext);
+      try {
+        run("firebase", [
+          "functions:secrets:set",
+          step.secretName,
+          `--project=${step.project}`,
+          `--data-file=${file}`,
+        ]);
+      } finally {
+        try {
+          unlinkSync(file);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Create one analytics:read key per registry app and push to the app + dashboard.
+ * Idempotent: skips apps with an active key unless --rotate. --dry-run prints the plan only.
+ */
+async function cmdBootstrap(args) {
+  if (!args.all) throw new Error("pass --all (bootstrap every app in keys/apps.json)");
+  const dryRun = Boolean(args["dry-run"]);
+  const doRotate = Boolean(args.rotate);
+  const { store, actor, envName } = setupStore(args);
+  const registry = loadRegistry();
+  const apps = registry.apps || [];
+  console.log(
+    dryRun
+      ? `BOOTSTRAP dry-run (${envName}) — no DB writes, no secret puts`
+      : `BOOTSTRAP apply (${envName}) — create/rotate + push secrets`,
+  );
+
+  const summary = { created: [], rotated: [], skipped: [], failed: [] };
+
+  for (const app of apps) {
+    const appId = app.id;
+    if (!isAppId(appId)) {
+      console.log(`[${appId}] skip — not a known AppId`);
+      summary.skipped.push({ app: appId, reason: "unknown_app" });
+      continue;
+    }
+    const existing = activeKeys(await store.list(appId));
+    if (existing.length > 0 && !doRotate) {
+      console.log(
+        `[${appId}] skip — ${existing.length} active key(s) (prefix ${existing.map((k) => k.keyPrefix).join(",")}); pass --rotate to replace`,
+      );
+      summary.skipped.push({ app: appId, reason: "active_key", prefixes: existing.map((k) => k.keyPrefix) });
+      continue;
+    }
+
+    if (dryRun) {
+      const action = existing.length > 0 && doRotate ? "rotate+push" : "create+push";
+      console.log(`[${appId}] would ${action}`);
+      if (existing.length > 0 && doRotate) summary.rotated.push(appId);
+      else summary.created.push(appId);
+      continue;
+    }
+
+    try {
+      let plaintext;
+      let record;
+      if (existing.length > 0 && doRotate) {
+        const overlap =
+          args["overlap-hours"] != null ? Number(args["overlap-hours"]) : DEFAULT_OVERLAP_HOURS;
+        const result = await rotateApiKey(store, {
+          app: appId,
+          label: args.label || "analytics",
+          createdBy: actor,
+          overlapHours: overlap,
+        });
+        record = result.record;
+        plaintext = result.plaintext;
+        console.log(`[${appId}] rotated → ${record.keyPrefix}`);
+        summary.rotated.push(appId);
+      } else {
+        const result = await createApiKey(store, {
+          app: appId,
+          label: args.label || "analytics",
+          createdBy: actor,
+        });
+        record = result.record;
+        plaintext = result.plaintext;
+        console.log(`[${appId}] created → ${record.keyPrefix}`);
+        summary.created.push(appId);
+      }
+      // Push without printing plaintext (temp file / stdin only).
+      await pushPlaintext(registry, app, envName, plaintext, { apply: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[${appId}] FAILED: ${message}`);
+      summary.failed.push({ app: appId, error: message });
+    }
+  }
+
+  console.log("---");
+  console.log(
+    JSON.stringify(
+      {
+        env: envName,
+        dryRun,
+        rotate: doRotate,
+        created: summary.created,
+        rotated: summary.rotated,
+        skipped: summary.skipped.map((s) => s.app),
+        failed: summary.failed,
+      },
+      null,
+      2,
+    ),
+  );
+  if (summary.failed.length) process.exitCode = 1;
+}
+
 const handlers = {
   create: cmdCreate,
   list: cmdList,
@@ -321,6 +459,7 @@ const handlers = {
   push: cmdPush,
   verify: cmdVerify,
   audit: cmdAudit,
+  bootstrap: cmdBootstrap,
 };
 
 const args = parseArgs(process.argv.slice(2));
