@@ -39,3 +39,8 @@ PRIVACY_URL=
 
 # Optional OIDC provider flag.
 # OIDC_PROVIDER_ENABLED=false
+
+# Optional consent-gated GA4 measurement ID (public G-…). Leave blank locally.
+# GA_MEASUREMENT_ID=
+# Optional Cloudflare Web Analytics beacon token (32 hex). Usually leave blank.
+# CF_BEACON_TOKEN=

@@ -32,7 +32,12 @@ import {
   parseRoleIds,
   parseRoleName,
 } from "./rbac";
-import { permissionGroups, isPermissionKey, isProtectedAdminEmail, evaluateEffectivePermissions } from "../../../packages/permissions/src/index";
+import {
+  permissionGroups,
+  isPermissionKey,
+  isProtectedAdminEmail,
+  evaluateEffectivePermissions,
+} from "../../../packages/permissions/src/index";
 
 // Staff-only admin API behind /admin (role "admin" in the accounts database).
 // Every change is checked server-side, rate limited (from the audit log, so it holds across
@@ -44,12 +49,30 @@ export interface AdminDeps {
   auth: (env: Env) => Auth;
   access: (env: Env) => AccessStore;
   fetch: typeof fetch;
+  /** First-party analytics when a signed-in user is refused an admin action. */
+  onPermissionDenied?: (env: Env, resource: string) => void;
 }
 
 /** Changes per admin per minute. */
 export const ADMIN_RATE_LIMIT = 30;
 
-type SessionUser = { id: string; email: string; name: string; role?: string | null; banned?: boolean | null };
+function slugResource(permission: string): string {
+  return (
+    permission
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "admin"
+  );
+}
+
+type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  role?: string | null;
+  banned?: boolean | null;
+};
 
 export async function sessionUser(auth: Auth, headers: Headers): Promise<SessionUser | null> {
   // Straight from the database, not the 5-minute cookie cache: a new or removed admin role, or
@@ -107,19 +130,40 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       legacyAdmin: user.role === "admin",
     });
     const open = canOpenAccountsAdmin(effective.permissions, effective.legacyAdmin);
-    if (!open) return { error: c.json({ error: "FORBIDDEN" }, 403) };
+    if (!open) {
+      deps.onPermissionDenied?.(c.env, "admin");
+      return { error: c.json({ error: "FORBIDDEN" }, 403) };
+    }
     if (permission) {
       const need = Array.isArray(permission) ? permission : [permission];
       const ok = need.some((k) => effective.permissions.includes(k));
-      if (!ok) return { error: c.json({ error: "FORBIDDEN", message: "You don't have permission to do that." }, 403) };
+      if (!ok) {
+        const resource = slugResource(need[0] ?? "admin");
+        deps.onPermissionDenied?.(c.env, resource);
+        return {
+          error: c.json(
+            { error: "FORBIDDEN", message: "You don't have permission to do that." },
+            403,
+          ),
+        };
+      }
     }
     if (change && (await access.countRecentActions(user.id, 60)) >= ADMIN_RATE_LIMIT) {
-      return { error: c.json({ error: "RATE_LIMITED", message: "Too many changes. Wait a minute." }, 429) };
+      return {
+        error: c.json({ error: "RATE_LIMITED", message: "Too many changes. Wait a minute." }, 429),
+      };
     }
     return { user, auth, access, effective };
   }
 
-  function log(c: C, access: AccessStore, user: SessionUser, action: string, target: string, detail?: Record<string, unknown>) {
+  function log(
+    c: C,
+    access: AccessStore,
+    user: SessionUser,
+    action: string,
+    target: string,
+    detail?: Record<string, unknown>,
+  ) {
     return access.audit({
       actorId: user.id,
       actorEmail: user.email,
@@ -150,7 +194,12 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   ) {
     await sendAndLogMail(
       c.env,
-      inviteMail(c.env, { to, name, inviter: user.name || user.email, url: inviteUrl(c.env, token) }),
+      inviteMail(c.env, {
+        to,
+        name,
+        inviter: user.name || user.email,
+        url: inviteUrl(c.env, token),
+      }),
       deps.fetch,
       access,
       { inviteId, via: "admin" },
@@ -167,18 +216,34 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.post("/api/admin/invites", async (c) => {
     const g = await guard(c, true, "accounts.invites.send");
     if ("error" in g) return g.error;
-    if (!emailEnabled(c.env)) return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
+    if (!emailEnabled(c.env))
+      return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
     const b = await body(c);
     const email = normalizeEmail(String(b.email ?? ""));
-    const name = String(b.name ?? "").trim().slice(0, 100) || null;
+    const name =
+      String(b.name ?? "")
+        .trim()
+        .slice(0, 100) || null;
     const jobTitle = parseJobTitle(b.jobTitle ?? b.job_title);
     const employeeType = parseEmployeeType(b.employeeType ?? b.employee_type ?? b.type);
-    if (jobTitle === undefined) return c.json({ error: "INVALID_TITLE", message: "Enter a shorter job title." }, 400);
-    if (employeeType === undefined) return c.json({ error: "INVALID_TYPE", message: "Choose intern, full-time, part-time, fractional or contractor." }, 400);
-    if (!isEmail(email)) return c.json({ error: "INVALID_EMAIL", message: "Enter a valid email address." }, 400);
+    if (jobTitle === undefined)
+      return c.json({ error: "INVALID_TITLE", message: "Enter a shorter job title." }, 400);
+    if (employeeType === undefined)
+      return c.json(
+        {
+          error: "INVALID_TYPE",
+          message: "Choose intern, full-time, part-time, fractional or contractor.",
+        },
+        400,
+      );
+    if (!isEmail(email))
+      return c.json({ error: "INVALID_EMAIL", message: "Enter a valid email address." }, 400);
     const ctx = await g.auth.$context;
     if (await ctx.internalAdapter.findUserByEmail(email)) {
-      return c.json({ error: "USER_EXISTS", message: "That email already has a LifeSmart account." }, 409);
+      return c.json(
+        { error: "USER_EXISTS", message: "That email already has a LifeSmart account." },
+        409,
+      );
     }
     const token = newInviteToken();
     const requested = parseRoleIds(b.roleIds ?? b.roles) ?? [];
@@ -189,12 +254,18 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       effective: g.effective.permissions,
     });
     if (requested.includes("admin") && !actorAdmin) {
-      return c.json({ error: "FORBIDDEN", message: "Only an admin can invite someone as Admin." }, 403);
+      return c.json(
+        { error: "FORBIDDEN", message: "Only an admin can invite someone as Admin." },
+        403,
+      );
     }
     if (requested.length) {
       const known = new Set((await g.access.listRoles()).map((r) => r.id));
       if (requested.some((id) => !known.has(id))) {
-        return c.json({ error: "INVALID_ROLES", message: "One of those roles doesn't exist." }, 400);
+        return c.json(
+          { error: "INVALID_ROLES", message: "One of those roles doesn't exist." },
+          400,
+        );
       }
     }
     const invite = await g.access.createInvite({
@@ -216,7 +287,14 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     try {
       await send(c, g.access, g.user, email, name, token, invite.id);
     } catch {
-      return c.json({ error: "EMAIL_FAILED", message: "Invite saved, but the email didn't send. Try Resend.", invite: publicInvite(invite) }, 502);
+      return c.json(
+        {
+          error: "EMAIL_FAILED",
+          message: "Invite saved, but the email didn't send. Try Resend.",
+          invite: publicInvite(invite),
+        },
+        502,
+      );
     }
     return c.json({ invite: publicInvite(invite) }, 201);
   });
@@ -231,7 +309,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       await hashInviteToken(token),
       new Date(Date.now() + INVITE_TTL_SECONDS * 1000),
     );
-    if (!invite) return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+    if (!invite)
+      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
     await log(c, g.access, g.user, "invite.resent", invite.email, { inviteId: invite.id });
     try {
       await send(c, g.access, g.user, invite.email, invite.name, token, invite.id);
@@ -245,7 +324,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const g = await guard(c, true, "accounts.invites.revoke");
     if ("error" in g) return g.error;
     const invite = await g.access.revokeInvite(c.req.param("id"));
-    if (!invite) return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+    if (!invite)
+      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
     await log(c, g.access, g.user, "invite.revoked", invite.email, { inviteId: invite.id });
     return c.json({ invite: publicInvite(invite) });
   });
@@ -255,80 +335,93 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const g = await guard(c, false, "accounts.users.view");
     if ("error" in g) return g.error;
     try {
-    const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
-    const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
-    const directory = await g.access.listDirectoryUsers?.({ q, offset, limit: 50 });
-    let raw: (SessionUser & { emailVerified: boolean; createdAt: Date; jobTitle?: string | null; employeeType?: string | null })[];
-    let total: number;
-    if (directory) {
-      total = directory.total;
-      raw = directory.users.map((u) => ({
-        id: u.id,
-        email: u.email,
-        name: u.name,
-        role: u.role ?? "user",
-        banned: u.banned,
-        emailVerified: u.emailVerified,
-        createdAt: u.createdAt,
-        jobTitle: u.jobTitle,
-        employeeType: u.employeeType,
-      })) as typeof raw;
-    } else {
-      const result = await g.auth.api.listUsers({
-        headers: c.req.raw.headers,
-        query: {
-          limit: 50,
-          offset,
-          sortBy: "createdAt",
-          sortDirection: "desc",
-          ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
-        },
-      });
-      raw = (result?.users ?? []) as typeof raw;
-      total = (result as { total?: number }).total ?? raw.length;
-    }
-    const ids = raw.map((u) => u.id);
-    const profiles = directory
-      ? new Map(raw.map((u) => [u.id, { jobTitle: u.jobTitle ?? null, employeeType: (u.employeeType as import("./staff").EmployeeType | null) ?? null }]))
-      : await g.access.getStaffProfiles(ids);
-    const roleMap = await g.access.getUsersRoleIds(ids);
-    const roleRecords = await g.access.listRoles({ sync: false });
-    const overridesByUser = await g.access.listOverridesForUsers(ids);
-    const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
-    const permissionsByRole: Record<string, string[]> = {};
-    for (const r of roleRecords) permissionsByRole[r.id] = r.permissions;
-    const users = [];
-    for (const u of raw) {
-      const staff = profiles.get(u.id) ?? { jobTitle: null, employeeType: null };
-      const roleIds = roleMap.get(u.id) ?? [];
-      const overrides = overridesByUser.get(u.id) ?? [];
-      const legacyAdmin = u.role === "admin";
-      const protectedAdmin = isProtectedAdminEmail(u.email);
-      const permissions = evaluateEffectivePermissions({
-        roleIds,
-        permissionsByRole,
-        overrides,
-        legacyAdmin,
-        protectedAdmin,
-      });
-      const created = u.createdAt ? new Date(u.createdAt) : new Date();
-      users.push({
-        id: u.id,
-        email: u.email,
-        name: u.name,
-        role: u.role ?? "user",
-        jobTitle: staff.jobTitle,
-        employeeType: staff.employeeType,
-        roleIds,
-        roles: roleIds.map((id) => ({ id, name: roleName.get(id) ?? id })),
-        permissions,
-        overrides,
-        disabled: Boolean(u.banned),
-        emailVerified: u.emailVerified,
-        createdAt: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString(),
-      });
-    }
-    return c.json({ users, total });
+      const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
+      const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
+      const directory = await g.access.listDirectoryUsers?.({ q, offset, limit: 50 });
+      let raw: (SessionUser & {
+        emailVerified: boolean;
+        createdAt: Date;
+        jobTitle?: string | null;
+        employeeType?: string | null;
+      })[];
+      let total: number;
+      if (directory) {
+        total = directory.total;
+        raw = directory.users.map((u) => ({
+          id: u.id,
+          email: u.email,
+          name: u.name,
+          role: u.role ?? "user",
+          banned: u.banned,
+          emailVerified: u.emailVerified,
+          createdAt: u.createdAt,
+          jobTitle: u.jobTitle,
+          employeeType: u.employeeType,
+        })) as typeof raw;
+      } else {
+        const result = await g.auth.api.listUsers({
+          headers: c.req.raw.headers,
+          query: {
+            limit: 50,
+            offset,
+            sortBy: "createdAt",
+            sortDirection: "desc",
+            ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
+          },
+        });
+        raw = (result?.users ?? []) as typeof raw;
+        total = (result as { total?: number }).total ?? raw.length;
+      }
+      const ids = raw.map((u) => u.id);
+      const profiles = directory
+        ? new Map(
+            raw.map((u) => [
+              u.id,
+              {
+                jobTitle: u.jobTitle ?? null,
+                employeeType: (u.employeeType as import("./staff").EmployeeType | null) ?? null,
+              },
+            ]),
+          )
+        : await g.access.getStaffProfiles(ids);
+      const roleMap = await g.access.getUsersRoleIds(ids);
+      const roleRecords = await g.access.listRoles({ sync: false });
+      const overridesByUser = await g.access.listOverridesForUsers(ids);
+      const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
+      const permissionsByRole: Record<string, string[]> = {};
+      for (const r of roleRecords) permissionsByRole[r.id] = r.permissions;
+      const users = [];
+      for (const u of raw) {
+        const staff = profiles.get(u.id) ?? { jobTitle: null, employeeType: null };
+        const roleIds = roleMap.get(u.id) ?? [];
+        const overrides = overridesByUser.get(u.id) ?? [];
+        const legacyAdmin = u.role === "admin";
+        const protectedAdmin = isProtectedAdminEmail(u.email);
+        const permissions = evaluateEffectivePermissions({
+          roleIds,
+          permissionsByRole,
+          overrides,
+          legacyAdmin,
+          protectedAdmin,
+        });
+        const created = u.createdAt ? new Date(u.createdAt) : new Date();
+        users.push({
+          id: u.id,
+          email: u.email,
+          name: u.name,
+          role: u.role ?? "user",
+          jobTitle: staff.jobTitle,
+          employeeType: staff.employeeType,
+          roleIds,
+          roles: roleIds.map((id) => ({ id, name: roleName.get(id) ?? id })),
+          permissions,
+          overrides,
+          disabled: Boolean(u.banned),
+          emailVerified: u.emailVerified,
+          createdAt: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString(),
+        });
+      }
+      return c.json({ users, total });
     } catch (err) {
       console.error("list users failed", err);
       const message = err instanceof Error ? err.message : "Could not load users.";
@@ -341,7 +434,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       const g = await guard(c, true, "accounts.users.manage");
       if ("error" in g) return g.error;
       const userId = c.req.param("id");
-      if (userId === g.user.id) return c.json({ error: "SELF", message: "You can't disable your own account." }, 400);
+      if (userId === g.user.id)
+        return c.json({ error: "SELF", message: "You can't disable your own account." }, 400);
       const ctx = await g.auth.$context;
       const target = await ctx.internalAdapter.findUserById(userId);
       if (!target) return c.json({ error: "NOT_FOUND" }, 404);
@@ -355,11 +449,17 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         });
         if (targetEff.roleIds.includes("admin") || targetEff.legacyAdmin) {
           if ((await g.access.countAdmins()) <= 1) {
-            return c.json({ error: "LAST_ADMIN", message: "The last admin can't be removed." }, 400);
+            return c.json(
+              { error: "LAST_ADMIN", message: "The last admin can't be removed." },
+              400,
+            );
           }
         }
         // Also signs them out everywhere.
-        await g.auth.api.banUser({ headers: c.req.raw.headers, body: { userId, banReason: "Disabled by LifeSmart staff" } });
+        await g.auth.api.banUser({
+          headers: c.req.raw.headers,
+          body: { userId, banReason: "Disabled by LifeSmart staff" },
+        });
       } else {
         await g.auth.api.unbanUser({ headers: c.req.raw.headers, body: { userId } });
       }
@@ -379,8 +479,15 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     if ("error" in g) return g.error;
     const b = await body(c);
     const domain = normalizeDomain(String(b.domain ?? ""));
-    if (!domain) return c.json({ error: "INVALID_DOMAIN", message: "Enter a domain like school.org.uk." }, 400);
-    const note = String(b.note ?? "").trim().slice(0, 200) || null;
+    if (!domain)
+      return c.json(
+        { error: "INVALID_DOMAIN", message: "Enter a domain like school.org.uk." },
+        400,
+      );
+    const note =
+      String(b.note ?? "")
+        .trim()
+        .slice(0, 200) || null;
     await g.access.addDomain(domain, note, g.user.id);
     await log(c, g.access, g.user, "domain.added", domain, note ? { note } : undefined);
     return c.json({ ok: true, domain }, 201);
@@ -404,8 +511,16 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const b = await body(c);
     const jobTitle = parseJobTitle(b.jobTitle ?? b.job_title);
     const employeeType = parseEmployeeType(b.employeeType ?? b.employee_type ?? b.type);
-    if (jobTitle === undefined) return c.json({ error: "INVALID_TITLE", message: "Enter a shorter job title." }, 400);
-    if (employeeType === undefined) return c.json({ error: "INVALID_TYPE", message: "Choose intern, full-time, part-time, fractional or contractor." }, 400);
+    if (jobTitle === undefined)
+      return c.json({ error: "INVALID_TITLE", message: "Enter a shorter job title." }, 400);
+    if (employeeType === undefined)
+      return c.json(
+        {
+          error: "INVALID_TYPE",
+          message: "Choose intern, full-time, part-time, fractional or contractor.",
+        },
+        400,
+      );
     const before = await g.access.getStaffProfile(userId);
     await g.access.setStaffProfile(userId, { jobTitle, employeeType });
     await log(c, g.access, g.user, "staff.updated", target.email, {
@@ -431,9 +546,14 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const next = statusFromResendEvent(live.lastEvent);
     if (!shouldUpdateEmailStatus(row.status, next) && !live.messageId) return row;
     if (!shouldUpdateEmailStatus(row.status, next) && live.messageId) {
-      return (await access.updateEmailStatus(row.resendId, row.status, { messageId: live.messageId })) ?? row;
+      return (
+        (await access.updateEmailStatus(row.resendId, row.status, { messageId: live.messageId })) ??
+        row
+      );
     }
-    return (await access.updateEmailStatus(row.resendId, next, { messageId: live.messageId })) ?? row;
+    return (
+      (await access.updateEmailStatus(row.resendId, next, { messageId: live.messageId })) ?? row
+    );
   }
 
   app.post("/api/admin/emails/refresh", async (c) => {
@@ -510,8 +630,15 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const name = parseRoleName(b.name);
     if (!name) return c.json({ error: "INVALID_NAME", message: "Enter a role name." }, 400);
     const permissions = parsePermissionList(b.permissions);
-    if (!permissions) return c.json({ error: "INVALID_PERMISSIONS", message: "Choose permissions from the catalogue." }, 400);
-    const description = String(b.description ?? "").trim().slice(0, 240) || null;
+    if (!permissions)
+      return c.json(
+        { error: "INVALID_PERMISSIONS", message: "Choose permissions from the catalogue." },
+        400,
+      );
+    const description =
+      String(b.description ?? "")
+        .trim()
+        .slice(0, 240) || null;
     const role = await g.access.createRole({ name, description, permissions });
     if (isRbacError(role)) return c.json({ error: "CONFLICT", message: role.error }, 409);
     await log(c, g.access, g.user, "role.created", role.name, { roleId: role.id, permissions });
@@ -528,10 +655,18 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       if (!name) return c.json({ error: "INVALID_NAME", message: "Enter a role name." }, 400);
       patch.name = name;
     }
-    if (b.description !== undefined) patch.description = String(b.description ?? "").trim().slice(0, 240) || null;
+    if (b.description !== undefined)
+      patch.description =
+        String(b.description ?? "")
+          .trim()
+          .slice(0, 240) || null;
     if (b.permissions !== undefined) {
       const permissions = parsePermissionList(b.permissions);
-      if (!permissions) return c.json({ error: "INVALID_PERMISSIONS", message: "Choose permissions from the catalogue." }, 400);
+      if (!permissions)
+        return c.json(
+          { error: "INVALID_PERMISSIONS", message: "Choose permissions from the catalogue." },
+          400,
+        );
       patch.permissions = permissions;
     }
     const role = await g.access.updateRole(c.req.param("id"), patch);
@@ -550,7 +685,9 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       const status = result.error === "Role not found." ? 404 : 400;
       return c.json({ error: "CONFLICT", message: result.error }, status);
     }
-    await log(c, g.access, g.user, "role.deleted", existing?.name ?? c.req.param("id"), { roleId: c.req.param("id") });
+    await log(c, g.access, g.user, "role.deleted", existing?.name ?? c.req.param("id"), {
+      roleId: c.req.param("id"),
+    });
     return c.json({ ok: true });
   });
 
@@ -565,7 +702,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const next = parseRoleIds(b.roleIds ?? b.roles);
     if (!next) return c.json({ error: "INVALID_ROLES", message: "Send a list of role ids." }, 400);
     const known = new Set((await g.access.listRoles()).map((r) => r.id));
-    if (next.some((id) => !known.has(id))) return c.json({ error: "INVALID_ROLES", message: "One of those roles doesn't exist." }, 400);
+    if (next.some((id) => !known.has(id)))
+      return c.json({ error: "INVALID_ROLES", message: "One of those roles doesn't exist." }, 400);
     const previous = await g.access.getUserRoleIds(userId);
     const actorAdmin = actorIsFullAdmin({
       legacyAdmin: g.effective.legacyAdmin,
@@ -576,13 +714,20 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const blocked = guardRoleAssignment({
       email: target.email,
       nextRoleIds: next,
-      previousRoleIds: previous.includes("admin") || (target as { role?: string }).role === "admin" ? [...new Set([...previous, "admin"])] : previous,
+      previousRoleIds:
+        previous.includes("admin") || (target as { role?: string }).role === "admin"
+          ? [...new Set([...previous, "admin"])]
+          : previous,
       adminCount: await g.access.countAdmins(),
       actorIsAdmin: actorAdmin,
     });
     if (blocked) return c.json({ error: "PROTECTED", message: blocked.error }, 400);
     await g.access.setUserRoleIds(userId, next);
-    await log(c, g.access, g.user, "roles.updated", target.email, { userId, from: previous, to: next });
+    await log(c, g.access, g.user, "roles.updated", target.email, {
+      userId,
+      from: previous,
+      to: next,
+    });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
       legacyAdmin: next.includes("admin"),
@@ -598,15 +743,27 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const target = await ctx.internalAdapter.findUserById(userId);
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     if (isProtectedAdminEmail(target.email)) {
-      return c.json({ error: "PROTECTED", message: "Don't add overrides that could lock this admin out." }, 400);
+      return c.json(
+        { error: "PROTECTED", message: "Don't add overrides that could lock this admin out." },
+        400,
+      );
     }
     const b = await body(c);
-    if (!isPermissionKey(b.permission)) return c.json({ error: "INVALID_PERMISSION", message: "Choose a permission from the catalogue." }, 400);
+    if (!isPermissionKey(b.permission))
+      return c.json(
+        { error: "INVALID_PERMISSION", message: "Choose a permission from the catalogue." },
+        400,
+      );
     const effect = parseEffect(b.effect);
     if (!effect) return c.json({ error: "INVALID_EFFECT", message: "Choose grant or deny." }, 400);
     const reason = parseReason(b.reason);
     await g.access.setOverride(userId, { permission: b.permission, effect, reason });
-    await log(c, g.access, g.user, "override.set", target.email, { userId, permission: b.permission, effect, reason });
+    await log(c, g.access, g.user, "override.set", target.email, {
+      userId,
+      permission: b.permission,
+      effect,
+      reason,
+    });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
       legacyAdmin: (target as { role?: string }).role === "admin",
@@ -624,12 +781,14 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const b = await body(c);
     if (!isPermissionKey(b.permission)) return c.json({ error: "INVALID_PERMISSION" }, 400);
     await g.access.deleteOverride(userId, b.permission);
-    await log(c, g.access, g.user, "override.deleted", target.email, { userId, permission: b.permission });
+    await log(c, g.access, g.user, "override.deleted", target.email, {
+      userId,
+      permission: b.permission,
+    });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
       legacyAdmin: (target as { role?: string }).role === "admin",
     });
     return c.json({ ok: true, ...effective });
   });
-
 }

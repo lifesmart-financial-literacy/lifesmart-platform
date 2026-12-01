@@ -1,8 +1,8 @@
 // Server-rendered pages for accounts.lifesmartfinance.com. No framework: plain HTML, one
-// external script per page (CSP script-src 'self'), LifeSmart brand tokens inline
-// (packages/tokens: Marketing-Site palette, type and radii), self-hosted brand fonts,
-// light and dark mode, mobile first, labelled controls and live regions.
-
+// app script per page (CSP script-src 'self', plus Google/Cloudflare hosts when analytics
+// ids are set), LifeSmart brand tokens inline (packages/tokens: Marketing-Site palette,
+// type and radii), self-hosted brand fonts, light and dark mode, mobile first, labelled
+// controls and live regions.
 
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
 import { CSS } from "./ui-css";
@@ -60,6 +60,12 @@ export interface PageOptions {
   siteUrl?: string;
   /** Pathname for canonical (no query string). */
   path?: string;
+  /** Consent-gated GA4 measurement ID (empty / unset = GA off). */
+  ga4MeasurementId?: string;
+  /** Optional Cloudflare Web Analytics beacon token. */
+  cfBeaconToken?: string;
+  /** Share ls_consent across subdomains, e.g. `.lifesmartfinance.com`. */
+  consentCookieDomain?: string;
 }
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -193,8 +199,11 @@ function field(opts: {
 }) {
   const id = `f-${opts.name}`;
   const type = opts.type ?? "text";
-  const inputmode = opts.inputmode ?? (type === "email" ? "email" : type === "search" ? "search" : undefined);
-  const autocapitalize = opts.autocapitalize ?? (opts.autocomplete === "name" ? "words" : type === "email" ? "off" : undefined);
+  const inputmode =
+    opts.inputmode ?? (type === "email" ? "email" : type === "search" ? "search" : undefined);
+  const autocapitalize =
+    opts.autocapitalize ??
+    (opts.autocomplete === "name" ? "words" : type === "email" ? "off" : undefined);
   const enterkeyhint = opts.enterkeyhint ?? "next";
   return `<div class="field">
       <label for="${id}">${esc(opts.label)}</label>
@@ -361,11 +370,7 @@ function accountBody(opts: PageOptions): string {
         ? `<p class="hint" id="staff-profile">${esc(staffSummary({ jobTitle: opts.jobTitle ?? null, employeeType: opts.employeeType ?? null }))}</p>`
         : `<p class="hint" id="staff-profile">Your job title and employee type are set by LifeSmart staff.</p>`
     }
-    ${
-      opts.roleNames?.length
-        ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>`
-        : ""
-    }
+    ${opts.roleNames?.length ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>` : ""}
     ${
       opts.permissions?.length
         ? `<details id="effective-permissions"><summary>Effective permissions (${opts.permissions.length})</summary><ul class="perm-list">${opts.permissions.map((k) => `<li><code>${esc(k)}</code></li>`).join("")}</ul></details>`
@@ -625,8 +630,21 @@ export function page(kind: Kind, opts: PageOptions): string {
       : kind === "admin"
         ? ""
         : `<header class="top">${WORDMARK}</header>`;
+  const suiteAnalytics = Boolean(opts.ga4MeasurementId || opts.cfBeaconToken);
+  const htmlAttrs = [
+    `lang="en-GB"`,
+    opts.ga4MeasurementId ? `data-ga4="${esc(opts.ga4MeasurementId)}"` : "",
+    opts.cfBeaconToken ? `data-cf-beacon="${esc(opts.cfBeaconToken)}"` : "",
+    opts.consentCookieDomain ? `data-consent-domain="${esc(opts.consentCookieDomain)}"` : "",
+    `data-privacy-url="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}"`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const analyticsScripts = suiteAnalytics
+    ? `<script type="module" src="/assets/analytics-boot.js"></script>`
+    : "";
   return `<!doctype html>
-<html lang="en-GB">
+<html ${htmlAttrs}>
 <head>
 ${siteHead(kind, opts, title)}
 </head>
@@ -638,6 +656,7 @@ ${appBar}
   ${body(kind, opts)}
 </main>
 <footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>
+${analyticsScripts}
 <script src="${script}" defer></script>
 </body>
 </html>`;

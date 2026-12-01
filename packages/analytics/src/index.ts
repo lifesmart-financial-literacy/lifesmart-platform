@@ -63,10 +63,19 @@ export const EVENT_SCHEMAS = {
   outbound_link_clicked: { destination: id() },
   feature_used: { feature: id(), action: opt(id()) },
   feedback_submitted: { rating: int(1, 5), tool: opt(id()) },
+  /** Marketing-site enquiry form (org type + kind only; no personal details). */
+  enquiry_submitted: {
+    org_type: oneOf(["school", "business", "charity"]),
+    enquiry_kind: oneOf(["quote", "signup"]),
+  },
 
   // Accounts (GA4 recommended event names; method only, never an identifier)
   login: { method: oneOf(["password", "google", "code", "sso"]) },
   sign_up: { method: oneOf(["password", "google", "code", "sso"]) },
+  /** OIDC consent / authorize outcome for a registered client id (slug, never a secret). */
+  sso_authorize: { client: id(), outcome: oneOf(["allow", "deny"]) },
+  /** Staff surface refused access; `resource` is a slug such as "admin" or "admin-users". */
+  permission_denied: { resource: id() },
 } as const;
 
 export type EventName = keyof typeof EVENT_SCHEMAS;
@@ -91,6 +100,8 @@ type TrackArgs<N extends EventName> =
 
 /** Apps in the suite. Sent as the `app` parameter on every event. */
 export const APP_IDS = [
+  "accounts",
+  "budget",
   "buzzer",
   "calculator",
   "home",
