@@ -22,6 +22,12 @@ export const ADMIN_JS = String.raw`"use strict";
   function badge(text, cls) { return el("span", "badge " + (cls || (text || "").toLowerCase()), text || ""); }
   var TYPE_LABELS = { intern: "Intern", "full-time": "Full-time", "part-time": "Part-time", fractional: "Fractional", contractor: "Contractor" };
   function typeLabel(v) { return (v && TYPE_LABELS[v]) || v || ""; }
+  function shortStatus(s) {
+    var v = String(s || "").toLowerCase().replace(/[._]/g, " ").trim();
+    var map = { "delivery delayed": "Delayed", delivered: "Delivered", sent: "Sent", bounced: "Bounced", failed: "Failed", complained: "Complaint", opened: "Opened", clicked: "Clicked", pending: "Pending" };
+    if (map[v]) return map[v];
+    return v ? v.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : "—";
+  }
   function typeSelect(current) {
     var s = document.createElement("select");
     [["", "Not set"], ["intern", "Intern"], ["full-time", "Full-time"], ["part-time", "Part-time"], ["fractional", "Fractional"], ["contractor", "Contractor"]].forEach(function (o) {
@@ -29,6 +35,41 @@ export const ADMIN_JS = String.raw`"use strict";
     });
     return s;
   }
+  function initialsOf(name, email) {
+    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return String(email || "?").split("@")[0].slice(0, 2).toUpperCase();
+  }
+  function compactRow(tag, title, subtitle) {
+    var row = el(tag, "item-card item-row-compact");
+    if (tag === "button") row.type = "button";
+    var av = el("span", "avatar", initialsOf(title, subtitle));
+    av.setAttribute("aria-hidden", "true");
+    var main = el("div", "item-main");
+    var line = el("div", "item-line");
+    line.appendChild(el("span", "item-title", title));
+    if (subtitle) line.appendChild(el("span", "item-email", subtitle));
+    main.appendChild(line);
+    row.appendChild(av);
+    row.appendChild(main);
+    return row;
+  }
+  function logRow(title, subtitle, status, time) {
+    var row = el("article", "item-card log-row");
+    row.style.cursor = "default";
+    var main = el("div", "item-main");
+    var line = el("div", "item-line");
+    line.appendChild(el("span", "item-title", title));
+    if (status) line.appendChild(status);
+    main.appendChild(line);
+    if (subtitle) main.appendChild(el("p", "item-meta", subtitle));
+    row.appendChild(main);
+    var t = el("time", "log-time", time || "");
+    row.appendChild(t);
+    return row;
+  }
+  function chipWrap() { return el("div", "item-chips"); }
 
   var can = {};
   var allRoles = [];
@@ -41,7 +82,9 @@ export const ADMIN_JS = String.raw`"use strict";
   var userTotal = 0;
   var emailCache = [];
   var emailFilter = "all";
+  var auditCache = [];
   var SECTIONS = [
+    { id: "home", can: true, title: "Home" },
     { id: "users", can: "usersView", title: "Users" },
     { id: "invites", can: "invitesView", title: "Invites" },
     { id: "roles", can: "rolesManage", title: "Roles" },
@@ -51,7 +94,7 @@ export const ADMIN_JS = String.raw`"use strict";
     { id: "audit", can: "audit", title: "Audit log" }
   ];
 
-  function allowedSections() { return SECTIONS.filter(function (s) { return can[s.can] !== false; }); }
+  function allowedSections() { return SECTIONS.filter(function (s) { return s.can === true || can[s.can] !== false; }); }
   function currentSection() {
     var id = (location.hash || "").replace(/^#/, "");
     var allowed = allowedSections();
@@ -121,17 +164,17 @@ export const ADMIN_JS = String.raw`"use strict";
     var list = inviteCache.filter(function (i) { return inviteFilter === "all" || i.status === inviteFilter; });
     if (!list.length) return emptyBox(root, inviteCache.length ? "No invites in this filter." : "No invites yet.");
     list.forEach(function (i) {
-      var card = el("article", "item-card");
-      card.appendChild(el("p", "item-title", i.email));
-      var meta = [i.name, i.jobTitle, typeLabel(i.employeeType)].filter(Boolean).join(" · ");
-      if (meta) card.appendChild(el("p", "item-meta", meta));
-      var row = el("div", "item-row");
-      row.appendChild(badge(i.status));
+      var title = i.name || i.email;
+      var card = compactRow("article", title, title === i.email ? (i.jobTitle || "") : i.email);
+      var chips = chipWrap();
+      chips.appendChild(badge(i.status));
+      if (i.jobTitle && title === i.email) {}
+      if (typeLabel(i.employeeType)) chips.appendChild(badge(typeLabel(i.employeeType), "sent"));
+      card.appendChild(chips);
       var sub = [];
       if (i.sentAt) sub.push("Sent " + day(i.sentAt));
       if (i.status === "pending" && i.expiresAt) sub.push("Expires " + day(i.expiresAt));
-      if (sub.length) row.appendChild(el("span", "item-meta", sub.join(" · ")));
-      card.appendChild(row);
+      if (sub.length) card.querySelector(".item-main").appendChild(el("p", "item-meta", sub.join(" · ")));
       var actions = el("div", "item-actions");
       if (i.status === "pending" || i.status === "expired") {
         actions.appendChild(btn("Resend", "btn btn-outline btn-small", "Resend invite to " + i.email, function (b) {
@@ -147,8 +190,9 @@ export const ADMIN_JS = String.raw`"use strict";
       if (actions.childNodes.length) card.appendChild(actions);
       root.appendChild(card);
     });
+    renderHome();
   }
-  bindChips("invite-filters", function (f) { inviteFilter = f; renderInvites(); });
+  bindChips("invite-filters", function (f) { inviteFilter = f; renderInvites(); renderHome(); });
   $("invite-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var f = e.target, email = f.inviteEmail.value.trim(), name = f.inviteName.value.trim();
@@ -184,19 +228,20 @@ export const ADMIN_JS = String.raw`"use strict";
     });
     if (!list.length) return emptyBox(root, userCache.length ? "No users in this filter." : "No users found.");
     list.forEach(function (u) {
-      var card = el("button", "item-card"); card.type = "button";
-      card.appendChild(el("p", "item-title", u.name || u.email));
-      card.appendChild(el("p", "item-meta", u.email + (u.emailVerified ? "" : " (unconfirmed)")));
-      var row = el("div", "item-row");
-      row.appendChild(badge(u.disabled ? "Disabled" : "Active", u.disabled ? "disabled" : "active"));
-      var bits = [roleLabel(u), u.jobTitle, typeLabel(u.employeeType), "Joined " + day(u.createdAt)].filter(Boolean);
-      row.appendChild(el("span", "item-meta", bits.join(" · ")));
-      card.appendChild(row);
+      var card = compactRow("button", u.name || u.email, u.email + (u.emailVerified ? "" : " (unconfirmed)"));
+      var chips = chipWrap();
+      chips.appendChild(badge(u.disabled ? "Disabled" : "Active", u.disabled ? "disabled" : "active"));
+      var roles = roleLabel(u);
+      if (roles) chips.appendChild(badge(roles, "sent"));
+      var typ = typeLabel(u.employeeType);
+      if (typ && roles.toLowerCase().indexOf(typ.toLowerCase()) === -1) chips.appendChild(badge(typ, "pending"));
+      card.appendChild(chips);
       card.addEventListener("click", function () { openUser(u); });
       root.appendChild(card);
     });
+    renderHome();
   }
-  bindChips("user-filters", function (f) { userFilter = f; renderUsers(); });
+  bindChips("user-filters", function (f) { userFilter = f; renderUsers(); renderHome(); });
   $("user-search").addEventListener("submit", function (e) { e.preventDefault(); loadUsers(false); });
   if ($("users-more")) $("users-more").addEventListener("click", function () { loadUsers(true); });
 
@@ -246,13 +291,11 @@ export const ADMIN_JS = String.raw`"use strict";
     });
     if (!rows.length) return emptyBox(root, "No per-person overrides yet. Open a user to add one.");
     rows.forEach(function (row) {
-      var card = el("button", "item-card"); card.type = "button";
-      card.appendChild(el("p", "item-title", row.u.name || row.u.email));
-      card.appendChild(el("p", "item-meta", row.u.email));
-      var line = el("div", "item-row");
-      line.appendChild(badge(row.o.effect === "deny" ? "Deny" : "Grant", row.o.effect === "deny" ? "warn" : "ok"));
-      line.appendChild(el("span", "item-meta", row.o.permission + (row.o.reason ? " · " + row.o.reason : "")));
-      card.appendChild(line);
+      var card = compactRow("button", row.u.name || row.u.email, row.u.email);
+      var chips = chipWrap();
+      chips.appendChild(badge(row.o.effect === "deny" ? "Deny" : "Grant", row.o.effect === "deny" ? "warn" : "ok"));
+      card.appendChild(chips);
+      card.querySelector(".item-main").appendChild(el("p", "item-meta", row.o.permission + (row.o.reason ? " · " + row.o.reason : "")));
       card.addEventListener("click", function () { openUser(row.u); });
       root.appendChild(card);
     });
@@ -293,14 +336,7 @@ export const ADMIN_JS = String.raw`"use strict";
     });
     if (!shown.length) return emptyBox(root, emailCache.length ? "No emails in this filter." : "No emails logged yet.");
     shown.forEach(function (e) {
-      var card = el("article", "item-card");
-      card.style.cursor = "default";
-      card.appendChild(el("p", "item-title", e.to));
-      card.appendChild(el("p", "item-meta", (e.subject || "") + (e.template ? " · " + e.template : "")));
-      var row = el("div", "item-row");
-      row.appendChild(badge(e.status || "", (e.status || "").toLowerCase()));
-      row.appendChild(el("span", "item-meta", when(e.sentAt) + (e.resendId ? " · " + e.resendId : "")));
-      card.appendChild(row);
+      var card = logRow(e.to, (e.subject || "") + (e.template ? " · " + e.template : ""), badge(e.status || "", (e.status || "").toLowerCase()), when(e.sentAt));
       if (e.resendId) {
         var actions = el("div", "item-actions");
         actions.appendChild(btn("Refresh status", "btn btn-outline btn-small", "Refresh status for " + e.to, function (b) {
@@ -313,6 +349,7 @@ export const ADMIN_JS = String.raw`"use strict";
       }
       root.appendChild(card);
     });
+    renderHome();
   }
   bindChips("email-filters", function (f) { emailFilter = f; renderEmails(emailCache); });
   $("refresh-emails").addEventListener("click", function () {
@@ -323,21 +360,20 @@ export const ADMIN_JS = String.raw`"use strict";
     });
   });
 
+  function renderAudit() {
+    var root = $("audit-rows"); if (!root) return;
+    root.textContent = "";
+    if (!auditCache.length) return emptyBox(root, "Nothing yet.");
+    auditCache.forEach(function (a) {
+      var card = logRow(a.action, (a.actorEmail || "system") + (a.target ? " · " + a.target : ""), badge(a.action.split(".")[0] || "event", "sent"), when(a.createdAt));
+      root.appendChild(card);
+    });
+  }
   function loadAudit() {
     get("/api/admin/audit").then(function (d) {
-      var root = $("audit-rows"); root.textContent = "";
-      if (!d.entries.length) return emptyBox(root, "Nothing yet.");
-      d.entries.forEach(function (a) {
-        var card = el("article", "item-card");
-        card.style.cursor = "default";
-        card.appendChild(el("p", "item-title", a.action));
-        card.appendChild(el("p", "item-meta", (a.actorEmail || "system") + (a.target ? " · " + a.target : "")));
-        var row = el("div", "item-row");
-        row.appendChild(badge(a.action.split(".")[0] || "event", "sent"));
-        row.appendChild(el("span", "item-meta", when(a.createdAt)));
-        card.appendChild(row);
-        root.appendChild(card);
-      });
+      auditCache = d.entries || [];
+      renderAudit();
+      renderHome();
     }, function () {});
   }
   if ($("refresh-audit")) $("refresh-audit").addEventListener("click", function () { loadAudit(); say("Audit log updated."); });
@@ -378,16 +414,18 @@ export const ADMIN_JS = String.raw`"use strict";
   function roleCheckboxes(containerId, selected) {
     var root = $(containerId);
     if (!root) return;
-    root.className = "role-checks";
+    root.className = "role-chips";
+    root.setAttribute("role", "group");
     root.textContent = "";
     var selectedIds = selected || [];
     allRoles.forEach(function (r) {
       var lab = document.createElement("label");
+      lab.className = "role-chip";
       var cb = document.createElement("input");
       cb.type = "checkbox"; cb.value = r.id;
       if (selectedIds.indexOf(r.id) !== -1) cb.checked = true;
       lab.appendChild(cb);
-      lab.appendChild(document.createTextNode(" " + r.name));
+      lab.appendChild(document.createTextNode(r.name));
       root.appendChild(lab);
     });
     if (!allRoles.length) root.textContent = "No roles yet.";
@@ -398,7 +436,7 @@ export const ADMIN_JS = String.raw`"use strict";
     var selectedSet = {};
     (selected || []).forEach(function (k) { selectedSet[k] = true; });
     catalogue.forEach(function (group) {
-      var box = document.createElement("details"); box.className = "perm-group"; box.open = true;
+      var box = document.createElement("details"); box.className = "perm-group"; box.open = group === catalogue[0];
       var h = document.createElement("summary"); h.textContent = group.label; box.appendChild(h);
       var rows = document.createElement("div"); rows.className = "perm-rows";
       group.permissions.forEach(function (p) {
@@ -542,6 +580,44 @@ export const ADMIN_JS = String.raw`"use strict";
     });
   });
 
+
+  function renderHome() {
+    var stats = $("home-stats");
+    if (!stats) return;
+    stats.textContent = "";
+    function stat(href, value, label, canKey) {
+      if (canKey && can[canKey] === false) return;
+      var a = el("a", "stat-card"); a.href = href;
+      a.appendChild(el("span", "stat-value", String(value)));
+      a.appendChild(el("span", "stat-label", label));
+      stats.appendChild(a);
+    }
+    var pending = inviteCache.filter(function (i) { return i.status === "pending"; });
+    stat("#users", userTotal || userCache.length || 0, "People", "usersView");
+    stat("#invites", pending.length, pending.length === 1 ? "Pending invite" : "Pending invites", "invitesView");
+    var latest = emailCache[0];
+    stat("#emails", latest ? shortStatus(latest.status) : "—", latest ? "Latest email" : "No emails yet", "emailsView");
+
+    function fill(id, nodes, emptyText) {
+      var root = $(id); if (!root) return;
+      root.textContent = "";
+      if (!nodes.length) return emptyBox(root, emptyText);
+      nodes.forEach(function (n) { root.appendChild(n); });
+    }
+    fill("home-invites", pending.slice(0, 4).map(function (i) {
+      var row = compactRow("a", i.name || i.email, i.email);
+      row.href = "#invites";
+      var chips = chipWrap(); chips.appendChild(badge(i.status)); row.appendChild(chips);
+      return row;
+    }), inviteCache.length ? "No pending invites." : "No invites yet.");
+    fill("home-emails", emailCache.slice(0, 4).map(function (e) {
+      return logRow(e.to, e.subject || e.template || "", badge(e.status || "", (e.status || "").toLowerCase()), when(e.sentAt));
+    }), "No emails logged yet.");
+    fill("home-audit", auditCache.slice(0, 4).map(function (a) {
+      return logRow(a.action, a.actorEmail || "system", badge(a.action.split(".")[0] || "event", "sent"), when(a.createdAt));
+    }), "Nothing yet.");
+  }
+
   function applyCan() {
     document.querySelectorAll("[data-can]").forEach(function (a) {
       var key = a.getAttribute("data-can");
@@ -560,13 +636,13 @@ export const ADMIN_JS = String.raw`"use strict";
     can = d.can || {};
     applyCan();
     showSection();
-    loadRoleData().then(function () {
-      if (can.invitesView !== false) loadInvites();
-      if (can.usersView !== false) loadUsers(false);
-      if (can.emailsView !== false) loadEmails();
-      if (can.domains !== false) loadDomains();
-      if (can.audit !== false) loadAudit();
-    });
+    var roles = loadRoleData();
+    if (can.invitesView !== false) loadInvites();
+    if (can.usersView !== false) loadUsers(false);
+    if (can.emailsView !== false) loadEmails();
+    if (can.domains !== false) loadDomains();
+    if (can.audit !== false) loadAudit();
+    roles.catch(function () {});
   }, denied);
 
 })();

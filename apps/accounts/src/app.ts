@@ -32,6 +32,7 @@ import { canOpenAccountsAdmin } from "./rbac";
 import { appNameFor } from "./apps";
 import { ACCOUNT_JS, ADMIN_JS } from "./client";
 import { fontBytes } from "./fonts";
+import { brandAsset, webManifest } from "./brand-assets";
 import type { Kind, PageOptions } from "./pages";
 import { errorCopy, page } from "./pages";
 
@@ -258,6 +259,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
     privacyUrl: c.env.PRIVACY_URL,
     termsUrl: c.env.TERMS_URL,
     appName: appNameFor(redirect, c.req.query("client_id")),
+    siteUrl: c.env.ACCOUNTS_URL,
+    path: c.req.path,
   });
   const render = (c: Context<AppEnv>, kind: Kind, opts: PageOptions, status = 200) => {
     c.header("cache-control", "no-store");
@@ -391,6 +394,28 @@ export function createApp(overrides: Partial<Deps> = {}) {
     c.header("content-type", "font/woff2");
     c.header("cache-control", "public, max-age=31536000, immutable");
     return c.body(bytes as unknown as ArrayBuffer);
+  });
+  const brand = (name: string) => (c: Context<AppEnv>) => {
+    const asset = brandAsset(name);
+    if (!asset) return c.notFound();
+    c.header("content-type", asset.type);
+    c.header("cache-control", "public, max-age=86400");
+    return c.body(asset.bytes as unknown as ArrayBuffer);
+  };
+  app.get("/favicon.ico", brand("favicon.ico"));
+  app.get("/apple-touch-icon.png", brand("apple-touch-icon.png"));
+  app.get("/brand/:name", (c) => {
+    const name = c.req.param("name");
+    const asset = brandAsset(name);
+    if (!asset) return c.notFound();
+    c.header("content-type", asset.type);
+    c.header("cache-control", "public, max-age=86400");
+    return c.body(asset.bytes as unknown as ArrayBuffer);
+  });
+  app.get("/manifest.webmanifest", (c) => {
+    c.header("content-type", "application/manifest+json; charset=utf-8");
+    c.header("cache-control", "public, max-age=3600");
+    return c.body(webManifest(c.env.ACCOUNTS_URL || "https://accounts.lifesmartfinance.com"));
   });
 
   return app;
