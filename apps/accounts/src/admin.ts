@@ -32,7 +32,7 @@ import {
   parseRoleIds,
   parseRoleName,
 } from "./rbac";
-import { permissionGroups, isPermissionKey, isProtectedAdminEmail } from "../../../packages/permissions/src/index";
+import { permissionGroups, isPermissionKey, isProtectedAdminEmail, evaluateEffectivePermissions } from "../../../packages/permissions/src/index";
 
 // Staff-only admin API behind /admin (role "admin" in the accounts database).
 // Every change is checked server-side, rate limited (from the audit log, so it holds across
@@ -254,32 +254,64 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/users", async (c) => {
     const g = await guard(c, false, "accounts.users.view");
     if ("error" in g) return g.error;
+    try {
     const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
     const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
-    const result = await g.auth.api.listUsers({
-      headers: c.req.raw.headers,
-      query: {
-        limit: 50,
-        offset,
-        sortBy: "createdAt",
-        sortDirection: "desc",
-        ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
-      },
-    });
-    const raw = result.users as (SessionUser & { emailVerified: boolean; createdAt: Date })[];
+    const directory = await g.access.listDirectoryUsers?.({ q, offset, limit: 50 });
+    let raw: (SessionUser & { emailVerified: boolean; createdAt: Date; jobTitle?: string | null; employeeType?: string | null })[];
+    let total: number;
+    if (directory) {
+      total = directory.total;
+      raw = directory.users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        role: u.role ?? "user",
+        banned: u.banned,
+        emailVerified: u.emailVerified,
+        createdAt: u.createdAt,
+        jobTitle: u.jobTitle,
+        employeeType: u.employeeType,
+      })) as typeof raw;
+    } else {
+      const result = await g.auth.api.listUsers({
+        headers: c.req.raw.headers,
+        query: {
+          limit: 50,
+          offset,
+          sortBy: "createdAt",
+          sortDirection: "desc",
+          ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
+        },
+      });
+      raw = (result?.users ?? []) as typeof raw;
+      total = (result as { total?: number }).total ?? raw.length;
+    }
     const ids = raw.map((u) => u.id);
-    const profiles = await g.access.getStaffProfiles(ids);
+    const profiles = directory
+      ? new Map(raw.map((u) => [u.id, { jobTitle: u.jobTitle ?? null, employeeType: (u.employeeType as import("./staff").EmployeeType | null) ?? null }]))
+      : await g.access.getStaffProfiles(ids);
     const roleMap = await g.access.getUsersRoleIds(ids);
-    const roleRecords = await g.access.listRoles();
+    const roleRecords = await g.access.listRoles({ sync: false });
+    const overridesByUser = await g.access.listOverridesForUsers(ids);
     const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
+    const permissionsByRole: Record<string, string[]> = {};
+    for (const r of roleRecords) permissionsByRole[r.id] = r.permissions;
     const users = [];
     for (const u of raw) {
       const staff = profiles.get(u.id) ?? { jobTitle: null, employeeType: null };
       const roleIds = roleMap.get(u.id) ?? [];
-      const effective = await g.access.effectivePermissions(u.id, {
-        email: u.email,
-        legacyAdmin: u.role === "admin",
+      const overrides = overridesByUser.get(u.id) ?? [];
+      const legacyAdmin = u.role === "admin";
+      const protectedAdmin = isProtectedAdminEmail(u.email);
+      const permissions = evaluateEffectivePermissions({
+        roleIds,
+        permissionsByRole,
+        overrides,
+        legacyAdmin,
+        protectedAdmin,
       });
+      const created = u.createdAt ? new Date(u.createdAt) : new Date();
       users.push({
         id: u.id,
         email: u.email,
@@ -289,14 +321,19 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         employeeType: staff.employeeType,
         roleIds,
         roles: roleIds.map((id) => ({ id, name: roleName.get(id) ?? id })),
-        permissions: effective.permissions,
-        overrides: effective.overrides,
+        permissions,
+        overrides,
         disabled: Boolean(u.banned),
         emailVerified: u.emailVerified,
-        createdAt: new Date(u.createdAt).toISOString(),
+        createdAt: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString(),
       });
     }
-    return c.json({ users, total: (result as { total?: number }).total ?? users.length });
+    return c.json({ users, total });
+    } catch (err) {
+      console.error("list users failed", err);
+      const message = err instanceof Error ? err.message : "Could not load users.";
+      return c.json({ error: "LIST_USERS_FAILED", message }, 500);
+    }
   });
 
   for (const action of ["disable", "enable"] as const) {

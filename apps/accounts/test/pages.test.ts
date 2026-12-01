@@ -59,6 +59,16 @@ describe("pages", () => {
     expect(js).toContain("jobTitle");
     expect(js).toContain("employeeType");
     expect(js).toContain("Effective permissions");
+    expect(js).toContain("fab-invite");
+    expect(js).toContain("item-card");
+  });
+
+  it("serves a mobile-first shell with safe-area viewport", async () => {
+    const { app } = makeApp();
+    const signIn = await (await app.request("/sign-in", {}, env)).text();
+    expect(signIn).toContain("viewport-fit=cover");
+    expect(signIn).toContain('body class="auth"');
+    expect(signIn).toContain("--safe-top");
   });
 
   it("answers health checks", async () => {

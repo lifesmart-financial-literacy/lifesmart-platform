@@ -130,11 +130,25 @@ export interface AccessStore {
     status: string,
     extra?: { messageId?: string | null; error?: string | null },
   ): Promise<EmailLog | null>;
+  listDirectoryUsers?(opts: { q: string; offset: number; limit: number }): Promise<{
+    users: {
+      id: string;
+      email: string;
+      name: string;
+      role: string | null;
+      banned: boolean;
+      emailVerified: boolean;
+      jobTitle: string | null;
+      employeeType: string | null;
+      createdAt: Date;
+    }[];
+    total: number;
+  } | null>;
   getStaffProfile(userId: string): Promise<StaffProfile>;
   getStaffProfiles(userIds: string[]): Promise<Map<string, StaffProfile>>;
   setStaffProfile(userId: string, profile: StaffProfile): Promise<void>;
   ensureSystemRoles(): Promise<void>;
-  listRoles(): Promise<import("./rbac").RoleRecord[]>;
+  listRoles(opts?: { sync?: boolean }): Promise<import("./rbac").RoleRecord[]>;
   getRole(id: string): Promise<import("./rbac").RoleRecord | null>;
   createRole(input: { name: string; description: string | null; permissions: string[] }): Promise<import("./rbac").RoleRecord | import("./rbac").RbacError>;
   updateRole(id: string, input: { name?: string; description?: string | null; permissions?: string[] }): Promise<import("./rbac").RoleRecord | import("./rbac").RbacError | null>;
@@ -146,6 +160,7 @@ export interface AccessStore {
   getInvitesRoleIds(inviteIds: string[]): Promise<Map<string, string[]>>;
   setInviteRoleIds(inviteId: string, roleIds: string[]): Promise<void>;
   listOverrides(userId: string): Promise<(import("../../../packages/permissions/src/index").PermissionOverride & { id: string })[]>;
+  listOverridesForUsers(userIds: string[]): Promise<Map<string, (import("../../../packages/permissions/src/index").PermissionOverride & { id: string })[]>>;
   setOverride(userId: string, input: { permission: string; effect: "grant" | "deny"; reason: string | null }): Promise<void>;
   deleteOverride(userId: string, permission: string): Promise<boolean>;
   effectivePermissions(userId: string, opts?: { email?: string | null; legacyAdmin?: boolean }): Promise<import("./rbac").EffectivePermissions>;
@@ -546,6 +561,39 @@ export function neonAccessStore(env: Env): AccessStore {
       )) as Row[];
       return rows[0] ? toEmailLog(rows[0]) : null;
     },
+    async listDirectoryUsers({ q, offset, limit }) {
+      const query = (q || "").trim().toLowerCase();
+      const like = query ? "%" + query.replace(/[%_\\]/g, "\\$&") + "%" : "";
+      const params = query ? [like, limit, offset] : [limit, offset];
+      const where = query ? `WHERE lower(email) LIKE $1 OR lower(coalesce(name, '')) LIKE $1` : "";
+      const lim = query ? "$2" : "$1";
+      const off = query ? "$3" : "$2";
+      const rows = (await sql.query(
+        `SELECT id, email, name, role, banned, email_verified, job_title, employee_type, created_at
+         FROM "user" ${where}
+         ORDER BY created_at DESC
+         LIMIT ${lim} OFFSET ${off}`,
+        params,
+      )) as Row[];
+      const countRows = (await sql.query(
+        `SELECT COUNT(*)::int AS n FROM "user" ${where}`,
+        query ? [like] : [],
+      )) as Row[];
+      return {
+        total: (countRows[0]?.n as number) ?? rows.length,
+        users: rows.map((r) => ({
+          id: r.id as string,
+          email: r.email as string,
+          name: (r.name as string) ?? "",
+          role: (r.role as string) ?? "user",
+          banned: Boolean(r.banned),
+          emailVerified: Boolean(r.email_verified),
+          jobTitle: (r.job_title as string) ?? null,
+          employeeType: (r.employee_type as string) ?? null,
+          createdAt: new Date(r.created_at as string),
+        })),
+      };
+    },
     async getStaffProfile(userId) {
       const map = await this.getStaffProfiles([userId]);
       return map.get(userId) ?? { jobTitle: null, employeeType: null };
@@ -601,8 +649,8 @@ export function neonAccessStore(env: Env): AccessStore {
         }
       }
     },
-    async listRoles() {
-      await this.ensureSystemRoles();
+    async listRoles(opts) {
+      if (opts?.sync !== false) await this.ensureSystemRoles();
       return loadRoles(sql);
     },
     async getRole(id) {
@@ -735,6 +783,27 @@ export function neonAccessStore(env: Env): AccessStore {
         effect: r.effect as "grant" | "deny",
         reason: (r.reason as string) ?? null,
       }));
+    },
+    async listOverridesForUsers(userIds) {
+      const out = new Map<string, { id: string; permission: string; effect: "grant" | "deny"; reason: string | null }[]>();
+      for (const id of userIds) out.set(id, []);
+      if (!userIds.length) return out;
+      const ph = userIds.map((_, i) => `$${i + 1}`).join(", ");
+      const rows = (await sql.query(
+        `SELECT id, user_id, permission, effect, reason FROM permission_override WHERE user_id IN (${ph}) ORDER BY permission`,
+        userIds,
+      )) as Row[];
+      for (const r of rows) {
+        const list = out.get(r.user_id as string) ?? [];
+        list.push({
+          id: r.id as string,
+          permission: r.permission as string,
+          effect: r.effect as "grant" | "deny",
+          reason: (r.reason as string) ?? null,
+        });
+        out.set(r.user_id as string, list);
+      }
+      return out;
     },
     async setOverride(userId, input) {
       await sql.query(
@@ -959,6 +1028,7 @@ export function memoryAccessStore() {
     async getStaffProfile(userId) {
       return staff.get(userId) ?? { jobTitle: null, employeeType: null };
     },
+    async listDirectoryUsers() { return null; },
     async getStaffProfiles(userIds) {
       const out = new Map<string, StaffProfile>();
       for (const id of userIds) out.set(id, staff.get(id) ?? { jobTitle: null, employeeType: null });
@@ -1072,6 +1142,11 @@ export function memoryAccessStore() {
     },
     async listOverrides(userId) {
       return [...(overrides.get(userId) ?? [])];
+    },
+    async listOverridesForUsers(userIds) {
+      const out = new Map<string, { id: string; permission: string; effect: "grant" | "deny"; reason: string | null }[]>();
+      for (const id of userIds) out.set(id, [...(overrides.get(id) ?? [])]);
+      return out;
     },
     async setOverride(userId, input) {
       const list = overrides.get(userId) ?? [];

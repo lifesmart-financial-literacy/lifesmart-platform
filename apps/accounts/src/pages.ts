@@ -5,6 +5,7 @@
 
 
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
+import { CSS } from "./ui-css";
 import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABELS, staffSummary } from "./staff";
 import type { EmployeeType } from "./staff";
 
@@ -84,7 +85,7 @@ function passwordField(opts: {
   return `<div class="field">
       <label for="${id}">${esc(opts.label)}</label>
       <div class="pw">
-        <input id="${id}" name="${opts.name}" type="password" minlength="8" maxlength="128" autocomplete="${opts.autocomplete}" required aria-describedby="${id}-hint ${id}-err"${opts.meter ? ` data-meter="${id}-meter"` : ""}>
+        <input id="${id}" name="${opts.name}" type="password" minlength="8" maxlength="128" autocomplete="${opts.autocomplete}" enterkeyhint="go" required aria-describedby="${id}-hint ${id}-err"${opts.meter ? ` data-meter="${id}-meter"` : ""}>
         <button type="button" class="reveal" aria-controls="${id}" aria-pressed="false">Show</button>
       </div>
       ${opts.meter ? `<div class="meter" id="${id}-meter" aria-live="polite"><span class="bar"><i></i></span><span class="label">Use 8 or more characters</span></div>` : ""}
@@ -102,11 +103,18 @@ function field(opts: {
   readonly?: boolean;
   hint?: string;
   required?: boolean;
+  inputmode?: string;
+  autocapitalize?: string;
+  enterkeyhint?: string;
 }) {
   const id = `f-${opts.name}`;
+  const type = opts.type ?? "text";
+  const inputmode = opts.inputmode ?? (type === "email" ? "email" : type === "search" ? "search" : undefined);
+  const autocapitalize = opts.autocapitalize ?? (opts.autocomplete === "name" ? "words" : type === "email" ? "off" : undefined);
+  const enterkeyhint = opts.enterkeyhint ?? "next";
   return `<div class="field">
       <label for="${id}">${esc(opts.label)}</label>
-      <input id="${id}" name="${opts.name}" type="${opts.type ?? "text"}"${opts.autocomplete ? ` autocomplete="${opts.autocomplete}"` : ""}${opts.value ? ` value="${esc(opts.value)}"` : ""}${opts.readonly ? " readonly" : ""}${opts.required === false ? "" : " required"} maxlength="254" aria-describedby="${id}-hint ${id}-err">
+      <input id="${id}" name="${opts.name}" type="${type}"${opts.autocomplete ? ` autocomplete="${opts.autocomplete}"` : ""}${inputmode ? ` inputmode="${inputmode}"` : ""}${autocapitalize ? ` autocapitalize="${autocapitalize}"` : ""}${enterkeyhint ? ` enterkeyhint="${enterkeyhint}"` : ""}${opts.value ? ` value="${esc(opts.value)}"` : ""}${opts.readonly ? " readonly" : ""}${opts.required === false ? "" : " required"} maxlength="254" aria-describedby="${id}-hint ${id}-err">
       <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
       <p class="field-error" id="${id}-err" hidden></p>
     </div>`;
@@ -341,38 +349,52 @@ function accountBody(opts: PageOptions): string {
       <p class="form-status" role="status"></p>
     </form></details>
   </section>
-  <p class="switch">${opts.isAdmin ? `<a href="/admin">Admin</a> · ` : ""}<a href="https://home.lifesmartfinance.com">LifeSmart Home</a> · <a href="/sign-out">Sign out</a></p>`;
+  <p class="switch">${opts.isAdmin ? `<a href="/admin">Admin</a> · ` : ""}<a href="https://home.lifesmartfinance.com">LifeSmart Home</a> · <a href="/sign-out">Sign out</a></p>
+  <nav class="dock" aria-label="Account">
+    <a href="/" class="is-active">Account</a>
+    ${opts.isAdmin ? `<a href="/admin">Admin</a>` : ""}
+    <a href="/sign-out">Sign out</a>
+  </nav>`;
 }
 
 function adminBody(): string {
   return `
-  <nav class="tabs" aria-label="Admin sections">
-    <a href="#invites" data-can="invitesView">Invites</a><a href="#users" data-can="usersView">Users</a><a href="#roles" data-can="rolesManage">Roles</a><a href="#emails" data-can="emailsView">Email log</a><a href="#domains" data-can="domains">Allowed domains</a><a href="#audit" data-can="audit">Audit log</a><a href="/">My account</a>
-  </nav>
-  <p id="admin-status" class="notice" role="status" hidden></p>
-  <section id="invites" aria-labelledby="h-invites" class="card-section">
-    <h2 id="h-invites">Invite someone</h2>
-    <form id="invite-form" class="grid-form" novalidate>
-      ${field({ name: "inviteEmail", label: "Email", type: "email", autocomplete: "off" })}
-      ${field({ name: "inviteName", label: "Name (optional)", autocomplete: "off", required: false })}
-      ${field({ name: "inviteTitle", label: "Job title (optional)", autocomplete: "off", required: false })}
-      ${employeeTypeField("inviteType", false)}
-      <fieldset id="invite-roles-field"><legend>Roles</legend><div id="invite-roles" class="role-checks muted">Loading roles…</div></fieldset>
-      <button type="submit" class="btn btn-primary">Send invite</button>
+  <header class="app-bar">
+    <a class="wordmark" href="/">LifeSmart<span>Accounts</span></a>
+    <p class="app-title" id="admin-title">Users</p>
+    <button type="button" class="icon-btn" id="open-more" aria-haspopup="dialog" aria-controls="more-sheet">More</button>
+  </header>
+  <p id="admin-status" class="toast" role="status" hidden></p>
+  <section id="users" class="panel" aria-labelledby="h-users">
+    <div class="panel-head"><h2 id="h-users">Users</h2></div>
+    <form id="user-search" class="toolbar" role="search">
+      ${field({ name: "q", label: "Search users", type: "search", autocomplete: "off", required: false, enterkeyhint: "search" })}
+      <button type="submit" class="btn btn-secondary btn-small">Search</button>
     </form>
-    <p class="hint small">They get a branded email with a link that works for 7 days. Resending makes a new link and stops the old one.</p>
-    <div class="table-wrap"><table><caption class="sr">Invites</caption><thead><tr><th scope="col">Email</th><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="invite-rows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+    <div class="chips" id="user-filters" role="toolbar" aria-label="Filter users">
+      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-filter="active" aria-pressed="false">Active</button>
+      <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
+    </div>
+    <div id="user-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+    <p><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>
-  <section id="users" aria-labelledby="h-users" class="card-section">
-    <h2 id="h-users">Users</h2>
-    <form id="user-search" class="grid-form" role="search">
-      ${field({ name: "q", label: "Search by email", type: "search", autocomplete: "off", required: false })}
-      <button type="submit" class="btn btn-secondary">Search</button>
-    </form>
-    <div class="table-wrap"><table><caption class="sr">Users</caption><thead><tr><th scope="col">Email</th><th scope="col">Name</th><th scope="col">Job title</th><th scope="col">Type</th><th scope="col">Roles</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="user-rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div>
+  <section id="invites" class="panel" aria-labelledby="h-invites-list">
+    <div class="panel-head">
+      <h2 id="h-invites-list">Invites</h2>
+      <button type="button" class="btn btn-primary btn-small" id="open-invite" data-can="invitesSend">New invite</button>
+    </div>
+    <div class="chips" id="invite-filters" role="toolbar" aria-label="Filter invites">
+      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-filter="pending" aria-pressed="false">Pending</button>
+      <button type="button" class="chip" data-filter="accepted" aria-pressed="false">Accepted</button>
+      <button type="button" class="chip" data-filter="expired" aria-pressed="false">Expired</button>
+      <button type="button" class="chip" data-filter="revoked" aria-pressed="false">Revoked</button>
+    </div>
+    <div id="invite-rows" class="card-list"><p class="empty muted">Loading…</p></div>
   </section>
-  <section id="roles" aria-labelledby="h-roles" class="card-section">
-    <h2 id="h-roles">Roles</h2>
+  <section id="roles" class="panel" aria-labelledby="h-roles">
+    <div class="panel-head"><h2 id="h-roles">Roles and permissions</h2></div>
     <p class="hint">Custom roles with a permission checklist, grouped by app. A person can have more than one role. Per-person grants and denials (deny wins) are edited on each user. The Admin role always has every permission and maps to the legacy admin flag.</p>
     <form id="role-form" class="grid-form" novalidate>
       ${field({ name: "roleName", label: "New role name", autocomplete: "off" })}
@@ -381,156 +403,103 @@ function adminBody(): string {
     </form>
     <div id="role-cards"><p class="muted">Loading…</p></div>
   </section>
-  <section id="emails" aria-labelledby="h-emails" class="card-section">
-    <h2 id="h-emails">Email log</h2>
-    <p class="hint">Every email this site sends (invites, confirmation, password reset). Status updates from Resend, or use Refresh.</p>
-    <p><button type="button" id="refresh-emails" class="btn btn-secondary">Refresh statuses</button></p>
-    <div class="table-wrap"><table><caption class="sr">Emails</caption><thead><tr><th scope="col">When</th><th scope="col">To</th><th scope="col">Template</th><th scope="col">Subject</th><th scope="col">Status</th><th scope="col">Resend ID</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="email-rows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+  <section id="overrides" class="panel" aria-labelledby="h-overrides">
+    <div class="panel-head"><h2 id="h-overrides">Overrides</h2></div>
+    <p class="hint">Per-person grants and denials. Deny wins over a role. Tap a person to edit.</p>
+    <div id="override-rows" class="card-list"><p class="empty muted">Loading…</p></div>
   </section>
-  <section id="domains" aria-labelledby="h-domains" class="card-section">
-    <h2 id="h-domains">Allowed email domains</h2>
+  <section id="emails" class="panel" aria-labelledby="h-emails">
+    <div class="panel-head">
+      <h2 id="h-emails">Email log</h2>
+      <button type="button" id="refresh-emails" class="btn btn-secondary btn-small">Refresh</button>
+    </div>
+    <p class="hint">Every email this site sends (invites, confirmation, password reset). Pull or tap Refresh to update statuses from Resend.</p>
+    <div class="ptr" id="email-ptr" aria-hidden="true">Release to refresh</div>
+    <div class="chips" id="email-filters" role="toolbar" aria-label="Filter emails">
+      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Delivered</button>
+      <button type="button" class="chip" data-filter="sent" aria-pressed="false">Sent</button>
+      <button type="button" class="chip" data-filter="bounced" aria-pressed="false">Bounced</button>
+      <button type="button" class="chip" data-filter="failed" aria-pressed="false">Failed</button>
+    </div>
+    <div id="email-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+  </section>
+  <section id="domains" class="panel" aria-labelledby="h-domains">
+    <div class="panel-head"><h2 id="h-domains">Allowed email domains</h2></div>
     <p class="hint">Anyone with an email at these domains can create an account without an invite. Leave empty to keep sign-up invite-only.</p>
     <form id="domain-form" class="grid-form" novalidate>
-      ${field({ name: "domain", label: "Domain", autocomplete: "off", hint: "e.g. school.org.uk" })}
+      ${field({ name: "domain", label: "Domain", autocomplete: "off", hint: "e.g. school.org.uk", autocapitalize: "off", enterkeyhint: "next" })}
       ${field({ name: "note", label: "Note (optional)", autocomplete: "off", required: false })}
       <button type="submit" class="btn btn-secondary">Add domain</button>
     </form>
     <ul id="domain-rows" class="list"><li class="muted">Loading…</li></ul>
   </section>
-  <section id="audit" aria-labelledby="h-audit" class="card-section">
-    <h2 id="h-audit">Audit log</h2>
-    <div class="table-wrap"><table><caption class="sr">Recent admin actions</caption><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th></tr></thead><tbody id="audit-rows"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div>
-  </section>`;
+  <section id="audit" class="panel" aria-labelledby="h-audit">
+    <div class="panel-head">
+      <h2 id="h-audit">Audit log</h2>
+      <button type="button" id="refresh-audit" class="btn btn-secondary btn-small">Refresh</button>
+    </div>
+    <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
+    <div id="audit-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+  </section>
+  <button type="button" class="fab" id="fab-invite" data-can="invitesSend">Invite</button>
+  <nav class="dock" aria-label="Admin">
+    <a href="#users" data-can="usersView">Users</a>
+    <a href="#invites" data-can="invitesView">Invites</a>
+    <a href="#roles" data-can="rolesManage">Roles</a>
+    <button type="button" id="dock-more">More</button>
+  </nav>
+  <div id="sheet-backdrop" class="backdrop" hidden></div>
+  <div id="invite-sheet" class="sheet" role="dialog" aria-labelledby="h-invites" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">Close</button>
+    <h2 id="h-invites">Invite someone</h2>
+    <form id="invite-form" class="grid-form" novalidate>
+      ${field({ name: "inviteName", label: "Name", autocomplete: "name", required: false, autocapitalize: "words" })}
+      ${field({ name: "inviteEmail", label: "Email", type: "email", autocomplete: "off" })}
+      ${field({ name: "inviteTitle", label: "Job title", autocomplete: "organization-title", required: false, autocapitalize: "words" })}
+      ${employeeTypeField("inviteType", false)}
+      <fieldset id="invite-roles-field"><legend>Roles</legend><div id="invite-roles" class="role-checks muted">Loading roles…</div></fieldset>
+      <button type="submit" class="btn btn-primary">Send invite</button>
+    </form>
+    <p class="hint small">They get a branded email with a link that works for 7 days. Resending makes a new link and stops the old one.</p>
+  </div>
+  <div id="user-sheet" class="sheet" role="dialog" aria-labelledby="user-sheet-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">Close</button>
+    <h2 id="user-sheet-title">User</h2>
+    <div id="user-sheet-body"></div>
+  </div>
+  <div id="more-sheet" class="sheet" role="dialog" aria-labelledby="h-more" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">Close</button>
+    <h2 id="h-more">More</h2>
+    <nav class="list" aria-label="More admin sections">
+      <a href="#overrides" data-can="usersRoles" class="item-card" data-close-sheet><span class="item-title">Overrides</span><span class="item-meta">Per-person grants and denials</span></a>
+      <a href="#domains" data-can="domains" class="item-card" data-close-sheet><span class="item-title">Domains</span><span class="item-meta">Allowed sign-up email domains</span></a>
+      <a href="#audit" data-can="audit" class="item-card" data-close-sheet><span class="item-title">Audit log</span><span class="item-meta">Recent admin actions</span></a>
+      <a href="#emails" data-can="emailsView" class="item-card" data-close-sheet><span class="item-title">Email log</span><span class="item-meta">Invites, confirmation, password reset</span></a>
+      <a href="/" class="item-card"><span class="item-title">My account</span><span class="item-meta">Profile, password, sign out</span></a>
+    </nav>
+  </div>`;
 }
-
-const CSS = `
-@font-face{font-family:"Hanken Grotesk";src:url(/assets/fonts/hanken-grotesk-400.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Schibsted Grotesk";src:url(/assets/fonts/schibsted-grotesk-700.woff2) format("woff2");font-weight:700;font-display:swap}
-@font-face{font-family:"Boldonse";src:url(/assets/fonts/boldonse-400.woff2) format("woff2");font-weight:400;font-display:swap}
-:root{color-scheme:light dark;
-  --bg:#faf7f3;--surface:#ffffff;--ink:#06081a;--muted:#4f5368;--line:#ddd8d0;
-  --primary:#1fcb6a;--primary-ink:#06081a;--link:#14616e;--focus:#14616e;
-  --ok:#08783a;--ok-bg:#e9f7f0;--warn:#a63f1c;--warn-bg:#fdeee8;--error:#a63f1c;--note-bg:#e9f7f0;
-  --shadow:0 1px 2px rgb(9 18 35 / .04),0 8px 24px -12px rgb(9 18 35 / .12);
-  --radius:1.375rem;--pill:999px;
-  --ease-out:cubic-bezier(.22,1,.36,1);--ease-quick:cubic-bezier(.16,1,.3,1);
-  --duration-fast:180ms;--duration-base:420ms;
-  --sans:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --ui:"Schibsted Grotesk","Hanken Grotesk",system-ui,sans-serif;
-  --display:"Boldonse",Impact,sans-serif}
-@media (prefers-color-scheme:dark){:root{
-  --bg:#06081a;--surface:#0d1130;--ink:#faf7f3;--muted:#a9bcc6;--line:#24324a;
-  --primary:#27df79;--primary-ink:#06081a;--link:#86d0ac;--focus:#27df79;
-  --ok:#86d0ac;--ok-bg:#10301f;--warn:#ff8a6b;--warn-bg:#3a1a12;--error:#ff8a6b;--note-bg:#161b45;
-  --shadow:0 18px 40px -24px rgb(0 0 0 / .8)}}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:17px/1.55 var(--sans);display:flex;flex-direction:column;align-items:center}
-.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:var(--surface);padding:8px 12px;border-radius:8px;z-index:9}
-header.top{width:min(100%,1120px);padding:20px 20px 0;display:flex;align-items:center;justify-content:space-between}
-.wordmark{font-family:var(--display);font-size:1.35rem;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
-.wordmark span{font-family:var(--ui);font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-left:.6rem;vertical-align:middle}
-@keyframes ls-page-enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-@keyframes ls-skeleton{50%{opacity:.45}}
-main{width:min(460px,calc(100% - 32px));margin:24px 0 32px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(22px,5vw,36px);box-shadow:var(--shadow);animation:ls-page-enter var(--duration-base) var(--ease-out) both}
-main.wide{width:min(1080px,calc(100% - 32px))}
-main.wide-ish{width:min(640px,calc(100% - 32px))}
-h1{font-family:var(--ui);font-weight:700;font-size:clamp(1.45rem,1.2rem + 1vw,1.85rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 6px}
-h2{font-family:var(--ui);font-size:1.1rem;margin:0 0 12px}
-.lead{color:var(--muted);margin:0 0 20px}
-.field{margin:0 0 16px}
-label{display:block;font-family:var(--ui);font-weight:700;font-size:.95rem;margin-bottom:6px}
-input[type=text],input[type=email],input[type=password],input[type=search],input:not([type]),select{display:block;width:100%;min-height:48px;padding:12px 14px;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:12px}
-input[readonly]{background:var(--bg);color:var(--muted)}
-input[aria-invalid=true]{border-color:var(--error)}
-:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
-input:focus-visible{outline-offset:0}
-.pw{position:relative}.pw input{padding-right:84px}
-.reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:36px;padding:4px 12px;border-radius:var(--pill);border:1px solid var(--line);background:var(--bg);color:var(--ink);font:700 .85rem var(--ui);cursor:pointer}
-.hint{color:var(--muted);font-size:.88rem;margin:6px 0 0}.hint:empty{display:none}
-.small{font-size:.85rem}
-.field-error,.form-error{color:var(--error);font-size:.9rem;margin:6px 0 0;font-weight:600}
-.form-error{margin-top:14px}
-.check{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start}
-.check input{width:20px;height:20px;margin:3px 0 0;accent-color:var(--primary)}
-.check label{font-family:var(--sans);font-weight:400;margin:0}
-.check .field-error{grid-column:2}
-.meter{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:.85rem;color:var(--muted)}
-.meter .bar{flex:1;height:6px;border-radius:var(--pill);background:var(--line);overflow:hidden}
-.meter i{display:block;height:100%;width:0;background:var(--warn);transition:width var(--duration-fast),background var(--duration-fast)}
-.meter[data-score="2"] i{background:#d89e00}.meter[data-score="3"] i,.meter[data-score="4"] i{background:var(--ok)}
-[hidden]{display:none!important}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:12px 22px;margin-top:8px;font:800 1rem var(--ui);border-radius:var(--pill);border:2px solid transparent;cursor:pointer;text-decoration:none;transition:transform var(--duration-fast) var(--ease-out)}
-.btn:hover{transform:translateY(-2px)}
-.btn:active{transform:scale(.98)}
-.btn-primary{background:var(--primary);color:var(--primary-ink)}
-.btn-secondary{background:var(--ink);color:var(--surface)}
-.btn-outline{background:transparent;color:var(--ink);border-color:var(--line)}
-.btn-danger{background:var(--warn);color:#fff}
-.btn-small{width:auto;min-height:36px;padding:6px 14px;font-size:.88rem;margin:0}
-.btn[disabled]{opacity:.6;cursor:progress;transform:none}
-button.link{background:none;border:0;padding:0;font:inherit;color:var(--link);text-decoration:underline;cursor:pointer}
-a{color:var(--link);text-underline-offset:3px}
-.or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.85rem;margin:18px 0}
-.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
-.switch{color:var(--muted);font-size:.95rem;margin:20px 0 0;text-align:center}
-.aside{margin:-6px 0 12px;font-size:.92rem;text-align:right}
-.notice{background:var(--note-bg);border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:.95rem}
-.tips{color:var(--muted);padding-left:20px;margin:0 0 16px}
-.badge{display:inline-block;font:700 .75rem var(--ui);padding:3px 10px;border-radius:var(--pill);vertical-align:middle}
-.badge.ok{background:var(--ok-bg);color:var(--ok)}.badge.warn{background:var(--warn-bg);color:var(--warn)}
-.card-section{border-top:1px solid var(--line);padding:20px 0 4px}
-.card-section:first-of-type{border-top:0;padding-top:4px}
-.danger h2{color:var(--warn)}
-details summary{cursor:pointer;color:var(--link);font-weight:700;font-family:var(--ui);margin:4px 0 10px}
-.inline-form .btn{width:auto}
-.form-status{font-size:.9rem;color:var(--muted);margin:8px 0 0}.form-status:empty{display:none}
-.list{list-style:none;padding:0;margin:0 0 8px}
-.list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
-.list li:last-child{border-bottom:0}
-.muted{color:var(--muted)}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>span:first-child{font-weight:700;min-width:80px}
-.tabs{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 18px;font-family:var(--ui);font-weight:700}
-.tabs a,.tabs button{transition:color var(--duration-fast) var(--ease-quick),border-color var(--duration-fast) var(--ease-quick),background var(--duration-fast) var(--ease-quick)}
-.skeleton{display:block;height:14px;border-radius:var(--pill);background:var(--line);animation:ls-skeleton 1.2s ease-in-out infinite}
-.list li,.card-section{transition:transform var(--duration-fast) var(--ease-out)}
-.grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px;align-items:end}
-.grid-form .btn{margin-bottom:16px}
-.table-wrap{overflow-x:auto;margin:8px 0 12px}
-table{width:100%;border-collapse:collapse;font-size:.92rem}
-.role-checks{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
-.role-checks label{display:flex;gap:6px;align-items:center;font-family:var(--ui);font-weight:600}
-.perm-groups{display:grid;gap:10px;margin:8px 0}
-.perm-group{border:1px solid var(--border, #ddd);border-radius:10px;padding:8px 12px}
-.perm-group h3{margin:0 0 6px;font-size:.95rem}
-.perm-list{margin:6px 0 0;padding-left:1.2em}
-.role-card{border:1px solid var(--border, #ddd);border-radius:12px;padding:12px 16px;margin:12px 0}
-.role-card header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
-.user-perms{margin:8px 0 0;font-size:.9rem}
-.hidden-section{display:none !important}
-th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
-th{font-family:var(--ui);color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
-td .btn-small{margin-right:6px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-footer{color:var(--muted);font-size:.85rem;padding:0 16px 28px;text-align:center}
-footer a{color:var(--muted)}
-@media (prefers-reduced-motion:reduce){
-  :root{--duration-fast:0ms;--duration-base:0ms}
-  html{scroll-behavior:auto}
-  *,*::before,*::after{animation:none!important}
-  .btn:hover,.btn:active,.list li,.card-section{transform:none}
-}
-`;
 
 export function page(kind: Kind, opts: PageOptions): string {
   const title = kind === "error" && opts.errorTitle ? opts.errorTitle : TITLES[kind];
   const width = kind === "admin" ? "wide" : kind === "account" ? "wide-ish" : "";
   const script = kind === "admin" ? "/assets/admin.js" : "/assets/accounts.js";
+  const shell = kind === "admin" ? "admin" : kind === "account" ? "account" : "auth";
+  const appBar =
+    kind === "account"
+      ? `<header class="app-bar"><a class="wordmark" href="/">LifeSmart<span>Accounts</span></a><p class="app-title">Your account</p></header>`
+      : kind === "admin"
+        ? ""
+        : `<header class="top"><a class="wordmark" href="/">LifeSmart<span>Accounts</span></a></header>`;
   return `<!doctype html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#faf7f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#06081a" media="(prefers-color-scheme: dark)">
@@ -538,11 +507,11 @@ export function page(kind: Kind, opts: PageOptions): string {
 <link rel="preload" href="/assets/fonts/hanken-grotesk-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>${CSS}</style>
 </head>
-<body>
+<body class="${shell}">
 <a class="skip" href="#content">Skip to content</a>
-<header class="top"><a class="wordmark" href="/">LifeSmart<span>Accounts</span></a></header>
+${appBar}
 <main id="content" class="${width}" data-redirect="${esc(opts.redirect)}" data-page="${kind}">
-  <h1>${esc(title)}</h1>
+  <h1${kind === "admin" || kind === "account" ? ' class="page-title"' : ""}>${esc(title)}</h1>
   ${body(kind, opts)}
 </main>
 <footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>
