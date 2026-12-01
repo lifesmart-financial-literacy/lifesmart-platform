@@ -43,6 +43,15 @@ export const ACCOUNT_JS = String.raw`"use strict";
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var NETWORK = "Network error. Check your connection and try again.";
 
+  // Consent-gated GA4 when the suite helper loaded. First-party events are recorded server-side.
+  function trackEvent(name, params) {
+    try {
+      if (window.lsAnalytics && typeof window.lsAnalytics.track === "function") {
+        window.lsAnalytics.track(name, params || {});
+      }
+    } catch (e) { /* never block UX */ }
+  }
+
   // ---------- show password + strength meter
   Array.prototype.forEach.call(document.querySelectorAll(".reveal"), function (btn) {
     btn.addEventListener("click", function () {
@@ -168,6 +177,8 @@ export const ACCOUNT_JS = String.raw`"use strict";
       req.then(function (res) {
         return readJson(res).then(function (data) {
           if (!res.ok) { showError(messageFor(res, data)); button.disabled = false; return; }
+          if (mode === "sign-in") trackEvent("login", { method: "password" });
+          else trackEvent("sign_up", { method: "password" });
           var next = continuation(data);
           if (mode === "invite") { window.location.assign(redirect && redirect !== "/" ? redirect : "/?welcome=1"); return; }
           if (mode === "sign-up" && data && data.user && !data.user.emailVerified) {
@@ -190,6 +201,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
   if (google) {
     google.addEventListener("click", function () {
       google.disabled = true;
+      try { sessionStorage.setItem("ls_pending_auth", pageKind === "sign-up" || pageKind === "invite" ? "sign_up:google" : "login:google"); } catch (e) {}
       var after = pageKind === "invite" ? "/?welcome=1" : redirect;
       post("/api/auth/sign-in/social", withOAuth({ provider: "google", callbackURL: after, errorCallbackURL: window.location.origin + "/error" }))
         .then(readJson)
@@ -200,9 +212,28 @@ export const ACCOUNT_JS = String.raw`"use strict";
         .catch(function () { google.disabled = false; showError("Google sign-in is unavailable right now."); });
     });
   }
+  try {
+    var pendingAuth = sessionStorage.getItem("ls_pending_auth");
+    if (pendingAuth) {
+      sessionStorage.removeItem("ls_pending_auth");
+      getJson("/api/session").then(function (s) {
+        if (!s || !s.authenticated) return;
+        var parts = pendingAuth.split(":");
+        var ev = parts[0] === "sign_up" ? "sign_up" : "login";
+        trackEvent(ev, { method: parts[1] || "google" });
+      });
+    }
+  } catch (e) {}
 
   // ---------- consent (OIDC)
   function consent(accept) {
+    var client = "unknown";
+    try {
+      var q = new URLSearchParams(oauthQuery || window.location.search);
+      var raw = q.get("client_id") || "";
+      client = raw.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "unknown";
+    } catch (e) {}
+    trackEvent("sso_authorize", { client: client, outcome: accept ? "allow" : "deny" });
     post("/api/auth/oauth2/consent", { accept: accept, oauth_query: oauthQuery })
       .then(readJson)
       .then(function (data) {
@@ -411,5 +442,25 @@ export const ACCOUNT_JS = String.raw`"use strict";
 })();
 `;
 
-
 export { ADMIN_JS } from "./admin-client";
+
+/** ES module that boots the vendored suite analytics helper when GA/CF ids are present. */
+export const ANALYTICS_BOOT_JS = String.raw`"use strict";
+import { initAnalytics, track, pageView } from "/assets/lifesmart-analytics.js";
+var root = document.documentElement;
+var ga4 = root.getAttribute("data-ga4") || "";
+var cf = root.getAttribute("data-cf-beacon") || "";
+var privacy = root.getAttribute("data-privacy-url") || "https://lifesmartfinance.com/privacy";
+var domain = root.getAttribute("data-consent-domain") || "";
+if (ga4 || cf) {
+  initAnalytics({
+    app: "accounts",
+    audience: "teacher",
+    ga4MeasurementId: ga4 || undefined,
+    cloudflareBeaconToken: cf || undefined,
+    privacyUrl: privacy,
+    consentCookieDomain: domain || undefined,
+  });
+}
+window.lsAnalytics = { track: track, pageView: pageView };
+`;

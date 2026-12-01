@@ -39,4 +39,23 @@ export interface Env {
    * "dev" skips SSO, but only when the request is to localhost. Ignored everywhere else.
    */
   AUTH_MODE?: string;
+
+  /**
+   * Optional JSON map of key-registry app id → Analytics API key for the App APIs source.
+   * Prefer per-app Worker secrets ANALYTICS_APP_KEY_<ID> (set by `npm run keys -- push`).
+   */
+  ANALYTICS_APP_KEYS_JSON?: string;
+
+  // Per-app keys (optional secrets). Declared loosely so wrangler can bind any of them.
+  ANALYTICS_APP_KEY_HOME?: string;
+  ANALYTICS_APP_KEY_FQ?: string;
+  ANALYTICS_APP_KEY_SPZERO?: string;
+  ANALYTICS_APP_KEY_LIFEBALANCE?: string;
+  ANALYTICS_APP_KEY_BUDGET?: string;
+  ANALYTICS_APP_KEY_NETWORTH?: string;
+  ANALYTICS_APP_KEY_LIVE?: string;
+  ANALYTICS_APP_KEY_BALINCA?: string;
+  ANALYTICS_APP_KEY_CALCULATOR?: string;
+  ANALYTICS_APP_KEY_ACCOUNTS?: string;
+  ANALYTICS_APP_KEY_MARKETING?: string;
 }

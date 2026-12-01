@@ -1,0 +1,125 @@
+{
+  "$schema_note": "Registry of LifeSmart apps for the central API key CLI (npm run keys). Push methods never print secret values.",
+  "dashboard": {
+    "id": "analytics-dashboard",
+    "name": "Analytics dashboard",
+    "baseUrl": "https://analytics.lifesmartfinance.com",
+    "platform": "cloudflare-worker",
+    "workerName": "lifesmart-analytics",
+    "stagingWorkerName": "lifesmart-analytics-staging",
+    "push": {
+      "method": "wrangler-secret",
+      "secretNamePattern": "ANALYTICS_APP_KEY_{APP_ID_UPPER}"
+    }
+  },
+  "apps": [
+    {
+      "id": "home",
+      "name": "LifeSmart Home",
+      "baseUrl": "https://home.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-pages",
+      "pagesProject": "lifesmart-home",
+      "stagingPagesProject": "lifesmart-home-staging",
+      "push": { "method": "pages-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "fq",
+      "name": "Financial Quiz",
+      "baseUrl": "https://financial-quiz.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "lifesmart-american",
+      "stagingWorkerName": "lifesmart-american-staging",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "spzero",
+      "name": "SPZero",
+      "baseUrl": "https://spzero.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "spzero",
+      "stagingWorkerName": "spzero-staging",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "lifebalance",
+      "name": "Life Balance",
+      "baseUrl": "https://lifebalance.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-pages",
+      "pagesProject": "lifebalance",
+      "push": { "method": "pages-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "budget",
+      "name": "Budget Tool",
+      "baseUrl": "https://budget.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-pages",
+      "pagesProject": "lifesmart-budget",
+      "stagingPagesProject": "lifesmart-budget-staging",
+      "push": { "method": "pages-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "networth",
+      "name": "Net Worth Tool",
+      "baseUrl": "https://networthtool.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "networth-api",
+      "note": "Confirm worker name in the networth-tool repo before a live push.",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "live",
+      "name": "LifeSmart.live (Buzzer)",
+      "baseUrl": "https://lifesmart.live",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "lifesmart-production",
+      "stagingWorkerName": "lifesmart-staging",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "balinca",
+      "name": "Balinca",
+      "baseUrl": "https://balinca.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-pages",
+      "pagesProject": "lifesmart-balinca",
+      "firebaseProject": "lifesmart-investing-tool",
+      "push": { "method": "pages-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "calculator",
+      "name": "Calculator",
+      "baseUrl": "https://spzero-widget.lifesmart.workers.dev",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "spzero-widget",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "accounts",
+      "name": "Accounts",
+      "baseUrl": "https://accounts.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "lifesmart-accounts",
+      "stagingWorkerName": "lifesmart-accounts-staging",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
+      "id": "marketing",
+      "name": "Marketing site",
+      "baseUrl": "https://lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "lifesmart-marketing",
+      "note": "Confirm OpenNext Worker name in Marketing-Site before a live push.",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    }
+  ]
+}

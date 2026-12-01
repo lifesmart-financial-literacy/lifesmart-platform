@@ -50,6 +50,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { group: "accounts", groupLabel: "Accounts", key: "accounts.email_log.view", label: "View email log", description: "Read outbound accounts emails and their delivery status." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.email_log.refresh", label: "Refresh email status", description: "Pull the latest delivery status from Resend." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.roles.manage", label: "Manage roles", description: "Create, rename, edit and delete custom roles and their permission checklists." },
+  { group: "accounts", groupLabel: "Accounts", key: "api_keys.manage", label: "Manage API keys", description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app." },
 
   // Buzzer (LifeSmart.live) — mirrors teacher vs staff vs admin gates in the Buzzer app
   { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.sessions.run", label: "Run sessions", description: "Host or run a live classroom session." },
@@ -113,6 +114,7 @@ export function permissionGroups(): { id: string; label: string; permissions: Pe
 export const SENSITIVE_PERMISSIONS = [
   "accounts.users.roles",
   "accounts.roles.manage",
+  "api_keys.manage",
   "accounts.domains.manage",
   "buzzer.billing.manage",
   "buzzer.data.export",
@@ -124,7 +126,12 @@ export const SENSITIVE_PERMISSIONS = [
   "networth.billing.manage",
 ] as const;
 
-export const LEADERSHIP_PERMISSIONS: string[] = PERMISSION_KEYS.filter((k) => k !== "accounts.roles.manage");
+/** Admin-only catalogue keys Leadership must not inherit by default. */
+export const ADMIN_ONLY_PERMISSIONS = ["accounts.roles.manage", "api_keys.manage"] as const;
+
+export const LEADERSHIP_PERMISSIONS: string[] = PERMISSION_KEYS.filter(
+  (k) => !(ADMIN_ONLY_PERMISSIONS as readonly string[]).includes(k),
+);
 
 export const STAFF_PERMISSIONS: string[] = [
   "accounts.users.view",

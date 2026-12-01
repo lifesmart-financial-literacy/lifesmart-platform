@@ -6,6 +6,16 @@ export interface Sources {
   ga4: SourceState;
   cloudflare: SourceState;
   enquiries: SourceState;
+  appApis: SourceState;
+}
+
+export interface AppApiRow {
+  app: string;
+  name: string;
+  status: "ok" | "missing_key" | "error" | "disabled";
+  statusCode?: number;
+  message?: string;
+  metrics?: Record<string, number>;
 }
 
 export interface TrendPoint {
@@ -60,6 +70,8 @@ export interface OverviewResponse {
   trend: TrendPoint[];
   apps: AppSummary[];
   enquiries: Pick<EnquiryCounts, "total" | "previous" | "quote" | "signup" | "byOrg"> | null;
+  /** First-party Analytics API v1 summaries per app (graceful when keys missing). */
+  appApis: AppApiRow[];
 }
 
 export interface PageRow {
@@ -89,6 +101,7 @@ export interface AppDetailResponse {
   events: EventRow[];
   conversions: { event: string; label: string; count: number; previous: number }[];
   enquiries: EnquiryCounts | null;
+  appApi: AppApiRow | null;
 }
 
 export interface MeResponse {

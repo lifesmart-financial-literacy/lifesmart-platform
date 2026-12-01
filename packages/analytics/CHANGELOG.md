@@ -1,5 +1,13 @@
 # @lifesmart-financial-literacy/analytics
 
+## 0.2.0
+
+### Minor Changes
+
+- Add `enquiry_submitted` (`org_type`, `enquiry_kind`) so Marketing-Site's vendored copy matches the canonical catalogue.
+- Add accounts SSO events `sso_authorize` (`client`, `outcome`) and `permission_denied` (`resource`).
+- Add `accounts` and `budget` to `APP_IDS`. Apps should re-vendor.
+
 ## 0.1.3
 
 ### Patch Changes

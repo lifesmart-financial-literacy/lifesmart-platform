@@ -1,4 +1,5 @@
 /** Builds the overview and per-app responses from GA4, Cloudflare Web Analytics and D1, or demo data. */
+import { appApisMode, fetchAppApis } from "./app-apis";
 import { cached } from "./cache";
 import { rumQuery } from "./cloudflare";
 import type { AppConfig, RangeDays } from "./config";
@@ -15,6 +16,7 @@ import {
   type ServiceAccount,
 } from "./ga4";
 import type {
+  AppApiRow,
   AppDetailResponse,
   AppSummary,
   EnquiryCounts,
@@ -26,7 +28,7 @@ import type {
   TrendPoint,
 } from "./types";
 
-const TTL = { ga4: 15 * 60, cloudflare: 10 * 60, enquiries: 5 * 60 };
+const TTL = { ga4: 15 * 60, cloudflare: 10 * 60, enquiries: 5 * 60, appApis: 5 * 60 };
 
 export interface DataDeps {
   env: Env;
@@ -37,19 +39,25 @@ export interface DataDeps {
   refresh?: boolean;
 }
 
-export function sourceModes(env: Env): {
+export function sourceModes(
+  env: Env,
+  apps: AppConfig[] = [],
+): {
   ga4: "live" | "demo" | "off";
   cloudflare: "live" | "demo" | "off";
   enquiries: "live" | "demo" | "off";
+  appApis: "live" | "off";
 } {
   const demo = (env.DEMO_MODE ?? "auto").trim().toLowerCase();
-  if (demo === "on" || demo === "true")
-    return { ga4: "demo", cloudflare: "demo", enquiries: "demo" };
+  if (demo === "on" || demo === "true") {
+    return { ga4: "demo", cloudflare: "demo", enquiries: "demo", appApis: appApisMode(env, apps) };
+  }
   const fallback = demo === "off" || demo === "false" ? "off" : "demo";
   return {
     ga4: parseServiceAccount(env.GA_SERVICE_ACCOUNT_JSON) ? "live" : fallback,
     cloudflare: env.CF_API_TOKEN?.trim() && env.CF_ACCOUNT_ID?.trim() ? "live" : fallback,
     enquiries: env.ENQUIRIES_DB ? "live" : fallback,
+    appApis: appApisMode(env, apps),
   };
 }
 
@@ -250,11 +258,11 @@ function summaryBase(app: AppConfig): Omit<AppSummary, "current" | "previous" | 
 
 export async function overview(range: RangeDays, deps: DataDeps): Promise<OverviewResponse> {
   const win = windowFor(range, deps.now);
-  const modes = sourceModes(deps.env);
+  const modes = sourceModes(deps.env, deps.apps);
   const opts = (ttl: number) => ({ ttlSeconds: ttl, ctx: deps.ctx, refresh: deps.refresh });
   const sa = parseServiceAccount(deps.env.GA_SERVICE_ACCOUNT_JSON);
 
-  const [ga, cf, enq] = await Promise.all([
+  const [ga, cf, enq, appApis] = await Promise.all([
     attempt(modes.ga4, () =>
       cached(`ga4:overview:${range}:${win.to}`, opts(TTL.ga4), () =>
         gaOverview(sa!, deps.apps, win, deps).then(serialiseGa),
@@ -270,8 +278,21 @@ export async function overview(range: RangeDays, deps: DataDeps): Promise<Overvi
         enquiryCounts(deps.env.ENQUIRIES_DB!, win),
       ),
     ),
+    attempt(modes.appApis === "live" ? "live" : "off", () =>
+      cached(`appapis:${range}:${win.to}`, opts(TTL.appApis), () =>
+        fetchAppApis(deps.env, deps.apps, range, {
+          fetchImpl: deps.fetchImpl,
+          now: deps.now,
+        }),
+      ),
+    ),
   ]);
-  const sources: Sources = { ga4: ga.state, cloudflare: cf.state, enquiries: enq.state };
+  const sources: Sources = {
+    ga4: ga.state,
+    cloudflare: cf.state,
+    enquiries: enq.state,
+    appApis: appApis.state === "live" ? (appApis.value?.state ?? "live") : appApis.state,
+  };
 
   const apps: AppSummary[] = deps.apps.map((app) => {
     const demoCur = demoTotals(app, win.days);
@@ -353,6 +374,18 @@ export async function overview(range: RangeDays, deps: DataDeps): Promise<Overvi
       byOrg: e.byOrg,
     };
 
+  const appApiRows: AppApiRow[] = (appApis.value?.apps ?? []).map((row) => {
+    const cfg = deps.apps.find((a) => a.id === row.app);
+    return {
+      app: row.app,
+      name: cfg?.name ?? row.app,
+      status: row.status,
+      statusCode: row.statusCode,
+      message: row.message,
+      metrics: row.metrics,
+    };
+  });
+
   return {
     range,
     from: win.from,
@@ -364,6 +397,7 @@ export async function overview(range: RangeDays, deps: DataDeps): Promise<Overvi
     trend,
     apps,
     enquiries,
+    appApis: appApiRows,
   };
 }
 
@@ -545,11 +579,11 @@ export async function appDetail(
 ): Promise<AppDetailResponse> {
   const win = windowFor(range, deps.now);
   const prevDays = windowFor(range, new Date(`${win.prevTo}T12:00:00Z`)).days;
-  const modes = sourceModes(deps.env);
+  const modes = sourceModes(deps.env, deps.apps);
   if (!app.ga4 && modes.ga4 !== "off") modes.ga4 = "off";
   const opts = (ttl: number) => ({ ttlSeconds: ttl, ctx: deps.ctx, refresh: deps.refresh });
   const sa = parseServiceAccount(deps.env.GA_SERVICE_ACCOUNT_JSON);
-  const [ga, cf, enq] = await Promise.all([
+  const [ga, cf, enq, appApis] = await Promise.all([
     attempt(modes.ga4, () =>
       cached(`ga4:app:${app.id}:${range}:${win.to}`, opts(TTL.ga4), () =>
         gaDetail(sa!, app, win, deps),
@@ -567,11 +601,20 @@ export async function appDetail(
           ),
         )
       : Promise.resolve({ state: "off" as SourceState, value: null }),
+    attempt(modes.appApis === "live" ? "live" : "off", () =>
+      cached(`appapis:app:${app.id}:${range}:${win.to}`, opts(TTL.appApis), () =>
+        fetchAppApis(deps.env, [app], range, {
+          fetchImpl: deps.fetchImpl,
+          now: deps.now,
+        }),
+      ),
+    ),
   ]);
   const sources: Sources = {
     ga4: app.ga4 ? ga.state : "off",
     cloudflare: cf.state,
     enquiries: enq.state,
+    appApis: appApis.state === "live" ? (appApis.value?.state ?? "live") : appApis.state,
   };
 
   const current: AppDetailResponse["current"] = {
@@ -637,6 +680,18 @@ export async function appDetail(
       : (enq.value as EnquiryCounts | null)
     : null;
 
+  const apiRow = appApis.value?.apps?.[0];
+  const appApi: AppApiRow | null = apiRow
+    ? {
+        app: app.id,
+        name: app.name,
+        status: apiRow.status,
+        statusCode: apiRow.statusCode,
+        message: apiRow.message,
+        metrics: apiRow.metrics,
+      }
+    : null;
+
   return {
     range,
     from: win.from,
@@ -652,5 +707,6 @@ export async function appDetail(
     events: events.slice(0, 15),
     conversions,
     enquiries,
+    appApi,
   };
 }

@@ -8,7 +8,11 @@
 #   GA_SERVICE_ACCOUNT_JSON      Google service account key, Viewer on GA4 properties
 #                                566627429, 566218074 and 526706924
 #   CF_API_TOKEN                 Cloudflare API token, Account Analytics: Read
+#   ANALYTICS_APP_KEY_<ID>       Per-app Analytics API keys (from `npm run keys -- push`)
+#                                IDs: HOME FQ SPZERO LIFEBALANCE BUDGET NETWORTH LIVE
+#                                BALINCA CALCULATOR ACCOUNTS MARKETING
 # Missing GA4 / Cloudflare credentials fall back to demo numbers (DEMO_MODE = "auto").
+# Missing App API keys show as "missing_key" per app — the rest of the dashboard still works.
 name = "lifesmart-analytics"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"

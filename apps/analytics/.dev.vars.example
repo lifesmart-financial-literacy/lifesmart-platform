@@ -23,3 +23,7 @@ SESSION_SECRET=
 
 # Cloudflare API token with Account Analytics: Read (dash.cloudflare.com → My Profile → API Tokens).
 # CF_API_TOKEN=
+
+# Optional App APIs keys (from `npm run keys -- push`). Prefer per-app secrets in production.
+# ANALYTICS_APP_KEY_ACCOUNTS=
+# ANALYTICS_APP_KEYS_JSON={"accounts":"…","fq":"…"}

@@ -20,7 +20,8 @@ export type AppId =
   | "lifebalance"
   | "spzero"
   | "balinca"
-  | "accounts";
+  | "accounts"
+  | "calculator";
 
 export interface Ga4Source {
   propertyId: string;
@@ -45,6 +46,13 @@ export interface AppConfig {
   enquiries?: boolean;
   /** Accent for charts, from the LifeSmart palette. */
   color: string;
+  /**
+   * Central key-registry app id (keys/apps.json) used for ANALYTICS_APP_KEY_* secrets.
+   * Defaults to `id` when omitted. Needed when dashboard ids differ (quiz→fq, buzzer→live).
+   */
+  keyAppId?: string;
+  /** Path prefix for the Analytics API v1 on this app. */
+  analyticsPath?: string;
 }
 
 export const PROPERTY_HOME = "526706924";
@@ -79,6 +87,7 @@ export const APPS: AppConfig[] = [
     ],
     note: "Pupil screens never load GA4, so GA4 counts teachers and visitors only.",
     color: "#14616e",
+    keyAppId: "live",
   },
   {
     id: "quiz",
@@ -92,6 +101,7 @@ export const APPS: AppConfig[] = [
       { event: "sign_up", label: "Sign-ups" },
     ],
     color: "#8a5a00",
+    keyAppId: "fq",
   },
   {
     id: "home",
@@ -175,8 +185,18 @@ export const APPS: AppConfig[] = [
     hosts: ["accounts.lifesmartfinance.com"],
     ga4: null,
     conversions: [],
-    note: "No GA4 by design. Page loads come from Cloudflare Web Analytics.",
+    note: "No GA4 by design. Page loads come from Cloudflare Web Analytics. First-party metrics via App APIs.",
     color: "#4f5368",
+  },
+  {
+    id: "calculator",
+    name: "Calculator",
+    tagline: "Compound interest widget",
+    url: "https://spzero-widget.lifesmart.workers.dev",
+    hosts: ["spzero-widget.lifesmart.workers.dev"],
+    ga4: { propertyId: PROPERTY_HOME, streamId: "16437101857", measurementId: "G-STJNB940VW" },
+    conversions: [{ event: "tool_completed", label: "Calculations finished" }],
+    color: "#2f6fed",
   },
 ];
 

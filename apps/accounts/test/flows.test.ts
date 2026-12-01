@@ -37,7 +37,7 @@ describe("sign-up, session, sign-out", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("access-control-allow-origin")).toBe(HOME);
     expect(res.headers.get("access-control-allow-credentials")).toBe("true");
-    const body = await res.json();
+    const body = (await res.json()) as { permissions?: unknown };
     expect(body).toMatchObject({
       authenticated: true,
       user: { email: "pupil@example.com", name: "Test User" },

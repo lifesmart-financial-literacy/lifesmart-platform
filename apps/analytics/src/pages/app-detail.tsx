@@ -160,6 +160,40 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
             </Card>
           </BlurFade>
 
+          {data.appApi && (
+            <BlurFade delay={0.11}>
+              <Card>
+                <CardHeader>
+                  <CardTitle>App API</CardTitle>
+                  <CardDescription>
+                    First-party `/api/analytics/v1/summary` for this app
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm">
+                    Status:{" "}
+                    <span className="font-ui font-bold">{data.appApi.status}</span>
+                    {data.appApi.message ? ` — ${data.appApi.message}` : ""}
+                  </p>
+                  {data.appApi.status === "ok" && data.appApi.metrics && (
+                    <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {Object.entries(data.appApi.metrics).map(([name, value]) => (
+                        <div key={name} className="rounded-md border bg-muted/40 p-3">
+                          <dt className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                            {name.replace(/_/g, " ")}
+                          </dt>
+                          <dd className="mt-1 font-ui text-xl font-bold tabular-nums">
+                            {formatNumber(value)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </CardContent>
+              </Card>
+            </BlurFade>
+          )}
+
           {data.conversions.length > 0 && (
             <BlurFade delay={0.12}>
               <Card>
