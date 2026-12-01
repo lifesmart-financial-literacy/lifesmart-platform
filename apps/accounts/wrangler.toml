@@ -2,7 +2,9 @@
 #
 # Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
 # and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS,
-# RESEND_API_KEY, RESEND_WEBHOOK_SECRET.
+# RESEND_API_KEY, RESEND_WEBHOOK_SECRET, CF_API_TOKEN (Access Groups Edit + Organizations Revoke).
+# Optional vars for staging Access cuts on disable: CF_ACCOUNT_ID, CF_ACCESS_STAFF_GROUP,
+# CF_ACCESS_DENY_GROUP (see docs/zero-trust-access.md).
 #
 # Production: accounts.lifesmartfinance.com (custom domain).
 name = "lifesmart-accounts"

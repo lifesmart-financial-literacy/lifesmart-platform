@@ -653,6 +653,22 @@ function adminBody(): string {
       <p><code id="key-secret-value" class="mono"></code></p>
       <button type="button" class="btn btn-secondary btn-small" id="copy-key-secret">Copy</button>
     </div>
+  </div>
+  <div id="confirm-sheet" class="sheet" role="dialog" aria-labelledby="confirm-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <h2 id="confirm-title">Confirm</h2>
+    <p id="confirm-body" class="hint panel-hint"></p>
+    <form id="confirm-form" class="invite-form" novalidate>
+      <div id="confirm-reason-field" class="field" hidden>
+        <label for="confirm-reason">Reason (optional)</label>
+        <textarea id="confirm-reason" name="reason" rows="3" maxlength="200" placeholder="Shown in the audit log"></textarea>
+      </div>
+      <div class="sheet-actions confirm-actions">
+        <button type="button" class="btn btn-secondary" data-close-sheet id="confirm-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="confirm-submit">Confirm</button>
+      </div>
+    </form>
   </div>`;
 }
 

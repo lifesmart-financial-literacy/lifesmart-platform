@@ -48,6 +48,17 @@ import {
   toPublicKey,
   type KeyStore,
 } from "./keys";
+import {
+  resolveDisableReason,
+  revokeApiKeysCreatedBy,
+  revokeOidcTokensForUser,
+  USERS_DISABLE_PERMISSION,
+} from "./disable-user";
+import {
+  cutStagingAccess,
+  eligibleForStaffAccessGroup,
+  restoreStagingAccess,
+} from "./cloudflare-access";
 
 // Staff-only admin API behind /admin (role "admin" in the accounts database).
 // Every change is checked server-side, rate limited (from the audit log, so it holds across
@@ -442,7 +453,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
 
   for (const action of ["disable", "enable"] as const) {
     app.post(`/api/admin/users/:id/${action}`, async (c) => {
-      const g = await guard(c, true, "accounts.users.manage");
+      const g = await guard(c, true, USERS_DISABLE_PERMISSION);
       if ("error" in g) return g.error;
       const userId = c.req.param("id");
       if (userId === g.user.id)
@@ -450,6 +461,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       const ctx = await g.auth.$context;
       const target = await ctx.internalAdapter.findUserById(userId);
       if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+      const b = action === "disable" ? await body(c) : {};
+      const reason = action === "disable" ? resolveDisableReason(parseReason(b.reason)) : null;
       if (action === "disable") {
         if (isProtectedAdminEmail(target.email)) {
           return c.json({ error: "PROTECTED", message: "This account can't be disabled." }, 400);
@@ -466,15 +479,53 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
             );
           }
         }
-        // Also signs them out everywhere.
+        // Ban + delete browser sessions. Then revoke OIDC tokens (including
+        // offline_access refresh tokens that survive session delete) and any
+        // API keys this person created. Optionally cut Cloudflare Access for staging.
         await g.auth.api.banUser({
           headers: c.req.raw.headers,
-          body: { userId, banReason: "Disabled by LifeSmart staff" },
+          body: { userId, banReason: reason! },
+        });
+        const oidc = await revokeOidcTokensForUser(g.auth, userId);
+        const keyStore = (deps.keys ?? ((env: Env) => neonKeyStore(env)))(c.env);
+        const apiKeys = await revokeApiKeysCreatedBy(keyStore, target.email, g.user.email);
+        const accessCut = await cutStagingAccess(c.env, target.email, deps.fetch);
+        if (!accessCut.skipped && accessCut.error) {
+          console.error("cloudflare access cut failed", { email: target.email, error: accessCut.error });
+        }
+        await log(c, g.access, g.user, "user.disabled", target.email, {
+          userId,
+          reason,
+          oidc,
+          apiKeysRevoked: apiKeys,
+          cloudflareAccess: accessCut,
         });
       } else {
         await g.auth.api.unbanUser({ headers: c.req.raw.headers, body: { userId } });
+        const staff = await g.access.getStaffProfile(userId);
+        const restoreStaffGroup = eligibleForStaffAccessGroup({
+          email: target.email,
+          emailVerified: (target as { emailVerified?: boolean }).emailVerified,
+          role: (target as { role?: string }).role,
+          employeeType: staff.employeeType,
+        });
+        const accessRestore = await restoreStagingAccess(
+          c.env,
+          target.email,
+          { restoreStaffGroup },
+          deps.fetch,
+        );
+        if (!accessRestore.skipped && accessRestore.error) {
+          console.error("cloudflare access restore failed", {
+            email: target.email,
+            error: accessRestore.error,
+          });
+        }
+        await log(c, g.access, g.user, "user.enabled", target.email, {
+          userId,
+          cloudflareAccess: accessRestore,
+        });
       }
-      await log(c, g.access, g.user, `user.${action}d`, target.email, { userId });
       return c.json({ ok: true });
     });
   }
@@ -610,7 +661,9 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         invitesSend: perms.includes("accounts.invites.send"),
         invitesRevoke: perms.includes("accounts.invites.revoke"),
         usersView: perms.includes("accounts.users.view"),
-        usersManage: perms.includes("accounts.users.manage"),
+        usersDisable: perms.includes(USERS_DISABLE_PERMISSION),
+        /** @deprecated Prefer usersDisable; kept so older admin tabs keep working briefly. */
+        usersManage: perms.includes(USERS_DISABLE_PERMISSION),
         usersStaff: perms.includes("accounts.users.staff"),
         usersRoles: perms.includes("accounts.users.roles"),
         domains: perms.includes("accounts.domains.manage"),

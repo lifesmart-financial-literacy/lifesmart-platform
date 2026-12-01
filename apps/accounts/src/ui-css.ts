@@ -251,6 +251,10 @@ body.sheet-open{overflow:hidden}
 .sheet .invite-form,.sheet #user-sheet-body{padding-bottom:calc(16px + var(--safe-bottom))}
 .sheet-actions{position:sticky;bottom:0;z-index:2;margin:8px -16px 0;padding:10px 16px calc(12px + var(--safe-bottom));background:color-mix(in srgb, var(--surface) 94%, transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
 .sheet-actions .btn{margin:0}
+.confirm-actions{display:flex;gap:8px;flex-wrap:wrap}
+.confirm-actions .btn{flex:1 1 120px}
+#confirm-reason{width:100%;min-height:72px;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+#confirm-reason:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .toast{position:sticky;top:calc(var(--bar) + var(--safe-top));z-index:25;background:var(--note-bg);border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:.85rem;animation:ls-toast-in var(--duration-fast) var(--ease-out) both}
 
 /* Pull-to-refresh cue */

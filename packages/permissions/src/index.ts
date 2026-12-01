@@ -39,7 +39,7 @@ export type PermissionOverride = {
 export const PERMISSIONS: PermissionDef[] = [
   // Accounts admin
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.view", label: "View users", description: "See the user list in the accounts admin." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.manage", label: "Disable or enable users", description: "Disable or re-enable a LifeSmart account." },
+  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.disable", label: "Disable or enable users", description: "Disable or re-enable a LifeSmart account (signs them out everywhere and blocks SSO)." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.staff", label: "Edit staff profile", description: "Change job title and employee type." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.roles", label: "Assign roles and overrides", description: "Attach roles and per-person grants or denials." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.invites.view", label: "View invites", description: "See pending and accepted invites." },
@@ -152,7 +152,7 @@ export const INTERN_PERMISSIONS: string[] = [
 
 /** Extra grants on top of Staff for Carlyn (EA to the CEO). Stored as per-person grants. */
 export const CARLYN_EXTRA_GRANTS: string[] = [
-  "accounts.users.manage",
+  "accounts.users.disable",
   "accounts.users.staff",
   "accounts.invites.revoke",
   "accounts.audit.view",

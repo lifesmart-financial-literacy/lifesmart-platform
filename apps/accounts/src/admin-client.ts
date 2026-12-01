@@ -175,24 +175,60 @@ ${labelsRuntimeJs()}
     }
   }
 
+  var confirmCallback = null;
+  function askConfirm(opts) {
+    var title = $("confirm-title");
+    var bodyEl = $("confirm-body");
+    var reasonField = $("confirm-reason-field");
+    var reasonIn = $("confirm-reason");
+    var submit = $("confirm-submit");
+    if (!title || !bodyEl || !submit) {
+      if (window.confirm(opts.body || opts.title)) { if (opts.onConfirm) opts.onConfirm(""); }
+      else if (opts.onCancel) opts.onCancel();
+      return;
+    }
+    title.textContent = opts.title || "Confirm";
+    bodyEl.textContent = opts.body || "";
+    if (reasonField && reasonIn) {
+      reasonField.hidden = !opts.reason;
+      reasonIn.value = "";
+    }
+    submit.textContent = opts.confirmLabel || "Confirm";
+    submit.className = opts.danger ? "btn btn-outline" : "btn btn-primary";
+    confirmCallback = opts;
+    openSheet("confirm-sheet");
+  }
   function openSheet(id) {
-    closeSheets();
+    closeSheets({ keepConfirm: id === "confirm-sheet" });
     var sheet = $(id); if (!sheet) return;
     $("sheet-backdrop").hidden = false;
     sheet.hidden = false;
     document.body.classList.add("sheet-open");
-    var focus = sheet.querySelector("input, select, button:not(.sheet-close)");
+    var focus = sheet.querySelector("input, select, textarea, button:not(.sheet-close)");
     if (focus) focus.focus();
   }
-  function closeSheets() {
+  function closeSheets(opts) {
+    var pending = confirmCallback;
+    if (!(opts && opts.keepConfirm)) confirmCallback = null;
     document.querySelectorAll(".sheet").forEach(function (s) { s.hidden = true; });
     if ($("sheet-backdrop")) $("sheet-backdrop").hidden = true;
     document.body.classList.remove("sheet-open");
+    if (pending && !(opts && opts.keepConfirm) && pending.onCancel) pending.onCancel();
+  }
+  if ($("confirm-form")) {
+    $("confirm-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var opts = confirmCallback;
+      confirmCallback = null;
+      var reason = $("confirm-reason") ? $("confirm-reason").value.trim() : "";
+      closeSheets({ keepConfirm: true });
+      if (opts && opts.onConfirm) opts.onConfirm(reason);
+    });
   }
   function openInvite() { openSheet("invite-sheet"); }
-  $("sheet-backdrop").addEventListener("click", closeSheets);
+  $("sheet-backdrop").addEventListener("click", function () { closeSheets(); });
   document.querySelectorAll("[data-close-sheet]").forEach(function (b) {
-    b.addEventListener("click", function () { if (b.tagName !== "A") closeSheets(); else closeSheets(); });
+    b.addEventListener("click", function () { closeSheets(); });
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheets(); });
   if ($("fab-invite")) $("fab-invite").addEventListener("click", openInvite);
@@ -351,12 +387,23 @@ ${labelsRuntimeJs()}
       var summary = [u.jobTitle, typeLabel(u.employeeType)].filter(Boolean).join(" · ");
       if (summary) body.appendChild(el("p", "hint", summary));
     }
-    if (can.usersManage !== false) {
+    if ((can.usersDisable !== undefined ? can.usersDisable : can.usersManage) !== false) {
       var action = u.disabled ? "enable" : "disable";
       body.appendChild(btn(u.disabled ? "Enable account" : "Disable account", u.disabled ? "btn btn-secondary" : "btn btn-outline", (u.disabled ? "Enable " : "Disable ") + u.email, function (b) {
-        if (action === "disable" && !window.confirm("Disable " + u.email + "? They'll be signed out everywhere and can't sign in until enabled.")) { b.disabled = false; return; }
-        post("/api/admin/users/" + u.id + "/" + action).then(function (r) {
-          if (r.res.ok) { say(u.email + (action === "disable" ? " disabled." : " enabled.")); closeSheets(); loadUsers(false); loadAudit(); } else { b.disabled = false; fail(r); }
+        askConfirm({
+          title: action === "disable" ? "Disable account" : "Enable account",
+          body: action === "disable"
+            ? "Disable " + u.email + "? They'll be signed out everywhere, SSO tokens stop working, and they can't sign in until enabled."
+            : "Re-enable " + u.email + "? They'll be able to sign in again (previous sessions stay revoked).",
+          reason: action === "disable",
+          confirmLabel: action === "disable" ? "Disable account" : "Enable account",
+          danger: action === "disable",
+          onCancel: function () { b.disabled = false; openUser(u); },
+          onConfirm: function (reason) {
+            post("/api/admin/users/" + u.id + "/" + action, action === "disable" ? { reason: reason || undefined } : {}).then(function (r) {
+              if (r.res.ok) { say(u.email + (action === "disable" ? " disabled." : " enabled.")); loadUsers(false); loadAudit(); } else { b.disabled = false; fail(r); openUser(u); }
+            });
+          }
         });
       }));
     }

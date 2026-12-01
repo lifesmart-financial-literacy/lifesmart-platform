@@ -29,9 +29,12 @@ Staff with the `admin` role (column `user.role`) get **Admin** at
 - **Invite** someone by email (optional name, job title and employee type): they get a branded
   email with a set-up link that prefills their name and email. Title and type are stored on the
   invite and copied to the account when they accept. Resend or revoke pending invites.
-- **Users**: search, disable (signs them out everywhere and blocks sign-in) and enable. Set a job
-  title and employee type (intern, full-time, part-time, fractional, contractor). These are a
-  staff profile, not a permission; `user.role` stays `admin` or `user`.
+- **Users**: search, disable (gated by `accounts.users.disable`: signs them out everywhere,
+  revokes OIDC tokens and any API keys they created, blocks sign-in / SSO, and optionally cuts
+  Cloudflare Access for staging — see `docs/zero-trust-access.md`) and enable. Optional reason
+  is stored on the account and in the audit log. Set a job title and employee type (intern,
+  full-time, part-time, fractional, contractor). These are a staff profile, not a permission;
+  `user.role` stays `admin` or `user`.
 - **Email log**: every email this site sends (invites, confirmation, password reset), with Resend
   id and delivery status. Statuses update from a Resend webhook (`/api/webhooks/resend`, secret
   `RESEND_WEBHOOK_SECRET`) or from **Refresh** (Resend API).
@@ -44,8 +47,9 @@ Admin actions are same-origin only, limited to 30 changes a minute per admin, an
 endpoints under `/api/admin/*` are the only way in.
 
 A disabled user's other tabs may stay signed in for up to 5 minutes (the session cookie cache).
-New Firebase tokens are refused straight away. Apps on other domains (Buzzer, via OIDC) keep their
-own session until it expires.
+New Firebase tokens are refused straight away. OIDC access tokens, refresh tokens, userinfo and
+introspection for that user are revoked immediately, so SSO into every app stops (each app may
+still show its own local session until it re-checks the token).
 
 ## The same from a terminal
 

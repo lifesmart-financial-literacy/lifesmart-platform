@@ -256,13 +256,47 @@ export const commands = {
   async "disable-user"(args) {
     const { sql, audit } = setup(args, { change: true });
     const user = await userByEmail(sql, emailArg(args));
-    await sql.query(
-      `UPDATE "user" SET banned = true, ban_reason = 'Disabled by LifeSmart staff' WHERE id = $1`,
-      [user.id],
-    );
+    const reason =
+      String(args.reason ?? args.r ?? "")
+        .trim()
+        .slice(0, 200) || "Disabled by LifeSmart staff";
+    await sql.query(`UPDATE "user" SET banned = true, ban_reason = $2 WHERE id = $1`, [
+      user.id,
+      reason,
+    ]);
     await sql.query(`DELETE FROM session WHERE user_id = $1`, [user.id]);
-    await audit("user.disabled", user.email, { userId: user.id, via: "cli" });
+    // Revoke OIDC tokens (including offline_access refresh tokens that survive session delete).
+    await sql.query(
+      `UPDATE oauth_access_token SET revoked = now() WHERE user_id = $1 AND revoked IS NULL`,
+      [user.id],
+    ).catch(() => {});
+    await sql.query(
+      `UPDATE oauth_refresh_token SET revoked = now() WHERE user_id = $1 AND revoked IS NULL`,
+      [user.id],
+    ).catch(() => {});
+    // Deactivate API keys this person created (created_by is their email).
+    const keys = await sql
+      .query(
+        `UPDATE api_keys SET revoked_at = now()
+         WHERE lower(created_by) = lower($1) AND revoked_at IS NULL
+         RETURNING id`,
+        [user.email],
+      )
+      .catch(() => []);
+    // Staging Access: prefer the accounts Worker (admin UI / API). From the CLI, re-run
+    // `node scripts/sync-access-group.mjs` after disable so banned users drop out of the
+    // staff group; domain users still need the deny group / session revoke via the Worker.
+    await audit("user.disabled", user.email, {
+      userId: user.id,
+      via: "cli",
+      reason,
+      apiKeysRevoked: keys.map((k) => k.id),
+      cloudflareAccess: { skipped: true, reason: "cli_use_sync_or_admin_api" },
+    });
     console.log(`Disabled ${user.email} and signed them out everywhere.`);
+    console.log(
+      "If staging Access is configured, re-run scripts/sync-access-group.mjs (or disable via /admin) to cut Cloudflare Access.",
+    );
   },
   async "enable-user"(args) {
     const { sql, audit } = setup(args, { change: true });
@@ -271,8 +305,15 @@ export const commands = {
       `UPDATE "user" SET banned = false, ban_reason = NULL, ban_expires = NULL WHERE id = $1`,
       [user.id],
     );
-    await audit("user.enabled", user.email, { userId: user.id, via: "cli" });
+    await audit("user.enabled", user.email, {
+      userId: user.id,
+      via: "cli",
+      cloudflareAccess: { skipped: true, reason: "cli_use_sync_or_admin_api" },
+    });
     console.log(`Enabled ${user.email}.`);
+    console.log(
+      "If staging Access is configured, re-run scripts/sync-access-group.mjs (or enable via /admin) to restore Cloudflare Access.",
+    );
   },
   async emails(args) {
     const { sql } = setup(args, { change: false });
