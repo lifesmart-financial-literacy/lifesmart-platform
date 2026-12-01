@@ -1,7 +1,6 @@
 -- Staff onboarding: global toggles, checklist progress, invite reminders.
--- Idempotent. Collision note: PR #55 uses 0010_users_disable.sql; this is 0011.
--- If an access-levels PR also claims 0011, renumber before merge.
--- Do NOT apply from this PR; Humza runs it after merge (after 0009/0010 as needed).
+-- Idempotent. Deploy order: 0010_users_disable.sql, then 0011_access_levels.sql,
+-- then this file (0012). Do NOT apply from the PR; Humza runs it after merge.
 
 -- Global onboarding settings (single row).
 CREATE TABLE IF NOT EXISTS "onboarding_settings" (
@@ -44,11 +43,11 @@ CREATE TABLE IF NOT EXISTS "onboarding_progress" (
 
 ALTER TABLE "invite" ADD COLUMN IF NOT EXISTS "last_reminded_at" timestamptz;
 
--- Admin-only permission to manage onboarding toggles.
+-- Owner/Admin permission to manage onboarding toggles (Admin-only catalogue key).
 INSERT INTO "role_permission" ("role_id", "permission")
-SELECT "id", 'accounts.onboarding.manage' FROM "role" WHERE "id" = 'admin'
+SELECT "id", 'accounts.onboarding.manage' FROM "role" WHERE "id" IN ('owner', 'admin')
 ON CONFLICT DO NOTHING;
 
 DELETE FROM "role_permission"
-WHERE "role_id" IN ('leadership', 'staff', 'intern')
+WHERE "role_id" IN ('leadership', 'staff', 'intern', 'viewer')
   AND "permission" = 'accounts.onboarding.manage';

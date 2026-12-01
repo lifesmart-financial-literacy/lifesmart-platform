@@ -75,10 +75,12 @@ npm run access -- set --env production --email colleague@lifesmartfinance.com --
 
 ## Migration / deploy
 
-1. Deploy **accounts from current `main` first** (so 0006–0010 and the disable/enable
-   stack are live), then apply this change.
-2. Apply `apps/accounts/migrations/0011_access_levels.sql` (after `0010_users_disable.sql`).
-3. Deploy the accounts Worker, then the analytics Worker (session recompute).
-4. Do not merge or run production migrations from the PR itself — Humza runs them.
+1. Deploy **accounts from current `main` first** (so 0006–0009 are live), then apply
+   migrations in order:
+   - `0010_users_disable.sql`
+   - `0011_access_levels.sql`
+   - `0012_onboarding.sql` (staff onboarding settings; after access levels)
+2. Deploy the accounts Worker, then the analytics Worker (session recompute).
+3. Do not merge or run production migrations from the PR itself — Humza runs them.
 
 See also `docs/accounts-access.md` and `packages/permissions/README.md`.
