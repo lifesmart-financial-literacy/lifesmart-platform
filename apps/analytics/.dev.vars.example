@@ -1,0 +1,25 @@
+# Local secrets for the analytics dashboard (apps/analytics).
+# `npm run setup` (repo root) copies this to apps/analytics/.dev.vars without overwriting it.
+# Never commit .dev.vars.
+
+# Local-only. With APP_ENV=development, skips SSO under `wrangler dev` (custom domains remap
+# the hostname away from localhost). Never set AUTH_MODE=dev on staging/production.
+APP_ENV=development
+AUTH_MODE=dev
+
+# "auto": demo numbers for any source without credentials. "on": always demo. "off": never.
+DEMO_MODE=auto
+
+# Real sign-in against staging accounts. Register http://localhost:8787 with
+# `npm run sso:add-client -- --env staging --app analytics-local --origin http://localhost:8787`.
+LIFESMART_SSO_ISSUER=https://staging-accounts.lifesmartfinance.com/api/auth
+LIFESMART_SSO_CLIENT_ID=
+LIFESMART_SSO_CLIENT_SECRET=
+# 32+ random bytes, e.g. node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+SESSION_SECRET=
+
+# Google service account JSON on one line (Viewer on the GA4 properties in worker/config.ts).
+# GA_SERVICE_ACCOUNT_JSON={"type":"service_account","client_email":"...","private_key":"..."}
+
+# Cloudflare API token with Account Analytics: Read (dash.cloudflare.com → My Profile → API Tokens).
+# CF_API_TOKEN=

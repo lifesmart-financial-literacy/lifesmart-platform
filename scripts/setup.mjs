@@ -6,13 +6,7 @@
  * Usage: npm run setup
  */
 import { execFileSync } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,31 +15,31 @@ const ROOT = resolve(SCRIPT_DIR, "..");
 
 // --- repo config is injected below this line ---
 const CONFIG = {
-  "title": "LifeSmart Platform (packages + Accounts)",
-  "packageJson": "package.json",
-  "nvmrcCandidates": [
-    ".nvmrc",
-    "apps/accounts/.nvmrc"
-  ],
-  "installs": [
-    ".",
-    "apps/accounts"
-  ],
-  "envFiles": [
+  title: "LifeSmart Platform (packages + Accounts + Analytics)",
+  packageJson: "package.json",
+  nvmrcCandidates: [".nvmrc", "apps/accounts/.nvmrc", "apps/analytics/.nvmrc"],
+  installs: [".", "apps/accounts", "apps/analytics"],
+  envFiles: [
     {
-      "from": "apps/accounts/.dev.vars.example",
-      "to": "apps/accounts/.dev.vars"
-    }
+      from: "apps/accounts/.dev.vars.example",
+      to: "apps/accounts/.dev.vars",
+    },
+    {
+      from: "apps/analytics/.dev.vars.example",
+      to: "apps/analytics/.dev.vars",
+    },
   ],
-  "prepare": [],
-  "devCommand": "npm run dev --prefix apps/accounts",
-  "devUrl": "http://localhost:8787 (Accounts). Shared packages are available after the root install.",
-  "nextSteps": [
+  prepare: [],
+  devCommand: "npm run dev --prefix apps/accounts",
+  devUrl:
+    "http://localhost:8787 (Accounts). Analytics: npm run dev:analytics (demo data with AUTH_MODE=dev). Shared packages are available after the root install.",
+  nextSteps: [
     "For Accounts, paste a Neon connection string for lifesmart-accounts-staging (or a dev branch) into apps/accounts/.dev.vars. Get it from the Neon console (LifeSmart org).",
     "Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET from the Google Cloud console (humzabutt1711 account for now) or the team password manager. Invite-only signup means you need an invite, an approved domain, or an existing Home-linked user.",
     "Ask the team to send you an Accounts invite or to make your email an admin if you need /admin.",
-    "See docs/onboarding.md for every LifeSmart repo's setup command."
-  ]
+    "For Analytics, apps/analytics/.dev.vars defaults to AUTH_MODE=dev and DEMO_MODE=auto so localhost works without SSO or GA credentials. See apps/analytics/README.md.",
+    "See docs/onboarding.md for every LifeSmart repo's setup command.",
+  ],
 };
 // --- end injected config ---
 
@@ -86,7 +80,9 @@ function cmp(a, b) {
 function satisfies(current, range) {
   const cur = parseTriple(current);
   if (!cur) return false;
-  const raw = String(range).trim().replace(/^\uFEFF/, "");
+  const raw = String(range)
+    .trim()
+    .replace(/^\uFEFF/, "");
   if (raw.startsWith(">=")) return cmp(cur, parseTriple(raw.slice(2))) >= 0;
   if (raw.startsWith(">")) return cmp(cur, parseTriple(raw.slice(1))) > 0;
   if (raw.startsWith("<=")) return cmp(cur, parseTriple(raw.slice(2))) <= 0;
@@ -167,7 +163,10 @@ function checkVersions() {
   for (const candidate of CONFIG.nvmrcCandidates || [".nvmrc", ".node-version"]) {
     const path = join(ROOT, candidate);
     if (existsSync(path)) {
-      nvmrc = readFileSync(path, "utf8").replace(/^\uFEFF/, "").trim().split(/\s+/)[0];
+      nvmrc = readFileSync(path, "utf8")
+        .replace(/^\uFEFF/, "")
+        .trim()
+        .split(/\s+/)[0];
       break;
     }
   }
@@ -178,28 +177,32 @@ function checkVersions() {
       `Node ${nodeRange} is required (found v${process.versions.node}). ` +
         `Install it with nvm or fnm` +
         (nvmrc ? ` (see ${CONFIG.nvmrcCandidates?.[0] || ".nvmrc"}: ${nvmrc})` : "") +
-        `, then re-run npm run setup.`
+        `, then re-run npm run setup.`,
     );
   }
   log(`Node v${process.versions.node} satisfies ${nodeRange}`);
   if (nvmrc && parseTriple(process.versions.node)[0] !== parseTriple(nvmrc)[0]) {
     warn(
-      `This repo recommends Node ${nvmrc} (from .nvmrc). You have v${process.versions.node}. It may still work; switch if you hit issues.`
+      `This repo recommends Node ${nvmrc} (from .nvmrc). You have v${process.versions.node}. It may still work; switch if you hit issues.`,
     );
   }
 
   const npmVersion = currentNpmVersion();
-  if (!npmVersion) fail("npm was not found on PATH. Install Node.js (which includes npm) and retry.");
+  if (!npmVersion)
+    fail("npm was not found on PATH. Install Node.js (which includes npm) and retry.");
   const npmRange = engines.npm || ">=7";
   if (!satisfies(npmVersion, npmRange)) {
-    fail(`npm ${npmRange} is required (found ${npmVersion}). Upgrade npm and re-run npm run setup.`);
+    fail(
+      `npm ${npmRange} is required (found ${npmVersion}). Upgrade npm and re-run npm run setup.`,
+    );
   }
   log(`npm ${npmVersion} satisfies ${npmRange}`);
 }
 
 function runNpm(args, cwd, { allowFail = false } = {}) {
   const dir = cwd ? resolve(ROOT, cwd) : ROOT;
-  if (!resolveNpm()) fail("npm was not found on PATH. Install Node.js (which includes npm) and retry.");
+  if (!resolveNpm())
+    fail("npm was not found on PATH. Install Node.js (which includes npm) and retry.");
   console.log(`\n$ npm ${args.join(" ")}${cwd && cwd !== "." ? `  (in ${cwd})` : ""}`);
   try {
     runNpmProcess(args, {
@@ -255,12 +258,12 @@ function copyEnvFile(fromRel, toRel) {
   if (existsSync(to)) {
     log(`kept existing ${toRel} (not overwritten)`);
     const missing = [...envKeys(readFileSync(from, "utf8"))].filter(
-      (k) => !envKeys(readFileSync(to, "utf8")).has(k)
+      (k) => !envKeys(readFileSync(to, "utf8")).has(k),
     );
     if (missing.length) {
       warn(
         `${toRel} is missing ${missing.length} key(s) from ${fromRel}: ${missing.join(", ")}. ` +
-          `Add them by hand, or copy the comments from the template. Existing values were left as they are.`
+          `Add them by hand, or copy the comments from the template. Existing values were left as they are.`,
       );
     }
     return;
@@ -324,7 +327,9 @@ function buzzerDbPrepare() {
   heading("4. Database prepare (if a Neon URL is set)");
   const devVarsPath = join(ROOT, "apps/api/.dev.vars");
   if (!existsSync(devVarsPath)) {
-    warn("apps/api/.dev.vars is missing. Re-run npm run setup after env:merge, then add a Neon dev-branch DATABASE_URL.");
+    warn(
+      "apps/api/.dev.vars is missing. Re-run npm run setup after env:merge, then add a Neon dev-branch DATABASE_URL.",
+    );
     return;
   }
   const devVars = readFileSync(devVarsPath, "utf8");
@@ -338,16 +343,25 @@ function buzzerDbPrepare() {
   if (!looksFilled) {
     log(
       "DATABASE_URL is empty or still a placeholder in apps/api/.dev.vars. " +
-        "Paste a Neon EU dev-branch connection string (never staging or production), then run `npm run db:prepare`."
+        "Paste a Neon EU dev-branch connection string (never staging or production), then run `npm run db:prepare`.",
     );
     return;
   }
   if (!existsSync(join(ROOT, "packages/db/drizzle/meta/_journal.json"))) {
     log("No migration journal found — generating initial migrations from the schema...");
     runNode(
-      ["scripts/env/with-env.mjs", "development", "--admin", "npm", "run", "generate", "-w", "packages/db"],
+      [
+        "scripts/env/with-env.mjs",
+        "development",
+        "--admin",
+        "npm",
+        "run",
+        "generate",
+        "-w",
+        "packages/db",
+      ],
       ".",
-      { allowFail: true }
+      { allowFail: true },
     );
   }
   const ok = runNpm(["run", "db:prepare"], ".", { allowFail: true });

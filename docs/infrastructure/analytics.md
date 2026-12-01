@@ -37,30 +37,34 @@ property per environment, or one stream per app”. The suite currently has a
 On 29 November 2026 a GA4 account **LifeSmart** with property **LifeSmart
 Suite** (Europe/London, GBP) was created on `humzabutt1711@gmail.com`, in
 the same Google account as GCP project `lifesmart-accounts`. Ownership can
-be moved later. The Budget Tool stream (`G-10SYDHT7VZ`) lives in that
-property. The other IDs below were already live and belong to an unknown
-Google account, so they were left unchanged and cannot be administered from
-this account. Outstanding admin settings (Google signals off, user-provided
-data collection off, 2-month retention, enhanced-measurement site search /
-form interactions off, custom definitions in the package README) still apply
-to those older properties if their owner is found.
+be moved later. The Budget Tool stream (`G-4PWJM2848E`, property
+`566218074`) lives in that account. A separate **LifeSmart Marketing Site**
+property (`566627429`) holds the current marketing stream
+(`G-GTM1TM0984`); the older marketing ID `G-B8FMKFQCGD` remains in the
+shared Firebase property and is no longer the production marketing stream.
+Other suite IDs below were already live on the Firebase
+`lifesmart-home` property (`526706924`). Outstanding admin settings (Google
+signals off, user-provided data collection off, 2-month retention,
+enhanced-measurement site search / form interactions off, custom definitions
+in the package README) still apply.
 
 The accounts site has no suite analytics package yet. Balinca ships Firebase
 Analytics id `G-E5MWPG1SGK` (`REACT_APP_FIREBASE_MEASUREMENT_ID`, same
 Firebase project as Financial Quiz) and does not yet use the consent-gated
-package.
+package. The internal dashboard at `apps/analytics` reads these streams
+server-side (see `apps/analytics/worker/config.ts`).
 
-| App | `GA_MEASUREMENT_ID` |
-| --- | ------------------- |
-| Financial Quiz | `G-10C97YCP9F` |
-| LifeSmart Home | `G-9EH39WQP6E` |
-| Life Balance | `G-GRWNK02CK5` |
-| Calculator | `G-STJNB940VW` |
-| Marketing site | `G-B8FMKFQCGD` |
-| Net Worth Tool | `G-7YGYJDJPC7` |
-| LifeSmart.live (Buzzer) | `G-KCCBB49XFT` |
-| SPZero | `G-JRSWNFSKVT` |
-| Budget Tool | `G-10SYDHT7VZ` |
+| App                     | `GA_MEASUREMENT_ID` |
+| ----------------------- | ------------------- |
+| Financial Quiz          | `G-10C97YCP9F`      |
+| LifeSmart Home          | `G-9EH39WQP6E`      |
+| Life Balance            | `G-GRWNK02CK5`      |
+| Calculator              | `G-STJNB940VW`      |
+| Marketing site          | `G-GTM1TM0984`      |
+| Net Worth Tool          | `G-7YGYJDJPC7`      |
+| LifeSmart.live (Buzzer) | `G-KCCBB49XFT`      |
+| SPZero                  | `G-JRSWNFSKVT`      |
+| Budget Tool             | `G-4PWJM2848E`      |
 
 Buzzer also has wrangler vars `ANALYTICS_GA4_ENABLED` (`"true"` on staging
 and production, `"false"` at the wrangler top level) so the Worker CSP can
