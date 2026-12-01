@@ -27,7 +27,7 @@ Branch `feat/analytics-dashboard`. Nothing is deployed, no PR exists, no migrati
   `scripts/release.mjs` (tags `analytics-v*`), `scripts/write-app-version.mjs`.
 - UI started: `src/index.css` (LifeSmart tokens, Tailwind v4), `src/lib/{utils,api,router}.ts`.
 
-## Left (staging / production only — UI and local checks are done on this branch)
+## Left (staging / production only - UI and local checks are done on this branch)
 
 1. Staging: register OIDC client (`npm run sso:add-client -- --env staging --app analytics
 --origin https://analytics-staging.lifesmartfinance.com`), apply 0006 to accounts staging

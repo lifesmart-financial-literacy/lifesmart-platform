@@ -1,7 +1,9 @@
-# LifeSmart platform — agent notes
+# LifeSmart platform - agent notes
 
 Shared packages, reusable CI, infrastructure docs, and the accounts app
 (`apps/accounts`) live in this repository.
+
+Never write the em dash character in code, comments, docs, commit messages or UI copy. Use a hyphen (-), a comma, a colon or two sentences instead. Run `npm run fix:dashes` if any slip in.
 
 ## UI and motion
 

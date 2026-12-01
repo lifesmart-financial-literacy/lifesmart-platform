@@ -50,3 +50,10 @@ PRIVACY_URL=
 
 # Shared secret for POST /api/keys/introspect (server-to-server). Never commit a real value.
 # KEYS_INTROSPECT_SECRET=
+
+# Optional Cloudflare Access sync when disabling/enabling accounts (staging Zero Trust).
+# Both account id and token must be set; otherwise Access cuts are skipped.
+# CF_ACCOUNT_ID=
+# CF_API_TOKEN=
+# CF_ACCESS_STAFF_GROUP=lifesmart-registered-staff
+# CF_ACCESS_DENY_GROUP=lifesmart-disabled-accounts

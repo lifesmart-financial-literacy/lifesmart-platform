@@ -135,7 +135,7 @@ describe("admin API keys permission", () => {
   it("forbids staff without api_keys.manage", async () => {
     const { app } = makeApp();
     const env = makeEnv();
-    // sign up an admin via open signup then promote? helpers don't expose promote easily —
+    // sign up an admin via open signup then promote? helpers don't expose promote easily -
     // unauthenticated is enough for 401.
     expect((await app.request("/api/admin/keys", {}, env)).status).toBe(401);
   });

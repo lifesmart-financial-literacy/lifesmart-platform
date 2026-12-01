@@ -34,6 +34,7 @@ describe("sessionFromClaims", () => {
       sub: "u1",
       email: "lead@lifesmartfinance.com",
       name: "Lead",
+      permissions: ["analytics.view"],
       allowed: true,
     });
 
@@ -45,6 +46,15 @@ describe("sessionFromClaims", () => {
         permissions: ["accounts.users.read"],
       })?.allowed,
     ).toBe(false);
+
+    expect(
+      sessionFromClaims({
+        sub: "u1",
+        email: "owner@lifesmartfinance.com",
+        email_verified: true,
+        permissions: ["*"],
+      })?.allowed,
+    ).toBe(true);
 
     expect(
       sessionFromClaims({

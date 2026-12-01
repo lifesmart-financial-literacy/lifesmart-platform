@@ -1,6 +1,6 @@
 /**
  * App APIs data source: pull each app's /api/analytics/v1/summary with a per-app key from secrets.
- * Missing keys and failures are soft — the dashboard stays usable.
+ * Missing keys and failures are soft - the dashboard stays usable.
  */
 import type { AppConfig, RangeDays } from "./config";
 import { windowFor } from "./dates";

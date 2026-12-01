@@ -44,10 +44,10 @@ manifest URLs. It does not yet ingest results from other apps.
 
 **Internal Home routes** (not separate repos):
 
-- `/adult-quiz` — Adult Quiz
-- `/budget-tool` — Budget Tool
-- `/investment-calculator` — present in the manifest but **disabled**
-- `/admin/*` — Home admin (users, tool config, login codes, and so on)
+- `/adult-quiz` - Adult Quiz
+- `/budget-tool` - Budget Tool
+- `/investment-calculator` - present in the manifest but **disabled**
+- `/admin/*` - Home admin (users, tool config, login codes, and so on)
 
 **Redirects from Home:**
 
@@ -57,8 +57,8 @@ manifest URLs. It does not yet ingest results from other apps.
 
 **Financial Quiz games** (after the port from Home):
 
-- `/finance-quest` — Finance Quest
-- `/quiz-landing` — version picker for School Quiz, School Starter and Adult Simulation
+- `/finance-quest` - Finance Quest
+- `/quiz-landing` - version picker for School Quiz, School Starter and Adult Simulation
 
 **Marketing** is the public brochure site. It does not sign people in. Links out
 to Home and the other tools as designed on each page.

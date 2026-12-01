@@ -101,6 +101,7 @@ a{color:var(--link);text-underline-offset:3px}
 .badge.sent,.badge.queued,.badge.scheduled{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 .badge.pending{background:color-mix(in srgb, var(--link) 14%, var(--surface));color:var(--link)}
 .badge.expired,.badge.revoked,.badge.disabled{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.badge.owner{background:color-mix(in srgb, var(--primary) 22%, var(--surface));color:var(--ink);border:1px solid color-mix(in srgb, var(--primary) 55%, var(--line));letter-spacing:.04em;text-transform:uppercase}
 .card-section{border-top:1px solid var(--line);padding:16px 0 4px}
 .card-section:first-of-type{border-top:0;padding-top:4px}
 .danger h2{color:var(--warn)}
@@ -178,7 +179,7 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .dock a.is-active svg,.dock button.is-active svg{color:var(--primary)}
 .dock .hidden-section,[hidden]{display:none !important}
 
-/* FAB — icon-led, compact */
+/* FAB - icon-led, compact */
 .fab{position:fixed;right:calc(12px + var(--safe-right));bottom:calc(var(--dock) + var(--safe-bottom) + 12px);z-index:35;display:inline-flex;align-items:center;justify-content:center;gap:0;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;margin:0;border:0;border-radius:var(--pill);background:var(--primary);color:var(--primary-ink);font:700 .8rem var(--ui);box-shadow:0 8px 18px color-mix(in srgb, var(--primary) 45%, transparent);cursor:pointer}
 .fab svg{width:22px;height:22px;display:block}
 .fab .fab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -195,7 +196,7 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .chip{flex:0 0 auto;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:var(--pill);background:var(--bg);color:var(--ink);font:700 .75rem var(--ui);cursor:pointer}
 .chip[aria-pressed=true],.chip.is-on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 
-/* Compact list rows — full width, no wrapping card */
+/* Compact list rows - full width, no wrapping card */
 .card-list{display:flex;flex-direction:column;gap:0}
 .item-card,.item-row-compact{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:2px;width:100%;text-align:left;padding:8px 0;min-height:var(--tap);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none;box-shadow:none;transition:background var(--duration-fast) var(--ease-out)}
 .item-card > .avatar{grid-row:1 / span 2}
@@ -251,6 +252,10 @@ body.sheet-open{overflow:hidden}
 .sheet .invite-form,.sheet #user-sheet-body{padding-bottom:calc(16px + var(--safe-bottom))}
 .sheet-actions{position:sticky;bottom:0;z-index:2;margin:8px -16px 0;padding:10px 16px calc(12px + var(--safe-bottom));background:color-mix(in srgb, var(--surface) 94%, transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
 .sheet-actions .btn{margin:0}
+.confirm-actions{display:flex;gap:8px;flex-wrap:wrap}
+.confirm-actions .btn{flex:1 1 120px}
+#confirm-reason{width:100%;min-height:72px;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+#confirm-reason:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .toast{position:sticky;top:calc(var(--bar) + var(--safe-top));z-index:25;background:var(--note-bg);border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:.85rem;animation:ls-toast-in var(--duration-fast) var(--ease-out) both}
 
 /* Pull-to-refresh cue */

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Tiny SVG sparkline. Paths only — no layout animation. */
+/** Tiny SVG sparkline. Paths only - no layout animation. */
 export function Sparkline({
   values,
   color = "var(--chart-ga)",

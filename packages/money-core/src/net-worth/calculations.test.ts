@@ -111,7 +111,7 @@ describe("totalInterestDrag", () => {
 });
 
 describe("ageBenchmark", () => {
-  /** Boundaries match `if (a < n)` ladder — age 25 uses the &lt;30 bracket. */
+  /** Boundaries match `if (a < n)` ladder - age 25 uses the &lt;30 bracket. */
   const cases: [number, number][] = [
     [24, 5000],
     [29, 25000],

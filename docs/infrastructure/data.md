@@ -3,7 +3,7 @@
 Never put connection strings, service-account JSON or passwords in git or in
 these docs. The identifiers below are project and branch names only.
 
-## Neon — LifeSmart organisation
+## Neon - LifeSmart organisation
 
 Neon organisation: **LifeSmart** (`org-cold-poetry-10834474`), free plan,
 region `aws-eu-west-2` (London).
@@ -12,8 +12,8 @@ Do not use the personal Neon org or the KERBSIDE org for LifeSmart work.
 
 | Project name | Project id | Used by | Branches (ids) |
 | ------------ | ---------- | ------- | -------------- |
-| `lifesmart-accounts` | `morning-grass-67384062` | Accounts production | `main` (`br-royal-sound-bj2zvij9`) — default |
-| `lifesmart-accounts-staging` | `red-water-03348136` | Accounts staging | `main` (`br-nameless-mud-bjxevz5o`) — default |
+| `lifesmart-accounts` | `morning-grass-67384062` | Accounts production | `main` (`br-royal-sound-bj2zvij9`) - default |
+| `lifesmart-accounts-staging` | `red-water-03348136` | Accounts staging | `main` (`br-nameless-mud-bjxevz5o`) - default |
 | `Buzzer` | `weathered-tree-88092805` | LifeSmart.live | `production` (`br-nameless-cake-abtm24c5`) default; `staging` (`br-steep-king-abu0g1xk`); `development` (`br-long-silence-ab2tvmh4`) |
 | `LifeSmart Networth Tool` | `shiny-resonance-14693602` | Net Worth Tool | `production` (`br-morning-tooth-abxu2z2o`) default; `staging` (`br-wispy-sky-abmir5dv`); `development` (`br-damp-hill-ab0jjpxg`, **archived**) |
 
