@@ -1,4 +1,3 @@
-import { evaluateEffectivePermissions, isProtectedAdminEmail } from "../../../packages/permissions/src/index";
 import type { Context, Hono } from "hono";
 import type { AccessStore, EmailLog } from "./access";
 import {
@@ -33,7 +32,7 @@ import {
   parseRoleIds,
   parseRoleName,
 } from "./rbac";
-import { permissionGroups, isPermissionKey, isProtectedAdminEmail } from "../../../packages/permissions/src/index";
+import { permissionGroups, isPermissionKey, isProtectedAdminEmail, evaluateEffectivePermissions } from "../../../packages/permissions/src/index";
 
 // Staff-only admin API behind /admin (role "admin" in the accounts database).
 // Every change is checked server-side, rate limited (from the audit log, so it holds across
@@ -258,19 +257,40 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     try {
     const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
     const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
-    const result = await g.auth.api.listUsers({
-      headers: c.req.raw.headers,
-      query: {
-        limit: 50,
-        offset,
-        sortBy: "createdAt",
-        sortDirection: "desc",
-        ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
-      },
-    });
-    const raw = (result?.users ?? []) as (SessionUser & { emailVerified: boolean; createdAt: Date })[];
+    const directory = await g.access.listDirectoryUsers?.({ q, offset, limit: 50 });
+    let raw: (SessionUser & { emailVerified: boolean; createdAt: Date; jobTitle?: string | null; employeeType?: string | null })[];
+    let total: number;
+    if (directory) {
+      total = directory.total;
+      raw = directory.users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        role: u.role ?? "user",
+        banned: u.banned,
+        emailVerified: u.emailVerified,
+        createdAt: u.createdAt,
+        jobTitle: u.jobTitle,
+        employeeType: u.employeeType,
+      })) as typeof raw;
+    } else {
+      const result = await g.auth.api.listUsers({
+        headers: c.req.raw.headers,
+        query: {
+          limit: 50,
+          offset,
+          sortBy: "createdAt",
+          sortDirection: "desc",
+          ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
+        },
+      });
+      raw = (result?.users ?? []) as typeof raw;
+      total = (result as { total?: number }).total ?? raw.length;
+    }
     const ids = raw.map((u) => u.id);
-    const profiles = await g.access.getStaffProfiles(ids);
+    const profiles = directory
+      ? new Map(raw.map((u) => [u.id, { jobTitle: u.jobTitle ?? null, employeeType: (u.employeeType as import("./staff").EmployeeType | null) ?? null }]))
+      : await g.access.getStaffProfiles(ids);
     const roleMap = await g.access.getUsersRoleIds(ids);
     const roleRecords = await g.access.listRoles();
     const overridesByUser = await g.access.listOverridesForUsers(ids);
@@ -308,7 +328,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         createdAt: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString(),
       });
     }
-    return c.json({ users, total: (result as { total?: number }).total ?? users.length });
+    return c.json({ users, total });
     } catch (err) {
       console.error("list users failed", err);
       const message = err instanceof Error ? err.message : "Could not load users.";
