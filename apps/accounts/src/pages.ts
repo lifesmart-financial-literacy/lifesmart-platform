@@ -56,6 +56,10 @@ export interface PageOptions {
   errorTitle?: string;
   errorBody?: string;
   errorAction?: { label: string; href: string };
+  /** Public origin for canonical and Open Graph URLs (ACCOUNTS_URL). */
+  siteUrl?: string;
+  /** Pathname for canonical (no query string). */
+  path?: string;
 }
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -73,6 +77,86 @@ const TITLES: Record<Kind, string> = {
   error: "Something went wrong",
   admin: "LifeSmart accounts admin",
 };
+
+const DESCRIPTIONS: Record<Kind, string> = {
+  "sign-in": "Sign in to your LifeSmart account to use every LifeSmart tool.",
+  "sign-up": "Create your LifeSmart account. Most people join with an invitation.",
+  "sign-out": "Signing you out of your LifeSmart account.",
+  account: "Manage your LifeSmart profile, password and signed-in devices.",
+  consent: "Allow an app to access your LifeSmart account.",
+  "forgot-password": "Reset the password for your LifeSmart account.",
+  "reset-password": "Choose a new password for your LifeSmart account.",
+  invite: "Set up your LifeSmart account from an invitation.",
+  "check-email": "Check your email to continue with your LifeSmart account.",
+  error: "Something went wrong with your LifeSmart account. Please try again.",
+  admin: "Manage LifeSmart users, invites, roles and access.",
+};
+
+const INDEXABLE = new Set<Kind>(["sign-in", "sign-up", "forgot-password"]);
+
+export function pathFor(kind: Kind): string {
+  if (kind === "account") return "/";
+  if (kind === "error") return "/error";
+  return `/${kind}`;
+}
+
+const ICONS = {
+  home: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>`,
+  users: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.6 19c.4-3 2.7-5 5.4-5s5 2 5.4 5"/><circle cx="17" cy="9" r="2.4"/><path d="M20.6 19c-.3-2.4-1.9-4.1-4-4.6"/></svg>`,
+  invites: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16v11H4z"/><path d="m4 7 8 6 8-6"/></svg>`,
+  roles: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6v5.2c0 4.3-2.9 7.4-7 8.8-4.1-1.4-7-4.5-7-8.8V6z"/></svg>`,
+  more: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>`,
+  plus: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
+};
+
+const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/favicon.svg" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
+
+function siteHead(kind: Kind, opts: PageOptions, title: string): string {
+  const origin = (opts.siteUrl || "https://accounts.lifesmartfinance.com").replace(/\/$/, "");
+  const path = opts.path || pathFor(kind);
+  const url = `${origin}${path.startsWith("/") ? path : `/${path}`}`;
+  const description =
+    kind === "error" && opts.errorBody
+      ? opts.errorBody.replace(/\s+/g, " ").trim().slice(0, 200)
+      : DESCRIPTIONS[kind];
+  const robots = INDEXABLE.has(kind) ? "index,follow" : "noindex,nofollow";
+  const og = `${origin}/brand/og-image.png`;
+  const fullTitle = `${title} · LifeSmart Accounts`;
+  return `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="${esc(description)}">
+<meta name="robots" content="${robots}">
+<meta name="theme-color" content="#faf7f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#06081a" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LifeSmart Accounts">
+<link rel="canonical" href="${esc(url)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LifeSmart Accounts">
+<meta property="og:title" content="${esc(fullTitle)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${esc(url)}">
+<meta property="og:image" content="${esc(og)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="LifeSmart Accounts">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(fullTitle)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${esc(og)}">
+<title>${esc(fullTitle)}</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/brand/favicon-16.png">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/assets/fonts/hanken-grotesk-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>${CSS}</style>`;
+}
 
 function passwordField(opts: {
   name: string;
@@ -177,7 +261,7 @@ function body(kind: Kind, opts: PageOptions): string {
   const redirectQs = opts.redirect ? `?redirect=${encodeURIComponent(opts.redirect)}` : "";
   switch (kind) {
     case "sign-in":
-      return `${continueTo(opts)}
+      return `${opts.appName ? continueTo(opts) : `<p class="lead">One account for every LifeSmart tool.</p>`}
       ${opts.notice ? `<p class="notice" role="status">${esc(opts.notice)}</p>` : ""}
       ${opts.google ? `${googleButton("Continue with Google")}${divider}` : ""}
       <form id="auth-form" data-mode="sign-in" novalidate>
@@ -188,7 +272,7 @@ function body(kind: Kind, opts: PageOptions): string {
         <p id="error" class="form-error" role="alert" hidden></p>
       </form>
       <p class="switch">New to LifeSmart? <a href="/sign-up${esc(redirectQs)}">Create an account</a></p>
-      <p class="hint small">One account for every LifeSmart tool. Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
+      <p class="hint small">Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
     case "sign-up":
       return `${continueTo(opts)}
       ${opts.inviteOnly ? `<p class="notice" role="note"><strong>LifeSmart accounts are by invitation.</strong> If you were invited, use the link in your invitation email. Some schools and organisations can sign up directly with their work email.</p>` : ""}
@@ -351,31 +435,50 @@ function accountBody(opts: PageOptions): string {
   </section>
   <p class="switch">${opts.isAdmin ? `<a href="/admin">Admin</a> · ` : ""}<a href="https://home.lifesmartfinance.com">LifeSmart Home</a> · <a href="/sign-out">Sign out</a></p>
   <nav class="dock" aria-label="Account">
-    <a href="/" class="is-active">Account</a>
-    ${opts.isAdmin ? `<a href="/admin">Admin</a>` : ""}
-    <a href="/sign-out">Sign out</a>
+    <a href="/" class="is-active">${ICONS.home}<span>Account</span></a>
+    ${opts.isAdmin ? `<a href="/admin">${ICONS.roles}<span>Admin</span></a>` : ""}
+    <a href="/sign-out">${ICONS.close}<span>Sign out</span></a>
   </nav>`;
 }
 
 function adminBody(): string {
   return `
   <header class="app-bar">
-    <a class="wordmark" href="/">LifeSmart<span>Accounts</span></a>
-    <p class="app-title" id="admin-title">Users</p>
-    <button type="button" class="icon-btn" id="open-more" aria-haspopup="dialog" aria-controls="more-sheet">More</button>
+    ${WORDMARK}
+    <p class="app-title" id="admin-title">Home</p>
+    <button type="button" class="icon-btn" id="open-more" aria-haspopup="dialog" aria-controls="more-sheet" aria-label="More">${ICONS.more}</button>
   </header>
   <p id="admin-status" class="toast" role="status" hidden></p>
-  <section id="users" class="panel" aria-labelledby="h-users">
-    <div class="panel-head"><h2 id="h-users">Users</h2></div>
-    <form id="user-search" class="toolbar" role="search">
-      ${field({ name: "q", label: "Search users", type: "search", autocomplete: "off", required: false, enterkeyhint: "search" })}
-      <button type="submit" class="btn btn-secondary btn-small">Search</button>
-    </form>
-    <div class="chips" id="user-filters" role="toolbar" aria-label="Filter users">
-      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" class="chip" data-filter="active" aria-pressed="false">Active</button>
-      <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
+  <section id="home" class="panel" aria-labelledby="h-home">
+    <h2 id="h-home" class="panel-title">Overview</h2>
+    <div class="stat-grid" id="home-stats"></div>
+    <div class="home-block" data-can="invitesView">
+      <div class="panel-head"><h3>Pending invites</h3><a href="#invites">See all</a></div>
+      <div id="home-invites" class="card-list"><p class="empty muted">Loading…</p></div>
     </div>
+    <div class="home-block" data-can="emailsView">
+      <div class="panel-head"><h3>Recent email</h3><a href="#emails">See all</a></div>
+      <div id="home-emails" class="card-list"><p class="empty muted">Loading…</p></div>
+    </div>
+    <div class="home-block" data-can="audit">
+      <div class="panel-head"><h3>Recent activity</h3><a href="#audit">See all</a></div>
+      <div id="home-audit" class="card-list"><p class="empty muted">Loading…</p></div>
+    </div>
+  </section>
+  <section id="users" class="panel" aria-labelledby="h-users">
+    <h2 id="h-users" class="sr">Users</h2>
+    <form id="user-search" class="filters" role="search">
+      <div class="search-inline">
+        <label for="f-q" class="sr">Search users</label>
+        <input id="f-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search" maxlength="254">
+        <button type="submit" class="icon-btn" aria-label="Search">${ICONS.search}</button>
+      </div>
+      <div class="chips" id="user-filters" role="toolbar" aria-label="Filter users">
+        <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-filter="active" aria-pressed="false">Active</button>
+        <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
+      </div>
+    </form>
     <div id="user-rows" class="card-list"><p class="empty muted">Loading…</p></div>
     <p><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>
@@ -395,7 +498,7 @@ function adminBody(): string {
   </section>
   <section id="roles" class="panel" aria-labelledby="h-roles">
     <div class="panel-head"><h2 id="h-roles">Roles and permissions</h2></div>
-    <p class="hint">Custom roles with a permission checklist, grouped by app. A person can have more than one role. Per-person grants and denials (deny wins) are edited on each user. The Admin role always has every permission and maps to the legacy admin flag.</p>
+    <p class="hint panel-hint">A person can have more than one role. Per-person grants and denials (deny wins) are edited on each user. The Admin role always has every permission.</p>
     <form id="role-form" class="grid-form" novalidate>
       ${field({ name: "roleName", label: "New role name", autocomplete: "off" })}
       ${field({ name: "roleDescription", label: "Description (optional)", autocomplete: "off", required: false })}
@@ -405,7 +508,7 @@ function adminBody(): string {
   </section>
   <section id="overrides" class="panel" aria-labelledby="h-overrides">
     <div class="panel-head"><h2 id="h-overrides">Overrides</h2></div>
-    <p class="hint">Per-person grants and denials. Deny wins over a role. Tap a person to edit.</p>
+    <p class="hint panel-hint">Per-person grants and denials. Deny wins over a role. Tap a person to edit.</p>
     <div id="override-rows" class="card-list"><p class="empty muted">Loading…</p></div>
   </section>
   <section id="emails" class="panel" aria-labelledby="h-emails">
@@ -413,7 +516,7 @@ function adminBody(): string {
       <h2 id="h-emails">Email log</h2>
       <button type="button" id="refresh-emails" class="btn btn-secondary btn-small">Refresh</button>
     </div>
-    <p class="hint">Every email this site sends (invites, confirmation, password reset). Pull or tap Refresh to update statuses from Resend.</p>
+    <p class="hint panel-hint">Every email this site sends. Pull or tap Refresh to update statuses from Resend.</p>
     <div class="ptr" id="email-ptr" aria-hidden="true">Release to refresh</div>
     <div class="chips" id="email-filters" role="toolbar" aria-label="Filter emails">
       <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
@@ -426,7 +529,7 @@ function adminBody(): string {
   </section>
   <section id="domains" class="panel" aria-labelledby="h-domains">
     <div class="panel-head"><h2 id="h-domains">Allowed email domains</h2></div>
-    <p class="hint">Anyone with an email at these domains can create an account without an invite. Leave empty to keep sign-up invite-only.</p>
+    <p class="hint panel-hint">Anyone with an email at these domains can create an account without an invite.</p>
     <form id="domain-form" class="grid-form" novalidate>
       ${field({ name: "domain", label: "Domain", autocomplete: "off", hint: "e.g. school.org.uk", autocapitalize: "off", enterkeyhint: "next" })}
       ${field({ name: "note", label: "Note (optional)", autocomplete: "off", required: false })}
@@ -442,37 +545,47 @@ function adminBody(): string {
     <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
     <div id="audit-rows" class="card-list"><p class="empty muted">Loading…</p></div>
   </section>
-  <button type="button" class="fab" id="fab-invite" data-can="invitesSend">Invite</button>
+  <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>
   <nav class="dock" aria-label="Admin">
-    <a href="#users" data-can="usersView">Users</a>
-    <a href="#invites" data-can="invitesView">Invites</a>
-    <a href="#roles" data-can="rolesManage">Roles</a>
-    <button type="button" id="dock-more">More</button>
+    <a href="#home">${ICONS.home}<span>Home</span></a>
+    <a href="#users" data-can="usersView">${ICONS.users}<span>Users</span></a>
+    <a href="#invites" data-can="invitesView">${ICONS.invites}<span>Invites</span></a>
+    <a href="#roles" data-can="rolesManage">${ICONS.roles}<span>Roles</span></a>
+    <button type="button" id="dock-more">${ICONS.more}<span>More</span></button>
   </nav>
   <div id="sheet-backdrop" class="backdrop" hidden></div>
   <div id="invite-sheet" class="sheet" role="dialog" aria-labelledby="h-invites" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">Close</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="h-invites">Invite someone</h2>
-    <form id="invite-form" class="grid-form" novalidate>
-      ${field({ name: "inviteName", label: "Name", autocomplete: "name", required: false, autocapitalize: "words" })}
-      ${field({ name: "inviteEmail", label: "Email", type: "email", autocomplete: "off" })}
-      ${field({ name: "inviteTitle", label: "Job title", autocomplete: "organization-title", required: false, autocapitalize: "words" })}
-      ${employeeTypeField("inviteType", false)}
-      <fieldset id="invite-roles-field"><legend>Roles</legend><div id="invite-roles" class="role-checks muted">Loading roles…</div></fieldset>
-      <button type="submit" class="btn btn-primary">Send invite</button>
+    <form id="invite-form" class="invite-form" novalidate>
+      <div class="grid-2">
+        ${field({ name: "inviteName", label: "Name", autocomplete: "name", required: false, autocapitalize: "words" })}
+        ${field({ name: "inviteEmail", label: "Email", type: "email", autocomplete: "off" })}
+        <div class="pair">
+          ${field({ name: "inviteTitle", label: "Job title", autocomplete: "organization-title", required: false, autocapitalize: "words" })}
+          ${employeeTypeField("inviteType", false)}
+        </div>
+      </div>
+      <div class="field">
+        <p class="label" id="invite-roles-label">Roles</p>
+        <div id="invite-roles" class="role-chips" role="group" aria-labelledby="invite-roles-label">Loading roles…</div>
+      </div>
+      <div class="sheet-actions">
+        <button type="submit" class="btn btn-primary">Send invite</button>
+      </div>
     </form>
     <p class="hint small">They get a branded email with a link that works for 7 days. Resending makes a new link and stops the old one.</p>
   </div>
   <div id="user-sheet" class="sheet" role="dialog" aria-labelledby="user-sheet-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">Close</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="user-sheet-title">User</h2>
     <div id="user-sheet-body"></div>
   </div>
   <div id="more-sheet" class="sheet" role="dialog" aria-labelledby="h-more" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">Close</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="h-more">More</h2>
     <nav class="list" aria-label="More admin sections">
       <a href="#overrides" data-can="usersRoles" class="item-card" data-close-sheet><span class="item-title">Overrides</span><span class="item-meta">Per-person grants and denials</span></a>
@@ -491,21 +604,14 @@ export function page(kind: Kind, opts: PageOptions): string {
   const shell = kind === "admin" ? "admin" : kind === "account" ? "account" : "auth";
   const appBar =
     kind === "account"
-      ? `<header class="app-bar"><a class="wordmark" href="/">LifeSmart<span>Accounts</span></a><p class="app-title">Your account</p></header>`
+      ? `<header class="app-bar">${WORDMARK}<p class="app-title">Your account</p></header>`
       : kind === "admin"
         ? ""
-        : `<header class="top"><a class="wordmark" href="/">LifeSmart<span>Accounts</span></a></header>`;
+        : `<header class="top">${WORDMARK}</header>`;
   return `<!doctype html>
 <html lang="en-GB">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex">
-<meta name="theme-color" content="#faf7f3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#06081a" media="(prefers-color-scheme: dark)">
-<title>${esc(title)} · LifeSmart</title>
-<link rel="preload" href="/assets/fonts/hanken-grotesk-400.woff2" as="font" type="font/woff2" crossorigin>
-<style>${CSS}</style>
+${siteHead(kind, opts, title)}
 </head>
 <body class="${shell}">
 <a class="skip" href="#content">Skip to content</a>

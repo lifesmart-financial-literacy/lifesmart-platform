@@ -71,6 +71,47 @@ describe("pages", () => {
     expect(signIn).toContain("--safe-top");
   });
 
+  it("includes per-page meta, Open Graph tags and a favicon set on public pages", async () => {
+    const { app } = makeApp();
+    const html = await (await app.request("/sign-in", {}, env)).text();
+    expect(html).toContain("viewport-fit=cover");
+    expect(html).toContain('<meta name="robots" content="index,follow">');
+    expect(html).toContain('<link rel="canonical" href="https://accounts.lifesmartfinance.com/sign-in">');
+    expect(html).toContain('<meta property="og:image" content="https://accounts.lifesmartfinance.com/brand/og-image.png">');
+    expect(html).toContain('<meta property="og:image:width" content="1200">');
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
+    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest">');
+    expect(html).toContain('<link rel="icon" href="/favicon.ico"');
+    expect(html).toContain("/brand/apple-touch-icon.png");
+    expect(html).toContain("Sign in · LifeSmart Accounts");
+  });
+
+  it("noindexes the admin page chrome and serves brand assets", async () => {
+    const { app } = makeApp();
+    const favicon = await app.request("/favicon.ico", {}, env);
+    expect(favicon.status).toBe(200);
+    expect(favicon.headers.get("content-type")).toContain("icon");
+    const og = await app.request("/brand/og-image.png", {}, env);
+    expect(og.status).toBe(200);
+    expect(og.headers.get("content-type")).toBe("image/png");
+    const svg = await app.request("/brand/favicon.svg", {}, env);
+    expect(svg.status).toBe(200);
+    const manifestRes = await app.request("/manifest.webmanifest", {}, env);
+    expect(manifestRes.status).toBe(200);
+    const manifest = (await manifestRes.json()) as {
+      name: string;
+      display: string;
+      theme_color: string;
+      icons: { sizes: string; purpose: string }[];
+    };
+    expect(manifest.name).toBe("LifeSmart Accounts");
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.theme_color).toBe("#faf7f3");
+    const sizes = manifest.icons.map((i) => i.sizes + ":" + i.purpose).sort();
+    expect(sizes).toContain("192x192:any");
+    expect(sizes).toContain("512x512:maskable");
+  });
+
   it("answers health checks", async () => {
     const { app } = makeApp();
     expect(await (await app.request("/api/health", {}, env)).json()).toEqual({

@@ -500,7 +500,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/roles", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    return c.json({ roles: await g.access.listRoles() });
+    return c.json({ roles: await g.access.listRoles({ sync: false }) });
   });
 
   app.post("/api/admin/roles", async (c) => {
