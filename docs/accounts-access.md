@@ -88,10 +88,13 @@ Get the URL from the Neon console (project `lifesmart-accounts` or `lifesmart-ac
 
 ## Roles and permissions
 
+See **`docs/ACCESS-LEVELS.md`** for the tiered model
+(Owner > Admin > Leadership > Staff > Intern > Viewer).
+
 The legacy `user.role` column stays `admin` or `user` so existing logins keep working.
-The **Admin** custom role maps to that flag (assigning Admin sets `user.role = admin`;
-removing it sets `user`). The last admin cannot be removed, and Humza's account cannot
-lose Admin or be disabled.
+**Owner** and **Admin** map to that flag. The last owner and last admin cannot be
+removed. Always-owner emails (`humzab1711@hotmail.com`, `ali@lifesmartfinance.com`)
+always resolve to Owner and cannot be demoted or disabled.
 
 Custom roles live in `role` / `role_permission` / `user_role`. Invites can carry roles
 (`invite_role`); they are copied onto the user when the invite is accepted. Per-person

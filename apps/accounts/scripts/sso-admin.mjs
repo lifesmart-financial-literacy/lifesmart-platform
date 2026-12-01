@@ -39,7 +39,7 @@ import { sendAndLogMail } from "../src/email.ts";
 import { parseEmployeeType, parseJobTitle } from "../src/staff.ts";
 import { neonAccessStore } from "../src/access.ts";
 import { parseRoleTokens, resolveRoleTokens, guardRoleAssignment, isProtectedAdminEmail } from "../src/rbac.ts";
-import { isPermissionKey } from "../../../packages/permissions/src/index.ts";
+import { isPermissionKey, isAlwaysOwnerEmail } from "../../../packages/permissions/src/index.ts";
 
 export const ACCOUNTS_URLS = {
   staging: "https://staging-accounts.lifesmartfinance.com",
@@ -372,9 +372,12 @@ export const commands = {
     const blocked = guardRoleAssignment({
       email: user.email,
       nextRoleIds: next,
-      previousRoleIds: user.role === "admin" || previous.includes("admin") ? [...new Set([...previous, "admin"])] : previous,
+      previousRoleIds: user.role === "admin" || previous.includes("admin") || previous.includes("owner") ? [...new Set([...previous, "admin"])] : previous,
       adminCount: await access.countAdmins(),
+      ownerCount: await access.countOwners(),
       actorIsAdmin: true,
+      actorIsOwner: true,
+      actorLevel: "owner",
     });
     if (blocked) throw new Error(blocked.error);
     await access.setUserRoleIds(user.id, next);
@@ -403,9 +406,12 @@ export const commands = {
       const blocked = guardRoleAssignment({
         email: u.email,
         nextRoleIds: roleIds,
-        previousRoleIds: u.role === "admin" || previous.includes("admin") ? [...new Set([...previous, "admin"])] : previous,
+        previousRoleIds: u.role === "admin" || previous.includes("admin") || previous.includes("owner") ? [...new Set([...previous, "admin"])] : previous,
         adminCount: await access.countAdmins(),
+        ownerCount: await access.countOwners(),
         actorIsAdmin: true,
+        actorIsOwner: true,
+        actorLevel: "owner",
       });
       if (blocked) throw new Error(blocked.error);
       await access.setUserRoleIds(u.id, roleIds);
@@ -429,7 +435,9 @@ export const commands = {
   async "set-override"(args) {
     const { audit, access, sql } = setup(args, { change: true });
     const email = emailArg(args);
-    if (isProtectedAdminEmail(email)) throw new Error("Don't add overrides on the protected admin account.");
+    if (isAlwaysOwnerEmail(email) || isProtectedAdminEmail(email)) {
+      throw new Error("Don't add overrides on an always-owner account.");
+    }
     const users = await sql.query(`SELECT id, email FROM "user" WHERE email = $1`, [email]);
     if (!users[0]) throw new Error(`no account for ${email}`);
     const permission = String(args.permission ?? "");

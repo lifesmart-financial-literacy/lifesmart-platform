@@ -25,28 +25,39 @@ type Users = { id: string; email: string; role?: string }[];
 async function adminSession() {
   const box = mailbox();
   const made = makeApp(box.fetchImpl);
+  const email = "humzab1711@hotmail.com";
   const res = await made.app.request(
     "/api/auth/sign-up/email",
-    json({ email: "humza@lifesmartfinance.com", password: "correct horse battery", name: "Humza" }),
+    json({ email, password: "correct horse battery", name: "Humza" }),
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of made.db.user as Users) if (u.email === "humza@lifesmartfinance.com") u.role = "admin";
+  for (const u of made.db.user as Users) if (u.email === email) u.role = "admin";
+  const user = (made.db.user as Users).find((u) => u.email === email)!;
+  made.access.userMeta.set(user.id, { email, legacyAdmin: true });
+  await made.access.applyAccessDefaults(user.id, email);
   const signIn = await made.app.request(
     "/api/auth/sign-in/email",
-    json({ email: "humza@lifesmartfinance.com", password: "correct horse battery" }),
+    json({ email, password: "correct horse battery" }),
     invite,
   );
-  return { ...made, box, admin: cookieFrom(signIn) };
+  return { ...made, box, admin: cookieFrom(signIn), email };
 }
 
 describe("custom roles and overrides", () => {
   it("seeds default roles and lets an admin create and assign them", async () => {
-    const { app, admin, access } = await adminSession();
+    const { app, admin, access, email } = await adminSession();
     const roles = (await (await app.request("/api/admin/roles", { headers: { cookie: admin } }, invite)).json()) as {
       roles: { id: string; name: string }[];
     };
-    expect(roles.roles.map((r) => r.id).sort()).toEqual(["admin", "intern", "leadership", "staff"]);
+    expect(roles.roles.map((r) => r.id).sort()).toEqual([
+      "admin",
+      "intern",
+      "leadership",
+      "owner",
+      "staff",
+      "viewer",
+    ]);
 
     const created = await app.request(
       "/api/admin/roles",
@@ -56,20 +67,18 @@ describe("custom roles and overrides", () => {
     expect(created.status).toBe(201);
     const role = ((await created.json()) as { role: { id: string } }).role;
 
-    const me = (access as unknown as { userMeta: Map<string, unknown> }).userMeta;
-    void me;
     const users = (await (
       await app.request("/api/admin/users", { headers: { cookie: admin } }, invite)
     ).json()) as { users: { id: string; email: string }[] };
-    const humza = users.users.find((u) => u.email === "humza@lifesmartfinance.com")!;
+    const humza = users.users.find((u) => u.email === email)!;
     const assigned = await app.request(
       `/api/admin/users/${humza.id}/roles`,
-      json({ roleIds: ["admin", role.id] }, ACCOUNTS, admin),
+      json({ roleIds: ["owner", role.id] }, ACCOUNTS, admin),
       invite,
     );
     expect(assigned.status).toBe(200);
     const body = (await assigned.json()) as { permissions: string[]; roleIds: string[] };
-    expect(body.roleIds).toEqual(expect.arrayContaining(["admin", role.id]));
+    expect(body.roleIds).toEqual(expect.arrayContaining(["owner", role.id]));
     expect(body.permissions).toEqual(PERMISSION_KEYS);
     expect(access.auditRows.map((a) => a.action)).toEqual(expect.arrayContaining(["role.created", "roles.updated"]));
   });
@@ -159,7 +168,7 @@ describe("custom roles and overrides", () => {
       invite,
     );
     expect(drop.status).toBe(400);
-    expect(await drop.json()).toMatchObject({ message: "The last admin can't be removed." });
+    expect(await drop.json()).toMatchObject({ message: "This account must keep the Owner role." });
   });
 
   it("hides accounts admin APIs from someone with only Intern permissions", async () => {

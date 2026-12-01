@@ -1,7 +1,9 @@
 # @lifesmart-financial-literacy/permissions
 
-Catalogue of LifeSmart SSO permissions, effective-permission evaluation
-(roles ∪ grants, deny wins), and a **flag-gated** helper for downstream apps.
+Catalogue of LifeSmart SSO permissions, ordered **access levels**
+(Owner > Admin > Leadership > Staff > Intern > Viewer), effective-permission
+evaluation (roles ∪ grants, deny wins), and a **flag-gated** helper for
+downstream apps. See `docs/ACCESS-LEVELS.md`.
 
 The accounts app at `accounts.lifesmartfinance.com` enforces these immediately
 for its own `/admin` area. Other apps (Buzzer, Financial Quiz, Net Worth, SPZero,
@@ -10,7 +12,13 @@ Home) must leave enforcement **off** until Humza approves.
 ## Claim
 
 OIDC ID tokens and userinfo include a `permissions` string array when the
-client requests the `profile` or `permissions` scope.
+client requests the `profile` or `permissions` scope. Owners get `"*"` plus
+every current catalogue key. Use `hasPermission` / `hasKey` so wildcard grants
+are honoured.
+
+`ALWAYS_OWNER_EMAILS` (`humzab1711@hotmail.com`, `ali@lifesmartfinance.com`) is
+the single source for accounts that always resolve to Owner. `PROTECTED_ADMIN_EMAILS`
+is an alias of that list.
 
 ## Downstream flag (default off)
 

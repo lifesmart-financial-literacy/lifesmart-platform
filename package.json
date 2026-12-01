@@ -21,6 +21,7 @@
     "setup": "node scripts/setup.mjs",
     "keys": "node scripts/keys.mjs",
     "keys:kv": "node scripts/create-analytics-kv.mjs",
+    "access": "npm run access --prefix apps/accounts --",
     "release:accounts": "npm run release --prefix apps/accounts",
     "release:analytics": "npm run release --prefix apps/analytics",
     "build": "node scripts/run-workspaces.mjs build",

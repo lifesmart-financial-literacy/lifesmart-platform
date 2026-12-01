@@ -225,7 +225,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
         emailVerified: u.emailVerified,
       },
       expiresAt: new Date(session.session.expiresAt).toISOString(),
-      permissions: effective.permissions,
+      permissions: effective.permissionsClaim ?? effective.permissions,
       roles: effective.roles,
     });
   });
@@ -279,7 +279,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     });
     const claims = {
       lifesmart_user_id: user.id,
-      permissions: effective.permissions,
+      permissions: effective.permissionsClaim ?? effective.permissions,
     };
     try {
       await setCustomUserClaims(sa, uid, claims, deps.fetch);
@@ -514,7 +514,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       jobTitle: staff.jobTitle ?? undefined,
       employeeType: staff.employeeType ?? undefined,
       roleNames: effective.roles.map((r) => r.name),
-      permissions: effective.permissions,
+      permissions: effective.permissionsClaim ?? effective.permissions,
       ...(notice ? { notice: NOTICES[notice] } : {}),
     });
   });

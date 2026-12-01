@@ -1,14 +1,25 @@
 import {
+  ACCESS_LEVELS,
+  ACCESS_LEVEL_IDS,
+  ALWAYS_OWNER_MESSAGE,
   LAST_ADMIN_MESSAGE,
+  LAST_OWNER_MESSAGE,
+  OWNER_ONLY_ASSIGN_MESSAGE,
   PERMISSION_KEYS,
-  PROTECTED_ADMIN_MESSAGE,
   SYSTEM_ROLES,
   SYSTEM_ROLE_IDS,
+  WILDCARD_PERMISSION,
+  canAssignAccessLevel,
   canOpenAccountsAdmin,
   evaluateEffectivePermissions,
+  hasKey,
+  isAccessLevelId,
+  isAlwaysOwnerEmail,
   isPermissionKey,
   isProtectedAdminEmail,
   isSystemRoleId,
+  primaryAccessLevel,
+  type AccessLevelId,
   type PermissionEffect,
   type PermissionOverride,
 } from "../../../packages/permissions/src/index";
@@ -34,13 +45,18 @@ export type EffectivePermissions = {
   roles: { id: string; name: string }[];
   overrides: PermissionOverride[];
   permissions: string[];
+  /** Permissions claim payload (may include `*` for owners). */
+  permissionsClaim: string[];
   legacyAdmin: boolean;
   protectedAdmin: boolean;
+  alwaysOwner: boolean;
+  accessLevel: AccessLevelId | null;
+  owner: boolean;
 };
 
 export async function ensureSystemRoles(
   upsert: (role: { id: string; name: string; description: string; permissions: string[]; isSystem: true }) => Promise<"created" | "exists">,
-  syncAdminPermissions: (keys: string[]) => Promise<void>,
+  syncFullPermissions: (roleId: "owner" | "admin", keys: string[]) => Promise<void>,
 ): Promise<void> {
   for (const id of SYSTEM_ROLE_IDS) {
     const def = SYSTEM_ROLES[id];
@@ -51,8 +67,9 @@ export async function ensureSystemRoles(
       permissions: def.permissions,
       isSystem: true,
     });
-    if (result === "exists" && id === "admin") await syncAdminPermissions(PERMISSION_KEYS);
-    if (result === "created" && id === "admin") await syncAdminPermissions(PERMISSION_KEYS);
+    if ((result === "exists" || result === "created") && (id === "admin" || id === "owner")) {
+      await syncFullPermissions(id, PERMISSION_KEYS);
+    }
   }
 }
 
@@ -95,6 +112,12 @@ export function parseRoleIds(value: unknown): string[] | null {
   return out;
 }
 
+export function parseAccessLevel(value: unknown): AccessLevelId | null {
+  if (typeof value !== "string") return null;
+  const id = value.trim().toLowerCase();
+  return isAccessLevelId(id) ? id : null;
+}
+
 /** CLI / forms accept "Admin, intern" or ["leadership"]. */
 export function parseRoleTokens(value: unknown): string[] {
   if (value == null || value === "") return [];
@@ -119,13 +142,66 @@ export function resolveRoleTokens(
   return { ids, unknown };
 }
 
-export function actorIsFullAdmin(actor: { legacyAdmin?: boolean; roleIds?: string[]; protectedAdmin?: boolean; effective?: string[] }): boolean {
+/** True when the actor holds Owner (role, always-owner email, or wildcard claim). */
+export function actorIsOwner(actor: {
+  legacyAdmin?: boolean;
+  roleIds?: string[];
+  protectedAdmin?: boolean;
+  alwaysOwner?: boolean;
+  effective?: string[];
+  accessLevel?: AccessLevelId | null;
+}): boolean {
   return Boolean(
-    actor.protectedAdmin ||
-      actor.legacyAdmin ||
-      actor.roleIds?.includes("admin") ||
-      (actor.effective && actor.effective.length === PERMISSION_KEYS.length && actor.effective.includes("accounts.roles.manage")),
+    actor.alwaysOwner ||
+      actor.protectedAdmin ||
+      actor.roleIds?.includes("owner") ||
+      actor.accessLevel === "owner" ||
+      actor.effective?.includes(WILDCARD_PERMISSION),
   );
+}
+
+/** Full Admin or Owner — may assign Admin (but only Owner may assign Owner). */
+export function actorIsFullAdmin(actor: {
+  legacyAdmin?: boolean;
+  roleIds?: string[];
+  protectedAdmin?: boolean;
+  alwaysOwner?: boolean;
+  effective?: string[];
+  accessLevel?: AccessLevelId | null;
+}): boolean {
+  if (actorIsOwner(actor)) return true;
+  return Boolean(
+    actor.legacyAdmin ||
+      actor.roleIds?.includes("admin") ||
+      actor.accessLevel === "admin" ||
+      (actor.effective &&
+        hasKey(actor.effective, "accounts.roles.manage") &&
+        actor.effective.filter((k) => k !== WILDCARD_PERMISSION).length >= PERMISSION_KEYS.length),
+  );
+}
+
+export function actorAccessLevel(actor: {
+  roleIds?: string[];
+  legacyAdmin?: boolean;
+  alwaysOwner?: boolean;
+  protectedAdmin?: boolean;
+  accessLevel?: AccessLevelId | null;
+}): AccessLevelId | null {
+  if (actor.alwaysOwner || actor.protectedAdmin) return "owner";
+  if (actor.accessLevel) return actor.accessLevel;
+  const fromRoles = primaryAccessLevel(actor.roleIds ?? []);
+  if (fromRoles) return fromRoles;
+  if (actor.legacyAdmin) return "admin";
+  return null;
+}
+
+/**
+ * Merge a chosen access level into role ids: replaces any previous access-level
+ * role, keeps custom roles.
+ */
+export function withAccessLevel(roleIds: readonly string[], level: AccessLevelId): string[] {
+  const custom = roleIds.filter((id) => !isAccessLevelId(id));
+  return [level, ...custom];
 }
 
 export function guardRoleAssignment(opts: {
@@ -133,18 +209,66 @@ export function guardRoleAssignment(opts: {
   nextRoleIds: string[];
   previousRoleIds: string[];
   adminCount: number;
+  ownerCount: number;
   actorIsAdmin: boolean;
+  actorIsOwner: boolean;
+  actorLevel: AccessLevelId | null;
+  alwaysOwnerEnv?: string | null;
 }): RbacError | null {
-  const hadAdmin = opts.previousRoleIds.includes("admin");
-  const hasAdmin = opts.nextRoleIds.includes("admin");
-  if (hasAdmin && !opts.actorIsAdmin) {
-    return { error: "Only an admin can assign the Admin role." };
+  const nextLevel = primaryAccessLevel(opts.nextRoleIds);
+  const prevLevel = primaryAccessLevel(opts.previousRoleIds);
+  const hadOwner = opts.previousRoleIds.includes("owner") || prevLevel === "owner";
+  const hasOwner = opts.nextRoleIds.includes("owner") || nextLevel === "owner";
+  const hadAdmin =
+    opts.previousRoleIds.includes("admin") ||
+    opts.previousRoleIds.includes("owner") ||
+    prevLevel === "admin" ||
+    prevLevel === "owner";
+  const hasAdmin =
+    opts.nextRoleIds.includes("admin") ||
+    opts.nextRoleIds.includes("owner") ||
+    nextLevel === "admin" ||
+    nextLevel === "owner";
+
+  if (isAlwaysOwnerEmail(opts.email, opts.alwaysOwnerEnv)) {
+    if (!hasOwner) return { error: ALWAYS_OWNER_MESSAGE };
   }
+
+  if (hasOwner && !opts.actorIsOwner) {
+    return { error: OWNER_ONLY_ASSIGN_MESSAGE };
+  }
+  if (hadOwner && !hasOwner) {
+    if (!opts.actorIsOwner) return { error: OWNER_ONLY_ASSIGN_MESSAGE };
+    if (opts.ownerCount <= 1) return { error: LAST_OWNER_MESSAGE };
+  }
+
+  if (nextLevel && !canAssignAccessLevel(opts.actorLevel, nextLevel)) {
+    if (nextLevel === "owner") return { error: OWNER_ONLY_ASSIGN_MESSAGE };
+    const actorName = opts.actorLevel ? ACCESS_LEVELS[opts.actorLevel].name : "your level";
+    return { error: `You can only assign access levels below ${actorName}.` };
+  }
+
   if (hadAdmin && !hasAdmin) {
-    if (isProtectedAdminEmail(opts.email)) return { error: PROTECTED_ADMIN_MESSAGE };
+    if (isAlwaysOwnerEmail(opts.email, opts.alwaysOwnerEnv)) return { error: ALWAYS_OWNER_MESSAGE };
     if (opts.adminCount <= 1) return { error: LAST_ADMIN_MESSAGE };
   }
+
   return null;
 }
 
-export { canOpenAccountsAdmin, evaluateEffectivePermissions, isProtectedAdminEmail, LAST_ADMIN_MESSAGE, PROTECTED_ADMIN_MESSAGE };
+export {
+  ACCESS_LEVELS,
+  ACCESS_LEVEL_IDS,
+  canOpenAccountsAdmin,
+  evaluateEffectivePermissions,
+  hasKey,
+  isAccessLevelId,
+  isAlwaysOwnerEmail,
+  isProtectedAdminEmail,
+  primaryAccessLevel,
+  LAST_ADMIN_MESSAGE,
+  LAST_OWNER_MESSAGE,
+  ALWAYS_OWNER_MESSAGE,
+  OWNER_ONLY_ASSIGN_MESSAGE,
+  WILDCARD_PERMISSION,
+};
