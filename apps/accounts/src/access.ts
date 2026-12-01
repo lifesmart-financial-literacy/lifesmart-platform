@@ -165,6 +165,12 @@ export interface AccessStore {
   deleteOverride(userId: string, permission: string): Promise<boolean>;
   effectivePermissions(userId: string, opts?: { email?: string | null; legacyAdmin?: boolean }): Promise<import("./rbac").EffectivePermissions>;
   countAdmins(): Promise<number>;
+  countOwners(): Promise<number>;
+  /**
+   * Ensure always-owner emails get Owner, and @lifesmartfinance.com sign-ups
+   * without invite roles get the domain default (Staff). Idempotent.
+   */
+  applyAccessDefaults(userId: string, email: string): Promise<void>;
 }
 
 export function normalizeEmail(email: string): string {
@@ -639,13 +645,19 @@ export function neonAccessStore(env: Env): AccessStore {
               key,
             ]);
           }
-        } else if (id === "admin") {
-          await sql.query(`DELETE FROM role_permission WHERE role_id = 'admin'`);
+        } else if (id === "admin" || id === "owner") {
+          await sql.query(`DELETE FROM role_permission WHERE role_id = $1`, [id]);
           for (const key of PERMISSION_KEYS) {
-            await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ('admin', $1) ON CONFLICT DO NOTHING`, [
+            await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+              id,
               key,
             ]);
           }
+          await sql.query(`UPDATE role SET name = $2, description = $3, updated_at = now() WHERE id = $1`, [
+            def.id,
+            def.name,
+            def.description,
+          ]);
         }
       }
     },
@@ -682,8 +694,8 @@ export function neonAccessStore(env: Env): AccessStore {
     async updateRole(id, input) {
       const current = (await loadRoles(sql, id))[0];
       if (!current) return null;
-      if (current.isSystem && current.id === "admin" && input.permissions) {
-        return { error: "The Admin role always has every permission." };
+      if (current.isSystem && (current.id === "admin" || current.id === "owner") && input.permissions) {
+        return { error: "Owner and Admin always have every permission." };
       }
       if (input.name && input.name !== current.name) {
         try {
@@ -697,7 +709,7 @@ export function neonAccessStore(env: Env): AccessStore {
       if (input.description !== undefined) {
         await sql.query(`UPDATE role SET description = $2, updated_at = now() WHERE id = $1`, [id, input.description]);
       }
-      if (input.permissions && current.id !== "admin") {
+      if (input.permissions && current.id !== "admin" && current.id !== "owner") {
         await sql.query(`DELETE FROM role_permission WHERE role_id = $1`, [id]);
         for (const key of input.permissions) {
           await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ($1, $2)`, [id, key]);
@@ -740,7 +752,7 @@ export function neonAccessStore(env: Env): AccessStore {
       for (const roleId of roleIds) {
         await sql.query(`INSERT INTO user_role (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [userId, roleId]);
       }
-      const isAdmin = roleIds.includes("admin");
+      const isAdmin = roleIds.includes("admin") || roleIds.includes("owner");
       await sql.query(`UPDATE "user" SET role = $2 WHERE id = $1`, [userId, isAdmin ? "admin" : "user"]);
     },
     async getInviteRoleIds(inviteId) {
@@ -821,30 +833,52 @@ export function neonAccessStore(env: Env): AccessStore {
       return Boolean(rows[0]);
     },
     async effectivePermissions(userId, opts) {
-      const { evaluateEffectivePermissions, isProtectedAdminEmail } = await import("../../../packages/permissions/src/index");
+      const {
+        ACCESS_LEVELS,
+        evaluateEffectivePermissions,
+        isAlwaysOwnerEmail,
+        permissionsClaim,
+        primaryAccessLevel,
+        holdsAllPermissions,
+      } = await import("../../../packages/permissions/src/index");
       const meta = (await sql.query(`SELECT email, role FROM "user" WHERE id = $1`, [userId])) as Row[];
       const email = opts?.email ?? (meta[0]?.email as string | undefined) ?? null;
       const legacyAdmin = opts?.legacyAdmin ?? meta[0]?.role === "admin";
-      const protectedAdmin = isProtectedAdminEmail(email);
+      const alwaysOwner = isAlwaysOwnerEmail(email, undefined);
+      const protectedAdmin = alwaysOwner;
       const roleIds = await this.getUserRoleIds(userId);
       const roles = await loadRoles(sql);
       const permissionsByRole: Record<string, string[]> = {};
       for (const r of roles) permissionsByRole[r.id] = r.permissions;
       const overrides = await this.listOverrides(userId);
-      const permissions = evaluateEffectivePermissions({
+      const input = {
         roleIds,
         permissionsByRole,
         overrides,
         legacyAdmin,
+        alwaysOwner,
         protectedAdmin,
-      });
+      };
+      const permissions = evaluateEffectivePermissions(input);
+      const owner = holdsAllPermissions(input) || roleIds.includes("owner");
+      const candidates = [
+        alwaysOwner || owner ? "owner" : null,
+        primaryAccessLevel(roleIds),
+        legacyAdmin ? "admin" : null,
+      ].filter((id): id is keyof typeof ACCESS_LEVELS => Boolean(id));
+      candidates.sort((a, b) => ACCESS_LEVELS[b].rank - ACCESS_LEVELS[a].rank);
+      const accessLevel = candidates[0] ?? null;
       return {
         roleIds,
         roles: roles.filter((r) => roleIds.includes(r.id)).map((r) => ({ id: r.id, name: r.name })),
         overrides,
         permissions,
-        legacyAdmin,
+        permissionsClaim: permissionsClaim(permissions, { owner }),
+        legacyAdmin: legacyAdmin || owner,
         protectedAdmin,
+        alwaysOwner,
+        accessLevel,
+        owner,
       };
     },
     async countAdmins() {
@@ -855,10 +889,45 @@ export function neonAccessStore(env: Env): AccessStore {
            UNION
            SELECT ur.user_id FROM user_role ur
            JOIN "user" u ON u.id = ur.user_id
-           WHERE ur.role_id = 'admin' AND COALESCE(u.banned, false) = false
+           WHERE ur.role_id IN ('admin', 'owner') AND COALESCE(u.banned, false) = false
          ) t`,
       )) as Row[];
       return (rows[0]?.n as number) ?? 0;
+    },
+    async countOwners() {
+      const { ALWAYS_OWNER_EMAILS } = await import("../../../packages/permissions/src/index");
+      const rows = (await sql.query(
+        `SELECT COUNT(*)::int AS n FROM (
+           SELECT ur.user_id AS id FROM user_role ur
+           JOIN "user" u ON u.id = ur.user_id
+           WHERE ur.role_id = 'owner' AND COALESCE(u.banned, false) = false
+           UNION
+           SELECT u.id FROM "user" u
+           WHERE lower(u.email) = ANY($1::text[]) AND COALESCE(u.banned, false) = false
+         ) t`,
+        [[...ALWAYS_OWNER_EMAILS]],
+      )) as Row[];
+      return (rows[0]?.n as number) ?? 0;
+    },
+    async applyAccessDefaults(userId, email) {
+      const { isAlwaysOwnerEmail, matchesDomainDefault, domainDefaultAccessLevel } = await import(
+        "../../../packages/permissions/src/index"
+      );
+      const { withAccessLevel } = await import("./rbac");
+      await this.ensureSystemRoles();
+      const current = await this.getUserRoleIds(userId);
+      if (isAlwaysOwnerEmail(email)) {
+        if (!current.includes("owner")) {
+          await this.setUserRoleIds(userId, withAccessLevel(current, "owner"));
+        }
+        return;
+      }
+      const hasLevel = current.some((id) =>
+        ["owner", "admin", "leadership", "staff", "intern", "viewer"].includes(id),
+      );
+      if (!hasLevel && matchesDomainDefault(email)) {
+        await this.setUserRoleIds(userId, withAccessLevel(current, domainDefaultAccessLevel()));
+      }
     },
   };
 }
@@ -1052,9 +1121,11 @@ export function memoryAccessStore() {
             createdAt: now,
             updatedAt: now,
           });
-        } else if (id === "admin") {
+        } else if (id === "admin" || id === "owner") {
           const row = roles.get(id)!;
           row.permissions = [...PERMISSION_KEYS];
+          row.name = def.name;
+          row.description = def.description;
           row.updatedAt = now;
         }
       }
@@ -1090,8 +1161,8 @@ export function memoryAccessStore() {
       await this.ensureSystemRoles();
       const current = roles.get(id);
       if (!current) return null;
-      if (current.isSystem && current.id === "admin" && input.permissions) {
-        return { error: "The Admin role always has every permission." };
+      if (current.isSystem && (current.id === "admin" || current.id === "owner") && input.permissions) {
+        return { error: "Owner and Admin always have every permission." };
       }
       if (input.name && input.name !== current.name) {
         if ([...roles.values()].some((r) => r.id !== id && r.name.toLowerCase() === input.name!.toLowerCase())) {
@@ -1100,7 +1171,9 @@ export function memoryAccessStore() {
         current.name = input.name;
       }
       if (input.description !== undefined) current.description = input.description;
-      if (input.permissions && current.id !== "admin") current.permissions = [...input.permissions];
+      if (input.permissions && current.id !== "admin" && current.id !== "owner") {
+        current.permissions = [...input.permissions];
+      }
       current.updatedAt = new Date();
       return { ...current, permissions: [...current.permissions] };
     },
@@ -1125,7 +1198,12 @@ export function memoryAccessStore() {
     async setUserRoleIds(userId, roleIds) {
       userRoles.set(userId, [...roleIds]);
       const meta = userMeta.get(userId);
-      if (meta) userMeta.set(userId, { ...meta, legacyAdmin: roleIds.includes("admin") });
+      if (meta) {
+        userMeta.set(userId, {
+          ...meta,
+          legacyAdmin: roleIds.includes("admin") || roleIds.includes("owner"),
+        });
+      }
     },
     async getInviteRoleIds(inviteId) {
       return [...(inviteRoles.get(inviteId) ?? [])];
@@ -1166,37 +1244,98 @@ export function memoryAccessStore() {
       return next.length !== list.length;
     },
     async effectivePermissions(userId, opts) {
-      const { evaluateEffectivePermissions, isProtectedAdminEmail } = await import("../../../packages/permissions/src/index");
+      const {
+        ACCESS_LEVELS,
+        evaluateEffectivePermissions,
+        isAlwaysOwnerEmail,
+        permissionsClaim,
+        primaryAccessLevel,
+        holdsAllPermissions,
+      } = await import("../../../packages/permissions/src/index");
       await this.ensureSystemRoles();
       const meta = userMeta.get(userId);
       const email = opts?.email ?? meta?.email ?? null;
       const legacyAdmin = opts?.legacyAdmin ?? meta?.legacyAdmin ?? false;
-      const protectedAdmin = isProtectedAdminEmail(email);
+      const alwaysOwner = isAlwaysOwnerEmail(email);
+      const protectedAdmin = alwaysOwner;
       const roleIds = await this.getUserRoleIds(userId);
       const permissionsByRole: Record<string, string[]> = {};
       for (const r of roles.values()) permissionsByRole[r.id] = r.permissions;
       const ov = await this.listOverrides(userId);
-      const permissions = evaluateEffectivePermissions({
+      const input = {
         roleIds,
         permissionsByRole,
         overrides: ov,
         legacyAdmin,
+        alwaysOwner,
         protectedAdmin,
-      });
+      };
+      const permissions = evaluateEffectivePermissions(input);
+      const owner = holdsAllPermissions(input) || roleIds.includes("owner");
+      const candidates = [
+        alwaysOwner || owner ? "owner" : null,
+        primaryAccessLevel(roleIds),
+        legacyAdmin ? "admin" : null,
+      ].filter((id): id is keyof typeof ACCESS_LEVELS => Boolean(id));
+      candidates.sort((a, b) => ACCESS_LEVELS[b].rank - ACCESS_LEVELS[a].rank);
+      const accessLevel = candidates[0] ?? null;
       return {
         roleIds,
         roles: [...roles.values()].filter((r) => roleIds.includes(r.id)).map((r) => ({ id: r.id, name: r.name })),
         overrides: ov,
         permissions,
-        legacyAdmin,
+        permissionsClaim: permissionsClaim(permissions, { owner }),
+        legacyAdmin: legacyAdmin || owner,
         protectedAdmin,
+        alwaysOwner,
+        accessLevel,
+        owner,
       };
     },
     async countAdmins() {
       const ids = new Set<string>();
-      for (const [id, list] of userRoles) if (list.includes("admin")) ids.add(id);
+      for (const [id, list] of userRoles) {
+        if (list.includes("admin") || list.includes("owner")) ids.add(id);
+      }
       for (const [id, meta] of userMeta) if (meta.legacyAdmin && !meta.banned) ids.add(id);
       return ids.size;
+    },
+    async countOwners() {
+      const { isAlwaysOwnerEmail } = await import("../../../packages/permissions/src/index");
+      const ids = new Set<string>();
+      for (const [id, list] of userRoles) if (list.includes("owner")) ids.add(id);
+      for (const [id, meta] of userMeta) {
+        if (!meta.banned && isAlwaysOwnerEmail(meta.email)) ids.add(id);
+      }
+      return ids.size;
+    },
+    async applyAccessDefaults(userId, email) {
+      const { isAlwaysOwnerEmail, matchesDomainDefault, domainDefaultAccessLevel } = await import(
+        "../../../packages/permissions/src/index"
+      );
+      const { withAccessLevel } = await import("./rbac");
+      await this.ensureSystemRoles();
+      const normalized = email.toLowerCase();
+      const prevMeta = userMeta.get(userId);
+      userMeta.set(userId, {
+        email: normalized,
+        legacyAdmin: prevMeta?.legacyAdmin ?? false,
+        banned: prevMeta?.banned,
+      });
+      const current = await this.getUserRoleIds(userId);
+      if (isAlwaysOwnerEmail(normalized)) {
+        if (!current.includes("owner")) {
+          await this.setUserRoleIds(userId, withAccessLevel(current, "owner"));
+        }
+        userMeta.set(userId, { email: normalized, legacyAdmin: true, banned: prevMeta?.banned });
+        return;
+      }
+      const hasLevel = current.some((id) =>
+        ["owner", "admin", "leadership", "staff", "intern", "viewer"].includes(id),
+      );
+      if (!hasLevel && matchesDomainDefault(normalized)) {
+        await this.setUserRoleIds(userId, withAccessLevel(current, domainDefaultAccessLevel()));
+      }
     },
   };
   const now = new Date();
@@ -1208,7 +1347,7 @@ export function memoryAccessStore() {
         name: def.name,
         description: def.description,
         isSystem: true,
-        permissions: id === "admin" ? [...PERMISSION_KEYS] : [...def.permissions],
+        permissions: id === "admin" || id === "owner" ? [...PERMISSION_KEYS] : [...def.permissions],
         createdAt: now,
         updatedAt: now,
       });

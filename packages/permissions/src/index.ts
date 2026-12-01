@@ -1,5 +1,6 @@
 /**
- * LifeSmart permission catalogue and effective-permission evaluation.
+ * LifeSmart permission catalogue, ordered access levels, and effective-permission
+ * evaluation.
  *
  * Downstream apps should leave LIFESMART_PERMISSIONS_ENFORCED off until Humza
  * approves. When the flag is off, hasPermission() returns null and the app
@@ -8,17 +9,48 @@
  * permissions scope). Teachers who only have a local app role and no claim
  * keep that local role - the flag only tightens LifeSmart staff paths when
  * a permissions claim is present.
+ *
+ * Access levels (high → low): Owner > Admin > Leadership > Staff > Intern > Viewer.
+ * Higher levels inherit everything below. Owner holds every permission, including
+ * ones added later (wildcard `*`). See docs/ACCESS-LEVELS.md.
  */
 
 export const PERMISSIONS_CLAIM = "permissions";
 export const PERMISSIONS_SCOPE = "permissions";
 export const ENFORCEMENT_FLAG = "LIFESMART_PERMISSIONS_ENFORCED";
 
-/** Accounts that must always keep the Admin role and full effective access. */
-export const PROTECTED_ADMIN_EMAILS = ["humzab1711@hotmail.com"] as const;
+/** Claim / check token meaning "every permission, including future ones". */
+export const WILDCARD_PERMISSION = "*";
 
-export const SYSTEM_ROLE_IDS = ["admin", "leadership", "staff", "intern"] as const;
-export type SystemRoleId = (typeof SYSTEM_ROLE_IDS)[number];
+/**
+ * Emails that always receive Owner on sign-up / sign-in and cannot be demoted
+ * or disabled through the UI. Env `ALWAYS_OWNER_EMAILS` may add more (comma-separated).
+ */
+export const ALWAYS_OWNER_EMAILS = [
+  "humzab1711@hotmail.com",
+  "ali@lifesmartfinance.com",
+] as const;
+
+/**
+ * @deprecated Prefer ALWAYS_OWNER_EMAILS. Kept so disable/enable guards and
+ * older call sites keep working without a rename churn.
+ */
+export const PROTECTED_ADMIN_EMAILS = ALWAYS_OWNER_EMAILS;
+
+/** Ordered high → low. Existing role ids keep working via this list. */
+export const ACCESS_LEVEL_IDS = [
+  "owner",
+  "admin",
+  "leadership",
+  "staff",
+  "intern",
+  "viewer",
+] as const;
+export type AccessLevelId = (typeof ACCESS_LEVEL_IDS)[number];
+
+/** Alias: system roles are the access levels. */
+export const SYSTEM_ROLE_IDS = ACCESS_LEVEL_IDS;
+export type SystemRoleId = AccessLevelId;
 
 export type PermissionEffect = "grant" | "deny";
 
@@ -39,7 +71,7 @@ export type PermissionOverride = {
 export const PERMISSIONS: PermissionDef[] = [
   // Accounts admin
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.view", label: "View users", description: "See the user list in the accounts admin." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.manage", label: "Disable or enable users", description: "Disable or re-enable a LifeSmart account." },
+  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.disable", label: "Disable or enable users", description: "Disable or re-enable a LifeSmart account (signs them out everywhere and blocks SSO)." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.staff", label: "Edit staff profile", description: "Change job title and employee type." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.roles", label: "Assign roles and overrides", description: "Attach roles and per-person grants or denials." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.invites.view", label: "View invites", description: "See pending and accepted invites." },
@@ -129,30 +161,137 @@ export const SENSITIVE_PERMISSIONS = [
 /** Admin-only catalogue keys Leadership must not inherit by default. */
 export const ADMIN_ONLY_PERMISSIONS = ["accounts.roles.manage", "api_keys.manage"] as const;
 
-export const LEADERSHIP_PERMISSIONS: string[] = PERMISSION_KEYS.filter(
-  (k) => !(ADMIN_ONLY_PERMISSIONS as readonly string[]).includes(k),
-);
+/** Own (non-inherited) grants per level. Higher levels also inherit everything below. */
+export const VIEWER_OWN_PERMISSIONS: string[] = ["analytics.view"];
 
-export const STAFF_PERMISSIONS: string[] = [
-  "accounts.users.view",
-  "accounts.invites.view",
-  "accounts.invites.send",
+export const INTERN_OWN_PERMISSIONS: string[] = [
   "buzzer.sessions.run",
   "buzzer.staff.view",
   "buzzer.league.view",
+];
+
+export const STAFF_OWN_PERMISSIONS: string[] = [
+  "accounts.users.view",
+  "accounts.invites.view",
+  "accounts.invites.send",
   "buzzer.analytics.view",
   "fq.analytics.view",
 ];
 
-export const INTERN_PERMISSIONS: string[] = [
-  "buzzer.sessions.run",
-  "buzzer.staff.view",
-  "buzzer.league.view",
-];
+/** Leadership adds ops/billing/exports on top of Staff (and below). */
+export const LEADERSHIP_OWN_PERMISSIONS: string[] = PERMISSION_KEYS.filter(
+  (k) =>
+    !(ADMIN_ONLY_PERMISSIONS as readonly string[]).includes(k) &&
+    !VIEWER_OWN_PERMISSIONS.includes(k) &&
+    !INTERN_OWN_PERMISSIONS.includes(k) &&
+    !STAFF_OWN_PERMISSIONS.includes(k),
+);
+
+function uniqueKeys(keys: string[]): string[] {
+  const out: string[] = [];
+  for (const k of keys) if (isPermissionKey(k) && !out.includes(k)) out.push(k);
+  return PERMISSION_KEYS.filter((k) => out.includes(k));
+}
+
+function inherit(...bundles: string[][]): string[] {
+  return uniqueKeys(bundles.flat());
+}
+
+export const VIEWER_PERMISSIONS: string[] = inherit(VIEWER_OWN_PERMISSIONS);
+export const INTERN_PERMISSIONS: string[] = inherit(INTERN_OWN_PERMISSIONS, VIEWER_PERMISSIONS);
+export const STAFF_PERMISSIONS: string[] = inherit(STAFF_OWN_PERMISSIONS, INTERN_PERMISSIONS);
+export const LEADERSHIP_PERMISSIONS: string[] = inherit(LEADERSHIP_OWN_PERMISSIONS, STAFF_PERMISSIONS);
+/** Admin = every current catalogue key (synced on Worker start). Not a future wildcard. */
+export const ADMIN_PERMISSIONS: string[] = [...PERMISSION_KEYS];
+
+export type AccessLevelDef = {
+  id: AccessLevelId;
+  name: string;
+  description: string;
+  /** Rank: higher number = more powerful. Owner = 100. */
+  rank: number;
+  permissions: string[];
+  /** Owner only: holds every permission including ones added later. */
+  implicitAll?: boolean;
+  /** Shown under the Access level dropdown. */
+  summary: string;
+};
+
+export const ACCESS_LEVELS: Record<AccessLevelId, AccessLevelDef> = {
+  owner: {
+    id: "owner",
+    name: "Owner",
+    description: "Super-admin. Every permission, including ones added later. Can grant Owner.",
+    rank: 100,
+    permissions: [...PERMISSION_KEYS],
+    implicitAll: true,
+    summary: "Full control of accounts, keys, every app admin surface, and future permissions.",
+  },
+  admin: {
+    id: "admin",
+    name: "Admin",
+    description: "Full access to every current permission. Maps to the legacy admin flag. Cannot grant Owner.",
+    rank: 80,
+    permissions: [...ADMIN_PERMISSIONS],
+    summary: "All current catalogue permissions (roles, API keys, disable users, billing, analytics).",
+  },
+  leadership: {
+    id: "leadership",
+    name: "Leadership",
+    description: "Operational access across apps, including billing, exports and school linking. Cannot edit the role catalogue or API keys.",
+    rank: 60,
+    permissions: [...LEADERSHIP_PERMISSIONS],
+    summary: "Ops across apps (billing, exports, disable users, analytics). No role catalogue or API keys.",
+  },
+  staff: {
+    id: "staff",
+    name: "Staff",
+    description: "Day-to-day work: invite people, run sessions, view league and app analytics. No billing, exports, school linking or staff admin.",
+    rank: 40,
+    permissions: [...STAFF_PERMISSIONS],
+    summary: "Invite people, run sessions, view league and app analytics. Default for @lifesmartfinance.com.",
+  },
+  intern: {
+    id: "intern",
+    name: "Intern",
+    description: "Limited: run sessions and view staff/league plus suite analytics. No accounts admin.",
+    rank: 20,
+    permissions: [...INTERN_PERMISSIONS],
+    summary: "Run sessions, view staff/league and suite analytics. No accounts admin.",
+  },
+  viewer: {
+    id: "viewer",
+    name: "Viewer",
+    description: "Read-only suite analytics. No accounts or app admin tools.",
+    rank: 10,
+    permissions: [...VIEWER_PERMISSIONS],
+    summary: "Open the suite analytics dashboard only.",
+  },
+};
+
+/** Back-compat shape used by ensureSystemRoles and the roles API. */
+export const SYSTEM_ROLES: Record<
+  SystemRoleId,
+  { id: SystemRoleId; name: string; description: string; permissions: string[]; implicitAll?: boolean }
+> = Object.fromEntries(
+  ACCESS_LEVEL_IDS.map((id) => {
+    const level = ACCESS_LEVELS[id];
+    return [
+      id,
+      {
+        id: level.id,
+        name: level.name,
+        description: level.description,
+        permissions: [...level.permissions],
+        ...(level.implicitAll ? { implicitAll: true } : {}),
+      },
+    ];
+  }),
+) as Record<SystemRoleId, { id: SystemRoleId; name: string; description: string; permissions: string[]; implicitAll?: boolean }>;
 
 /** Extra grants on top of Staff for Carlyn (EA to the CEO). Stored as per-person grants. */
 export const CARLYN_EXTRA_GRANTS: string[] = [
-  "accounts.users.manage",
+  "accounts.users.disable",
   "accounts.users.staff",
   "accounts.invites.revoke",
   "accounts.audit.view",
@@ -161,65 +300,128 @@ export const CARLYN_EXTRA_GRANTS: string[] = [
   "wrapped.view_all",
 ];
 
-export const SYSTEM_ROLES: Record<
-  SystemRoleId,
-  { id: SystemRoleId; name: string; description: string; permissions: string[]; implicitAll?: boolean }
-> = {
-  admin: {
-    id: "admin",
-    name: "Admin",
-    description: "Full access to every permission, including ones added later. Maps to the legacy admin flag.",
-    permissions: [...PERMISSION_KEYS],
-    implicitAll: true,
-  },
-  leadership: {
-    id: "leadership",
-    name: "Leadership",
-    description: "Operational access across apps, including billing, exports and school linking. Cannot edit the role catalogue.",
-    permissions: [...LEADERSHIP_PERMISSIONS],
-  },
-  staff: {
-    id: "staff",
-    name: "Staff",
-    description: "Day-to-day work: invite people, run sessions, view league and analytics. No billing, exports, school linking or staff admin.",
-    permissions: [...STAFF_PERMISSIONS],
-  },
-  intern: {
-    id: "intern",
-    name: "Intern",
-    description: "Limited: run sessions and view staff/league. No billing, exports, staff admin, school linking or accounts admin.",
-    permissions: [...INTERN_PERMISSIONS],
-  },
-};
+/** New @lifesmartfinance.com sign-ups get this level when they have no invite roles. */
+export const DOMAIN_DEFAULT_ACCESS_LEVEL: AccessLevelId = "staff";
+export const DOMAIN_DEFAULT_EMAIL_DOMAIN = "lifesmartfinance.com";
+
+export function isAccessLevelId(id: string): id is AccessLevelId {
+  return (ACCESS_LEVEL_IDS as readonly string[]).includes(id);
+}
 
 export function isSystemRoleId(id: string): id is SystemRoleId {
-  return (SYSTEM_ROLE_IDS as readonly string[]).includes(id);
+  return isAccessLevelId(id);
 }
 
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
-export function isProtectedAdminEmail(email: string | null | undefined): boolean {
+export function parseEmailList(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return value
+    .split(/[,;\s]+/)
+    .map((e) => normalizeEmail(e))
+    .filter((e) => e.includes("@"));
+}
+
+/** Built-in always-owners plus any extras from ALWAYS_OWNER_EMAILS. */
+export function alwaysOwnerEmails(envValue?: string | null): string[] {
+  return [...new Set([...(ALWAYS_OWNER_EMAILS as readonly string[]), ...parseEmailList(envValue)])];
+}
+
+export function isAlwaysOwnerEmail(
+  email: string | null | undefined,
+  envValue?: string | null,
+): boolean {
   if (!email) return false;
-  const n = normalizeEmail(email);
-  return (PROTECTED_ADMIN_EMAILS as readonly string[]).includes(n);
+  return alwaysOwnerEmails(envValue).includes(normalizeEmail(email));
+}
+
+/** Alias for disable/enable PR and older call sites. */
+export function isProtectedAdminEmail(
+  email: string | null | undefined,
+  envValue?: string | null,
+): boolean {
+  return isAlwaysOwnerEmail(email, envValue);
+}
+
+export function accessLevelRank(id: string | null | undefined): number {
+  if (!id || !isAccessLevelId(id)) return -1;
+  return ACCESS_LEVELS[id].rank;
+}
+
+/** Highest access level among role ids (custom roles ignored). */
+export function primaryAccessLevel(roleIds: readonly string[]): AccessLevelId | null {
+  let best: AccessLevelId | null = null;
+  let bestRank = -1;
+  for (const id of roleIds) {
+    if (!isAccessLevelId(id)) continue;
+    const rank = ACCESS_LEVELS[id].rank;
+    if (rank > bestRank) {
+      best = id;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+/**
+ * Actor may assign `targetLevel` when their own level is strictly above it,
+ * except Owner who may assign Owner. Admins cannot grant Owner.
+ */
+export function canAssignAccessLevel(
+  actorLevel: AccessLevelId | null,
+  targetLevel: AccessLevelId,
+): boolean {
+  if (!actorLevel) return false;
+  if (targetLevel === "owner") return actorLevel === "owner";
+  return ACCESS_LEVELS[actorLevel].rank > ACCESS_LEVELS[targetLevel].rank;
+}
+
+/** Resolve domain-default level from env (falls back to Staff / lifesmartfinance.com). */
+export function domainDefaultAccessLevel(envLevel?: string | null): AccessLevelId {
+  const raw = (envLevel ?? "").trim().toLowerCase();
+  return isAccessLevelId(raw) ? raw : DOMAIN_DEFAULT_ACCESS_LEVEL;
+}
+
+export function matchesDomainDefault(
+  email: string | null | undefined,
+  envDomain?: string | null,
+): boolean {
+  if (!email) return false;
+  const domain = normalizeEmail(envDomain || DOMAIN_DEFAULT_EMAIL_DOMAIN).replace(/^@/, "");
+  const e = normalizeEmail(email);
+  return e.endsWith(`@${domain}`);
 }
 
 export type EffectiveInput = {
   roleIds: string[];
+  /** Permissions granted by each role id (Owner/Admin may omit — implicit all current). */
   /** Permissions granted by each role id (Admin may omit - implicit all). */
   permissionsByRole: Record<string, string[]>;
   overrides?: PermissionOverride[];
-  /** Legacy user.role === "admin". */
+  /** Legacy user.role === "admin". Treated as Admin level. */
   legacyAdmin?: boolean;
-  /** If true, deny overrides are ignored and every catalogue key is granted. */
+  /**
+   * Always-owner email (or equivalent). Deny overrides are ignored and every
+   * catalogue key is granted. Prefer this name; `protectedAdmin` is an alias.
+   */
+  alwaysOwner?: boolean;
+  /** @deprecated Alias of alwaysOwner for disable/enable compatibility. */
   protectedAdmin?: boolean;
 };
 
+export function holdsAllPermissions(input: EffectiveInput): boolean {
+  return Boolean(
+    input.alwaysOwner ||
+      input.protectedAdmin ||
+      input.roleIds.includes("owner"),
+  );
+}
+
 export function evaluateEffectivePermissions(input: EffectiveInput): string[] {
   const all = PERMISSION_KEYS;
-  if (input.protectedAdmin) return [...all];
+  if (holdsAllPermissions(input)) return [...all];
 
   const granted = new Set<string>();
   const isAdmin = input.legacyAdmin || input.roleIds.includes("admin");
@@ -227,7 +429,11 @@ export function evaluateEffectivePermissions(input: EffectiveInput): string[] {
     for (const k of all) granted.add(k);
   } else {
     for (const roleId of input.roleIds) {
-      const keys = roleId === "admin" ? all : (input.permissionsByRole[roleId] ?? []);
+      if (roleId === "owner" || roleId === "admin") {
+        for (const k of all) granted.add(k);
+        continue;
+      }
+      const keys = input.permissionsByRole[roleId] ?? [];
       for (const k of keys) if (isPermissionKey(k)) granted.add(k);
     }
   }
@@ -241,14 +447,32 @@ export function evaluateEffectivePermissions(input: EffectiveInput): string[] {
   return all.filter((k) => granted.has(k));
 }
 
+/**
+ * Permissions array for OIDC claims / session. Owners get `*` plus every current
+ * key so consumers that only check concrete keys keep working, and ones that
+ * understand the wildcard cover future catalogue entries.
+ */
+export function permissionsClaim(effective: readonly string[], opts?: { owner?: boolean }): string[] {
+  if (opts?.owner || effective.includes(WILDCARD_PERMISSION)) {
+    return [WILDCARD_PERMISSION, ...PERMISSION_KEYS];
+  }
+  // Owner role yields the full catalogue from evaluateEffectivePermissions.
+  if (effective.length === PERMISSION_KEYS.length && PERMISSION_KEYS.every((k) => effective.includes(k))) {
+    // Ambiguous Admin vs Owner — callers should pass owner:true for Owner.
+    return [...effective];
+  }
+  return [...effective];
+}
+
 export function hasKey(effective: readonly string[], key: string): boolean {
+  if (effective.includes(WILDCARD_PERMISSION)) return true;
   return effective.includes(key);
 }
 
 /** True when the person may open the accounts /admin area at all. */
 export function canOpenAccountsAdmin(effective: readonly string[], legacyAdmin = false): boolean {
-  if (legacyAdmin || effective.includes("accounts.roles.manage")) return true;
-  return effective.some((k) => k.startsWith("accounts."));
+  if (legacyAdmin || hasKey(effective, "accounts.roles.manage")) return true;
+  return effective.some((k) => k !== WILDCARD_PERMISSION && k.startsWith("accounts."));
 }
 
 export function isPermissionsEnforced(value: unknown): boolean {
@@ -261,7 +485,8 @@ export function isPermissionsEnforced(value: unknown): boolean {
 /**
  * Flag-gated check for downstream apps.
  * - Flag off: returns null (keep existing local logic).
- * - Flag on, and `permissions` claim present: whether the key is granted.
+ * - Flag on, and `permissions` claim present: whether the key is granted
+ *   (including via wildcard `*`).
  * - Flag on, no claim (e.g. a teacher who only has a local app role): null,
  *   so the local role still works.
  */
@@ -272,7 +497,7 @@ export function hasPermission(
 ): boolean | null {
   if (!enforced) return null;
   if (!permissions) return null;
-  return permissions.includes(key);
+  return hasKey(permissions, key);
 }
 
 export function permissionsFromClaims(claims: Record<string, unknown> | null | undefined): string[] | null {
@@ -282,4 +507,7 @@ export function permissionsFromClaims(claims: Record<string, unknown> | null | u
 }
 
 export const LAST_ADMIN_MESSAGE = "The last admin can't be removed.";
-export const PROTECTED_ADMIN_MESSAGE = "This account must keep the Admin role.";
+export const LAST_OWNER_MESSAGE = "The last owner can't be removed.";
+export const PROTECTED_ADMIN_MESSAGE = "This account must keep the Owner role.";
+export const ALWAYS_OWNER_MESSAGE = PROTECTED_ADMIN_MESSAGE;
+export const OWNER_ONLY_ASSIGN_MESSAGE = "Only an owner can grant or revoke Owner.";

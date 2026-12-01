@@ -351,8 +351,13 @@ describe("admin area", () => {
     expect(list.users.map((u) => u.email)).toEqual(["kid@school.org.uk"]);
     const id = list.users[0]!.id;
     expect(
-      (await app.request(`/api/admin/users/${id}/disable`, json({}, ACCOUNTS, admin), invite))
-        .status,
+      (
+        await app.request(
+          `/api/admin/users/${id}/disable`,
+          json({ reason: "Left school" }, ACCOUNTS, admin),
+          invite,
+        )
+      ).status,
     ).toBe(200);
     // Signed out everywhere (the 5-minute cookie cache aside, which the Firebase bridge skips).
     const session = await app.request(

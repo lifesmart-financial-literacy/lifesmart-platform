@@ -1,0 +1,84 @@
+# LifeSmart access levels
+
+Ordered bundles of SSO permissions for LifeSmart staff. Higher levels inherit
+everything below. **Owner** holds every permission, including ones added later
+(wildcard `*` in the OIDC `permissions` claim).
+
+```
+Owner > Admin > Leadership > Staff > Intern > Viewer
+```
+
+| Level | What they can do |
+| --- | --- |
+| **Owner** | Everything, including future catalogue keys. Only Owners can grant or revoke Owner. Always-owner emails cannot be demoted or disabled. |
+| **Admin** | Every *current* catalogue key (roles, API keys, disable users, billing, analytics). Maps to the legacy `user.role = admin` flag. Cannot grant Owner. |
+| **Leadership** | Ops across apps (billing, exports, school linking, disable users, analytics). No role catalogue or API keys. |
+| **Staff** | Invite people, run sessions, view league and app/suite analytics. Default for new `@lifesmartfinance.com` sign-ups. |
+| **Intern** | Run sessions, view staff/league and suite analytics. No accounts admin. |
+| **Viewer** | Suite analytics dashboard only (`analytics.view`). |
+
+Existing role names keep working: they *are* the access levels. Custom roles still
+exist as optional extras on top of a person's level. Per-person grants and denials
+(`permission_override`) still apply; **deny wins**, except always-owners ignore denials.
+
+## Always owners
+
+Built-in list (single source of truth in `@lifesmart-financial-literacy/permissions`):
+
+- `humzab1711@hotmail.com`
+- `ali@lifesmartfinance.com`
+
+These emails resolve to **Owner with every permission whatever the DB says**.
+On sign-up or sign-in, `applyAccessDefaults` assigns the Owner role if missing.
+They cannot be demoted or disabled through `/admin` (aligned with the disable/enable
+protected-admin guard). Optional env `ALWAYS_OWNER_EMAILS` (comma-separated) can
+add more addresses.
+
+`PROTECTED_ADMIN_EMAILS` is an alias of the same list for older call sites.
+
+## Domain default
+
+New `@lifesmartfinance.com` accounts with no invite roles get **Staff**.
+
+## Admin UI
+
+`/admin` → user sheet:
+
+- One **Access level** dropdown (with a short summary of each level)
+- Permission matrix by app (read-only view of effective grants)
+- Optional custom roles and per-user grant/deny overrides
+- **Owner** badge on owners
+- You can only assign levels **below** your own; only an Owner can make Owners
+
+## OIDC claim
+
+When the client requests `profile` or `permissions`, the `permissions` claim is the
+effective catalogue keys. For Owners it is `["*", …every current key]` so consumers
+that only check concrete keys keep working, and ones that understand `*` cover
+future keys. Use `hasPermission` / `hasKey` from `@lifesmart-financial-literacy/permissions`.
+
+## Analytics dashboard
+
+The analytics Worker recomputes `allowed` from the stored permissions claim on every
+request (wildcard aware). The claim is refreshed from accounts userinfo within
+**5 minutes**, so a grant or revoke is not stuck behind an 8-hour session cookie.
+
+## CLI
+
+From the repo root (or `apps/accounts`):
+
+```sh
+npm run access -- list --env staging --database-url-file <f>
+npm run access -- explain --env production --email colleague@lifesmartfinance.com --database-url-file <f>
+npm run access -- set --env production --email colleague@lifesmartfinance.com --level leadership --yes --database-url-file <f>
+```
+
+## Migration / deploy
+
+1. Deploy **accounts from current `main` first** (so 0006–0010 and the disable/enable
+   stack are live), then apply this change.
+2. Apply `apps/accounts/migrations/0011_access_levels.sql` (after `0010_users_disable.sql`).
+3. Deploy the accounts Worker, then the analytics Worker (session recompute).
+4. Do not merge or run production migrations from the PR itself — Humza runs them.
+
+See also `docs/accounts-access.md` and `packages/permissions/README.md`.

@@ -73,4 +73,16 @@ export interface Env {
    * Apps may set the same value as LIFESMART_KEYS_APP_TOKEN when calling introspection.
    */
   KEYS_INTROSPECT_SECRET?: string;
+  /**
+   * Optional Cloudflare Access sync when disabling/enabling accounts (staging Zero Trust).
+   * Both CF_ACCOUNT_ID (var) and CF_API_TOKEN (secret) must be set; otherwise Access cuts
+   * are skipped cleanly. See docs/zero-trust-access.md.
+   */
+  CF_ACCOUNT_ID?: string;
+  /** Token with Access Groups Edit + Organizations Revoke (secret). */
+  CF_API_TOKEN?: string;
+  /** Access group for non-@lifesmartfinance.com staff (var). Default lifesmart-registered-staff. */
+  CF_ACCESS_STAFF_GROUP?: string;
+  /** Deny/block group for disabled @lifesmartfinance.com users (var). Default lifesmart-disabled-accounts. */
+  CF_ACCESS_DENY_GROUP?: string;
 }
