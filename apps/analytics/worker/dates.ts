@@ -26,10 +26,18 @@ export function windowFor(range: number, now = new Date()): Window {
   const prevFrom = addDays(from, -range);
   const days: string[] = [];
   for (let i = 0; i < range; i++) days.push(isoDay(addDays(from, i)));
-  return { from: isoDay(from), to: isoDay(to), prevFrom: isoDay(prevFrom), prevTo: isoDay(prevTo), days };
+  return {
+    from: isoDay(from),
+    to: isoDay(to),
+    prevFrom: isoDay(prevFrom),
+    prevTo: isoDay(prevTo),
+    days,
+  };
 }
 
 /** GA4 returns dates as YYYYMMDD. */
 export function gaDate(value: string): string {
-  return /^\d{8}$/.test(value) ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}` : value;
+  return /^\d{8}$/.test(value)
+    ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`
+    : value;
 }

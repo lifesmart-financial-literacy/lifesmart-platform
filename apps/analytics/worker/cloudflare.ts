@@ -14,7 +14,13 @@ export interface RumGroup {
 export async function rumQuery(
   token: string,
   accountId: string,
-  vars: { from: string; to: string; hosts: string[]; dims: ("date" | "requestHost" | "requestPath")[]; limit?: number },
+  vars: {
+    from: string;
+    to: string;
+    hosts: string[];
+    dims: ("date" | "requestHost" | "requestPath")[];
+    limit?: number;
+  },
   fetchImpl: typeof fetch = fetch,
 ): Promise<RumGroup[]> {
   const dims = vars.dims.join(" ");
@@ -23,7 +29,10 @@ export async function rumQuery(
   const res = await fetchImpl(ENDPOINT, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ query, variables: { a: accountId, s: vars.from, e: vars.to, h: vars.hosts } }),
+    body: JSON.stringify({
+      query,
+      variables: { a: accountId, s: vars.from, e: vars.to, h: vars.hosts },
+    }),
   });
   if (!res.ok) throw new Error(`Cloudflare GraphQL failed (${res.status})`);
   const body = (await res.json()) as {

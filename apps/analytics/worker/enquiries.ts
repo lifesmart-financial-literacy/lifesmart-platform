@@ -44,7 +44,13 @@ export async function enquiryCounts(
     byDay: [],
     bySource: [],
   };
-  for (const r of (grouped!.results ?? []) as { path: string; org_type: string; status: string; flagged: number; n: number }[]) {
+  for (const r of (grouped!.results ?? []) as {
+    path: string;
+    org_type: string;
+    status: string;
+    flagged: number;
+    n: number;
+  }[]) {
     const n = Number(r.n) || 0;
     out.total += n;
     if (r.path === "quote") out.quote += n;
@@ -53,7 +59,9 @@ export async function enquiryCounts(
     if (r.status in out.byStatus) out.byStatus[r.status as keyof EnquiryCounts["byStatus"]] += n;
     if (Number(r.flagged) === 1) out.flagged += n;
   }
-  const byDay = new Map(((days!.results ?? []) as { d: string; n: number }[]).map((r) => [r.d, Number(r.n) || 0]));
+  const byDay = new Map(
+    ((days!.results ?? []) as { d: string; n: number }[]).map((r) => [r.d, Number(r.n) || 0]),
+  );
   out.byDay = win.days.map((date) => ({ date, count: byDay.get(date) ?? 0 }));
   out.bySource = ((sources!.results ?? []) as { s: string; n: number }[]).map((r) => ({
     path: safePath(r.s),

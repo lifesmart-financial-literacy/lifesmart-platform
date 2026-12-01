@@ -218,7 +218,11 @@ export function resolveApps(overridesJson?: string): AppConfig[] {
     if (!o?.propertyId || !o.streamId) return app;
     return {
       ...app,
-      ga4: { propertyId: String(o.propertyId), streamId: String(o.streamId), measurementId: String(o.measurementId ?? "") },
+      ga4: {
+        propertyId: String(o.propertyId),
+        streamId: String(o.streamId),
+        measurementId: String(o.measurementId ?? ""),
+      },
     };
   });
 }

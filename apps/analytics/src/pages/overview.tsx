@@ -1,0 +1,255 @@
+import { useEffect, useState } from "react";
+
+import { ChangePill } from "@/components/change-pill";
+import { KpiCard } from "@/components/kpi-card";
+import { BlurFade } from "@/components/magicui/blur-fade";
+import { NumberTicker } from "@/components/magicui/number-ticker";
+import { Shell } from "@/components/shell";
+import { Sparkline } from "@/components/sparkline";
+import { SpotlightCard } from "@/components/spotlight-card";
+import { TrendChart } from "@/components/trend-chart";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { api, ApiError, type MeResponse, type OverviewResponse } from "@/lib/api";
+import type { Route } from "@/lib/router";
+import { href, navigate } from "@/lib/router";
+import { change, formatDay, formatNumber } from "@/lib/utils";
+
+export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
+  const [data, setData] = useState<OverviewResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    setData(null);
+    setError(null);
+    api
+      .overview(route.range, false, ac.signal)
+      .then(setData)
+      .catch((e: unknown) => {
+        if (ac.signal.aborted) return;
+        setError(e instanceof ApiError ? e.code : "server_error");
+      });
+    return () => ac.abort();
+  }, [route.range]);
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      setData(await api.overview(route.range, true));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.code : "server_error");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  return (
+    <Shell
+      me={me}
+      route={route}
+      title="All apps"
+      subtitle={
+        data
+          ? `${formatDay(data.from)} – ${formatDay(data.to)}`
+          : `Last ${route.range} days across the LifeSmart suite`
+      }
+      sources={data?.sources}
+      generatedAt={data?.generatedAt}
+      onRefresh={refresh}
+      refreshing={refreshing}
+    >
+      {error && (
+        <p
+          className="rounded-md border border-warn/30 bg-warn-bg px-3 py-2 text-sm text-warn"
+          role="alert"
+        >
+          Could not load overview ({error}).
+        </p>
+      )}
+
+      {!data && !error && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="shimmer h-28 rounded-lg bg-muted" />
+          ))}
+        </div>
+      )}
+
+      {data && (
+        <>
+          <BlurFade delay={0.05}>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <KpiCard
+                label="GA4 visitors"
+                value={data.current.visitors}
+                previous={data.previous.visitors}
+                delay={0.05}
+              />
+              <KpiCard
+                label="Sessions"
+                value={data.current.sessions}
+                previous={data.previous.sessions}
+                delay={0.08}
+              />
+              <KpiCard
+                label="Page views"
+                value={data.current.pageViews}
+                previous={data.previous.pageViews}
+                delay={0.11}
+              />
+              <KpiCard
+                label="CF visits"
+                value={data.current.cfVisits}
+                previous={data.previous.cfVisits}
+                delay={0.14}
+              />
+            </div>
+          </BlurFade>
+
+          <BlurFade delay={0.1}>
+            <Card>
+              <CardHeader>
+                <CardTitle>Traffic trend</CardTitle>
+                <CardDescription>Daily GA4 visitors and Cloudflare visits</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <TrendChart data={data.trend} />
+              </CardContent>
+            </Card>
+          </BlurFade>
+
+          {data.enquiries && (
+            <BlurFade delay={0.12}>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Marketing enquiries</CardTitle>
+                  <CardDescription>
+                    Aggregates from the marketing site form — no personal details
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <EnquiryStat
+                    label="Total"
+                    value={data.enquiries.total}
+                    previous={data.enquiries.previous}
+                  />
+                  <EnquiryStat label="Quotes" value={data.enquiries.quote} />
+                  <EnquiryStat label="Sign-ups" value={data.enquiries.signup} />
+                  <EnquiryStat
+                    label="By org"
+                    value={
+                      data.enquiries.byOrg.school +
+                      data.enquiries.byOrg.business +
+                      data.enquiries.byOrg.charity
+                    }
+                    detail={`${data.enquiries.byOrg.school} school · ${data.enquiries.byOrg.business} business · ${data.enquiries.byOrg.charity} charity`}
+                  />
+                </CardContent>
+              </Card>
+            </BlurFade>
+          )}
+
+          <section aria-labelledby="apps-heading">
+            <BlurFade delay={0.14}>
+              <div className="mb-3 flex items-end justify-between gap-3">
+                <h2 id="apps-heading" className="font-ui text-lg font-bold tracking-tight">
+                  Apps
+                </h2>
+                <p className="text-sm text-muted-foreground">{data.apps.length} surfaces</p>
+              </div>
+            </BlurFade>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {data.apps.map((app, i) => {
+                const visitors = app.hasGa4 ? app.current.visitors : app.current.cfVisits;
+                const prev = app.hasGa4 ? app.previous.visitors : app.previous.cfVisits;
+                const to = href({ name: "app", appId: app.id }, route);
+                return (
+                  <BlurFade key={app.id} delay={0.04 + Math.min(i, 8) * 0.03}>
+                    <a
+                      href={to}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(to);
+                      }}
+                      className="block text-inherit no-underline"
+                    >
+                      <SpotlightCard color={`color-mix(in srgb, ${app.color} 28%, transparent)`}>
+                        <div className="flex items-start gap-3 p-5">
+                          <span
+                            className="mt-1 size-2.5 shrink-0 rounded-full"
+                            style={{ background: app.color }}
+                            aria-hidden
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h3 className="font-ui font-bold tracking-tight">{app.name}</h3>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {app.tagline}
+                                </p>
+                              </div>
+                              <Sparkline values={app.spark} color={app.color} />
+                            </div>
+                            <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+                              <div>
+                                <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                                  {app.hasGa4 ? "Visitors" : "CF visits"}
+                                </p>
+                                <p className="font-ui text-xl font-bold tabular-nums">
+                                  <NumberTicker value={visitors} delay={0.05} />
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <ChangePill value={change(visitors, prev)} />
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                  {formatNumber(app.current.pageViews || app.current.cfPageViews)}{" "}
+                                  views
+                                </span>
+                              </div>
+                            </div>
+                            {app.note && (
+                              <p className="mt-2 text-xs text-muted-foreground">{app.note}</p>
+                            )}
+                          </div>
+                        </div>
+                      </SpotlightCard>
+                    </a>
+                  </BlurFade>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+    </Shell>
+  );
+}
+
+function EnquiryStat({
+  label,
+  value,
+  previous,
+  detail,
+}: {
+  label: string;
+  value: number;
+  previous?: number;
+  detail?: string;
+}) {
+  return (
+    <div className="rounded-md border bg-muted/40 p-3">
+      <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        {label}
+      </p>
+      <div className="mt-1 flex items-center gap-2">
+        <p className="font-ui text-xl font-bold tabular-nums">
+          <NumberTicker value={value} />
+        </p>
+        {previous !== undefined && <ChangePill value={change(value, previous)} />}
+      </div>
+      {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
+    </div>
+  );
+}

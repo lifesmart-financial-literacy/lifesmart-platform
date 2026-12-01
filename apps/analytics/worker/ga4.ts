@@ -28,9 +28,13 @@ export function parseServiceAccount(json: string | undefined): ServiceAccount | 
 
 let tokenCache: { email: string; token: string; expires: number } | null = null;
 
-export async function accessToken(sa: ServiceAccount, fetchImpl: typeof fetch = fetch): Promise<string> {
+export async function accessToken(
+  sa: ServiceAccount,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  if (tokenCache && tokenCache.email === sa.client_email && tokenCache.expires - 60 > now) return tokenCache.token;
+  if (tokenCache && tokenCache.email === sa.client_email && tokenCache.expires - 60 > now)
+    return tokenCache.token;
   const tokenUri = sa.token_uri || "https://oauth2.googleapis.com/token";
   const key = await importPKCS8(sa.private_key, "RS256");
   const assertion = await new SignJWT({ scope: SCOPE })
@@ -43,12 +47,19 @@ export async function accessToken(sa: ServiceAccount, fetchImpl: typeof fetch = 
   const res = await fetchImpl(tokenUri, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
   });
   if (!res.ok) throw new Error(`Google token exchange failed (${res.status})`);
   const body = (await res.json()) as { access_token?: string; expires_in?: number };
   if (!body.access_token) throw new Error("Google token exchange returned no token");
-  tokenCache = { email: sa.client_email, token: body.access_token, expires: now + (body.expires_in ?? 3600) };
+  tokenCache = {
+    email: sa.client_email,
+    token: body.access_token,
+    expires: now + (body.expires_in ?? 3600),
+  };
   return body.access_token;
 }
 
@@ -68,7 +79,10 @@ export interface RunReportRequest {
   dimensions?: { name: string }[];
   metrics: { name: string }[];
   dimensionFilter?: FilterExpression;
-  orderBys?: ({ metric: { metricName: string }; desc?: boolean } | { dimension: { dimensionName: string }; desc?: boolean })[];
+  orderBys?: (
+    | { metric: { metricName: string }; desc?: boolean }
+    | { dimension: { dimensionName: string }; desc?: boolean }
+  )[];
   limit?: number;
   keepEmptyRows?: boolean;
 }
@@ -102,7 +116,12 @@ export function streamHostFilter(streamIds: string[], hosts: string[]): FilterEx
     andGroup: {
       expressions: [
         streamIds.length === 1
-          ? { filter: { fieldName: "streamId", stringFilter: { value: streamIds[0]!, matchType: "EXACT" } } }
+          ? {
+              filter: {
+                fieldName: "streamId",
+                stringFilter: { value: streamIds[0]!, matchType: "EXACT" },
+              },
+            }
           : { filter: { fieldName: "streamId", inListFilter: { values: streamIds } } },
         { filter: { fieldName: "hostName", inListFilter: { values: hosts } } },
       ],

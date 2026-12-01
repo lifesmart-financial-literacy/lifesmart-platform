@@ -6,8 +6,25 @@ import { gaDate, windowFor, type Window } from "./dates";
 import { demoEnquiries, demoEvents, demoPages, demoTotals, demoTrend } from "./demo";
 import { enquiryCounts } from "./enquiries";
 import type { Env } from "./env";
-import { batchRunReports, parseServiceAccount, rowsOf, streamHostFilter, type RunReportRequest, type ServiceAccount } from "./ga4";
-import type { AppDetailResponse, AppSummary, EnquiryCounts, OverviewResponse, PageRow, SourceState, Sources, Totals, TrendPoint } from "./types";
+import {
+  batchRunReports,
+  parseServiceAccount,
+  rowsOf,
+  streamHostFilter,
+  type RunReportRequest,
+  type ServiceAccount,
+} from "./ga4";
+import type {
+  AppDetailResponse,
+  AppSummary,
+  EnquiryCounts,
+  OverviewResponse,
+  PageRow,
+  SourceState,
+  Sources,
+  Totals,
+  TrendPoint,
+} from "./types";
 
 const TTL = { ga4: 15 * 60, cloudflare: 10 * 60, enquiries: 5 * 60 };
 
@@ -20,9 +37,14 @@ export interface DataDeps {
   refresh?: boolean;
 }
 
-export function sourceModes(env: Env): { ga4: "live" | "demo" | "off"; cloudflare: "live" | "demo" | "off"; enquiries: "live" | "demo" | "off" } {
+export function sourceModes(env: Env): {
+  ga4: "live" | "demo" | "off";
+  cloudflare: "live" | "demo" | "off";
+  enquiries: "live" | "demo" | "off";
+} {
   const demo = (env.DEMO_MODE ?? "auto").trim().toLowerCase();
-  if (demo === "on" || demo === "true") return { ga4: "demo", cloudflare: "demo", enquiries: "demo" };
+  if (demo === "on" || demo === "true")
+    return { ga4: "demo", cloudflare: "demo", enquiries: "demo" };
   const fallback = demo === "off" || demo === "false" ? "off" : "demo";
   return {
     ga4: parseServiceAccount(env.GA_SERVICE_ACCOUNT_JSON) ? "live" : fallback,
@@ -31,18 +53,30 @@ export function sourceModes(env: Env): { ga4: "live" | "demo" | "off"; cloudflar
   };
 }
 
-const zero = (): Totals => ({ visitors: 0, sessions: 0, pageViews: 0, cfVisits: 0, cfPageViews: 0 });
+const zero = (): Totals => ({
+  visitors: 0,
+  sessions: 0,
+  pageViews: 0,
+  cfVisits: 0,
+  cfPageViews: 0,
+});
 
 /** Strip query strings and anything that looks like an identifier, as the shared package does. */
 export function redactPath(input: string): string {
-  let p = String(input || "/").split("#")[0]!.split("?")[0]!;
+  let p = String(input || "/")
+    .split("#")[0]!
+    .split("?")[0]!;
   if (!p.startsWith("/")) p = `/${p}`;
   return p
     .split("/")
     .map((seg) =>
       !seg
         ? seg
-        : seg.includes("@") || /^[0-9a-f-]{16,}$/i.test(seg) || /^\d{4,}$/.test(seg) || seg.length > 40 || (/\d/.test(seg) && /^[A-Z0-9]{5,8}$/.test(seg))
+        : seg.includes("@") ||
+            /^[0-9a-f-]{16,}$/i.test(seg) ||
+            /^\d{4,}$/.test(seg) ||
+            seg.length > 40 ||
+            (/\d/.test(seg) && /^[A-Z0-9]{5,8}$/.test(seg))
           ? ":id"
           : seg,
     )
@@ -57,14 +91,24 @@ interface GaOverview {
   trend: Map<string, Map<string, { visitors: number; sessions: number }>>;
 }
 
-async function gaOverview(sa: ServiceAccount, apps: AppConfig[], win: Window, deps: DataDeps): Promise<GaOverview> {
+async function gaOverview(
+  sa: ServiceAccount,
+  apps: AppConfig[],
+  win: Window,
+  deps: DataDeps,
+): Promise<GaOverview> {
   const byProperty = new Map<string, AppConfig[]>();
-  for (const app of apps) if (app.ga4) byProperty.set(app.ga4.propertyId, [...(byProperty.get(app.ga4.propertyId) ?? []), app]);
+  for (const app of apps)
+    if (app.ga4)
+      byProperty.set(app.ga4.propertyId, [...(byProperty.get(app.ga4.propertyId) ?? []), app]);
   const out: GaOverview = { totals: new Map(), trend: new Map() };
   await Promise.all(
     [...byProperty].map(async ([propertyId, list]) => {
       const streamToApp = new Map(list.map((a) => [a.ga4!.streamId, a.id]));
-      const filter = streamHostFilter([...streamToApp.keys()], list.flatMap((a) => a.hosts));
+      const filter = streamHostFilter(
+        [...streamToApp.keys()],
+        list.flatMap((a) => a.hosts),
+      );
       const requests: RunReportRequest[] = [
         {
           dateRanges: [
@@ -98,7 +142,10 @@ async function gaOverview(sa: ServiceAccount, apps: AppConfig[], win: Window, de
         const id = streamToApp.get(String(r.streamId));
         if (!id) continue;
         const m = out.trend.get(id) ?? new Map();
-        m.set(gaDate(String(r.date)), { visitors: Number(r.activeUsers), sessions: Number(r.sessions) });
+        m.set(gaDate(String(r.date)), {
+          visitors: Number(r.activeUsers),
+          sessions: Number(r.sessions),
+        });
         out.trend.set(id, m);
       }
     }),
@@ -114,12 +161,27 @@ interface CfOverview {
   trend: Map<string, Map<string, number>>;
 }
 
-async function cfOverview(env: Env, apps: AppConfig[], win: Window, deps: DataDeps): Promise<CfOverview> {
+async function cfOverview(
+  env: Env,
+  apps: AppConfig[],
+  win: Window,
+  deps: DataDeps,
+): Promise<CfOverview> {
   const hostToApp = new Map(apps.flatMap((a) => a.hosts.map((h) => [h, a.id] as const)));
   const hosts = [...hostToApp.keys()];
   const [cur, prev] = await Promise.all([
-    rumQuery(env.CF_API_TOKEN!, env.CF_ACCOUNT_ID!, { from: win.from, to: win.to, hosts, dims: ["date", "requestHost"], limit: 5000 }, deps.fetchImpl),
-    rumQuery(env.CF_API_TOKEN!, env.CF_ACCOUNT_ID!, { from: win.prevFrom, to: win.prevTo, hosts, dims: ["requestHost"] }, deps.fetchImpl),
+    rumQuery(
+      env.CF_API_TOKEN!,
+      env.CF_ACCOUNT_ID!,
+      { from: win.from, to: win.to, hosts, dims: ["date", "requestHost"], limit: 5000 },
+      deps.fetchImpl,
+    ),
+    rumQuery(
+      env.CF_API_TOKEN!,
+      env.CF_ACCOUNT_ID!,
+      { from: win.prevFrom, to: win.prevTo, hosts, dims: ["requestHost"] },
+      deps.fetchImpl,
+    ),
   ]);
   const out: CfOverview = { current: new Map(), previous: new Map(), trend: new Map() };
   for (const g of cur) {
@@ -146,7 +208,10 @@ async function cfOverview(env: Env, apps: AppConfig[], win: Window, deps: DataDe
 
 // --- Helpers --------------------------------------------------------------------------------
 
-async function attempt<T>(mode: "live" | "demo" | "off", live: () => Promise<T>): Promise<{ state: SourceState; value: T | null }> {
+async function attempt<T>(
+  mode: "live" | "demo" | "off",
+  live: () => Promise<T>,
+): Promise<{ state: SourceState; value: T | null }> {
   if (mode !== "live") return { state: mode, value: null };
   try {
     return { state: "live", value: await live() };
@@ -170,7 +235,15 @@ function sum(list: Totals[]): Totals {
 }
 
 function summaryBase(app: AppConfig): Omit<AppSummary, "current" | "previous" | "spark"> {
-  return { id: app.id, name: app.name, tagline: app.tagline, url: app.url, color: app.color, hasGa4: Boolean(app.ga4), ...(app.note ? { note: app.note } : {}) };
+  return {
+    id: app.id,
+    name: app.name,
+    tagline: app.tagline,
+    url: app.url,
+    color: app.color,
+    hasGa4: Boolean(app.ga4),
+    ...(app.note ? { note: app.note } : {}),
+  };
 }
 
 // --- Overview -------------------------------------------------------------------------------
@@ -182,9 +255,21 @@ export async function overview(range: RangeDays, deps: DataDeps): Promise<Overvi
   const sa = parseServiceAccount(deps.env.GA_SERVICE_ACCOUNT_JSON);
 
   const [ga, cf, enq] = await Promise.all([
-    attempt(modes.ga4, () => cached(`ga4:overview:${range}:${win.to}`, opts(TTL.ga4), () => gaOverview(sa!, deps.apps, win, deps).then(serialiseGa)).then(reviveGa)),
-    attempt(modes.cloudflare, () => cached(`cf:overview:${range}:${win.to}`, opts(TTL.cloudflare), () => cfOverview(deps.env, deps.apps, win, deps).then(serialiseCf)).then(reviveCf)),
-    attempt(modes.enquiries, () => cached(`enq:${range}:${win.to}`, opts(TTL.enquiries), () => enquiryCounts(deps.env.ENQUIRIES_DB!, win))),
+    attempt(modes.ga4, () =>
+      cached(`ga4:overview:${range}:${win.to}`, opts(TTL.ga4), () =>
+        gaOverview(sa!, deps.apps, win, deps).then(serialiseGa),
+      ).then(reviveGa),
+    ),
+    attempt(modes.cloudflare, () =>
+      cached(`cf:overview:${range}:${win.to}`, opts(TTL.cloudflare), () =>
+        cfOverview(deps.env, deps.apps, win, deps).then(serialiseCf),
+      ).then(reviveCf),
+    ),
+    attempt(modes.enquiries, () =>
+      cached(`enq:${range}:${win.to}`, opts(TTL.enquiries), () =>
+        enquiryCounts(deps.env.ENQUIRIES_DB!, win),
+      ),
+    ),
   ]);
   const sources: Sources = { ga4: ga.state, cloudflare: cf.state, enquiries: enq.state };
 
@@ -194,12 +279,23 @@ export async function overview(range: RangeDays, deps: DataDeps): Promise<Overvi
     const demoPrev = demoTotals(app, prevDays);
     const current = zero();
     const previous = zero();
-    if (ga.state === "demo") Object.assign(current, pick(demoCur, ["visitors", "sessions", "pageViews"])), Object.assign(previous, pick(demoPrev, ["visitors", "sessions", "pageViews"]));
+    if (ga.state === "demo") {
+      Object.assign(current, pick(demoCur, ["visitors", "sessions", "pageViews"]));
+      Object.assign(previous, pick(demoPrev, ["visitors", "sessions", "pageViews"]));
+    }
     if (ga.value) {
       const t = ga.value.totals.get(app.id);
-      if (t) Object.assign(current, pick(t.current, ["visitors", "sessions", "pageViews"])), Object.assign(previous, pick(t.previous, ["visitors", "sessions", "pageViews"]));
+      if (t) {
+        Object.assign(current, pick(t.current, ["visitors", "sessions", "pageViews"]));
+        Object.assign(previous, pick(t.previous, ["visitors", "sessions", "pageViews"]));
+      }
     }
-    if (cf.state === "demo") (current.cfVisits = demoCur.cfVisits), (current.cfPageViews = demoCur.cfPageViews), (previous.cfVisits = demoPrev.cfVisits), (previous.cfPageViews = demoPrev.cfPageViews);
+    if (cf.state === "demo") {
+      current.cfVisits = demoCur.cfVisits;
+      current.cfPageViews = demoCur.cfPageViews;
+      previous.cfVisits = demoPrev.cfVisits;
+      previous.cfPageViews = demoPrev.cfPageViews;
+    }
     if (cf.value) {
       const c = cf.value.current.get(app.id);
       const p = cf.value.previous.get(app.id);
@@ -217,18 +313,26 @@ export async function overview(range: RangeDays, deps: DataDeps): Promise<Overvi
     });
     return { ...summaryBase(app), current, previous, spark };
   });
-  apps.sort((a, b) => b.current.visitors - a.current.visitors || b.current.cfVisits - a.current.cfVisits);
+  apps.sort(
+    (a, b) => b.current.visitors - a.current.visitors || b.current.cfVisits - a.current.cfVisits,
+  );
 
   const trend: TrendPoint[] = win.days.map((date, i) => {
     const point = { date, visitors: 0, sessions: 0, cfVisits: 0 };
     for (const app of deps.apps) {
       if (ga.state === "demo" || cf.state === "demo") {
         const d = demoTrend(app, [date])[0]!;
-        if (ga.state === "demo") (point.visitors += d.visitors), (point.sessions += d.sessions);
+        if (ga.state === "demo") {
+          point.visitors += d.visitors;
+          point.sessions += d.sessions;
+        }
         if (cf.state === "demo") point.cfVisits += d.cfVisits;
       }
       const g = ga.value?.trend.get(app.id)?.get(date);
-      if (g) (point.visitors += g.visitors), (point.sessions += g.sessions);
+      if (g) {
+        point.visitors += g.visitors;
+        point.sessions += g.sessions;
+      }
       point.cfVisits += cf.value?.trend.get(app.id)?.get(date) ?? 0;
     }
     void i;
@@ -236,8 +340,18 @@ export async function overview(range: RangeDays, deps: DataDeps): Promise<Overvi
   });
 
   let enquiries: OverviewResponse["enquiries"] = null;
-  const e = enq.state === "demo" ? demoEnquiries(win.days, windowFor(range, new Date(`${win.prevTo}T12:00:00Z`)).days) : enq.value;
-  if (e) enquiries = { total: e.total, previous: e.previous, quote: e.quote, signup: e.signup, byOrg: e.byOrg };
+  const e =
+    enq.state === "demo"
+      ? demoEnquiries(win.days, windowFor(range, new Date(`${win.prevTo}T12:00:00Z`)).days)
+      : enq.value;
+  if (e)
+    enquiries = {
+      total: e.total,
+      previous: e.previous,
+      quote: e.quote,
+      signup: e.signup,
+      byOrg: e.byOrg,
+    };
 
   return {
     range,
@@ -265,10 +379,18 @@ function reviveGa(v: ReturnType<typeof serialiseGa>): GaOverview {
   return { totals: new Map(v.totals), trend: new Map(v.trend.map(([k, m]) => [k, new Map(m)])) };
 }
 function serialiseCf(v: CfOverview) {
-  return { current: [...v.current], previous: [...v.previous], trend: [...v.trend].map(([k, m]) => [k, [...m]] as const) };
+  return {
+    current: [...v.current],
+    previous: [...v.previous],
+    trend: [...v.trend].map(([k, m]) => [k, [...m]] as const),
+  };
 }
 function reviveCf(v: ReturnType<typeof serialiseCf>): CfOverview {
-  return { current: new Map(v.current), previous: new Map(v.previous), trend: new Map(v.trend.map(([k, m]) => [k, new Map(m)])) };
+  return {
+    current: new Map(v.current),
+    previous: new Map(v.previous),
+    trend: new Map(v.trend.map(([k, m]) => [k, new Map(m)])),
+  };
 }
 
 // --- Per app --------------------------------------------------------------------------------
@@ -281,7 +403,12 @@ interface GaDetail {
   events: { name: string; count: number; previous: number }[];
 }
 
-async function gaDetail(sa: ServiceAccount, app: AppConfig, win: Window, deps: DataDeps): Promise<GaDetail> {
+async function gaDetail(
+  sa: ServiceAccount,
+  app: AppConfig,
+  win: Window,
+  deps: DataDeps,
+): Promise<GaDetail> {
   const filter = streamHostFilter([app.ga4!.streamId], app.hosts);
   const both = [
     { startDate: win.from, endDate: win.to, name: "current" },
@@ -294,10 +421,22 @@ async function gaDetail(sa: ServiceAccount, app: AppConfig, win: Window, deps: D
     [
       {
         dateRanges: both,
-        metrics: [{ name: "activeUsers" }, { name: "sessions" }, { name: "screenPageViews" }, { name: "engagementRate" }, { name: "averageSessionDuration" }],
+        metrics: [
+          { name: "activeUsers" },
+          { name: "sessions" },
+          { name: "screenPageViews" },
+          { name: "engagementRate" },
+          { name: "averageSessionDuration" },
+        ],
         dimensionFilter: filter,
       },
-      { dateRanges: cur, dimensions: [{ name: "date" }], metrics: [{ name: "activeUsers" }, { name: "sessions" }], dimensionFilter: filter, limit: 400 },
+      {
+        dateRanges: cur,
+        dimensions: [{ name: "date" }],
+        metrics: [{ name: "activeUsers" }, { name: "sessions" }],
+        dimensionFilter: filter,
+        limit: 400,
+      },
       {
         dateRanges: cur,
         dimensions: [{ name: "pagePath" }],
@@ -306,7 +445,13 @@ async function gaDetail(sa: ServiceAccount, app: AppConfig, win: Window, deps: D
         orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
         limit: 25,
       },
-      { dateRanges: both, dimensions: [{ name: "eventName" }], metrics: [{ name: "eventCount" }], dimensionFilter: filter, limit: 100 },
+      {
+        dateRanges: both,
+        dimensions: [{ name: "eventName" }],
+        metrics: [{ name: "eventCount" }],
+        dimensionFilter: filter,
+        limit: 100,
+      },
     ],
     deps.fetchImpl,
   );
@@ -327,7 +472,10 @@ async function gaDetail(sa: ServiceAccount, app: AppConfig, win: Window, deps: D
       out.current.avgSessionSeconds = Math.round(Number(r.averageSessionDuration));
     }
   }
-  out.trend = rowsOf(trend!).map((r) => [gaDate(String(r.date)), { visitors: Number(r.activeUsers), sessions: Number(r.sessions) }]);
+  out.trend = rowsOf(trend!).map((r) => [
+    gaDate(String(r.date)),
+    { visitors: Number(r.activeUsers), sessions: Number(r.sessions) },
+  ]);
   const merged = new Map<string, PageRow>();
   for (const r of rowsOf(pages!)) {
     const path = redactPath(String(r.pagePath));
@@ -358,9 +506,22 @@ interface CfDetail {
 
 async function cfDetail(env: Env, app: AppConfig, win: Window, deps: DataDeps): Promise<CfDetail> {
   const q = (from: string, to: string, dims: ("date" | "requestPath")[], limit?: number) =>
-    rumQuery(env.CF_API_TOKEN!, env.CF_ACCOUNT_ID!, { from, to, hosts: app.hosts, dims, limit }, deps.fetchImpl);
-  const [days, prev, paths] = await Promise.all([q(win.from, win.to, ["date"]), q(win.prevFrom, win.prevTo, ["date"]), q(win.from, win.to, ["requestPath"], 50)]);
-  const total = (gs: typeof days) => gs.reduce((a, g) => ({ visits: a.visits + g.sum.visits, views: a.views + g.count }), { visits: 0, views: 0 });
+    rumQuery(
+      env.CF_API_TOKEN!,
+      env.CF_ACCOUNT_ID!,
+      { from, to, hosts: app.hosts, dims, limit },
+      deps.fetchImpl,
+    );
+  const [days, prev, paths] = await Promise.all([
+    q(win.from, win.to, ["date"]),
+    q(win.prevFrom, win.prevTo, ["date"]),
+    q(win.from, win.to, ["requestPath"], 50),
+  ]);
+  const total = (gs: typeof days) =>
+    gs.reduce((a, g) => ({ visits: a.visits + g.sum.visits, views: a.views + g.count }), {
+      visits: 0,
+      views: 0,
+    });
   const merged = new Map<string, PageRow>();
   for (const g of paths) {
     const path = redactPath(g.dimensions.requestPath ?? "/");
@@ -377,7 +538,11 @@ async function cfDetail(env: Env, app: AppConfig, win: Window, deps: DataDeps): 
   };
 }
 
-export async function appDetail(app: AppConfig, range: RangeDays, deps: DataDeps): Promise<AppDetailResponse> {
+export async function appDetail(
+  app: AppConfig,
+  range: RangeDays,
+  deps: DataDeps,
+): Promise<AppDetailResponse> {
   const win = windowFor(range, deps.now);
   const prevDays = windowFor(range, new Date(`${win.prevTo}T12:00:00Z`)).days;
   const modes = sourceModes(deps.env);
@@ -385,15 +550,35 @@ export async function appDetail(app: AppConfig, range: RangeDays, deps: DataDeps
   const opts = (ttl: number) => ({ ttlSeconds: ttl, ctx: deps.ctx, refresh: deps.refresh });
   const sa = parseServiceAccount(deps.env.GA_SERVICE_ACCOUNT_JSON);
   const [ga, cf, enq] = await Promise.all([
-    attempt(modes.ga4, () => cached(`ga4:app:${app.id}:${range}:${win.to}`, opts(TTL.ga4), () => gaDetail(sa!, app, win, deps))),
-    attempt(modes.cloudflare, () => cached(`cf:app:${app.id}:${range}:${win.to}`, opts(TTL.cloudflare), () => cfDetail(deps.env, app, win, deps))),
+    attempt(modes.ga4, () =>
+      cached(`ga4:app:${app.id}:${range}:${win.to}`, opts(TTL.ga4), () =>
+        gaDetail(sa!, app, win, deps),
+      ),
+    ),
+    attempt(modes.cloudflare, () =>
+      cached(`cf:app:${app.id}:${range}:${win.to}`, opts(TTL.cloudflare), () =>
+        cfDetail(deps.env, app, win, deps),
+      ),
+    ),
     app.enquiries
-      ? attempt(modes.enquiries, () => cached(`enq:${range}:${win.to}`, opts(TTL.enquiries), () => enquiryCounts(deps.env.ENQUIRIES_DB!, win)))
+      ? attempt(modes.enquiries, () =>
+          cached(`enq:${range}:${win.to}`, opts(TTL.enquiries), () =>
+            enquiryCounts(deps.env.ENQUIRIES_DB!, win),
+          ),
+        )
       : Promise.resolve({ state: "off" as SourceState, value: null }),
   ]);
-  const sources: Sources = { ga4: app.ga4 ? ga.state : "off", cloudflare: cf.state, enquiries: enq.state };
+  const sources: Sources = {
+    ga4: app.ga4 ? ga.state : "off",
+    cloudflare: cf.state,
+    enquiries: enq.state,
+  };
 
-  const current: AppDetailResponse["current"] = { ...zero(), engagementRate: 0, avgSessionSeconds: 0 };
+  const current: AppDetailResponse["current"] = {
+    ...zero(),
+    engagementRate: 0,
+    avgSessionSeconds: 0,
+  };
   const previous = zero();
   const demoCur = demoTotals(app, win.days);
   const demoPrev = demoTotals(app, prevDays);
@@ -403,7 +588,10 @@ export async function appDetail(app: AppConfig, range: RangeDays, deps: DataDeps
   const cfTrend = new Map<string, number>();
 
   if (ga.state === "demo") {
-    Object.assign(current, pick(demoCur, ["visitors", "sessions", "pageViews"]), { engagementRate: 0.58, avgSessionSeconds: 146 });
+    Object.assign(current, pick(demoCur, ["visitors", "sessions", "pageViews"]), {
+      engagementRate: 0.58,
+      avgSessionSeconds: 146,
+    });
     Object.assign(previous, pick(demoPrev, ["visitors", "sessions", "pageViews"]));
     topPages = demoPages(app, demoCur.pageViews);
     events = demoEvents(app, win.days, prevDays);
@@ -443,7 +631,11 @@ export async function appDetail(app: AppConfig, range: RangeDays, deps: DataDeps
     count: eventMap.get(c.event)?.count ?? 0,
     previous: eventMap.get(c.event)?.previous ?? 0,
   }));
-  const enquiries: EnquiryCounts | null = app.enquiries ? (enq.state === "demo" ? demoEnquiries(win.days, prevDays) : (enq.value as EnquiryCounts | null)) : null;
+  const enquiries: EnquiryCounts | null = app.enquiries
+    ? enq.state === "demo"
+      ? demoEnquiries(win.days, prevDays)
+      : (enq.value as EnquiryCounts | null)
+    : null;
 
   return {
     range,

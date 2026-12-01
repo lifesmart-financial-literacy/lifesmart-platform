@@ -4,7 +4,15 @@
  */
 import { Hono } from "hono";
 import { APP_VERSION_TITLE } from "./app-version";
-import { devBypass, finishLogin, logout, readSession, ssoConfigured, startLogin, type Session } from "./auth";
+import {
+  devBypass,
+  finishLogin,
+  logout,
+  readSession,
+  ssoConfigured,
+  startLogin,
+  type Session,
+} from "./auth";
 import { APPS, appById, parseRange, resolveApps } from "./config";
 import { appDetail, overview, sourceModes } from "./data";
 import type { Env } from "./env";
@@ -26,7 +34,9 @@ app.use("*", async (c, next) => {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v);
 });
 
-app.get("/api/health", (c) => c.json({ ok: true, service: "analytics", version: APP_VERSION_TITLE }));
+app.get("/api/health", (c) =>
+  c.json({ ok: true, service: "analytics", version: APP_VERSION_TITLE }),
+);
 
 app.get("/api/me", async (c) => {
   const session = await readSession(c.env, c.req.raw);
@@ -65,7 +75,14 @@ app.use("/api/data/*", async (c, next) => {
 
 app.get("/api/data/apps", (c) =>
   c.json({
-    apps: resolveApps(c.env.GA4_PROPERTY_OVERRIDES).map((a) => ({ id: a.id, name: a.name, tagline: a.tagline, url: a.url, color: a.color, hasGa4: Boolean(a.ga4) })),
+    apps: resolveApps(c.env.GA4_PROPERTY_OVERRIDES).map((a) => ({
+      id: a.id,
+      name: a.name,
+      tagline: a.tagline,
+      url: a.url,
+      color: a.color,
+      hasGa4: Boolean(a.ga4),
+    })),
     sources: sourceModes(c.env),
   }),
 );
@@ -87,7 +104,14 @@ app.get("/api/data/apps/:id", async (c) => {
   const cfg = base && apps.find((a) => a.id === base.id);
   if (!cfg) return c.json({ error: "unknown_app" }, 404);
   const range = parseRange(c.req.query("range"));
-  return c.json(await appDetail(cfg, range, { env: c.env, apps, ctx: c.executionCtx, refresh: c.req.query("refresh") === "1" }));
+  return c.json(
+    await appDetail(cfg, range, {
+      env: c.env,
+      apps,
+      ctx: c.executionCtx,
+      refresh: c.req.query("refresh") === "1",
+    }),
+  );
 });
 
 app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));

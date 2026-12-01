@@ -1,9 +1,24 @@
 @import "tailwindcss";
 
 /* LifeSmart tokens (packages/tokens, same palette and type as the accounts app). */
-@font-face { font-family: "Hanken Grotesk"; src: url(/fonts/hanken-grotesk-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Boldonse"; src: url(/fonts/boldonse-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url(/fonts/hanken-grotesk-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url(/fonts/schibsted-grotesk-700.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Boldonse";
+  src: url(/fonts/boldonse-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
@@ -102,34 +117,90 @@
   --ease-out-quint: var(--ease-out);
 }
 
+@utility font-ui {
+  font-family: var(--font-ui);
+}
+@utility font-display {
+  font-family: var(--font-display);
+}
+
 @layer base {
-  * { @apply border-border; }
-  html { -webkit-text-size-adjust: 100%; }
-  html, body { overflow-x: clip; max-width: 100%; }
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     min-height: 100dvh;
     font-size: 15px;
     line-height: 1.45;
-    background-image: radial-gradient(ellipse 90% 38% at 50% -8%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 62%);
+    background-image: radial-gradient(
+      ellipse 90% 38% at 50% -8%,
+      color-mix(in srgb, var(--primary) 18%, transparent),
+      transparent 62%
+    );
     background-repeat: no-repeat;
   }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .tabular { font-variant-numeric: tabular-nums; }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-.boot { min-height: 100dvh; display: grid; place-items: center; }
-.boot img { animation: boot-pulse 1.4s var(--ease-out) infinite alternate; }
-@keyframes boot-pulse { from { opacity: 0.35; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
+.boot {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.boot img {
+  animation: boot-pulse 1.4s var(--ease-out) infinite alternate;
+}
+@keyframes boot-pulse {
+  from {
+    opacity: 0.35;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
 
 .shimmer {
-  background: linear-gradient(90deg, var(--muted) 0%, color-mix(in srgb, var(--muted) 55%, var(--card)) 50%, var(--muted) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--muted) 0%,
+    color-mix(in srgb, var(--muted) 55%, var(--card)) 50%,
+    var(--muted) 100%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
-@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .boot img, .shimmer { animation: none; }
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  .boot img,
+  .shimmer {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

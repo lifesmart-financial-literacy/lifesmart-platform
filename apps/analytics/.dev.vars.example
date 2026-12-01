@@ -2,7 +2,9 @@
 # `npm run setup` (repo root) copies this to apps/analytics/.dev.vars without overwriting it.
 # Never commit .dev.vars.
 
-# Skip SSO on localhost only (ignored on any other host). Remove to test the real sign-in.
+# Local-only. With APP_ENV=development, skips SSO under `wrangler dev` (custom domains remap
+# the hostname away from localhost). Never set AUTH_MODE=dev on staging/production.
+APP_ENV=development
 AUTH_MODE=dev
 
 # "auto": demo numbers for any source without credentials. "on": always demo. "off": never.

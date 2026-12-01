@@ -22,7 +22,11 @@ function cacheApi(): Cache | null {
   }
 }
 
-export async function cached<T>(key: string, opts: CacheOptions, load: () => Promise<T>): Promise<T> {
+export async function cached<T>(
+  key: string,
+  opts: CacheOptions,
+  load: () => Promise<T>,
+): Promise<T> {
   const now = Date.now();
   const url = `${ORIGIN}/${encodeURIComponent(key)}`;
   if (!opts.refresh) {
@@ -46,7 +50,10 @@ export async function cached<T>(key: string, opts: CacheOptions, load: () => Pro
     const put = edge.put(
       url,
       new Response(JSON.stringify(value), {
-        headers: { "content-type": "application/json", "cache-control": `public, max-age=${opts.ttlSeconds}` },
+        headers: {
+          "content-type": "application/json",
+          "cache-control": `public, max-age=${opts.ttlSeconds}`,
+        },
       }),
     );
     if (opts.ctx) opts.ctx.waitUntil(put.catch(() => undefined));

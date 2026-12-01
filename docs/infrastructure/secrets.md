@@ -22,7 +22,7 @@ workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,
 Local: `apps/accounts/.dev.vars` (from `.dev.vars.example`).
 
 `LEGACY_FIREBASE_WEB_API_KEY` is a **public** Firebase web API key stored as
-a wrangler *var* (the same class of value Home ships in its client bundle).
+a wrangler _var_ (the same class of value Home ships in its client bundle).
 It is not a service-account key.
 
 ## LifeSmart.live (Buzzer)
@@ -111,7 +111,7 @@ GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable
 ## Budget Tool
 
 - No Cloudflare secrets. Public GitHub variable `GA_MEASUREMENT_ID`
-  (`G-10SYDHT7VZ`), baked in at build time as `VITE_GA_MEASUREMENT_ID`.
+  (`G-4PWJM2848E`), baked in at build time as `VITE_GA_MEASUREMENT_ID`.
 - Desktop Wrangler Pages deploys (Actions is billing-blocked): project
   `lifesmart-budget` for production (`budget.lifesmartfinance.com`), project
   `lifesmart-budget-staging` for staging (`staging-budget.lifesmartfinance.com`).

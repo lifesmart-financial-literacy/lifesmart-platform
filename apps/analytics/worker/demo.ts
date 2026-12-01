@@ -32,7 +32,16 @@ const BASE: Record<string, number> = {
   accounts: 22,
 };
 
-export function demoDay(app: AppConfig, date: string): { visitors: number; sessions: number; pageViews: number; cfVisits: number; cfPageViews: number } {
+export function demoDay(
+  app: AppConfig,
+  date: string,
+): {
+  visitors: number;
+  sessions: number;
+  pageViews: number;
+  cfVisits: number;
+  cfPageViews: number;
+} {
   const base = BASE[app.id] ?? 20;
   const d = new Date(`${date}T00:00:00Z`);
   const dow = d.getUTCDay();
@@ -71,8 +80,27 @@ export function demoTrend(app: AppConfig, days: string[]): TrendPoint[] {
 }
 
 const PAGES: Record<string, string[]> = {
-  marketing: ["/", "/software", "/schools", "/software/lifesmart-live", "/enquire", "/software/financial-quiz", "/about", "/software/net-worth-tool", "/workplaces", "/charities"],
-  buzzer: ["/", "/teacher", "/teacher/lessons", "/guide", "/teacher/sessions/new", "/pricing", "/teacher/league"],
+  marketing: [
+    "/",
+    "/software",
+    "/schools",
+    "/software/lifesmart-live",
+    "/enquire",
+    "/software/financial-quiz",
+    "/about",
+    "/software/net-worth-tool",
+    "/workplaces",
+    "/charities",
+  ],
+  buzzer: [
+    "/",
+    "/teacher",
+    "/teacher/lessons",
+    "/guide",
+    "/teacher/sessions/new",
+    "/pricing",
+    "/teacher/league",
+  ],
   quiz: ["/", "/quiz", "/results", "/leaderboard", "/admin"],
   home: ["/", "/lessons", "/tools", "/lessons/:id", "/account"],
   networth: ["/", "/onboarding", "/dashboard", "/learn", "/assets", "/sign-in"],
@@ -86,33 +114,77 @@ const PAGES: Record<string, string[]> = {
 export function demoPages(app: AppConfig, totalViews: number): PageRow[] {
   const pages = PAGES[app.id] ?? ["/"];
   let remaining = totalViews;
-  return pages.map((path, i) => {
-    const share = i === pages.length - 1 ? 1 : 0.32 + rand(`pg:${app.id}:${path}`) * 0.18;
-    const views = Math.max(0, Math.round(remaining * share));
-    remaining -= views;
-    return { path, views, visitors: Math.round(views * 0.62) };
-  }).sort((a, b) => b.views - a.views);
+  return pages
+    .map((path, i) => {
+      const share = i === pages.length - 1 ? 1 : 0.32 + rand(`pg:${app.id}:${path}`) * 0.18;
+      const views = Math.max(0, Math.round(remaining * share));
+      remaining -= views;
+      return { path, views, visitors: Math.round(views * 0.62) };
+    })
+    .sort((a, b) => b.views - a.views);
 }
 
 const EVENTS: Record<string, string[]> = {
-  marketing: ["page_view", "cta_clicked", "outbound_link_clicked", "session_start", "first_visit", "user_engagement"],
-  buzzer: ["page_view", "session_start", "first_visit", "user_engagement", "sign_up", "login", "lesson_completed"],
+  marketing: [
+    "page_view",
+    "cta_clicked",
+    "outbound_link_clicked",
+    "session_start",
+    "first_visit",
+    "user_engagement",
+  ],
+  buzzer: [
+    "page_view",
+    "session_start",
+    "first_visit",
+    "user_engagement",
+    "sign_up",
+    "login",
+    "lesson_completed",
+  ],
   quiz: ["page_view", "session_start", "tool_started", "tool_completed", "first_visit", "sign_up"],
-  home: ["page_view", "session_start", "tool_started", "tool_completed", "feature_used", "login", "sign_up"],
+  home: [
+    "page_view",
+    "session_start",
+    "tool_started",
+    "tool_completed",
+    "feature_used",
+    "login",
+    "sign_up",
+  ],
   networth: ["page_view", "session_start", "login", "sign_up", "lesson_completed", "first_visit"],
   budget: ["page_view", "tool_started", "tool_completed", "feature_used", "session_start"],
-  lifebalance: ["page_view", "tool_started", "tool_step_completed", "tool_completed", "result_exported"],
+  lifebalance: [
+    "page_view",
+    "tool_started",
+    "tool_step_completed",
+    "tool_completed",
+    "result_exported",
+  ],
   spzero: ["page_view", "tool_started", "tool_completed"],
 };
 
-export function demoEvents(app: AppConfig, days: string[], prevDays: string[]): { name: string; count: number; previous: number }[] {
+export function demoEvents(
+  app: AppConfig,
+  days: string[],
+  prevDays: string[],
+): { name: string; count: number; previous: number }[] {
   const names = EVENTS[app.id] ?? [];
   const cur = demoTotals(app, days);
   const prev = demoTotals(app, prevDays);
   return names
     .map((name, i) => {
-      const f = name === "page_view" ? 1 : name === "session_start" ? 0.45 : (0.35 / (i + 1)) * (0.6 + rand(`ev:${app.id}:${name}`));
-      return { name, count: Math.round(cur.pageViews * f), previous: Math.round(prev.pageViews * f * (0.85 + rand(`evp:${app.id}:${name}`) * 0.2)) };
+      const f =
+        name === "page_view"
+          ? 1
+          : name === "session_start"
+            ? 0.45
+            : (0.35 / (i + 1)) * (0.6 + rand(`ev:${app.id}:${name}`));
+      return {
+        name,
+        count: Math.round(cur.pageViews * f),
+        previous: Math.round(prev.pageViews * f * (0.85 + rand(`evp:${app.id}:${name}`) * 0.2)),
+      };
     })
     .sort((a, b) => b.count - a.count);
 }
@@ -144,7 +216,10 @@ export function demoEnquiries(days: string[], prevDays: string[]): EnquiryCounts
       { path: "/enquire", count: Math.round(total * 0.4) },
       { path: "/software/lifesmart-live", count: Math.round(total * 0.25) },
       { path: "/schools", count: Math.round(total * 0.2) },
-      { path: "/software/financial-quiz", count: total - Math.round(total * 0.4) - Math.round(total * 0.25) - Math.round(total * 0.2) },
+      {
+        path: "/software/financial-quiz",
+        count: total - Math.round(total * 0.4) - Math.round(total * 0.25) - Math.round(total * 0.2),
+      },
     ].filter((s) => s.count > 0),
   };
 }

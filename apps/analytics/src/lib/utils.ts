@@ -25,12 +25,20 @@ export function formatDuration(seconds: number): string {
   return m ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
 }
 
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
+const day = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Europe/London",
+});
 export function formatDay(iso: string): string {
   return day.format(new Date(`${iso}T12:00:00Z`));
 }
 
-const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+const time = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/London",
+});
 export function formatTime(iso: string): string {
   return `${time.format(new Date(iso))} UK time`;
 }
