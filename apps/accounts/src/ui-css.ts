@@ -42,7 +42,7 @@ header.top{width:min(100%,1120px);padding:calc(16px + var(--safe-top)) 20px 0;di
 .wordmark span{font-family:var(--ui);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-left:.55rem;vertical-align:middle}
 @keyframes ls-page-enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
 @keyframes ls-fade-in{from{opacity:0}to{opacity:1}}
-@keyframes ls-sheet-in{from{transform:translateY(24px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes ls-sheet-in{from{transform:translateY(28px)}to{transform:translateY(0)}}
 @keyframes ls-skeleton{50%{opacity:.45}}
 @keyframes ls-toast-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 main{width:min(460px,calc(100% - 32px));margin:20px 0 32px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(22px,5vw,36px);box-shadow:var(--shadow);animation:ls-page-enter var(--duration-base) var(--ease-out) both}
@@ -132,13 +132,14 @@ table{width:100%;border-collapse:collapse;font-size:.92rem}
 .role-card h3{margin:0 0 8px;font-family:var(--ui)}
 .role-card .btn{width:auto}
 .user-perms{margin:8px 0 0;font-size:.9rem}
-.hidden-section{display:none !important}
+.hidden-section,[hidden]{display:none !important}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{font-family:var(--ui);color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
 td .btn-small{margin-right:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 footer{color:var(--muted);font-size:.85rem;padding:0 16px calc(20px + var(--safe-bottom));text-align:center}
 footer a{color:var(--muted)}
+@media (max-width:400px){.wordmark span{display:none}}
 
 /* ---- Auth: full-bleed on phones, card on desktop ---- */
 body.auth{align-items:stretch}
@@ -152,7 +153,7 @@ body.account header.top,body.admin header.top{display:none}
 body.admin h1.page-title,body.account main > h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .app-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;width:100%;min-height:calc(52px + var(--safe-top));padding:var(--safe-top) 12px 8px;background:color-mix(in srgb, var(--bg) 86%, transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
 .app-bar .wordmark{flex:0 0 auto}
-.app-bar .app-title{flex:1;margin:0;font-family:var(--ui);font-size:1.05rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-bar .app-title{flex:1;min-width:0;margin:0;font-family:var(--ui);font-size:1rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.account main,body.admin main{width:100%;max-width:100%;margin:0;background:transparent;border:0;box-shadow:none;border-radius:0;padding:12px 16px calc(var(--dock) + var(--safe-bottom) + 28px);animation:ls-fade-in var(--duration-base) var(--ease-out) both}
 body.account .card-section,body.admin .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:16px;margin:0 0 12px;box-shadow:var(--shadow)}
 body.account .card-section:first-of-type{padding-top:16px;border-top:1px solid var(--line)}
@@ -163,11 +164,11 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .dock a,.dock button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--tap);margin:0;padding:6px 4px;border:0;background:none;color:var(--muted);font:700 .68rem var(--ui);letter-spacing:.02em;text-decoration:none;cursor:pointer;border-radius:12px}
 .dock a.is-active,.dock button.is-active{color:var(--ink)}
 .dock a.is-active::before,.dock button.is-active::before{content:"";display:block;width:16px;height:3px;border-radius:var(--pill);background:var(--primary);margin-bottom:2px}
-.dock .hidden-section{display:none !important}
+.dock .hidden-section,[hidden]{display:none !important}
 
 /* FAB */
 .fab{position:fixed;right:calc(16px + var(--safe-right));bottom:calc(var(--dock) + var(--safe-bottom) + 16px);z-index:35;width:auto;min-width:56px;min-height:56px;padding:0 20px;margin:0;border:0;border-radius:var(--pill);background:var(--primary);color:var(--primary-ink);font:800 1rem var(--ui);box-shadow:0 10px 24px color-mix(in srgb, var(--primary) 45%, transparent);cursor:pointer}
-.fab.hidden-section{display:none !important}
+.fab.hidden-section,[hidden]{display:none !important}
 
 /* Cards, chips, toolbar */
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
@@ -187,8 +188,10 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .empty{color:var(--muted);padding:20px 8px;text-align:center}
 
 /* Sheets / drawers */
-.backdrop{position:fixed;inset:0;z-index:40;background:rgb(6 8 26 / .45);animation:ls-fade-in var(--duration-fast) var(--ease-quick) both}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-height:min(92dvh,920px);overflow:auto;-webkit-overflow-scrolling:touch;background:var(--surface);border-radius:24px 24px 0 0;box-shadow:var(--shadow-sheet);padding:10px 16px calc(20px + var(--safe-bottom));animation:ls-sheet-in var(--duration-base) var(--ease-out) both}
+.backdrop{position:fixed;inset:0;z-index:70;background:rgb(6 8 26 / .55);animation:ls-fade-in var(--duration-fast) var(--ease-quick) both}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:80;max-height:min(92dvh,920px);overflow:auto;-webkit-overflow-scrolling:touch;background:var(--surface);color:var(--ink);border-radius:24px 24px 0 0;box-shadow:var(--shadow-sheet);padding:10px 16px calc(24px + var(--safe-bottom));animation:ls-sheet-in var(--duration-base) var(--ease-out) both}
+.backdrop{z-index:70}
+body.sheet-open .fab,body.sheet-open .dock,body.sheet-open .app-bar{visibility:hidden;pointer-events:none}
 .sheet-handle{width:40px;height:5px;border-radius:var(--pill);background:var(--line);margin:6px auto 12px}
 .sheet h2{margin:0 24px 12px 0}
 .sheet-close{position:absolute;top:10px;right:10px}
