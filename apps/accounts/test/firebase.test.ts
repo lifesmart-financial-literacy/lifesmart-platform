@@ -1,6 +1,6 @@
 import { importSPKI, jwtVerify } from "jose";
 import { describe, expect, it, vi } from "vitest";
-import { createCustomToken, serviceAccounts } from "../src/firebase/serviceAccount";
+import { createCustomToken, serviceAccounts, setCustomUserClaims } from "../src/firebase/serviceAccount";
 import { HOME, cookieFrom, json, makeApp, makeEnv, testKeys } from "./helpers";
 
 const keys = testKeys();
@@ -34,6 +34,38 @@ describe("createCustomToken", () => {
   it("rejects empty and over-long uids", async () => {
     await expect(createCustomToken(SA, "")).rejects.toThrow();
     await expect(createCustomToken(SA, "x".repeat(129))).rejects.toThrow();
+  });
+});
+
+
+describe("setCustomUserClaims", () => {
+  it("writes customAttributes on the Firebase user", async () => {
+    const calls: { url: string; body: Record<string, unknown>; auth?: string }[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://oauth2.googleapis.com/token")) {
+        return Response.json({ access_token: "at", expires_in: 3600 });
+      }
+      calls.push({
+        url,
+        body: init?.body ? JSON.parse(String(init.body)) : {},
+        auth: new Headers(init?.headers).get("authorization") ?? undefined,
+      });
+      return Response.json({ localId: "uid-1" });
+    });
+    await setCustomUserClaims(
+      SA,
+      "uid-1",
+      { lifesmart_user_id: "u1", permissions: ["fq.admin"] },
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toMatch(/accounts:update$/);
+    expect(calls[0].auth).toBe("Bearer at");
+    expect(calls[0].body).toEqual({
+      localId: "uid-1",
+      customAttributes: JSON.stringify({ lifesmart_user_id: "u1", permissions: ["fq.admin"] }),
+    });
   });
 });
 
@@ -108,9 +140,11 @@ describe("POST /api/firebase-token", () => {
     const body = (await res.json()) as { token: string; uid: string };
     const { payload } = await verify(body.token);
     expect(payload.uid).toBe(body.uid);
+    expect(payload.claims).toMatchObject({ lifesmart_user_id: body.uid, permissions: [] });
     expect([...links.rows.values()]).toEqual([body.uid]);
-    // Unverified email: never looked up in Firebase by email.
-    expect(fetchSpy).not.toHaveBeenCalled();
+    // Unverified email: never looked up in Firebase by email. Best-effort
+    // custom-claims persist may still call Google (and is allowed to fail).
+    expect(fetchSpy.mock.calls.every((call) => !String(call[0]).endsWith(":lookup"))).toBe(true);
   });
 
   it("uses the linked Firebase uid after a legacy migration", async () => {
