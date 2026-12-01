@@ -61,6 +61,9 @@ describe("pages", () => {
     expect(js).toContain("Effective permissions");
     expect(js).toContain("fab-invite");
     expect(js).toContain("item-card");
+    expect(js).toContain("Override removed");
+    expect(js).toContain("relativeTimeUk");
+    expect(js).toContain("Send a new invite to ");
   });
 
   it("serves a mobile-first shell with safe-area viewport", async () => {
