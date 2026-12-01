@@ -716,7 +716,6 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/me", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    const perms = g.effective.permissions;
     void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
       actorEmail: g.user.email,
     });
@@ -734,20 +733,6 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         assignable: id === "owner" ? g.effective.owner || g.effective.alwaysOwner : Boolean(level && ACCESS_LEVELS[level].rank > ACCESS_LEVELS[id].rank),
       })),
       can: {
-        invitesView: perms.includes("accounts.invites.view"),
-        invitesSend: perms.includes("accounts.invites.send"),
-        invitesRevoke: perms.includes("accounts.invites.revoke"),
-        usersView: perms.includes("accounts.users.view"),
-        usersManage: perms.includes("accounts.users.manage"),
-        usersStaff: perms.includes("accounts.users.staff"),
-        usersRoles: perms.includes("accounts.users.roles"),
-        domains: perms.includes("accounts.domains.manage"),
-        audit: perms.includes("accounts.audit.view"),
-        emailsView: perms.includes("accounts.email_log.view"),
-        emailsRefresh: perms.includes("accounts.email_log.refresh"),
-        rolesManage: perms.includes("accounts.roles.manage"),
-        apiKeysManage: perms.includes("api_keys.manage"),
-        onboardingManage: perms.includes("accounts.onboarding.manage"),
         invitesView: hasKey(perms, "accounts.invites.view"),
         invitesSend: hasKey(perms, "accounts.invites.send"),
         invitesRevoke: hasKey(perms, "accounts.invites.revoke"),
@@ -763,6 +748,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         emailsRefresh: hasKey(perms, "accounts.email_log.refresh"),
         rolesManage: hasKey(perms, "accounts.roles.manage"),
         apiKeysManage: hasKey(perms, "api_keys.manage"),
+        onboardingManage: hasKey(perms, "accounts.onboarding.manage"),
       },
     });
   });
