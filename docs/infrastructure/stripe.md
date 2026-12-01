@@ -23,8 +23,8 @@ Cloudflare Worker secrets (same names as Net Worth Tool):
 
 Public / non-secret vars:
 
-- `STRIPE_BILLING_ENABLED` — `"true"` or `"false"`
-- Price ids (`STRIPE_PRICE_*`) — test placeholders today, set in staging
+- `STRIPE_BILLING_ENABLED` - `"true"` or `"false"`
+- Price ids (`STRIPE_PRICE_*`) - test placeholders today, set in staging
   wrangler vars only
 
 `GET /api/health` on Buzzer and Financial Quiz includes a non-sensitive
@@ -90,7 +90,7 @@ Repo guide: `docs/STRIPE_BILLING.md` in Financial Quiz.
 ## When live billing is approved
 
 1. Agree live products and prices (Ali) and create them in the LifeSmart
-   Stripe account in live mode — do not reuse the test price ids.
+   Stripe account in live mode - do not reuse the test price ids.
 2. Put live `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` on the production
    Workers, and point live webhooks at the production URLs above.
 3. Set the production `STRIPE_PRICE_*` vars to the live price ids.

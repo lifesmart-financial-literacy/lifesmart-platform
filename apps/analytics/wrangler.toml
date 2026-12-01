@@ -12,7 +12,7 @@
 #                                IDs: HOME FQ SPZERO LIFEBALANCE BUDGET NETWORTH LIVE
 #                                BALINCA CALCULATOR ACCOUNTS MARKETING
 # Missing GA4 / Cloudflare credentials fall back to demo numbers (DEMO_MODE = "auto").
-# Missing App API keys show as "missing_key" per app — the rest of the dashboard still works.
+# Missing App API keys show as "missing_key" per app - the rest of the dashboard still works.
 name = "lifesmart-analytics"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"

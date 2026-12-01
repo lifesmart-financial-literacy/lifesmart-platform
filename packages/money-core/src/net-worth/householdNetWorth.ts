@@ -1,5 +1,5 @@
 /**
- * Household / partner view maths — single-account tagging (no shared login in v1).
+ * Household / partner view maths - single-account tagging (no shared login in v1).
  */
 
 export type OwnershipScope = "mine" | "joint" | "partner";

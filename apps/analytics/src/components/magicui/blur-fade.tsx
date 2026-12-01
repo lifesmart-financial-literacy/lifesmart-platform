@@ -18,7 +18,7 @@ interface BlurFadeProps extends MotionProps {
   variant?: { hidden: { y: number }; visible: { y: number } };
   duration?: number;
   delay?: number;
-  /** Entrance travel in px — capped at 16 for LifeSmart motion rules. */
+  /** Entrance travel in px - capped at 16 for LifeSmart motion rules. */
   offset?: number;
   direction?: "up" | "down" | "left" | "right";
   inView?: boolean;

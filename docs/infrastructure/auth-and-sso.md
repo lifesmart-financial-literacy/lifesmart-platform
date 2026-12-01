@@ -1,6 +1,6 @@
 # Auth and SSO
 
-Design: [ADR 0001 — single sign-on](../adr/0001-single-sign-on.md).
+Design: [ADR 0001 - single sign-on](../adr/0001-single-sign-on.md).
 How to add an app: [Add SSO to an app](../add-sso-to-an-app.md).
 Accounts service: [apps/accounts/README.md](../../apps/accounts/README.md).
 
@@ -79,10 +79,10 @@ Admin access is never granted through SSO in any app.
 
 App-specific gates still apply after SSO:
 
-- **Buzzer** — the person must already be on the teacher access list (`/staff`).
-- **Financial Quiz** — non-admin users only see games they have been granted
+- **Buzzer** - the person must already be on the teacher access list (`/staff`).
+- **Financial Quiz** - non-admin users only see games they have been granted
   in the admin console.
-- **SPZero** — SSO users get the ordinary user role, not admin.
+- **SPZero** - SSO users get the ordinary user role, not admin.
 
 ## Flags (one switch per app and environment)
 

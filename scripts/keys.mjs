@@ -73,7 +73,7 @@ function loadRegistry() {
 
 function appEntry(registry, id) {
   const app = (registry.apps || []).find((a) => a.id === id);
-  if (!app) throw new Error(`unknown app "${id}" — see keys/apps.json`);
+  if (!app) throw new Error(`unknown app "${id}" - see keys/apps.json`);
   return app;
 }
 
@@ -227,7 +227,7 @@ async function cmdPush(args) {
   const plaintext = readKeyFile(args["key-file"]);
   const apply = Boolean(args.apply) && !args["dry-run"];
   const steps = pushPlan(registry, app, envName, app.push?.secretName);
-  console.log(apply ? "APPLY mode — writing secrets" : "DRY-RUN (default) — pass --apply to write");
+  console.log(apply ? "APPLY mode - writing secrets" : "DRY-RUN (default) - pass --apply to write");
   for (const step of steps) {
     console.log(`→ ${step.label}`);
     if (!apply) continue;
@@ -367,8 +367,8 @@ async function cmdBootstrap(args) {
   const apps = registry.apps || [];
   console.log(
     dryRun
-      ? `BOOTSTRAP dry-run (${envName}) — no DB writes, no secret puts`
-      : `BOOTSTRAP apply (${envName}) — create/rotate + push secrets`,
+      ? `BOOTSTRAP dry-run (${envName}) - no DB writes, no secret puts`
+      : `BOOTSTRAP apply (${envName}) - create/rotate + push secrets`,
   );
 
   const summary = { created: [], rotated: [], skipped: [], failed: [] };
@@ -376,14 +376,14 @@ async function cmdBootstrap(args) {
   for (const app of apps) {
     const appId = app.id;
     if (!isAppId(appId)) {
-      console.log(`[${appId}] skip — not a known AppId`);
+      console.log(`[${appId}] skip - not a known AppId`);
       summary.skipped.push({ app: appId, reason: "unknown_app" });
       continue;
     }
     const existing = activeKeys(await store.list(appId));
     if (existing.length > 0 && !doRotate) {
       console.log(
-        `[${appId}] skip — ${existing.length} active key(s) (prefix ${existing.map((k) => k.keyPrefix).join(",")}); pass --rotate to replace`,
+        `[${appId}] skip - ${existing.length} active key(s) (prefix ${existing.map((k) => k.keyPrefix).join(",")}); pass --rotate to replace`,
       );
       summary.skipped.push({ app: appId, reason: "active_key", prefixes: existing.map((k) => k.keyPrefix) });
       continue;

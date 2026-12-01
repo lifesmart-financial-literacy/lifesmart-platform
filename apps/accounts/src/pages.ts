@@ -573,7 +573,7 @@ function adminBody(): string {
       <h2 id="h-keys">API keys</h2>
       <button type="button" class="btn btn-primary btn-small" id="open-key-create">New key</button>
     </div>
-    <p class="hint panel-hint">Central Analytics API keys for every LifeSmart app. Hashes only are stored. Create and rotate show the secret once — copy it, then push with <code>npm run keys -- push</code>.</p>
+    <p class="hint panel-hint">Central Analytics API keys for every LifeSmart app. Hashes only are stored. Create and rotate show the secret once - copy it, then push with <code>npm run keys -- push</code>.</p>
     <div class="chips" id="key-app-filters" role="toolbar" aria-label="Filter by app"></div>
     <div id="key-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>

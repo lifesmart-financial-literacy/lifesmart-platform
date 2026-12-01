@@ -1,5 +1,5 @@
 ---
-description: LifeSmart suite UI and motion standard — shadcn, Motion, tokens, reduced motion
+description: LifeSmart suite UI and motion standard - shadcn, Motion, tokens, reduced motion
 alwaysApply: true
 ---
 
@@ -8,11 +8,11 @@ alwaysApply: true
 Canonical guide:
 [https://github.com/lifesmart-financial-literacy/lifesmart-platform/blob/main/docs/design/README.md](https://github.com/lifesmart-financial-literacy/lifesmart-platform/blob/main/docs/design/README.md)
 
-This repository is the monorepo for shared packages and the accounts app. Use tokens and `packages/motion-react` here. The accounts app (`apps/accounts`) is server-rendered HTML on a Hono Worker — polish it with CSS motion utilities, not React/shadcn.
+This repository is the monorepo for shared packages and the accounts app. Use tokens and `packages/motion-react` here. The accounts app (`apps/accounts`) is server-rendered HTML on a Hono Worker - polish it with CSS motion utilities, not React/shadcn.
 
 ## Libraries
 
-- **React apps:** [shadcn/ui](https://ui.shadcn.com) as the component base (or the app's existing equivalent kit — do not add a second button/card system). [Motion](https://motion.dev) (`motion/react`) for animation. [Magic UI](https://magicui.design), [Animate UI](https://animate-ui.com) and [React Bits](https://reactbits.dev) for a few signature effects, not on every row. Prefer `@lifesmart-financial-literacy/motion-react` helpers (`Reveal`, `Stagger`, `PageTransition`, `Pressable`, `Skeleton`, `usePrefersReducedMotion`) when the package is available.
+- **React apps:** [shadcn/ui](https://ui.shadcn.com) as the component base (or the app's existing equivalent kit - do not add a second button/card system). [Motion](https://motion.dev) (`motion/react`) for animation. [Magic UI](https://magicui.design), [Animate UI](https://animate-ui.com) and [React Bits](https://reactbits.dev) for a few signature effects, not on every row. Prefer `@lifesmart-financial-literacy/motion-react` helpers (`Reveal`, `Stagger`, `PageTransition`, `Pressable`, `Skeleton`, `usePrefersReducedMotion`) when the package is available.
 - **Vue apps (Financial Quiz):** [shadcn-vue](https://www.shadcn-vue.com), [Motion for Vue](https://motion.dev/docs/vue) (`motion-v`), and [Inspira UI](https://inspira-ui.com). Same tokens and rules; port the helpers rather than importing the React package.
 - **Server-rendered HTML (accounts):** do not turn the Worker into a SPA. Apply tokens, CSS motion utilities, page enters, micro-interactions and skeletons in HTML/CSS.
 

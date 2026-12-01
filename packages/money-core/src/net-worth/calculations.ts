@@ -2,7 +2,7 @@
  * Pure net-worth / projection math shared by API and web.
  * Do not log or persist secrets here.
  *
- * Peer comparison uses hardcoded UK-style age brackets from `ageBenchmark` only —
+ * Peer comparison uses hardcoded UK-style age brackets from `ageBenchmark` only -
  * no aggregation of other users' data.
  */
 

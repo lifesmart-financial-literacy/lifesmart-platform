@@ -29,7 +29,7 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 
 Consent-gated GA4 via `@lifesmart-financial-literacy/analytics` (vendored). Set
 `GA_MEASUREMENT_ID` in `wrangler.toml` `[vars]` for production once a LifeSmart GA4 stream
-exists for this host (TODO: property ID TBD). Blank by default — the helper is a no-op.
+exists for this host (TODO: property ID TBD). Blank by default - the helper is a no-op.
 Optional `CF_BEACON_TOKEN` for a per-site Cloudflare Web Analytics beacon (zone-level CWA
 already covers `*.lifesmartfinance.com`).
 

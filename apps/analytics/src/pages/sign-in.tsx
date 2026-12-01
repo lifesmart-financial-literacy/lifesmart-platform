@@ -31,7 +31,7 @@ export function SignInPage({ me, error }: { me: MeResponse; error?: string | nul
             See every LifeSmart app in one place
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Visitors, page views, events and marketing enquiries — staff only, aggregates only.
+            Visitors, page views, events and marketing enquiries - staff only, aggregates only.
           </p>
           {message && (
             <p

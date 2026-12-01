@@ -37,7 +37,7 @@ Install or vendor `@lifesmart-financial-literacy/tokens`. See the
 
 | Need                         | Token                                                                                                                                          |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Colour, type, radius, shadow | `tokens.color`, `font`, `text`, `radius`, `shadow` — CSS `--ls-*`                                                                              |
+| Colour, type, radius, shadow | `tokens.color`, `font`, `text`, `radius`, `shadow` - CSS `--ls-*`                                                                              |
 | Durations                    | `fast` 180ms, `base` 420ms, `slow` 720ms. Classroom-only extras: `reveal` 650ms, `leaderboard` 1800ms                                          |
 | Easings                      | `out-soft`, `out-quick`, `in-out-soft`, `spring` (CSS cubic-bezier)                                                                            |
 | Springs (Motion / motion-v)  | `spring.snappy`, `spring.soft`, `spring.gentle`                                                                                                |

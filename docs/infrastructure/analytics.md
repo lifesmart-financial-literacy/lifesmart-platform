@@ -1,6 +1,6 @@
 # Analytics
 
-Design: [ADR 0001 — analytics](../adr/0001-analytics.md).
+Design: [ADR 0001 - analytics](../adr/0001-analytics.md).
 Package: [`packages/analytics`](../../packages/analytics/README.md)
 (`@lifesmart-financial-literacy/analytics`).
 
@@ -73,5 +73,5 @@ used `VUE_APP_ANALYTICS_AUDIENCE=public` at deploy time. SPZero has a repo
 variable `ANALYTICS_AUDIENCE=public`.
 
 Buzzer additionally uses `ANALYTICS_CONTINUITY_HMAC_SECRET` for anonymous
-seat continuity in first-party classroom analytics — that is a secret, not a
+seat continuity in first-party classroom analytics - that is a secret, not a
 GA4 ID.
