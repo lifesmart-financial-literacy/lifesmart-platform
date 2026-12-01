@@ -1,4 +1,4 @@
-# LifeSmart infrastructure — this repo
+# LifeSmart infrastructure - this repo
 
 This repository is the shared platform for the LifeSmart suite: published
 packages, reusable GitHub Actions, and the **accounts** service

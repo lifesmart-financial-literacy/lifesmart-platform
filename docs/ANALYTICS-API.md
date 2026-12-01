@@ -68,7 +68,7 @@ Default range: last 28 calendar days, `Europe/London`.
 
 ### `GET /events?from&to&limit=`
 
-Aggregated OIDC access-token counts by `client_id` as `sso_signin:<client_id>` — never raw rows.
+Aggregated OIDC access-token counts by `client_id` as `sso_signin:<client_id>` - never raw rows.
 
 ## curl examples
 

@@ -44,7 +44,7 @@ npm run keys -- rotate --app accounts --overlap-hours 24 \
 npm run keys -- revoke --app accounts --key-id <uuid> --yes \
   --env staging --database-url-file ~/secrets/accounts-staging-db.url
 
-# Push — dry-run by default (prints the wrangler/pages/firebase commands)
+# Push - dry-run by default (prints the wrangler/pages/firebase commands)
 npm run keys -- push --app accounts --key-file ~/secrets/accounts.analytics.key --env staging
 # Actually write secrets:
 npm run keys -- push --app accounts --key-file ~/secrets/accounts.analytics.key --env staging --apply
@@ -71,7 +71,7 @@ Production create/rotate/revoke/bootstrap require `--yes`. Push defaults to dry-
 
 ### What `push` / bootstrap push does
 
-1. Writes `ANALYTICS_API_KEY` to the app’s secret store (`wrangler secret put`, Pages secret, or Firebase secrets — per `keys/apps.json`).
+1. Writes `ANALYTICS_API_KEY` to the app’s secret store (`wrangler secret put`, Pages secret, or Firebase secrets - per `keys/apps.json`).
 2. Writes the dashboard per-app secret `ANALYTICS_APP_KEY_<APP_ID_UPPER>` on Worker `lifesmart-analytics` (staging: `lifesmart-analytics-staging`).
 
 Registry app ids: `home`, `fq`, `spzero`, `lifebalance`, `budget`, `networth`, `live`, `balinca`, `calculator`, `accounts`, `marketing`.
@@ -115,7 +115,7 @@ This script only creates namespaces and prints bind instructions; it does not re
 
 ## Migrations to run (after merge)
 
-On **LifeSmart** Neon org only — never KERBSIDE:
+On **LifeSmart** Neon org only - never KERBSIDE:
 
 1. Backup / branch `lifesmart-accounts` (and staging) as usual.
 2. Apply in order:

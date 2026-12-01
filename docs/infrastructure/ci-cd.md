@@ -32,7 +32,7 @@ repo's npm script so the right wrangler env and build flags are used.
 | Net Worth | `npm run deploy:staging` (web + API) | `npm run deploy:production` |
 | SPZero | `cd website && npm run deploy:staging` | `cd website && npm run deploy:production` |
 | Marketing | `npm run cf:deploy:staging` | `npm run cf:deploy` |
-| Home | Staging: build with `VITE_ACCOUNTS_URL=staging` (and the other staging `VITE_*` flags), then `npx wrangler pages deploy build --project-name=lifesmart-home-staging`. Production: build with the production `VITE_*` flags, then `npm run deploy` (`wrangler pages deploy build --project-name=lifesmart-home`). Production may also auto-deploy from the dashboard Git integration — avoid double deploys. Staging is a separate Pages project with no Git source; it is ad-hoc wrangler deploys only |
+| Home | Staging: build with `VITE_ACCOUNTS_URL=staging` (and the other staging `VITE_*` flags), then `npx wrangler pages deploy build --project-name=lifesmart-home-staging`. Production: build with the production `VITE_*` flags, then `npm run deploy` (`wrangler pages deploy build --project-name=lifesmart-home`). Production may also auto-deploy from the dashboard Git integration - avoid double deploys. Staging is a separate Pages project with no Git source; it is ad-hoc wrangler deploys only |
 | Life Balance | No deploy script in the repo. The Cloudflare Pages Git integration on project `lifebalance` deploys `master` automatically (`npm install && npm run build`, output `build/`) |
 | Calculator | No separate staging. `npm run deploy` (`wrangler deploy`) |
 
@@ -60,7 +60,7 @@ template in this repo).
 - **Major** updates are not auto-merged. They should be labelled or left
   ungrouped for a human (`needs-review`). Shared ignore rules hold majors
   for framework packages such as `react`, `vue`, `next`, `vite`, `wrangler`,
-  `eslint` and `tailwindcss` — see `templates/github/dependabot.yml`.
+  `eslint` and `tailwindcss` - see `templates/github/dependabot.yml`.
 
 While Actions billing is blocked, auto-merge will not run; Dependabot PRs
 will pile up and still need a human for majors.

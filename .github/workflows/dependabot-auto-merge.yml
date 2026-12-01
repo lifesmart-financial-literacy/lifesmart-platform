@@ -77,7 +77,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           BASE_REF: ${{ github.base_ref }}
           MAJOR_COMMENT: |
-            **Held for review** — this is a semver **major** bump (or a group that includes one).
+            **Held for review** - this is a semver **major** bump (or a group that includes one).
 
             Auto-merge only applies to patch and minor updates, plus GitHub Actions updates. CI going green is necessary but not always sufficient for a major (breaking API, new lint rules, or a framework migration).
 

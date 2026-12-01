@@ -60,7 +60,7 @@ export const reducedFade: Variants = {
   show: { opacity: 1, transition: transition.fast },
 };
 
-/** Parent wrapper — children inherit `hidden`/`show` and play in sequence. */
+/** Parent wrapper - children inherit `hidden`/`show` and play in sequence. */
 export const stagger = (staggerChildren: number = STAGGER_CHILDREN, delayChildren = 0): Variants => ({
   hidden: {},
   show: { transition: { staggerChildren, delayChildren } },

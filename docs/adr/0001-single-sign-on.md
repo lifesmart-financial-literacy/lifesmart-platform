@@ -153,7 +153,7 @@ Firestore session, fed by custom tokens.
 | 4    | Turn the flag on for production Home. Keep the old Firebase login reachable at `/login?legacy=1` for two weeks.                                                              | Rebuild Home with the flag off.           |
 | 5    | networth-tool via JWT (above), then Financial Quiz staff via the bridge.                                                                                                     | Per-app flag.                             |
 | 6    | Buzzer teachers via OIDC, with magic link kept as fallback until adoption is clear.                                                                                          | Buzzer feature flag.                      |
-| 7    | spzero last (partner SSO upstream). Lifebalance/calculator only if "save your results" is wanted.                                                                            | —                                         |
+| 7    | spzero last (partner SSO upstream). Lifebalance/calculator only if "save your results" is wanted.                                                                            | -                                         |
 
 ### Consequences
 

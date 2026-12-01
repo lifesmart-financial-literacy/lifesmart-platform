@@ -194,7 +194,7 @@ export const duration = {
  * Spring physics for Motion / motion-v. CSS should keep using `ease` + `duration`.
  * `soft` is copied from Marketing-Site `src/lib/motion.ts` (`transition.spring`).
  * `snappy` and `gentle` are the suite standard for controls and large panels
- * (design decision, November 2026 — see docs/design/README.md).
+ * (design decision, November 2026 - see docs/design/README.md).
  */
 export const spring = {
   snappy: { type: "spring", stiffness: 500, damping: 35, mass: 0.8 },

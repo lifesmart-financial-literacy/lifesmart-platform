@@ -126,7 +126,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
                 <CardHeader>
                   <CardTitle>Marketing enquiries</CardTitle>
                   <CardDescription>
-                    Aggregates from the marketing site form — no personal details
+                    Aggregates from the marketing site form - no personal details
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -158,7 +158,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
                   <CardTitle>App APIs</CardTitle>
                   <CardDescription>
                     First-party `/api/analytics/v1/summary` per app. Missing keys and failures stay
-                    soft — the rest of the dashboard still loads.
+                    soft - the rest of the dashboard still loads.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">

@@ -58,7 +58,7 @@ describe("GET /api/analytics/v1 auth", () => {
     const { app } = makeApp();
     // Override analytics via a fresh app with seeded query
     const seeded = makeApp();
-    // rebuild with custom analytics — use deps by creating a mini Hono for unit of metrics builder
+    // rebuild with custom analytics - use deps by creating a mini Hono for unit of metrics builder
     const metrics = await buildSummaryMetrics(analytics, parseRange("2026-11-01", "2026-12-01", now));
     expect(metrics.users_total).toBe(2);
     expect(metrics.users_created).toBe(2);

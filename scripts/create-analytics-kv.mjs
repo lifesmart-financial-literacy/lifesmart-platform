@@ -85,7 +85,7 @@ function main() {
   const dryRun = Boolean(args.dryRun);
   const withPreview = Boolean(args.preview);
 
-  console.log(dryRun ? "DRY-RUN — no namespaces created" : "Creating Cloudflare KV namespaces…");
+  console.log(dryRun ? "DRY-RUN - no namespaces created" : "Creating Cloudflare KV namespaces…");
   const results = [];
 
   for (const t of TARGETS) {
@@ -104,15 +104,15 @@ function main() {
   for (const r of results) {
     console.log(`# ${r.pagesProject} (${r.note})`);
     console.log(`# Namespace title: ${r.title}`);
-    console.log(`# id: ${r.id || "(parse failed — copy from wrangler output above)"}`);
+    console.log(`# id: ${r.id || "(parse failed - copy from wrangler output above)"}`);
     if (r.previewId) console.log(`# preview_id: ${r.previewId}`);
     console.log(`#`);
-    console.log(`# Option A — Cloudflare dashboard:`);
+    console.log(`# Option A - Cloudflare dashboard:`);
     console.log(`#   Workers & Pages → ${r.pagesProject} → Settings → Bindings → Add → KV namespace`);
     console.log(`#   Variable name: ${r.binding}`);
     console.log(`#   Select the namespace created above, then redeploy the Pages project.`);
     console.log(`#`);
-    console.log(`# Option B — app repo wrangler.toml / wrangler.jsonc (then redeploy):`);
+    console.log(`# Option B - app repo wrangler.toml / wrangler.jsonc (then redeploy):`);
     console.log(`[[kv_namespaces]]`);
     console.log(`binding = "${r.binding}"`);
     console.log(`id = "${r.id || "<NAMESPACE_ID>"}"`);
