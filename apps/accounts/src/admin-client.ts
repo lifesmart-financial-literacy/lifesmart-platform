@@ -1,0 +1,573 @@
+export const ADMIN_JS = String.raw`"use strict";
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function post(path, body) {
+    return fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) { return { res: res, data: data || {} }; }); });
+  }
+  function get(path) { return fetch(path, { credentials: "include" }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
+  var statusEl = $("admin-status");
+  function say(msg) { statusEl.textContent = msg; statusEl.hidden = !msg; if (msg) statusEl.scrollIntoView({ block: "nearest" }); }
+  function fail(r) { say((r.data && r.data.message) || ("That didn't work (" + (r.data && r.data.error || r.res.status) + ").")); }
+  function day(iso) { return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; }
+  function when(iso) { return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+  function denied(e) { if (e === 401) window.location.assign("/sign-in?redirect=/admin"); else say("You don't have access to the admin area."); }
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function btn(label, cls, aria, onClick) {
+    var b = el("button", cls || "btn btn-outline btn-small"); b.type = "button"; b.textContent = label;
+    if (aria) b.setAttribute("aria-label", aria);
+    b.addEventListener("click", function (ev) { ev.stopPropagation(); b.disabled = true; onClick(b); });
+    return b;
+  }
+  function badge(text, cls) { return el("span", "badge " + (cls || (text || "").toLowerCase()), text || ""); }
+  var TYPE_LABELS = { intern: "Intern", "full-time": "Full-time", "part-time": "Part-time", fractional: "Fractional", contractor: "Contractor" };
+  function typeLabel(v) { return (v && TYPE_LABELS[v]) || v || ""; }
+  function typeSelect(current) {
+    var s = document.createElement("select");
+    [["", "Not set"], ["intern", "Intern"], ["full-time", "Full-time"], ["part-time", "Part-time"], ["fractional", "Fractional"], ["contractor", "Contractor"]].forEach(function (o) {
+      var opt = document.createElement("option"); opt.value = o[0]; opt.textContent = o[1]; if (o[0] === (current || "")) opt.selected = true; s.appendChild(opt);
+    });
+    return s;
+  }
+
+  var can = {};
+  var allRoles = [];
+  var catalogue = [];
+  var inviteCache = [];
+  var inviteFilter = "all";
+  var userCache = [];
+  var userFilter = "all";
+  var userOffset = 0;
+  var userTotal = 0;
+  var emailCache = [];
+  var emailFilter = "all";
+  var SECTIONS = [
+    { id: "users", can: "usersView", title: "Users" },
+    { id: "invites", can: "invitesView", title: "Invites" },
+    { id: "roles", can: "rolesManage", title: "Roles" },
+    { id: "overrides", can: "usersRoles", title: "Overrides" },
+    { id: "emails", can: "emailsView", title: "Email log" },
+    { id: "domains", can: "domains", title: "Domains" },
+    { id: "audit", can: "audit", title: "Audit log" }
+  ];
+
+  function allowedSections() { return SECTIONS.filter(function (s) { return can[s.can] !== false; }); }
+  function currentSection() {
+    var id = (location.hash || "").replace(/^#/, "");
+    var allowed = allowedSections();
+    if (allowed.some(function (s) { return s.id === id; })) return id;
+    return allowed.length ? allowed[0].id : "users";
+  }
+  function showSection() {
+    var id = currentSection();
+    document.querySelectorAll("main > .panel").forEach(function (p) { p.classList.toggle("is-current", p.id === id); });
+    document.querySelectorAll(".dock a[href^='#']").forEach(function (a) {
+      a.classList.toggle("is-active", a.getAttribute("href") === "#" + id);
+    });
+    var meta = SECTIONS.filter(function (s) { return s.id === id; })[0];
+    if ($("admin-title") && meta) $("admin-title").textContent = meta.title;
+    if (location.hash !== "#" + id && allowedSections().length) {
+      if (history.replaceState) history.replaceState(null, "", "#" + id);
+      else location.hash = id;
+    }
+  }
+
+  function openSheet(id) {
+    closeSheets();
+    var sheet = $(id); if (!sheet) return;
+    $("sheet-backdrop").hidden = false;
+    sheet.hidden = false;
+    document.body.classList.add("sheet-open");
+    var focus = sheet.querySelector("input, select, button:not(.sheet-close)");
+    if (focus) focus.focus();
+  }
+  function closeSheets() {
+    document.querySelectorAll(".sheet").forEach(function (s) { s.hidden = true; });
+    if ($("sheet-backdrop")) $("sheet-backdrop").hidden = true;
+    document.body.classList.remove("sheet-open");
+  }
+  function openInvite() { openSheet("invite-sheet"); }
+  $("sheet-backdrop").addEventListener("click", closeSheets);
+  document.querySelectorAll("[data-close-sheet]").forEach(function (b) {
+    b.addEventListener("click", function () { if (b.tagName !== "A") closeSheets(); else closeSheets(); });
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheets(); });
+  if ($("fab-invite")) $("fab-invite").addEventListener("click", openInvite);
+  if ($("open-invite")) $("open-invite").addEventListener("click", openInvite);
+  function openMore() { openSheet("more-sheet"); }
+  if ($("open-more")) $("open-more").addEventListener("click", openMore);
+  if ($("dock-more")) $("dock-more").addEventListener("click", openMore);
+  window.addEventListener("hashchange", function () { closeSheets(); showSection(); });
+
+  function bindChips(rootId, onChange) {
+    var root = $(rootId); if (!root) return;
+    root.addEventListener("click", function (e) {
+      var chip = e.target.closest(".chip"); if (!chip) return;
+      root.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("is-on", c === chip); c.setAttribute("aria-pressed", c === chip ? "true" : "false"); });
+      onChange(chip.getAttribute("data-filter") || "all");
+    });
+  }
+
+  function emptyBox(root, text) { root.textContent = ""; root.appendChild(el("p", "empty muted", text)); }
+
+  function loadInvites() {
+    get("/api/admin/invites").then(function (d) {
+      inviteCache = d.invites || [];
+      renderInvites();
+    }, denied);
+  }
+  function renderInvites() {
+    var root = $("invite-rows"); root.textContent = "";
+    var list = inviteCache.filter(function (i) { return inviteFilter === "all" || i.status === inviteFilter; });
+    if (!list.length) return emptyBox(root, inviteCache.length ? "No invites in this filter." : "No invites yet.");
+    list.forEach(function (i) {
+      var card = el("article", "item-card");
+      card.appendChild(el("p", "item-title", i.email));
+      var meta = [i.name, i.jobTitle, typeLabel(i.employeeType)].filter(Boolean).join(" · ");
+      if (meta) card.appendChild(el("p", "item-meta", meta));
+      var row = el("div", "item-row");
+      row.appendChild(badge(i.status));
+      var sub = [];
+      if (i.sentAt) sub.push("Sent " + day(i.sentAt));
+      if (i.status === "pending" && i.expiresAt) sub.push("Expires " + day(i.expiresAt));
+      if (sub.length) row.appendChild(el("span", "item-meta", sub.join(" · ")));
+      card.appendChild(row);
+      var actions = el("div", "item-actions");
+      if (i.status === "pending" || i.status === "expired") {
+        actions.appendChild(btn("Resend", "btn btn-outline btn-small", "Resend invite to " + i.email, function (b) {
+          post("/api/admin/invites/" + i.id + "/resend").then(function (r) { b.disabled = false; if (r.res.ok) { say("New invite sent to " + i.email + "."); loadInvites(); loadAudit(); loadEmails(); } else fail(r); });
+        }));
+      }
+      if (i.status === "pending") {
+        actions.appendChild(btn("Revoke", "btn btn-outline btn-small", "Revoke invite for " + i.email, function (b) {
+          if (!window.confirm("Revoke the invite for " + i.email + "? Their link will stop working.")) { b.disabled = false; return; }
+          post("/api/admin/invites/" + i.id + "/revoke").then(function (r) { if (r.res.ok) { say("Invite revoked."); loadInvites(); loadAudit(); } else { b.disabled = false; fail(r); } });
+        }));
+      }
+      if (actions.childNodes.length) card.appendChild(actions);
+      root.appendChild(card);
+    });
+  }
+  bindChips("invite-filters", function (f) { inviteFilter = f; renderInvites(); });
+  $("invite-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = e.target, email = f.inviteEmail.value.trim(), name = f.inviteName.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say("Enter a valid email address."); f.inviteEmail.focus(); return; }
+    var submit = f.querySelector("button[type=submit]"); submit.disabled = true;
+    post("/api/admin/invites", { email: email, name: name, jobTitle: f.inviteTitle.value.trim(), employeeType: f.inviteType.value, roleIds: checkedRoleIds("invite-roles") }).then(function (r) {
+      submit.disabled = false;
+      if (r.res.ok) { f.reset(); closeSheets(); say("Invite sent to " + email + "."); } else fail(r);
+      loadInvites(); loadAudit(); loadEmails();
+    });
+  });
+
+  function loadUsers(append) {
+    if (!append) { userOffset = 0; userCache = []; }
+    var qEl = $("f-q"); var q = qEl ? qEl.value.trim() : "";
+    get("/api/admin/users?q=" + encodeURIComponent(q) + "&offset=" + userOffset).then(function (d) {
+      var incoming = d.users || [];
+      userTotal = d.total || incoming.length;
+      if (append) userCache = userCache.concat(incoming); else userCache = incoming;
+      userOffset = userCache.length;
+      renderUsers();
+      renderOverrides();
+      var more = $("users-more");
+      if (more) more.hidden = userCache.length >= userTotal;
+    }, denied);
+  }
+  function renderUsers() {
+    var root = $("user-rows"); root.textContent = "";
+    var list = userCache.filter(function (u) {
+      if (userFilter === "disabled") return !!u.disabled;
+      if (userFilter === "active") return !u.disabled;
+      return true;
+    });
+    if (!list.length) return emptyBox(root, userCache.length ? "No users in this filter." : "No users found.");
+    list.forEach(function (u) {
+      var card = el("button", "item-card"); card.type = "button";
+      card.appendChild(el("p", "item-title", u.name || u.email));
+      card.appendChild(el("p", "item-meta", u.email + (u.emailVerified ? "" : " (unconfirmed)")));
+      var row = el("div", "item-row");
+      row.appendChild(badge(u.disabled ? "Disabled" : "Active", u.disabled ? "disabled" : "active"));
+      var bits = [roleLabel(u), u.jobTitle, typeLabel(u.employeeType), "Joined " + day(u.createdAt)].filter(Boolean);
+      row.appendChild(el("span", "item-meta", bits.join(" · ")));
+      card.appendChild(row);
+      card.addEventListener("click", function () { openUser(u); });
+      root.appendChild(card);
+    });
+  }
+  bindChips("user-filters", function (f) { userFilter = f; renderUsers(); });
+  $("user-search").addEventListener("submit", function (e) { e.preventDefault(); loadUsers(false); });
+  if ($("users-more")) $("users-more").addEventListener("click", function () { loadUsers(true); });
+
+  function openUser(u) {
+    $("user-sheet-title").textContent = u.name || u.email;
+    var body = $("user-sheet-body"); body.textContent = "";
+    body.appendChild(el("p", "item-meta", u.email + (u.emailVerified ? "" : " · unconfirmed") + " · joined " + day(u.createdAt)));
+    if (can.usersStaff !== false) {
+      var staff = el("form", "grid-form");
+      var titleLab = el("label", "", "Job title"); titleLab.setAttribute("for", "staff-title-" + u.id);
+      var titleIn = document.createElement("input"); titleIn.type = "text"; titleIn.id = "staff-title-" + u.id; titleIn.value = u.jobTitle || ""; titleIn.maxLength = 120; titleIn.setAttribute("aria-label", "Job title for " + u.email);
+      var typeLab = el("label", "", "Employee type");
+      var typeIn = typeSelect(u.employeeType); typeIn.setAttribute("aria-label", "Employee type for " + u.email);
+      var field1 = el("div", "field"); field1.appendChild(titleLab); field1.appendChild(titleIn);
+      var field2 = el("div", "field"); field2.appendChild(typeLab); field2.appendChild(typeIn);
+      staff.appendChild(field1); staff.appendChild(field2);
+      staff.appendChild(btn("Save staff details", "btn btn-secondary", null, function (b) {
+        post("/api/admin/users/" + u.id + "/staff", { jobTitle: titleIn.value.trim(), employeeType: typeIn.value }).then(function (r) {
+          b.disabled = false;
+          if (r.res.ok) { say("Updated staff details for " + u.email + "."); loadUsers(false); loadAudit(); } else fail(r);
+        });
+      }));
+      body.appendChild(staff);
+    } else {
+      var summary = [u.jobTitle, typeLabel(u.employeeType)].filter(Boolean).join(" · ");
+      if (summary) body.appendChild(el("p", "hint", summary));
+    }
+    if (can.usersManage !== false) {
+      var action = u.disabled ? "enable" : "disable";
+      body.appendChild(btn(u.disabled ? "Enable account" : "Disable account", u.disabled ? "btn btn-secondary" : "btn btn-outline", (u.disabled ? "Enable " : "Disable ") + u.email, function (b) {
+        if (action === "disable" && !window.confirm("Disable " + u.email + "? They'll be signed out everywhere and can't sign in until enabled.")) { b.disabled = false; return; }
+        post("/api/admin/users/" + u.id + "/" + action).then(function (r) {
+          if (r.res.ok) { say(u.email + (action === "disable" ? " disabled." : " enabled.")); closeSheets(); loadUsers(false); loadAudit(); } else { b.disabled = false; fail(r); }
+        });
+      }));
+    }
+    if (can.usersRoles || (u.permissions && u.permissions.length)) body.appendChild(userPermsPanel(u));
+    openSheet("user-sheet");
+  }
+
+  function renderOverrides() {
+    var root = $("override-rows"); if (!root) return;
+    root.textContent = "";
+    var rows = [];
+    userCache.forEach(function (u) {
+      (u.overrides || []).forEach(function (o) { rows.push({ u: u, o: o }); });
+    });
+    if (!rows.length) return emptyBox(root, "No per-person overrides yet. Open a user to add one.");
+    rows.forEach(function (row) {
+      var card = el("button", "item-card"); card.type = "button";
+      card.appendChild(el("p", "item-title", row.u.name || row.u.email));
+      card.appendChild(el("p", "item-meta", row.u.email));
+      var line = el("div", "item-row");
+      line.appendChild(badge(row.o.effect === "deny" ? "Deny" : "Grant", row.o.effect === "deny" ? "warn" : "ok"));
+      line.appendChild(el("span", "item-meta", row.o.permission + (row.o.reason ? " · " + row.o.reason : "")));
+      card.appendChild(line);
+      card.addEventListener("click", function () { openUser(row.u); });
+      root.appendChild(card);
+    });
+  }
+
+  function loadDomains() {
+    get("/api/admin/domains").then(function (d) {
+      var ul = $("domain-rows"); ul.textContent = "";
+      if (!d.domains.length) { var li = el("li", "muted", "None. Sign-up is invite-only."); ul.appendChild(li); return; }
+      d.domains.forEach(function (x) {
+        var li = document.createElement("li"); var s = document.createElement("span");
+        s.textContent = "@" + x.domain + (x.note ? " · " + x.note : ""); li.appendChild(s);
+        li.appendChild(btn("Remove", "btn btn-outline btn-small", "Remove " + x.domain, function (b) {
+          if (!window.confirm("Stop allowing sign-up for @" + x.domain + "?")) { b.disabled = false; return; }
+          post("/api/admin/domains/" + encodeURIComponent(x.domain) + "/remove").then(function (r) { if (r.res.ok) { say("Removed " + x.domain + "."); loadDomains(); loadAudit(); } else { b.disabled = false; fail(r); } });
+        }));
+        ul.appendChild(li);
+      });
+    }, denied);
+  }
+  $("domain-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = e.target;
+    post("/api/admin/domains", { domain: f.domain.value, note: f.note.value }).then(function (r) {
+      if (r.res.ok) { f.reset(); say("Added " + r.data.domain + "."); loadDomains(); loadAudit(); } else fail(r);
+    });
+  });
+
+  function loadEmails() {
+    get("/api/admin/emails").then(function (d) { emailCache = d.emails || []; renderEmails(emailCache); }, function () {});
+  }
+  function renderEmails(list) {
+    emailCache = list || emailCache;
+    var root = $("email-rows"); root.textContent = "";
+    var shown = emailCache.filter(function (e) {
+      if (emailFilter === "all") return true;
+      return (e.status || "").toLowerCase() === emailFilter;
+    });
+    if (!shown.length) return emptyBox(root, emailCache.length ? "No emails in this filter." : "No emails logged yet.");
+    shown.forEach(function (e) {
+      var card = el("article", "item-card");
+      card.style.cursor = "default";
+      card.appendChild(el("p", "item-title", e.to));
+      card.appendChild(el("p", "item-meta", (e.subject || "") + (e.template ? " · " + e.template : "")));
+      var row = el("div", "item-row");
+      row.appendChild(badge(e.status || "", (e.status || "").toLowerCase()));
+      row.appendChild(el("span", "item-meta", when(e.sentAt) + (e.resendId ? " · " + e.resendId : "")));
+      card.appendChild(row);
+      if (e.resendId) {
+        var actions = el("div", "item-actions");
+        actions.appendChild(btn("Refresh status", "btn btn-outline btn-small", "Refresh status for " + e.to, function (b) {
+          post("/api/admin/emails/" + e.id + "/refresh").then(function (r) {
+            b.disabled = false;
+            if (r.res.ok) { say("Updated status for " + e.to + ": " + r.data.email.status + "."); loadEmails(); } else fail(r);
+          });
+        }));
+        card.appendChild(actions);
+      }
+      root.appendChild(card);
+    });
+  }
+  bindChips("email-filters", function (f) { emailFilter = f; renderEmails(emailCache); });
+  $("refresh-emails").addEventListener("click", function () {
+    var b = $("refresh-emails"); b.disabled = true;
+    post("/api/admin/emails/refresh").then(function (r) {
+      b.disabled = false;
+      if (r.res.ok) { say("Refreshed " + (r.data.updated || 0) + " email status" + (r.data.updated === 1 ? "" : "es") + "."); renderEmails(r.data.emails || []); } else fail(r);
+    });
+  });
+
+  function loadAudit() {
+    get("/api/admin/audit").then(function (d) {
+      var root = $("audit-rows"); root.textContent = "";
+      if (!d.entries.length) return emptyBox(root, "Nothing yet.");
+      d.entries.forEach(function (a) {
+        var card = el("article", "item-card");
+        card.style.cursor = "default";
+        card.appendChild(el("p", "item-title", a.action));
+        card.appendChild(el("p", "item-meta", (a.actorEmail || "system") + (a.target ? " · " + a.target : "")));
+        var row = el("div", "item-row");
+        row.appendChild(badge(a.action.split(".")[0] || "event", "sent"));
+        row.appendChild(el("span", "item-meta", when(a.createdAt)));
+        card.appendChild(row);
+        root.appendChild(card);
+      });
+    }, function () {});
+  }
+  if ($("refresh-audit")) $("refresh-audit").addEventListener("click", function () { loadAudit(); say("Audit log updated."); });
+
+  function attachPull(panelId, cueId, refresh) {
+    var panel = $(panelId); var cue = $(cueId); if (!panel || !cue) return;
+    var startY = 0, pulling = false;
+    panel.addEventListener("touchstart", function (e) {
+      if (panel.scrollTop > 0 || window.scrollY > 40) return;
+      startY = e.touches[0].clientY; pulling = true;
+    }, { passive: true });
+    panel.addEventListener("touchmove", function (e) {
+      if (!pulling) return;
+      var dy = e.touches[0].clientY - startY;
+      if (dy > 24) { cue.classList.add("is-shown"); cue.textContent = dy > 64 ? "Release to refresh" : "Pull to refresh"; }
+    }, { passive: true });
+    panel.addEventListener("touchend", function (e) {
+      if (!pulling) return;
+      var dy = (e.changedTouches[0] ? e.changedTouches[0].clientY : startY) - startY;
+      pulling = false; cue.classList.remove("is-shown");
+      if (dy > 64) refresh();
+    });
+  }
+  attachPull("emails", "email-ptr", function () { $("refresh-emails").click(); });
+  attachPull("audit", "audit-ptr", function () { loadAudit(); say("Audit log updated."); });
+
+  function roleLabel(u) {
+    if (u.roles && u.roles.length) return u.roles.map(function (r) { return r.name; }).join(", ");
+    return u.role || "user";
+  }
+  function checkedRoleIds(containerId) {
+    var ids = [];
+    var root = $(containerId);
+    if (!root) return ids;
+    Array.prototype.forEach.call(root.querySelectorAll("input[type=checkbox]:checked"), function (el) { ids.push(el.value); });
+    return ids;
+  }
+  function roleCheckboxes(containerId, selected) {
+    var root = $(containerId);
+    if (!root) return;
+    root.className = "role-checks";
+    root.textContent = "";
+    var selectedIds = selected || [];
+    allRoles.forEach(function (r) {
+      var lab = document.createElement("label");
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = r.id;
+      if (selectedIds.indexOf(r.id) !== -1) cb.checked = true;
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(" " + r.name));
+      root.appendChild(lab);
+    });
+    if (!allRoles.length) root.textContent = "No roles yet.";
+  }
+  function permissionChecks(container, selected, readOnly) {
+    container.textContent = "";
+    container.className = "perm-groups";
+    var selectedSet = {};
+    (selected || []).forEach(function (k) { selectedSet[k] = true; });
+    catalogue.forEach(function (group) {
+      var box = document.createElement("details"); box.className = "perm-group"; box.open = true;
+      var h = document.createElement("summary"); h.textContent = group.label; box.appendChild(h);
+      var rows = document.createElement("div"); rows.className = "perm-rows";
+      group.permissions.forEach(function (p) {
+        var lab = document.createElement("label"); lab.className = "perm-switch";
+        var span = document.createElement("span"); span.textContent = p.label; span.title = p.key;
+        var cb = document.createElement("input");
+        cb.type = "checkbox"; cb.value = p.key; cb.setAttribute("role", "switch");
+        cb.setAttribute("aria-label", p.label);
+        cb.checked = !!selectedSet[p.key];
+        if (readOnly) cb.disabled = true;
+        lab.appendChild(span); lab.appendChild(cb);
+        rows.appendChild(lab);
+      });
+      box.appendChild(rows);
+      container.appendChild(box);
+    });
+  }
+  function userPermsPanel(u) {
+    var wrap = document.createElement("div");
+    wrap.className = "user-perms";
+    var rolesBox = document.createElement("div");
+    rolesBox.id = "roles-for-" + u.id;
+    wrap.appendChild(el("h3", "", "Roles"));
+    wrap.appendChild(rolesBox);
+    if (can.usersRoles) {
+      wrap.appendChild(btn("Save roles", "btn btn-secondary", null, function (b) {
+        post("/api/admin/users/" + u.id + "/roles", { roleIds: checkedRoleIds("roles-for-" + u.id) }).then(function (r) {
+          b.disabled = false;
+          if (r.res.ok) { say("Updated roles for " + u.email + "."); loadUsers(false); loadAudit(); } else fail(r);
+        });
+      }));
+    }
+    var det = document.createElement("details");
+    var sum = document.createElement("summary");
+    sum.textContent = "Effective permissions (" + ((u.permissions && u.permissions.length) || 0) + ")";
+    det.appendChild(sum);
+    var ul = document.createElement("ul"); ul.className = "perm-list";
+    (u.permissions || []).forEach(function (k) { var li = document.createElement("li"); var code = document.createElement("code"); code.textContent = k; li.appendChild(code); ul.appendChild(li); });
+    det.appendChild(ul);
+    wrap.appendChild(det);
+    if (can.usersRoles) {
+      wrap.appendChild(el("h3", "", "Overrides"));
+      var ov = document.createElement("form");
+      ov.className = "grid-form";
+      var sel = document.createElement("select"); sel.setAttribute("aria-label", "Override permission for " + u.email);
+      var blank = document.createElement("option"); blank.value = ""; blank.textContent = "Permission…"; sel.appendChild(blank);
+      catalogue.forEach(function (group) {
+        group.permissions.forEach(function (p) {
+          var opt = document.createElement("option"); opt.value = p.key; opt.textContent = group.label + " · " + p.label; sel.appendChild(opt);
+        });
+      });
+      var effect = document.createElement("select"); effect.setAttribute("aria-label", "Grant or deny");
+      [["grant", "Grant"], ["deny", "Deny"]].forEach(function (o) { var opt = document.createElement("option"); opt.value = o[0]; opt.textContent = o[1]; effect.appendChild(opt); });
+      var reason = document.createElement("input"); reason.type = "text"; reason.placeholder = "Reason (optional)"; reason.maxLength = 200;
+      var add = document.createElement("button"); add.type = "submit"; add.className = "btn btn-secondary"; add.textContent = "Add override";
+      ov.appendChild(sel); ov.appendChild(effect); ov.appendChild(reason); ov.appendChild(add);
+      ov.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (!sel.value) { say("Choose a permission to override."); return; }
+        add.disabled = true;
+        post("/api/admin/users/" + u.id + "/overrides", { permission: sel.value, effect: effect.value, reason: reason.value }).then(function (r) {
+          add.disabled = false;
+          if (r.res.ok) { say("Saved override for " + u.email + "."); loadUsers(false); loadAudit(); closeSheets(); } else fail(r);
+        });
+      });
+      wrap.appendChild(ov);
+      (u.overrides || []).forEach(function (o) {
+        var line = el("p", "item-meta");
+        line.textContent = (o.effect === "deny" ? "Deny" : "Grant") + " " + o.permission + (o.reason ? " (" + o.reason + ")" : "") + " ";
+        line.appendChild(btn("Remove", "btn btn-outline btn-small", "Remove override " + o.permission, function () {
+          post("/api/admin/users/" + u.id + "/overrides/delete", { permission: o.permission }).then(function (r) {
+            if (r.res.ok) { say("Removed override."); loadUsers(false); loadAudit(); closeSheets(); } else fail(r);
+          });
+        }));
+        wrap.appendChild(line);
+      });
+    }
+    setTimeout(function () { roleCheckboxes("roles-for-" + u.id, u.roleIds || []); }, 0);
+    return wrap;
+  }
+
+  function renderRoleCards() {
+    var root = $("role-cards");
+    if (!root) return;
+    root.textContent = "";
+    allRoles.forEach(function (r) {
+      var card = document.createElement("article"); card.className = "role-card";
+      var head = document.createElement("header");
+      var title = document.createElement("h3"); title.textContent = r.name + (r.isSystem ? " (default)" : "");
+      head.appendChild(title);
+      card.appendChild(head);
+      if (r.description) { var d = document.createElement("p"); d.className = "hint"; d.textContent = r.description; card.appendChild(d); }
+      var nameIn = document.createElement("input"); nameIn.type = "text"; nameIn.value = r.name; nameIn.maxLength = 60; nameIn.setAttribute("aria-label", "Name for " + r.name);
+      var nameField = el("div", "field"); nameField.appendChild(el("label", "", "Name")); nameField.appendChild(nameIn); card.appendChild(nameField);
+      var descIn = document.createElement("input"); descIn.type = "text"; descIn.value = r.description || ""; descIn.maxLength = 240; descIn.setAttribute("aria-label", "Description for " + r.name);
+      var descField = el("div", "field"); descField.appendChild(el("label", "", "Description")); descField.appendChild(descIn); card.appendChild(descField);
+      var perms = document.createElement("div");
+      permissionChecks(perms, r.permissions || [], r.id === "admin" || !can.rolesManage);
+      card.appendChild(perms);
+      if (can.rolesManage) {
+        var actions = document.createElement("p"); actions.className = "item-actions";
+        var save = document.createElement("button"); save.type = "button"; save.className = "btn btn-secondary btn-small"; save.textContent = "Save role";
+        save.addEventListener("click", function () {
+          var keys = [];
+          Array.prototype.forEach.call(perms.querySelectorAll("input:checked"), function (box) { keys.push(box.value); });
+          post("/api/admin/roles/" + r.id, { name: nameIn.value.trim(), description: descIn.value.trim(), permissions: r.id === "admin" ? undefined : keys }).then(function (res) {
+            if (res.res.ok) { say("Saved " + res.data.role.name + "."); loadRoleData(); loadAudit(); } else fail(res);
+          });
+        });
+        actions.appendChild(save);
+        if (!r.isSystem) {
+          var del = document.createElement("button"); del.type = "button"; del.className = "btn btn-outline btn-small"; del.textContent = "Delete";
+          del.addEventListener("click", function () {
+            if (!window.confirm("Delete the role " + r.name + "? People keep their other roles.")) return;
+            post("/api/admin/roles/" + r.id + "/delete").then(function (res) {
+              if (res.res.ok) { say("Deleted " + r.name + "."); loadRoleData(); loadUsers(false); loadAudit(); } else fail(res);
+            });
+          });
+          actions.appendChild(del);
+        }
+        card.appendChild(actions);
+      }
+      root.appendChild(card);
+    });
+  }
+
+  function loadRoleData() {
+    return Promise.all([get("/api/admin/roles"), get("/api/admin/catalogue")]).then(function (r) {
+      allRoles = r[0].roles || [];
+      catalogue = r[1].groups || [];
+      roleCheckboxes("invite-roles", []);
+      renderRoleCards();
+    }, function () {});
+  }
+
+  if ($("role-form")) $("role-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = e.target;
+    post("/api/admin/roles", { name: f.roleName.value.trim(), description: f.roleDescription.value.trim(), permissions: [] }).then(function (r) {
+      if (r.res.ok) { f.reset(); say("Created " + r.data.role.name + ". Tick its permissions and save."); loadRoleData(); loadAudit(); } else fail(r);
+    });
+  });
+
+  function applyCan() {
+    document.querySelectorAll("[data-can]").forEach(function (a) {
+      var key = a.getAttribute("data-can");
+      if (key && can[key] === false) a.classList.add("hidden-section");
+    });
+    [["invites", "invitesView"], ["users", "usersView"], ["roles", "rolesManage"], ["emails", "emailsView"], ["domains", "domains"], ["audit", "audit"], ["overrides", "usersRoles"]].forEach(function (pair) {
+      var node = $(pair[0]);
+      if (node && can[pair[1]] === false) node.classList.add("hidden-section");
+    });
+    if ($("invite-form") && can.invitesSend === false) $("invite-form").classList.add("hidden-section");
+    if ($("fab-invite") && can.invitesSend === false) $("fab-invite").classList.add("hidden-section");
+    if ($("refresh-emails") && can.emailsRefresh === false) $("refresh-emails").hidden = true;
+  }
+
+  get("/api/admin/me").then(function (d) {
+    can = d.can || {};
+    applyCan();
+    showSection();
+    loadRoleData().then(function () {
+      if (can.invitesView !== false) loadInvites();
+      if (can.usersView !== false) loadUsers(false);
+      if (can.emailsView !== false) loadEmails();
+      if (can.domains !== false) loadDomains();
+      if (can.audit !== false) loadAudit();
+    });
+  }, denied);
+
+})();
+`;
