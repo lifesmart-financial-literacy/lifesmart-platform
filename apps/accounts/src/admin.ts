@@ -292,7 +292,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       ? new Map(raw.map((u) => [u.id, { jobTitle: u.jobTitle ?? null, employeeType: (u.employeeType as import("./staff").EmployeeType | null) ?? null }]))
       : await g.access.getStaffProfiles(ids);
     const roleMap = await g.access.getUsersRoleIds(ids);
-    const roleRecords = await g.access.listRoles();
+    const roleRecords = await g.access.listRoles({ sync: false });
     const overridesByUser = await g.access.listOverridesForUsers(ids);
     const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
     const permissionsByRole: Record<string, string[]> = {};

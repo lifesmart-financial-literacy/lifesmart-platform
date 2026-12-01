@@ -148,7 +148,7 @@ export interface AccessStore {
   getStaffProfiles(userIds: string[]): Promise<Map<string, StaffProfile>>;
   setStaffProfile(userId: string, profile: StaffProfile): Promise<void>;
   ensureSystemRoles(): Promise<void>;
-  listRoles(): Promise<import("./rbac").RoleRecord[]>;
+  listRoles(opts?: { sync?: boolean }): Promise<import("./rbac").RoleRecord[]>;
   getRole(id: string): Promise<import("./rbac").RoleRecord | null>;
   createRole(input: { name: string; description: string | null; permissions: string[] }): Promise<import("./rbac").RoleRecord | import("./rbac").RbacError>;
   updateRole(id: string, input: { name?: string; description?: string | null; permissions?: string[] }): Promise<import("./rbac").RoleRecord | import("./rbac").RbacError | null>;
@@ -649,8 +649,8 @@ export function neonAccessStore(env: Env): AccessStore {
         }
       }
     },
-    async listRoles() {
-      await this.ensureSystemRoles();
+    async listRoles(opts) {
+      if (opts?.sync !== false) await this.ensureSystemRoles();
       return loadRoles(sql);
     },
     async getRole(id) {
