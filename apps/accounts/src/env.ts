@@ -40,6 +40,8 @@ export interface Env {
   OIDC_PROVIDER_ENABLED?: string;
   /** Resend API key (secret). Turns on email verification and password reset. */
   RESEND_API_KEY?: string;
+  /** Resend webhook signing secret (secret, whsec_…). Updates email_log delivery status. */
+  RESEND_WEBHOOK_SECRET?: string;
   /** From address for those emails, on a Resend-verified domain (var). */
   EMAIL_FROM?: string;
   /**

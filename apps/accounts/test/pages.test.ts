@@ -50,6 +50,15 @@ describe("pages", () => {
     expect(js.headers.get("content-type")).toContain("javascript");
   });
 
+  it("lists email log and staff fields in the admin page script", async () => {
+    const { app } = makeApp();
+    const js = await (await app.request("/assets/admin.js", {}, env)).text();
+    expect(js).toContain("/api/admin/emails");
+    expect(js).toContain("/api/admin/users/");
+    expect(js).toContain("jobTitle");
+    expect(js).toContain("employeeType");
+  });
+
   it("answers health checks", async () => {
     const { app } = makeApp();
     expect(await (await app.request("/api/health", {}, env)).json()).toEqual({

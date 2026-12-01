@@ -27,7 +27,9 @@
     "sso:users": "node scripts/sso-admin.mjs users",
     "sso:disable-user": "node scripts/sso-admin.mjs disable-user",
     "sso:enable-user": "node scripts/sso-admin.mjs enable-user",
-    "sso:make-admin": "node scripts/sso-admin.mjs make-admin"
+    "sso:make-admin": "node scripts/sso-admin.mjs make-admin",
+    "sso:emails": "node scripts/sso-admin.mjs emails",
+    "sso:set-staff": "node scripts/sso-admin.mjs set-staff"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.29",

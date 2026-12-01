@@ -8,7 +8,12 @@ import {
 } from "@better-auth/oauth-provider";
 import type { Auth } from "./auth";
 import { createAuth, oidcEnabled } from "./auth";
-import { emailEnabled } from "./email";
+import {
+  emailEnabled,
+  shouldUpdateEmailStatus,
+  statusFromResendEvent,
+  verifyResendWebhook,
+} from "./email";
 import type { Env } from "./env";
 import {
   createCustomToken,
@@ -90,6 +95,36 @@ export function createApp(overrides: Partial<Deps> = {}) {
   );
 
   app.get("/api/health", (c) => c.json({ ok: true, service: "accounts" }));
+
+  // Resend delivery events (no cookie; verified with RESEND_WEBHOOK_SECRET).
+  app.post("/api/webhooks/resend", async (c) => {
+    const secret = c.env.RESEND_WEBHOOK_SECRET?.trim();
+    if (!secret) return c.json({ error: "WEBHOOK_DISABLED" }, 503);
+    const body = await c.req.text();
+    if (!(await verifyResendWebhook(secret, c.req.raw.headers, body))) {
+      return c.json({ error: "INVALID_SIGNATURE" }, 401);
+    }
+    let payload: { type?: unknown; data?: { email_id?: unknown; emailId?: unknown } } = {};
+    try {
+      payload = JSON.parse(body) as typeof payload;
+    } catch {
+      return c.json({ error: "INVALID_JSON" }, 400);
+    }
+    const type = typeof payload.type === "string" ? payload.type : "";
+    const resendId =
+      (typeof payload.data?.email_id === "string" && payload.data.email_id) ||
+      (typeof payload.data?.emailId === "string" && payload.data.emailId) ||
+      "";
+    if (!type.startsWith("email.") || !resendId) return c.json({ ok: true, ignored: true });
+    const access = deps.access(c.env);
+    const row = await access.getEmail(resendId);
+    if (!row?.resendId) return c.json({ ok: true, unknown: true });
+    const next = statusFromResendEvent(type);
+    if (shouldUpdateEmailStatus(row.status, next)) {
+      await access.updateEmailStatus(row.resendId, next);
+    }
+    return c.json({ ok: true });
+  });
 
   app.get("/api/session", async (c) => {
     c.header("cache-control", "no-store");
@@ -275,12 +310,15 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!session) return c.redirect("/sign-in");
     const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
     const user = session.user as typeof session.user & { role?: string | null; banned?: boolean | null };
+    const staff = await deps.access(c.env).getStaffProfile(user.id);
     return render(c, "account", {
       ...common(c, ""),
       email: user.email,
       name: user.name,
       emailVerified: user.emailVerified,
       isAdmin: isAdmin(user),
+      jobTitle: staff.jobTitle ?? undefined,
+      employeeType: staff.employeeType ?? undefined,
       ...(notice ? { notice: NOTICES[notice] } : {}),
     });
   });

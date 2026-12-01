@@ -1,7 +1,8 @@
 # accounts.lifesmartfinance.com: LifeSmart single sign-on (see docs/adr/0001-single-sign-on.md).
 #
 # Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
-# and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS.
+# and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS,
+# RESEND_API_KEY, RESEND_WEBHOOK_SECRET.
 #
 # Production: accounts.lifesmartfinance.com (custom domain).
 name = "lifesmart-accounts"

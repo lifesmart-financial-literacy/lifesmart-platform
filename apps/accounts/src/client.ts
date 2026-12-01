@@ -435,17 +435,19 @@ export const ADMIN_JS = String.raw`"use strict";
   function loadInvites() {
     get("/api/admin/invites").then(function (d) {
       var tb = $("invite-rows"); tb.textContent = "";
-      if (!d.invites.length) return empty(tb, 5, "No invites yet.");
+      if (!d.invites.length) return empty(tb, 7, "No invites yet.");
       d.invites.forEach(function (i) {
         var tr = document.createElement("tr");
         cell(tr, i.email + (i.name ? " (" + i.name + ")" : ""));
+        cell(tr, i.jobTitle || "");
+        cell(tr, typeLabel(i.employeeType));
         cell(tr, i.status);
         cell(tr, day(i.sentAt));
         cell(tr, i.status === "pending" ? day(i.expiresAt) : "");
         var td = cell(tr, "");
         if (i.status === "pending" || i.status === "expired") {
           button(td, "Resend", "Resend invite to " + i.email, function (b) {
-            post("/api/admin/invites/" + i.id + "/resend").then(function (r) { b.disabled = false; if (r.res.ok) { say("New invite sent to " + i.email + "."); loadInvites(); loadAudit(); } else fail(r); });
+            post("/api/admin/invites/" + i.id + "/resend").then(function (r) { b.disabled = false; if (r.res.ok) { say("New invite sent to " + i.email + "."); loadInvites(); loadAudit(); loadEmails(); } else fail(r); });
           });
         }
         if (i.status === "pending") {
@@ -463,10 +465,10 @@ export const ADMIN_JS = String.raw`"use strict";
     var f = e.target, email = f.inviteEmail.value.trim(), name = f.inviteName.value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say("Enter a valid email address."); f.inviteEmail.focus(); return; }
     var btn = f.querySelector("button"); btn.disabled = true;
-    post("/api/admin/invites", { email: email, name: name }).then(function (r) {
+    post("/api/admin/invites", { email: email, name: name, jobTitle: f.inviteTitle.value.trim(), employeeType: f.inviteType.value }).then(function (r) {
       btn.disabled = false;
       if (r.res.ok) { f.reset(); say("Invite sent to " + email + "."); } else fail(r);
-      loadInvites(); loadAudit();
+      loadInvites(); loadAudit(); loadEmails();
     });
   });
 
@@ -475,15 +477,25 @@ export const ADMIN_JS = String.raw`"use strict";
     var q = $("f-q").value.trim();
     get("/api/admin/users?q=" + encodeURIComponent(q) + "&offset=" + offset).then(function (d) {
       var tb = $("user-rows"); tb.textContent = "";
-      if (!d.users.length) return empty(tb, 6, "No users found.");
+      if (!d.users.length) return empty(tb, 8, "No users found.");
       d.users.forEach(function (u) {
         var tr = document.createElement("tr");
         cell(tr, u.email + (u.emailVerified ? "" : " (unconfirmed)"));
         cell(tr, u.name);
+        var titleTd = cell(tr, "");
+        var titleIn = document.createElement("input"); titleIn.type = "text"; titleIn.value = u.jobTitle || ""; titleIn.setAttribute("aria-label", "Job title for " + u.email); titleIn.maxLength = 120; titleTd.appendChild(titleIn);
+        var typeTd = cell(tr, "");
+        var typeIn = typeSelect(u.employeeType); typeIn.setAttribute("aria-label", "Employee type for " + u.email); typeTd.appendChild(typeIn);
         cell(tr, u.role);
         cell(tr, u.disabled ? "Disabled" : "Active");
         cell(tr, day(u.createdAt));
         var td = cell(tr, "");
+        button(td, "Save staff", "Save job title and type for " + u.email, function (b) {
+          post("/api/admin/users/" + u.id + "/staff", { jobTitle: titleIn.value.trim(), employeeType: typeIn.value }).then(function (r) {
+            b.disabled = false;
+            if (r.res.ok) { say("Updated staff details for " + u.email + "."); loadUsers(); loadAudit(); } else fail(r);
+          });
+        });
         var action = u.disabled ? "enable" : "disable";
         button(td, u.disabled ? "Enable" : "Disable", (u.disabled ? "Enable " : "Disable ") + u.email, function (b) {
           if (action === "disable" && !window.confirm("Disable " + u.email + "? They'll be signed out everywhere and can't sign in until enabled.")) { b.disabled = false; return; }
@@ -518,6 +530,52 @@ export const ADMIN_JS = String.raw`"use strict";
     });
   });
 
+  var TYPE_LABELS = { intern: "Intern", "full-time": "Full-time", "part-time": "Part-time", fractional: "Fractional", contractor: "Contractor" };
+  function typeLabel(v) { return (v && TYPE_LABELS[v]) || v || ""; }
+  function typeSelect(current) {
+    var s = document.createElement("select");
+    [["", "Not set"], ["intern", "Intern"], ["full-time", "Full-time"], ["part-time", "Part-time"], ["fractional", "Fractional"], ["contractor", "Contractor"]].forEach(function (o) {
+      var opt = document.createElement("option"); opt.value = o[0]; opt.textContent = o[1]; if (o[0] === (current || "")) opt.selected = true; s.appendChild(opt);
+    });
+    return s;
+  }
+
+  function loadEmails() {
+    get("/api/admin/emails").then(function (d) {
+      renderEmails(d.emails || []);
+    }, function () {});
+  }
+  function renderEmails(list) {
+    var tb = $("email-rows"); tb.textContent = "";
+    if (!list.length) return empty(tb, 7, "No emails logged yet.");
+    list.forEach(function (e) {
+      var tr = document.createElement("tr");
+      cell(tr, when(e.sentAt));
+      cell(tr, e.to);
+      cell(tr, e.template || "");
+      cell(tr, e.subject || "");
+      cell(tr, e.status || "");
+      cell(tr, e.resendId || "", "muted");
+      var td = cell(tr, "");
+      if (e.resendId) {
+        button(td, "Refresh", "Refresh status for " + e.to, function (b) {
+          post("/api/admin/emails/" + e.id + "/refresh").then(function (r) {
+            b.disabled = false;
+            if (r.res.ok) { say("Updated status for " + e.to + ": " + r.data.email.status + "."); loadEmails(); } else fail(r);
+          });
+        });
+      }
+      tb.appendChild(tr);
+    });
+  }
+  $("refresh-emails").addEventListener("click", function () {
+    var b = $("refresh-emails"); b.disabled = true;
+    post("/api/admin/emails/refresh").then(function (r) {
+      b.disabled = false;
+      if (r.res.ok) { say("Refreshed " + (r.data.updated || 0) + " email status" + (r.data.updated === 1 ? "" : "es") + "."); renderEmails(r.data.emails || []); } else fail(r);
+    });
+  });
+
   function loadAudit() {
     get("/api/admin/audit").then(function (d) {
       var tb = $("audit-rows"); tb.textContent = "";
@@ -530,6 +588,6 @@ export const ADMIN_JS = String.raw`"use strict";
     }, function () {});
   }
 
-  loadInvites(); loadUsers(); loadDomains(); loadAudit();
+  loadInvites(); loadUsers(); loadEmails(); loadDomains(); loadAudit();
 })();
 `;

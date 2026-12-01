@@ -9,11 +9,12 @@ const open = makeEnv({ RESEND_API_KEY: "re_test" });
 
 function mailbox() {
   const sent: { to: string[]; subject: string; text: string; html: string }[] = [];
+  let n = 0;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url === "https://api.resend.com/emails") {
       sent.push(JSON.parse(String(init?.body)));
-      return new Response(JSON.stringify({ id: "x" }), { status: 200 });
+      return new Response(JSON.stringify({ id: "re_" + String(++n) }), { status: 200 });
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
@@ -21,7 +22,7 @@ function mailbox() {
   return { sent, fetchImpl, lastLink };
 }
 
-type Users = { email: string; role?: string; emailVerified: boolean; banned?: boolean }[];
+type Users = { id: string; email: string; role?: string; emailVerified: boolean; banned?: boolean }[];
 
 async function setup() {
   const box = mailbox();
@@ -151,7 +152,16 @@ describe("invites", () => {
     const { app, admin, box, access, db } = await setup();
     const res = await app.request(
       "/api/admin/invites",
-      json({ email: "Teacher@School.org", name: "Ms Teacher" }, ACCOUNTS, admin),
+      json(
+        {
+          email: "Teacher@School.org",
+          name: "Ms Teacher",
+          jobTitle: "Teacher",
+          employeeType: "full-time",
+        },
+        ACCOUNTS,
+        admin,
+      ),
       invite,
     );
     expect(res.status).toBe(201);
@@ -182,10 +192,55 @@ describe("invites", () => {
       box.sent.filter((m) => m.to?.includes("teacher@school.org")).map((m) => m.subject),
     ).toEqual(["You're invited to LifeSmart"]);
     expect(inviteStatus(access.invites[0]!)).toBe("accepted");
+    expect(access.invites[0]).toMatchObject({ jobTitle: "Teacher", employeeType: "full-time" });
+    expect(access.emails.some((e) => e.toEmail === "teacher@school.org" && e.template === "invite")).toBe(
+      true,
+    );
+    expect(access.staff.get(user!.id)).toMatchObject({ jobTitle: "Teacher", employeeType: "full-time" });
     expect((await app.request(`/invite?token=${token}`, {}, invite)).status).toBe(410);
     expect(access.auditRows.map((a) => a.action)).toEqual(
       expect.arrayContaining(["invite.created", "account.created"]),
     );
+  });
+
+  it("lets an admin set a staff profile without changing the permission role", async () => {
+    const { app, admin, access, db } = await setup();
+    const target = (db.user as { id: string; email: string; role?: string }[]).find(
+      (u) => u.email !== "staff@lifesmartfinance.com",
+    );
+    // Use the admin themselves if setup only created the admin — create a user via invite? 
+    // setup() creates an admin; list users or sign up open? invite env is invite-only.
+    // We'll update the admin's own staff details (allowed).
+    const me = (db.user as { id: string; email: string }[]).find((u) => u.email === "staff@lifesmartfinance.com")!;
+    const res = await app.request(
+      `/api/admin/users/${me.id}/staff`,
+      json({ jobTitle: "Full Stack Software Developer", employeeType: "full-time" }, ACCOUNTS, admin),
+      invite,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      jobTitle: "Full Stack Software Developer",
+      employeeType: "full-time",
+    });
+    expect(access.staff.get(me.id)).toMatchObject({
+      jobTitle: "Full Stack Software Developer",
+      employeeType: "full-time",
+    });
+    expect(access.auditRows.map((a) => a.action)).toContain("staff.updated");
+    const users = (await (
+      await app.request("/api/admin/users", { headers: { cookie: admin } }, invite)
+    ).json()) as { users: { id: string; role: string; jobTitle: string | null; employeeType: string | null }[] };
+    expect(users.users.find((u) => u.id === me.id)).toMatchObject({
+      role: "admin",
+      jobTitle: "Full Stack Software Developer",
+      employeeType: "full-time",
+    });
+    const bad = await app.request(
+      `/api/admin/users/${me.id}/staff`,
+      json({ jobTitle: "X", employeeType: "interns" }, ACCOUNTS, admin),
+      invite,
+    );
+    expect(bad.status).toBe(400);
   });
 
   it("refuses an invite token used for a different email", async () => {

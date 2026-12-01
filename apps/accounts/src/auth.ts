@@ -12,7 +12,7 @@ import type { Env } from "./env";
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { legacyMigrationHook } from "./migration";
-import { emailEnabled, sendMail } from "./email";
+import { emailEnabled, sendAndLogMail } from "./email";
 import { hashClientSecret } from "./oidc";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
@@ -71,6 +71,13 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       "This LifeSmart account has been disabled. Contact LifeSmart if you think this is a mistake.",
   });
   const mail = emailEnabled(env);
+  const staffClaims = async (userId: string) => {
+    const profile = await access.getStaffProfile(userId);
+    return {
+      ...(profile.jobTitle ? { job_title: profile.jobTitle } : {}),
+      ...(profile.employeeType ? { employee_type: profile.employeeType } : {}),
+    };
+  };
 
   return betterAuth({
     appName: "LifeSmart",
@@ -91,8 +98,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
         ? {
             resetPasswordTokenExpiresIn: 60 * 60,
             revokeSessionsOnPasswordReset: true,
-            sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) =>
-              sendMail(
+            sendResetPassword: async ({ user, url }) => {
+              await sendAndLogMail(
                 env,
                 {
                   to: user.email,
@@ -100,9 +107,13 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                   heading: "Reset your password",
                   body: "Someone asked to reset the password for your LifeSmart account. The link works for one hour.",
                   action: { label: "Choose a new password", url },
+                  template: "password_reset",
                 },
                 fetchImpl,
-              ),
+                access,
+                { userId: user.id },
+              );
+            },
           }
         : {}),
     },
@@ -112,20 +123,11 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             sendOnSignUp: true,
             autoSignInAfterVerification: true,
             expiresIn: 60 * 60 * 24,
-            sendVerificationEmail: async (
-              {
-                user,
-                url,
-              }: {
-                user: { email: string; emailVerified?: boolean };
-                url: string;
-              },
-              request?: Request,
-            ) => {
+            sendVerificationEmail: async ({ user, url }, request) => {
               // Invited sign-ups are confirmed by the invite link already: no second email.
               // (Change-email links also arrive here with a verified user, so check the route.)
               if (user.emailVerified && request?.url.includes("/sign-up/email")) return;
-              await sendMail(
+              await sendAndLogMail(
                 env,
                 {
                   to: user.email,
@@ -133,8 +135,11 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                   heading: "Confirm your email",
                   body: "Confirm this is your email address so you can use your LifeSmart account across every LifeSmart tool.",
                   action: { label: "Confirm email", url },
+                  template: "verification",
                 },
                 fetchImpl,
+                access,
+                { userId: user.id },
               );
             },
           },
@@ -219,13 +224,16 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               allowDynamicClientRegistration: false,
               // Standard claims in the ID token too, so clients that read only the ID token
               // (e.g. Better Auth genericOAuth) get the email without a UserInfo call.
-              customIdTokenClaims: ({ user, scopes }) => ({
+              customIdTokenClaims: async ({ user, scopes }) => ({
                 ...(scopes.includes("email")
                   ? { email: user.email, email_verified: user.emailVerified }
                   : {}),
                 ...(scopes.includes("profile")
-                  ? { name: user.name, picture: user.image ?? undefined }
+                  ? { name: user.name, picture: user.image ?? undefined, ...(await staffClaims(user.id)) }
                   : {}),
+              }),
+              customUserInfoClaims: async ({ user, scopes }) => ({
+                ...(scopes.includes("profile") ? await staffClaims(user.id) : {}),
               }),
             }),
           ],

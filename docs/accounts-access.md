@@ -26,11 +26,18 @@ again replaces the old link.
 Staff with the `admin` role (column `user.role`) get **Admin** at
 `https://accounts.lifesmartfinance.com/admin` (staging: `staging-accounts…/admin`):
 
-- **Invite** someone by email (optional name): they get a branded email with a set-up link that
-  prefills their name and email. Resend or revoke pending invites.
-- **Users**: search, disable (signs them out everywhere and blocks sign-in) and enable.
+- **Invite** someone by email (optional name, job title and employee type): they get a branded
+  email with a set-up link that prefills their name and email. Title and type are stored on the
+  invite and copied to the account when they accept. Resend or revoke pending invites.
+- **Users**: search, disable (signs them out everywhere and blocks sign-in) and enable. Set a job
+  title and employee type (intern, full-time, part-time, fractional, contractor). These are a
+  staff profile, not a permission; `user.role` stays `admin` or `user`.
+- **Email log**: every email this site sends (invites, confirmation, password reset), with Resend
+  id and delivery status. Statuses update from a Resend webhook (`/api/webhooks/resend`, secret
+  `RESEND_WEBHOOK_SECRET`) or from **Refresh** (Resend API).
 - **Allowed domains**: add or remove.
-- **Activity**: the audit log of every admin action (who, what, when, IP).
+- **Audit log**: every admin or CLI action (who, what, when, IP), including invites and staff
+  profile changes.
 
 Admin actions are same-origin only, limited to 30 changes a minute per admin, and logged to
 `audit_log`. Better Auth's own `/api/auth/admin/*` routes are switched off, so the audited
@@ -46,10 +53,14 @@ From `apps/accounts`, with the accounts database URL for that environment in a f
 Production changes need `--yes`; every change is audit-logged as `cli:<your username>`.
 
 ```sh
-npm run sso:invite -- --env staging --email teacher@school.org --name "Ms Teacher" --database-url-file ../../.secrets/accounts-staging.url
+npm run sso:invite -- --env staging --email teacher@school.org --name "Ms Teacher" --title "Teacher" --type intern --database-url-file ../../.secrets/accounts-staging.url
 #   emails the invite if RESEND_API_KEY / --resend-key-file is given; otherwise writes the link
 #   to --out (default invite-<email>.txt, mode 600). Send it yourself, then delete the file.
+#   The email is written to email_log when it actually sends.
 npm run sso:invites       -- --env staging --database-url-file <file>
+npm run sso:emails        -- --env staging --database-url-file <file>
+npm run sso:set-staff     -- --env production --email colleague@lifesmartfinance.com --title "CEO" --type full-time --yes --database-url-file <file>
+#   If there is no account yet, a pending invite is updated instead (applied on accept).
 npm run sso:revoke-invite -- --env staging --email teacher@school.org --database-url-file <file>
 npm run sso:domains       -- --env staging --add school.org.uk --note "Pilot school" --database-url-file <file>
 npm run sso:domains       -- --env staging --remove school.org.uk --database-url-file <file>
@@ -65,6 +76,7 @@ Get the URL from the Neon console (project `lifesmart-accounts` or `lifesmart-ac
 
 ## Set-up checklist (already done for staging and production)
 
-1. Apply `migrations/0003_access.sql` (`DATABASE_URL=… npm run db:migrate`, idempotent).
+1. Apply `migrations/*.sql` (`DATABASE_URL=… npm run db:migrate`, idempotent; includes
+   `0004_email_log_and_staff.sql`).
 2. Deploy the Worker (`SIGNUP_MODE`, `PRIVACY_URL` and optional `TERMS_URL` are in `wrangler.toml`).
 3. Make the first admin: `npm run sso:make-admin -- --env production --email … --yes`.
