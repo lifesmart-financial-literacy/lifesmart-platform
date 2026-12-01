@@ -1,7 +1,11 @@
+import type { AccessStore, EmailLogInput } from "./access";
 import type { Env } from "./env";
 
-// Transactional email for accounts (verification, password reset) through Resend.
+// Transactional email for accounts (invites, verification, password reset) through Resend.
 // Only on when RESEND_API_KEY is set; without it the flows stay off and nothing changes.
+// Every successful send is written to email_log when an AccessStore is provided.
+
+export type EmailTemplate = "invite" | "verification" | "password_reset" | "other";
 
 export interface Mail {
   to: string;
@@ -9,6 +13,13 @@ export interface Mail {
   heading: string;
   body: string;
   action: { label: string; url: string };
+  template?: EmailTemplate;
+}
+
+export interface SendMailResult {
+  id: string | null;
+  from: string;
+  template: EmailTemplate;
 }
 
 export function emailEnabled(env: Env): boolean {
@@ -16,6 +27,14 @@ export function emailEnabled(env: Env): boolean {
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+export function templateFromSubject(subject: string): EmailTemplate {
+  const s = subject.toLowerCase();
+  if (s.includes("invited")) return "invite";
+  if (s.includes("confirm")) return "verification";
+  if (s.includes("reset")) return "password_reset";
+  return "other";
+}
 
 export function renderMail(mail: Mail): { html: string; text: string } {
   // LifeSmart brand (packages/tokens): cream page, ink text, green pill button. Inline styles
@@ -36,8 +55,10 @@ export function renderMail(mail: Mail): { html: string; text: string } {
   return { html, text };
 }
 
-export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): Promise<void> {
+export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): Promise<SendMailResult> {
   const { html, text } = renderMail(mail);
+  const from = env.EMAIL_FROM?.trim() || "LifeSmart <accounts@lifesmartfinance.com>";
+  const template = mail.template ?? templateFromSubject(mail.subject);
   const res = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -45,7 +66,7 @@ export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): P
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      from: env.EMAIL_FROM?.trim() || "LifeSmart <accounts@lifesmartfinance.com>",
+      from,
       to: [mail.to],
       subject: mail.subject,
       html,
@@ -53,4 +74,145 @@ export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): P
     }),
   });
   if (!res.ok) throw new Error(`email send failed (${res.status})`);
+  let id: string | null = null;
+  try {
+    const body = (await res.json()) as { id?: unknown };
+    if (typeof body.id === "string" && body.id) id = body.id;
+  } catch {
+    id = null;
+  }
+  return { id, from, template };
+}
+
+/** Send, then record a row in email_log. A log failure never fails the send. */
+export async function sendAndLogMail(
+  env: Env,
+  mail: Mail,
+  fetchImpl: typeof fetch,
+  access?: AccessStore,
+  meta?: Record<string, unknown> | null,
+): Promise<SendMailResult> {
+  const result = await sendMail(env, mail, fetchImpl);
+  if (access) {
+    const row: EmailLogInput = {
+      toEmail: mail.to,
+      fromEmail: result.from,
+      subject: mail.subject,
+      template: result.template,
+      resendId: result.id,
+      status: "sent",
+      meta: meta ?? null,
+    };
+    try {
+      await access.recordEmail(row);
+    } catch {
+      // Logging must not break sign-up, reset or invites.
+    }
+  }
+  return result;
+}
+
+/** Rank so a later "sent" event cannot overwrite delivered/bounced. */
+export const EMAIL_STATUS_RANK: Record<string, number> = {
+  queued: 0,
+  scheduled: 0,
+  sent: 1,
+  delivery_delayed: 2,
+  delivered: 3,
+  opened: 3,
+  clicked: 3,
+  bounced: 4,
+  complained: 4,
+  failed: 4,
+  suppressed: 4,
+};
+
+export function shouldUpdateEmailStatus(current: string, next: string): boolean {
+  const a = EMAIL_STATUS_RANK[current] ?? 0;
+  const b = EMAIL_STATUS_RANK[next] ?? 0;
+  return b > a || (b === a && current !== next && b >= 3);
+}
+
+export function statusFromResendEvent(event: string): string {
+  return event.startsWith("email.") ? event.slice("email.".length) : event;
+}
+
+export interface ResendEmailStatus {
+  id: string;
+  lastEvent: string | null;
+  messageId: string | null;
+}
+
+export async function fetchResendEmail(
+  env: Env,
+  resendId: string,
+  fetchImpl: typeof fetch,
+): Promise<ResendEmailStatus | null> {
+  const key = env.RESEND_API_KEY?.trim();
+  if (!key) return null;
+  const res = await fetchImpl(`https://api.resend.com/emails/${encodeURIComponent(resendId)}`, {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  if (!res.ok) return null;
+  const body = (await res.json()) as {
+    id?: unknown;
+    last_event?: unknown;
+    lastEvent?: unknown;
+  };
+  const id = typeof body.id === "string" ? body.id : resendId;
+  const last = body.last_event ?? body.lastEvent;
+  return {
+    id,
+    lastEvent: typeof last === "string" ? last : null,
+    messageId: null,
+  };
+}
+
+function b64(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+function parseWhsec(secret: string): Uint8Array | null {
+  const raw = secret.trim();
+  const payload = raw.startsWith("whsec_") ? raw.slice("whsec_".length) : raw;
+  try {
+    const bin = atob(payload);
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+/** Svix-compatible verification of a Resend webhook (svix-* or webhook-* headers). */
+export async function verifyResendWebhook(
+  secret: string,
+  headers: Headers,
+  body: string,
+  now = Date.now(),
+): Promise<boolean> {
+  const id = headers.get("svix-id") ?? headers.get("webhook-id") ?? "";
+  const timestamp = headers.get("svix-timestamp") ?? headers.get("webhook-timestamp") ?? "";
+  const signature = headers.get("svix-signature") ?? headers.get("webhook-signature") ?? "";
+  if (!id || !timestamp || !signature) return false;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(now / 1000 - ts) > 5 * 60) return false;
+  const key = parseWhsec(secret);
+  if (!key) return false;
+  const signed = new TextEncoder().encode(`${id}.${timestamp}.${body}`);
+  const keyBuf = new ArrayBuffer(key.byteLength);
+  new Uint8Array(keyBuf).set(key);
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    keyBuf,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const expected = b64(new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, signed)));
+  return signature.split(" ").some((part) => {
+    const value = part.includes(",") ? part.split(",").slice(1).join(",") : part.replace(/^v1[=,]/, "");
+    return value === expected;
+  });
 }

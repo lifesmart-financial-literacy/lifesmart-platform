@@ -1,5 +1,5 @@
 import type { Context, Hono } from "hono";
-import type { AccessStore } from "./access";
+import type { AccessStore, EmailLog } from "./access";
 import {
   INVITE_TTL_SECONDS,
   hashInviteToken,
@@ -12,8 +12,15 @@ import {
   normalizeEmail,
 } from "./access";
 import type { Auth } from "./auth";
-import { emailEnabled, sendMail } from "./email";
+import {
+  emailEnabled,
+  fetchResendEmail,
+  sendAndLogMail,
+  shouldUpdateEmailStatus,
+  statusFromResendEvent,
+} from "./email";
 import type { Env } from "./env";
+import { parseEmployeeType, parseJobTitle } from "./staff";
 
 // Staff-only admin API behind /admin (role "admin" in the accounts database).
 // Every change is checked server-side, rate limited (from the audit log, so it holds across
@@ -47,11 +54,27 @@ const publicInvite = (i: Awaited<ReturnType<AccessStore["listInvites"]>>[number]
   id: i.id,
   email: i.email,
   name: i.name,
+  jobTitle: i.jobTitle,
+  employeeType: i.employeeType,
   status: inviteStatus(i),
   createdAt: i.createdAt.toISOString(),
   sentAt: i.sentAt.toISOString(),
   expiresAt: i.expiresAt.toISOString(),
   acceptedAt: i.acceptedAt?.toISOString() ?? null,
+});
+
+const publicEmail = (e: EmailLog) => ({
+  id: e.id,
+  to: e.toEmail,
+  from: e.fromEmail,
+  subject: e.subject,
+  template: e.template,
+  resendId: e.resendId,
+  messageId: e.messageId,
+  status: e.status,
+  error: e.error,
+  sentAt: e.sentAt.toISOString(),
+  updatedAt: e.updatedAt.toISOString(),
 });
 
 export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
@@ -93,11 +116,21 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     }
   }
 
-  async function send(c: C, user: SessionUser, to: string, name: string | null, token: string) {
-    await sendMail(
+  async function send(
+    c: C,
+    access: AccessStore,
+    user: SessionUser,
+    to: string,
+    name: string | null,
+    token: string,
+    inviteId: string,
+  ) {
+    await sendAndLogMail(
       c.env,
       inviteMail(c.env, { to, name, inviter: user.name || user.email, url: inviteUrl(c.env, token) }),
       deps.fetch,
+      access,
+      { inviteId, via: "admin" },
     );
   }
 
@@ -115,6 +148,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const b = await body(c);
     const email = normalizeEmail(String(b.email ?? ""));
     const name = String(b.name ?? "").trim().slice(0, 100) || null;
+    const jobTitle = parseJobTitle(b.jobTitle ?? b.job_title);
+    const employeeType = parseEmployeeType(b.employeeType ?? b.employee_type ?? b.type);
+    if (jobTitle === undefined) return c.json({ error: "INVALID_TITLE", message: "Enter a shorter job title." }, 400);
+    if (employeeType === undefined) return c.json({ error: "INVALID_TYPE", message: "Choose intern, full-time, part-time, fractional or contractor." }, 400);
     if (!isEmail(email)) return c.json({ error: "INVALID_EMAIL", message: "Enter a valid email address." }, 400);
     const ctx = await g.auth.$context;
     if (await ctx.internalAdapter.findUserByEmail(email)) {
@@ -127,10 +164,16 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       invitedBy: g.user.id,
       tokenHash: await hashInviteToken(token),
       expiresAt: new Date(Date.now() + INVITE_TTL_SECONDS * 1000),
+      jobTitle,
+      employeeType,
     });
-    await log(c, g.access, g.user, "invite.created", email, { inviteId: invite.id });
+    await log(c, g.access, g.user, "invite.created", email, {
+      inviteId: invite.id,
+      jobTitle,
+      employeeType,
+    });
     try {
-      await send(c, g.user, email, name, token);
+      await send(c, g.access, g.user, email, name, token, invite.id);
     } catch {
       return c.json({ error: "EMAIL_FAILED", message: "Invite saved, but the email didn't send. Try Resend.", invite: publicInvite(invite) }, 502);
     }
@@ -150,7 +193,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     if (!invite) return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
     await log(c, g.access, g.user, "invite.resent", invite.email, { inviteId: invite.id });
     try {
-      await send(c, g.user, invite.email, invite.name, token);
+      await send(c, g.access, g.user, invite.email, invite.name, token, invite.id);
     } catch {
       return c.json({ error: "EMAIL_FAILED", message: "The email didn't send. Try again." }, 502);
     }
@@ -182,15 +225,22 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
       },
     });
-    const users = (result.users as (SessionUser & { emailVerified: boolean; createdAt: Date })[]).map((u) => ({
-      id: u.id,
-      email: u.email,
-      name: u.name,
-      role: u.role ?? "user",
-      disabled: Boolean(u.banned),
-      emailVerified: u.emailVerified,
-      createdAt: new Date(u.createdAt).toISOString(),
-    }));
+    const raw = result.users as (SessionUser & { emailVerified: boolean; createdAt: Date })[];
+    const profiles = await g.access.getStaffProfiles(raw.map((u) => u.id));
+    const users = raw.map((u) => {
+      const staff = profiles.get(u.id) ?? { jobTitle: null, employeeType: null };
+      return {
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        role: u.role ?? "user",
+        jobTitle: staff.jobTitle,
+        employeeType: staff.employeeType,
+        disabled: Boolean(u.banned),
+        emailVerified: u.emailVerified,
+        createdAt: new Date(u.createdAt).toISOString(),
+      };
+    });
     return c.json({ users, total: (result as { total?: number }).total ?? users.length });
   });
 
@@ -238,6 +288,71 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     if (!(await g.access.removeDomain(domain))) return c.json({ error: "NOT_FOUND" }, 404);
     await log(c, g.access, g.user, "domain.removed", domain);
     return c.json({ ok: true });
+  });
+
+  app.post("/api/admin/users/:id/staff", async (c) => {
+    const g = await guard(c, true);
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const b = await body(c);
+    const jobTitle = parseJobTitle(b.jobTitle ?? b.job_title);
+    const employeeType = parseEmployeeType(b.employeeType ?? b.employee_type ?? b.type);
+    if (jobTitle === undefined) return c.json({ error: "INVALID_TITLE", message: "Enter a shorter job title." }, 400);
+    if (employeeType === undefined) return c.json({ error: "INVALID_TYPE", message: "Choose intern, full-time, part-time, fractional or contractor." }, 400);
+    const before = await g.access.getStaffProfile(userId);
+    await g.access.setStaffProfile(userId, { jobTitle, employeeType });
+    await log(c, g.access, g.user, "staff.updated", target.email, {
+      userId,
+      from: before,
+      to: { jobTitle, employeeType },
+    });
+    return c.json({ ok: true, jobTitle, employeeType });
+  });
+
+  // ---- email log
+  app.get("/api/admin/emails", async (c) => {
+    const g = await guard(c, false);
+    if ("error" in g) return g.error;
+    return c.json({ emails: (await g.access.listEmails(200)).map(publicEmail) });
+  });
+
+  async function refreshOne(env: Env, access: AccessStore, id: string) {
+    const row = await access.getEmail(id);
+    if (!row?.resendId) return row;
+    const live = await fetchResendEmail(env, row.resendId, deps.fetch);
+    if (!live?.lastEvent) return row;
+    const next = statusFromResendEvent(live.lastEvent);
+    if (!shouldUpdateEmailStatus(row.status, next) && !live.messageId) return row;
+    if (!shouldUpdateEmailStatus(row.status, next) && live.messageId) {
+      return (await access.updateEmailStatus(row.resendId, row.status, { messageId: live.messageId })) ?? row;
+    }
+    return (await access.updateEmailStatus(row.resendId, next, { messageId: live.messageId })) ?? row;
+  }
+
+  app.post("/api/admin/emails/refresh", async (c) => {
+    const g = await guard(c, false);
+    if ("error" in g) return g.error;
+    if (!emailEnabled(c.env)) return c.json({ error: "EMAIL_DISABLED" }, 503);
+    const rows = await g.access.listEmails(200);
+    let updated = 0;
+    for (const row of rows) {
+      if (!row.resendId) continue;
+      const next = await refreshOne(c.env, g.access, row.id);
+      if (next && next.status !== row.status) updated += 1;
+    }
+    return c.json({ ok: true, updated, emails: (await g.access.listEmails(200)).map(publicEmail) });
+  });
+
+  app.post("/api/admin/emails/:id/refresh", async (c) => {
+    const g = await guard(c, false);
+    if ("error" in g) return g.error;
+    if (!emailEnabled(c.env)) return c.json({ error: "EMAIL_DISABLED" }, 503);
+    const row = await refreshOne(c.env, g.access, c.req.param("id"));
+    if (!row) return c.json({ error: "NOT_FOUND" }, 404);
+    return c.json({ email: publicEmail(row) });
   });
 
   // ---- audit

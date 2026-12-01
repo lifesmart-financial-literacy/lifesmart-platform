@@ -12,7 +12,7 @@ function mailbox() {
     const url = String(input instanceof Request ? input.url : input);
     if (url === "https://api.resend.com/emails") {
       sent.push(JSON.parse(String(init?.body)));
-      return new Response(JSON.stringify({ id: "x" }), { status: 200 });
+      return new Response(JSON.stringify({ id: "re_" + String(sent.length) }), { status: 200 });
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
@@ -23,7 +23,7 @@ function mailbox() {
 describe("email verification and password reset (RESEND_API_KEY)", () => {
   it("sends a confirmation email on sign-up and marks the email verified from the link", async () => {
     const box = mailbox();
-    const { app, db } = makeApp(box.fetchImpl);
+    const { app, db, access } = makeApp(box.fetchImpl);
     const res = await app.request(
       "/api/auth/sign-up/email",
       json({ email: "new@example.com", password: "correct horse", name: "New" }),
@@ -31,6 +31,16 @@ describe("email verification and password reset (RESEND_API_KEY)", () => {
     );
     expect(res.status).toBe(200);
     expect(box.sent).toHaveLength(1);
+    expect(access.emails).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          toEmail: "new@example.com",
+          template: "verification",
+          status: "sent",
+          resendId: "re_1",
+        }),
+      ]),
+    );
     expect(box.sent[0]).toMatchObject({
       to: ["new@example.com"],
       subject: "Confirm your LifeSmart email",

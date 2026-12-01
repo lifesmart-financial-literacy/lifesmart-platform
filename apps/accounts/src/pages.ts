@@ -5,6 +5,8 @@
 
 
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
+import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABELS, staffSummary } from "./staff";
+import type { EmployeeType } from "./staff";
 
 export { ACCOUNT_JS as CLIENT_JS } from "./client";
 
@@ -43,6 +45,8 @@ export interface PageOptions {
   termsUrl?: string;
   /** Account page. */
   isAdmin?: boolean;
+  jobTitle?: string;
+  employeeType?: EmployeeType;
   /** One-off banner on the account page (e.g. "Email confirmed"). */
   notice?: string;
   /** Error page. */
@@ -104,6 +108,36 @@ function field(opts: {
       <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
       <p class="field-error" id="${id}-err" hidden></p>
     </div>`;
+}
+
+function selectField(opts: {
+  name: string;
+  label: string;
+  required?: boolean;
+  hint?: string;
+  options: { value: string; label: string }[];
+}) {
+  const id = `f-${opts.name}`;
+  const choices = [
+    `<option value="">${opts.required === false ? "Not set" : "Choose…"}</option>`,
+    ...opts.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`),
+  ].join("");
+  return `<div class="field">
+      <label for="${id}">${esc(opts.label)}</label>
+      <select id="${id}" name="${opts.name}"${opts.required === false ? "" : " required"} aria-describedby="${id}-hint ${id}-err">${choices}</select>
+      <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
+      <p class="field-error" id="${id}-err" hidden></p>
+    </div>`;
+}
+
+function employeeTypeField(name: string, required = false) {
+  return selectField({
+    name,
+    label: "Employee type",
+    required,
+    hint: "Separate from the admin/user permission.",
+    options: EMPLOYEE_TYPES.map((value) => ({ value, label: EMPLOYEE_TYPE_LABELS[value] })),
+  });
 }
 
 function consent(opts: PageOptions) {
@@ -228,6 +262,11 @@ function accountBody(opts: PageOptions): string {
       <button type="submit" class="btn btn-secondary">Save name</button>
       <p class="form-status" role="status"></p>
     </form>
+    ${
+      staffSummary({ jobTitle: opts.jobTitle ?? null, employeeType: opts.employeeType ?? null })
+        ? `<p class="hint" id="staff-profile">${esc(staffSummary({ jobTitle: opts.jobTitle ?? null, employeeType: opts.employeeType ?? null }))}</p>`
+        : `<p class="hint" id="staff-profile">Your job title and employee type are set by LifeSmart staff.</p>`
+    }
   </section>
   <section aria-labelledby="h-email" class="card-section">
     <h2 id="h-email">Email</h2>
@@ -296,7 +335,7 @@ function accountBody(opts: PageOptions): string {
 function adminBody(): string {
   return `
   <nav class="tabs" aria-label="Admin sections">
-    <a href="#invites">Invites</a><a href="#users">Users</a><a href="#domains">Allowed domains</a><a href="#audit">Audit log</a><a href="/">My account</a>
+    <a href="#invites">Invites</a><a href="#users">Users</a><a href="#emails">Email log</a><a href="#domains">Allowed domains</a><a href="#audit">Audit log</a><a href="/">My account</a>
   </nav>
   <p id="admin-status" class="notice" role="status" hidden></p>
   <section id="invites" aria-labelledby="h-invites" class="card-section">
@@ -304,10 +343,12 @@ function adminBody(): string {
     <form id="invite-form" class="grid-form" novalidate>
       ${field({ name: "inviteEmail", label: "Email", type: "email", autocomplete: "off" })}
       ${field({ name: "inviteName", label: "Name (optional)", autocomplete: "off", required: false })}
+      ${field({ name: "inviteTitle", label: "Job title (optional)", autocomplete: "off", required: false })}
+      ${employeeTypeField("inviteType", false)}
       <button type="submit" class="btn btn-primary">Send invite</button>
     </form>
     <p class="hint small">They get a branded email with a link that works for 7 days. Resending makes a new link and stops the old one.</p>
-    <div class="table-wrap"><table><caption class="sr">Invites</caption><thead><tr><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="invite-rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><caption class="sr">Invites</caption><thead><tr><th scope="col">Email</th><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="invite-rows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
   </section>
   <section id="users" aria-labelledby="h-users" class="card-section">
     <h2 id="h-users">Users</h2>
@@ -315,7 +356,13 @@ function adminBody(): string {
       ${field({ name: "q", label: "Search by email", type: "search", autocomplete: "off", required: false })}
       <button type="submit" class="btn btn-secondary">Search</button>
     </form>
-    <div class="table-wrap"><table><caption class="sr">Users</caption><thead><tr><th scope="col">Email</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="user-rows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><caption class="sr">Users</caption><thead><tr><th scope="col">Email</th><th scope="col">Name</th><th scope="col">Job title</th><th scope="col">Type</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="user-rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div>
+  </section>
+  <section id="emails" aria-labelledby="h-emails" class="card-section">
+    <h2 id="h-emails">Email log</h2>
+    <p class="hint">Every email this site sends (invites, confirmation, password reset). Status updates from Resend, or use Refresh.</p>
+    <p><button type="button" id="refresh-emails" class="btn btn-secondary">Refresh statuses</button></p>
+    <div class="table-wrap"><table><caption class="sr">Emails</caption><thead><tr><th scope="col">When</th><th scope="col">To</th><th scope="col">Template</th><th scope="col">Subject</th><th scope="col">Status</th><th scope="col">Resend ID</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="email-rows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
   </section>
   <section id="domains" aria-labelledby="h-domains" class="card-section">
     <h2 id="h-domains">Allowed email domains</h2>
@@ -370,7 +417,7 @@ h2{font-family:var(--ui);font-size:1.1rem;margin:0 0 12px}
 .lead{color:var(--muted);margin:0 0 20px}
 .field{margin:0 0 16px}
 label{display:block;font-family:var(--ui);font-weight:700;font-size:.95rem;margin-bottom:6px}
-input[type=text],input[type=email],input[type=password],input[type=search],input:not([type]){display:block;width:100%;min-height:48px;padding:12px 14px;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:12px}
+input[type=text],input[type=email],input[type=password],input[type=search],input:not([type]),select{display:block;width:100%;min-height:48px;padding:12px 14px;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:12px}
 input[readonly]{background:var(--bg);color:var(--muted)}
 input[aria-invalid=true]{border-color:var(--error)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
