@@ -146,6 +146,7 @@ export interface AccessStore {
   getInvitesRoleIds(inviteIds: string[]): Promise<Map<string, string[]>>;
   setInviteRoleIds(inviteId: string, roleIds: string[]): Promise<void>;
   listOverrides(userId: string): Promise<(import("../../../packages/permissions/src/index").PermissionOverride & { id: string })[]>;
+  listOverridesForUsers(userIds: string[]): Promise<Map<string, (import("../../../packages/permissions/src/index").PermissionOverride & { id: string })[]>>;
   setOverride(userId: string, input: { permission: string; effect: "grant" | "deny"; reason: string | null }): Promise<void>;
   deleteOverride(userId: string, permission: string): Promise<boolean>;
   effectivePermissions(userId: string, opts?: { email?: string | null; legacyAdmin?: boolean }): Promise<import("./rbac").EffectivePermissions>;
@@ -736,6 +737,27 @@ export function neonAccessStore(env: Env): AccessStore {
         reason: (r.reason as string) ?? null,
       }));
     },
+    async listOverridesForUsers(userIds) {
+      const out = new Map<string, { id: string; permission: string; effect: "grant" | "deny"; reason: string | null }[]>();
+      for (const id of userIds) out.set(id, []);
+      if (!userIds.length) return out;
+      const ph = userIds.map((_, i) => `$${i + 1}`).join(", ");
+      const rows = (await sql.query(
+        `SELECT id, user_id, permission, effect, reason FROM permission_override WHERE user_id IN (${ph}) ORDER BY permission`,
+        userIds,
+      )) as Row[];
+      for (const r of rows) {
+        const list = out.get(r.user_id as string) ?? [];
+        list.push({
+          id: r.id as string,
+          permission: r.permission as string,
+          effect: r.effect as "grant" | "deny",
+          reason: (r.reason as string) ?? null,
+        });
+        out.set(r.user_id as string, list);
+      }
+      return out;
+    },
     async setOverride(userId, input) {
       await sql.query(
         `INSERT INTO permission_override (id, user_id, permission, effect, reason, updated_at)
@@ -1072,6 +1094,11 @@ export function memoryAccessStore() {
     },
     async listOverrides(userId) {
       return [...(overrides.get(userId) ?? [])];
+    },
+    async listOverridesForUsers(userIds) {
+      const out = new Map<string, { id: string; permission: string; effect: "grant" | "deny"; reason: string | null }[]>();
+      for (const id of userIds) out.set(id, [...(overrides.get(id) ?? [])]);
+      return out;
     },
     async setOverride(userId, input) {
       const list = overrides.get(userId) ?? [];

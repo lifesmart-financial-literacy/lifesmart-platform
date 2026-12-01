@@ -1,3 +1,4 @@
+import { evaluateEffectivePermissions, isProtectedAdminEmail } from "../../../packages/permissions/src/index";
 import type { Context, Hono } from "hono";
 import type { AccessStore, EmailLog } from "./access";
 import {
@@ -272,14 +273,23 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const profiles = await g.access.getStaffProfiles(ids);
     const roleMap = await g.access.getUsersRoleIds(ids);
     const roleRecords = await g.access.listRoles();
+    const overridesByUser = await g.access.listOverridesForUsers(ids);
     const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
+    const permissionsByRole: Record<string, string[]> = {};
+    for (const r of roleRecords) permissionsByRole[r.id] = r.permissions;
     const users = [];
     for (const u of raw) {
       const staff = profiles.get(u.id) ?? { jobTitle: null, employeeType: null };
       const roleIds = roleMap.get(u.id) ?? [];
-      const effective = await g.access.effectivePermissions(u.id, {
-        email: u.email,
-        legacyAdmin: u.role === "admin",
+      const overrides = overridesByUser.get(u.id) ?? [];
+      const legacyAdmin = u.role === "admin";
+      const protectedAdmin = isProtectedAdminEmail(u.email);
+      const permissions = evaluateEffectivePermissions({
+        roleIds,
+        permissionsByRole,
+        overrides,
+        legacyAdmin,
+        protectedAdmin,
       });
       const created = u.createdAt ? new Date(u.createdAt) : new Date();
       users.push({
@@ -291,8 +301,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         employeeType: staff.employeeType,
         roleIds,
         roles: roleIds.map((id) => ({ id, name: roleName.get(id) ?? id })),
-        permissions: effective.permissions,
-        overrides: effective.overrides,
+        permissions,
+        overrides,
         disabled: Boolean(u.banned),
         emailVerified: u.emailVerified,
         createdAt: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString(),
