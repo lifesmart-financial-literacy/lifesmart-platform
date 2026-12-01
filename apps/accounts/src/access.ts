@@ -3,6 +3,13 @@ import type { EmailTemplate } from "./email";
 import type { Env } from "./env";
 import type { EmployeeType, StaffProfile } from "./staff";
 import { parseEmployeeType } from "./staff";
+import {
+  DEFAULT_ONBOARDING_SETTINGS,
+  parseResourceLinks,
+  type OnboardingProgress,
+  type OnboardingSettings,
+  type ResourceLink,
+} from "./onboarding";
 import { PERMISSION_KEYS, SYSTEM_ROLE_IDS, SYSTEM_ROLES } from "../../../packages/permissions/src/index";
 
 // Who may create a LifeSmart account, invitations, allowed domains and the admin audit log.
@@ -33,6 +40,15 @@ export interface Invite {
   expiresAt: Date;
   acceptedAt: Date | null;
   revokedAt: Date | null;
+  lastRemindedAt: Date | null;
+}
+
+export interface AcceptedInviteSummary {
+  id: string;
+  email: string;
+  name: string | null;
+  invitedBy: string | null;
+  roleIds: string[];
 }
 
 export interface EmailLog {
@@ -111,8 +127,23 @@ export interface AccessStore {
   findInviteByTokenHash(tokenHash: string): Promise<Invite | null>;
   /** Pending (not accepted, revoked or expired) invite for this email, newest first. */
   findPendingInviteByEmail(email: string): Promise<Invite | null>;
-  acceptInvites(email: string, userId: string): Promise<void>;
+  /** Mark matching invites accepted; returns the invites that were accepted. */
+  acceptInvites(email: string, userId: string): Promise<AcceptedInviteSummary[]>;
   listInvites(limit?: number): Promise<Invite[]>;
+  markInviteReminded(id: string, when?: Date): Promise<Invite | null>;
+  getOnboardingSettings(): Promise<OnboardingSettings>;
+  updateOnboardingSettings(
+    patch: Partial<OnboardingSettings>,
+    updatedBy: string | null,
+  ): Promise<OnboardingSettings>;
+  markReminderSweep(when?: Date): Promise<void>;
+  getOnboardingProgress(userId: string): Promise<OnboardingProgress>;
+  setOnboardingProgress(
+    userId: string,
+    patch: Partial<Omit<OnboardingProgress, "userId" | "updatedAt">>,
+  ): Promise<OnboardingProgress>;
+  /** Emails of people who should hear about invite acceptances (admins). */
+  listAdminEmails(): Promise<string[]>;
   listDomains(): Promise<AllowedDomain[]>;
   addDomain(domain: string, note: string | null, createdBy: string | null): Promise<void>;
   removeDomain(domain: string): Promise<boolean>;
@@ -241,8 +272,11 @@ export async function signupDecision(
 }
 
 /** The branded invitation email (also used by scripts/sso-admin.mjs). */
-export function inviteMail(_env: Env, opts: { to: string; name: string | null; inviter: string; url: string }) {
-  const days = Math.round(INVITE_TTL_SECONDS / 86400);
+export function inviteMail(
+  _env: Env,
+  opts: { to: string; name: string | null; inviter: string; url: string; days?: number },
+) {
+  const days = Math.max(1, Math.round(opts.days ?? INVITE_TTL_SECONDS / 86400));
   return {
     to: opts.to,
     subject: "You're invited to LifeSmart",
@@ -282,6 +316,35 @@ function toInvite(r: Row): Invite {
     expiresAt: d(r.expires_at)!,
     acceptedAt: d(r.accepted_at),
     revokedAt: d(r.revoked_at),
+    lastRemindedAt: d(r.last_reminded_at),
+  };
+}
+
+function toOnboardingSettings(r: Row | null | undefined): OnboardingSettings {
+  if (!r) return { ...DEFAULT_ONBOARDING_SETTINGS, resourceLinks: [...DEFAULT_ONBOARDING_SETTINGS.resourceLinks] };
+  return {
+    welcomeEmail: Boolean(r.welcome_email ?? true),
+    checklist: Boolean(r.checklist ?? true),
+    appsDirectory: Boolean(r.apps_directory ?? true),
+    adminNotification: Boolean(r.admin_notification ?? true),
+    inviteReminders: Boolean(r.invite_reminders ?? true),
+    inviteExpiry: Boolean(r.invite_expiry ?? true),
+    inviteExpiryDays: Number(r.invite_expiry_days ?? 7) || 7,
+    resourceLinks: parseResourceLinks(r.resource_links),
+    remindersLastSweepAt: d(r.reminders_last_sweep_at),
+    updatedAt: d(r.updated_at) ?? new Date(0),
+    updatedBy: (r.updated_by as string) ?? null,
+  };
+}
+
+function toProgress(userId: string, r: Row | null | undefined): OnboardingProgress {
+  return {
+    userId,
+    profileDone: Boolean(r?.profile_done),
+    securityDone: Boolean(r?.security_done),
+    appsDone: Boolean(r?.apps_done),
+    dismissedAt: d(r?.dismissed_at),
+    updatedAt: d(r?.updated_at) ?? new Date(0),
   };
 }
 
@@ -387,10 +450,10 @@ export function neonAccessStore(env: Env): AccessStore {
       const accepted = (await sql.query(
         `UPDATE invite SET accepted_at = now(), accepted_user_id = $2
          WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL
-         RETURNING id, job_title, employee_type, created_at`,
+         RETURNING id, email, name, invited_by, job_title, employee_type, created_at`,
         [email, userId],
       )) as Row[];
-      if (!accepted.length) return;
+      if (!accepted.length) return [];
       await sql.query(
         `UPDATE "user" u SET
            job_title = COALESCE(
@@ -408,14 +471,28 @@ export function neonAccessStore(env: Env): AccessStore {
       const ph = ids.map((_, i) => `$${i + 1}`).join(", ");
       const roleRows = (
         ids.length
-          ? ((await sql.query(`SELECT role_id FROM invite_role WHERE invite_id IN (${ph})`, ids)) as Row[])
+          ? ((await sql.query(`SELECT invite_id, role_id FROM invite_role WHERE invite_id IN (${ph})`, ids)) as Row[])
           : []
       );
-      const roleIds = [...new Set(roleRows.map((r) => r.role_id as string))];
-      if (roleIds.length) {
-        const current = await this.getUserRoleIds(userId);
-        await this.setUserRoleIds(userId, [...new Set([...current, ...roleIds])]);
+      const rolesByInvite = new Map<string, string[]>();
+      for (const row of roleRows) {
+        const inviteId = row.invite_id as string;
+        const list = rolesByInvite.get(inviteId) ?? [];
+        list.push(row.role_id as string);
+        rolesByInvite.set(inviteId, list);
       }
+      const allRoleIds = [...new Set(roleRows.map((r) => r.role_id as string))];
+      if (allRoleIds.length) {
+        const current = await this.getUserRoleIds(userId);
+        await this.setUserRoleIds(userId, [...new Set([...current, ...allRoleIds])]);
+      }
+      return accepted.map((r) => ({
+        id: r.id as string,
+        email: r.email as string,
+        name: (r.name as string) ?? null,
+        invitedBy: (r.invited_by as string) ?? null,
+        roleIds: rolesByInvite.get(r.id as string) ?? [],
+      }));
     },
     async listInvites(limit = 200) {
       const rows = (await sql.query(`SELECT * FROM invite ORDER BY created_at DESC LIMIT $1`, [
@@ -424,6 +501,125 @@ export function neonAccessStore(env: Env): AccessStore {
       const invites = rows.map(toInvite);
       const roleMap = await this.getInvitesRoleIds(invites.map((i) => i.id));
       return invites.map((i) => ({ ...i, roleIds: roleMap.get(i.id) ?? [] }));
+    },
+    markInviteReminded: (id, when = new Date()) =>
+      one(
+        `UPDATE invite SET last_reminded_at = $2, sent_at = $2
+         WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL RETURNING *`,
+        [id, when.toISOString()],
+      ),
+    async getOnboardingSettings() {
+      const rows = (await sql.query(`SELECT * FROM onboarding_settings WHERE id = 'default'`, [])) as Row[];
+      if (!rows[0]) {
+        await sql.query(`INSERT INTO onboarding_settings (id) VALUES ('default') ON CONFLICT DO NOTHING`, []);
+        return {
+          ...DEFAULT_ONBOARDING_SETTINGS,
+          resourceLinks: [...DEFAULT_ONBOARDING_SETTINGS.resourceLinks],
+        };
+      }
+      return toOnboardingSettings(rows[0]);
+    },
+    async updateOnboardingSettings(patch, updatedBy) {
+      const current = await this.getOnboardingSettings();
+      const next: OnboardingSettings = {
+        ...current,
+        ...patch,
+        resourceLinks: patch.resourceLinks ? [...patch.resourceLinks] : current.resourceLinks,
+        updatedAt: new Date(),
+        updatedBy,
+      };
+      await sql.query(
+        `INSERT INTO onboarding_settings (
+           id, welcome_email, checklist, apps_directory, admin_notification,
+           invite_reminders, invite_expiry, invite_expiry_days, resource_links,
+           reminders_last_sweep_at, updated_at, updated_by
+         ) VALUES (
+           'default', $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, now(), $10
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           welcome_email = EXCLUDED.welcome_email,
+           checklist = EXCLUDED.checklist,
+           apps_directory = EXCLUDED.apps_directory,
+           admin_notification = EXCLUDED.admin_notification,
+           invite_reminders = EXCLUDED.invite_reminders,
+           invite_expiry = EXCLUDED.invite_expiry,
+           invite_expiry_days = EXCLUDED.invite_expiry_days,
+           resource_links = EXCLUDED.resource_links,
+           updated_at = now(),
+           updated_by = EXCLUDED.updated_by`,
+        [
+          next.welcomeEmail,
+          next.checklist,
+          next.appsDirectory,
+          next.adminNotification,
+          next.inviteReminders,
+          next.inviteExpiry,
+          next.inviteExpiryDays,
+          JSON.stringify(next.resourceLinks as ResourceLink[]),
+          current.remindersLastSweepAt?.toISOString() ?? null,
+          updatedBy,
+        ],
+      );
+      return this.getOnboardingSettings();
+    },
+    async markReminderSweep(when = new Date()) {
+      await sql.query(
+        `INSERT INTO onboarding_settings (id, reminders_last_sweep_at, updated_at)
+         VALUES ('default', $1, now())
+         ON CONFLICT (id) DO UPDATE SET reminders_last_sweep_at = EXCLUDED.reminders_last_sweep_at`,
+        [when.toISOString()],
+      );
+    },
+    async getOnboardingProgress(userId) {
+      const rows = (await sql.query(`SELECT * FROM onboarding_progress WHERE user_id = $1`, [
+        userId,
+      ])) as Row[];
+      return toProgress(userId, rows[0]);
+    },
+    async setOnboardingProgress(userId, patch) {
+      const current = await this.getOnboardingProgress(userId);
+      const next = {
+        profileDone: patch.profileDone ?? current.profileDone,
+        securityDone: patch.securityDone ?? current.securityDone,
+        appsDone: patch.appsDone ?? current.appsDone,
+        dismissedAt:
+          patch.dismissedAt !== undefined ? patch.dismissedAt : current.dismissedAt,
+      };
+      await sql.query(
+        `INSERT INTO onboarding_progress (
+           user_id, profile_done, security_done, apps_done, dismissed_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, now())
+         ON CONFLICT (user_id) DO UPDATE SET
+           profile_done = EXCLUDED.profile_done,
+           security_done = EXCLUDED.security_done,
+           apps_done = EXCLUDED.apps_done,
+           dismissed_at = EXCLUDED.dismissed_at,
+           updated_at = now()`,
+        [
+          userId,
+          next.profileDone,
+          next.securityDone,
+          next.appsDone,
+          next.dismissedAt?.toISOString() ?? null,
+        ],
+      );
+      return this.getOnboardingProgress(userId);
+    },
+    async listAdminEmails() {
+      const rows = (await sql.query(
+        `SELECT DISTINCT lower(u.email) AS email
+         FROM "user" u
+         WHERE coalesce(u.banned, false) = false
+           AND (
+             u.role = 'admin'
+             OR EXISTS (
+               SELECT 1 FROM user_role ur WHERE ur.user_id = u.id AND ur.role_id = 'admin'
+             )
+           )
+         ORDER BY 1`,
+        [],
+      )) as Row[];
+      return rows.map((r) => r.email as string).filter(Boolean);
     },
     async listDomains() {
       const rows = (await sql.query(
@@ -877,6 +1073,11 @@ export function memoryAccessStore() {
   const inviteRoles = new Map<string, string[]>();
   const overrides = new Map<string, { id: string; permission: string; effect: "grant" | "deny"; reason: string | null }[]>();
   const userMeta = new Map<string, { email: string; legacyAdmin: boolean; banned?: boolean }>();
+  let onboardingSettings: OnboardingSettings = {
+    ...DEFAULT_ONBOARDING_SETTINGS,
+    resourceLinks: [...DEFAULT_ONBOARDING_SETTINGS.resourceLinks],
+  };
+  const progress = new Map<string, OnboardingProgress>();
   const pending = (i: Invite) => inviteStatus(i) === "pending";
   const store: AccessStore & {
     invites: typeof invites;
@@ -907,6 +1108,7 @@ export function memoryAccessStore() {
         expiresAt: i.expiresAt,
         acceptedAt: null,
         revokedAt: null,
+        lastRemindedAt: null,
         roleIds: i.roleIds ?? [],
       };
       invites.push(invite);
@@ -937,12 +1139,21 @@ export function memoryAccessStore() {
     async acceptInvites(email, userId) {
       let applied: StaffProfile | null = null;
       const roleIds: string[] = [];
+      const accepted: AcceptedInviteSummary[] = [];
       for (const i of invites)
         if (i.email === email && !i.acceptedAt && !i.revokedAt) {
           i.acceptedAt = new Date();
           i.acceptedUserId = userId;
           if (i.jobTitle || i.employeeType) applied = { jobTitle: i.jobTitle, employeeType: i.employeeType };
-          for (const r of inviteRoles.get(i.id) ?? i.roleIds ?? []) if (!roleIds.includes(r)) roleIds.push(r);
+          const ids = inviteRoles.get(i.id) ?? i.roleIds ?? [];
+          for (const r of ids) if (!roleIds.includes(r)) roleIds.push(r);
+          accepted.push({
+            id: i.id,
+            email: i.email,
+            name: i.name,
+            invitedBy: i.invitedBy,
+            roleIds: [...ids],
+          });
         }
       if (applied) {
         const prev = staff.get(userId) ?? { jobTitle: null, employeeType: null };
@@ -955,9 +1166,72 @@ export function memoryAccessStore() {
         const current = userRoles.get(userId) ?? [];
         userRoles.set(userId, [...new Set([...current, ...roleIds])]);
       }
+      return accepted;
     },
     async listInvites() {
       return [...invites].reverse().map((i) => ({ ...i, roleIds: inviteRoles.get(i.id) ?? i.roleIds ?? [] }));
+    },
+    async markInviteReminded(id, when = new Date()) {
+      const i = invites.find((x) => x.id === id && !x.acceptedAt && !x.revokedAt);
+      if (!i) return null;
+      i.lastRemindedAt = when;
+      i.sentAt = when;
+      return { ...i };
+    },
+    async getOnboardingSettings() {
+      return {
+        ...onboardingSettings,
+        resourceLinks: [...onboardingSettings.resourceLinks],
+      };
+    },
+    async updateOnboardingSettings(patch, updatedBy) {
+      onboardingSettings = {
+        ...onboardingSettings,
+        ...patch,
+        resourceLinks: patch.resourceLinks
+          ? [...patch.resourceLinks]
+          : [...onboardingSettings.resourceLinks],
+        updatedAt: new Date(),
+        updatedBy,
+      };
+      return this.getOnboardingSettings();
+    },
+    async markReminderSweep(when = new Date()) {
+      onboardingSettings = { ...onboardingSettings, remindersLastSweepAt: when };
+    },
+    async getOnboardingProgress(userId) {
+      return (
+        progress.get(userId) ?? {
+          userId,
+          profileDone: false,
+          securityDone: false,
+          appsDone: false,
+          dismissedAt: null,
+          updatedAt: new Date(0),
+        }
+      );
+    },
+    async setOnboardingProgress(userId, patch) {
+      const current = await this.getOnboardingProgress(userId);
+      const next: OnboardingProgress = {
+        userId,
+        profileDone: patch.profileDone ?? current.profileDone,
+        securityDone: patch.securityDone ?? current.securityDone,
+        appsDone: patch.appsDone ?? current.appsDone,
+        dismissedAt: patch.dismissedAt !== undefined ? patch.dismissedAt : current.dismissedAt,
+        updatedAt: new Date(),
+      };
+      progress.set(userId, next);
+      return { ...next };
+    },
+    async listAdminEmails() {
+      const out: string[] = [];
+      for (const [id, meta] of userMeta) {
+        if (meta.banned) continue;
+        const rolesFor = userRoles.get(id) ?? [];
+        if (meta.legacyAdmin || rolesFor.includes("admin")) out.push(normalizeEmail(meta.email));
+      }
+      return [...new Set(out)].sort();
     },
     async listDomains() {
       return [...domains.values()];

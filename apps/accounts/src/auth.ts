@@ -15,6 +15,7 @@ import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { legacyMigrationHook } from "./migration";
 import { emailEnabled, sendAndLogMail } from "./email";
+import { afterInvitedSignup, maybeSendInviteReminders } from "./onboarding-flow";
 import { hashClientSecret } from "./oidc";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
@@ -185,7 +186,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               : { data: user };
           },
           after: async (user, ctx) => {
-            await access.acceptInvites(normalizeEmail(user.email), user.id);
+            const accepted = await access.acceptInvites(normalizeEmail(user.email), user.id);
             await access.audit({
               actorId: user.id,
               actorEmail: user.email,
@@ -193,6 +194,14 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               target: user.id,
               detail: { via: ctx?.path ?? "unknown" },
             });
+            if (accepted.length) {
+              void afterInvitedSignup(env, access, fetchImpl, {
+                userId: user.id,
+                email: user.email,
+                name: user.name ?? null,
+                acceptedInviteIds: accepted.map((a) => a.id),
+              });
+            }
             if (analytics) {
               const method = authMethodFromPath(ctx?.path) ?? "password";
               await recordFirstParty(analytics, "sign_up", { method });
@@ -203,9 +212,13 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       session: {
         create: {
           after: async (_session, ctx) => {
+            const path = ctx?.path ?? "";
+            // Opportunistic invite reminders on sign-in (not on the sign-up session).
+            if (!path.includes("sign-up")) {
+              void maybeSendInviteReminders(env, access, fetchImpl);
+            }
             if (!analytics) return;
             // Sign-up also creates a session; skip so we do not double-count as login.
-            const path = ctx?.path ?? "";
             if (path.includes("sign-up")) return;
             const method = authMethodFromPath(path);
             if (!method) return;

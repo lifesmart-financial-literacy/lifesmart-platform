@@ -5,7 +5,14 @@ import type { Env } from "./env";
 // Only on when RESEND_API_KEY is set; without it the flows stay off and nothing changes.
 // Every successful send is written to email_log when an AccessStore is provided.
 
-export type EmailTemplate = "invite" | "verification" | "password_reset" | "other";
+export type EmailTemplate =
+  | "invite"
+  | "invite_reminder"
+  | "invite_accepted_admin"
+  | "welcome"
+  | "verification"
+  | "password_reset"
+  | "other";
 
 export interface Mail {
   to: string;
@@ -14,6 +21,15 @@ export interface Mail {
   body: string;
   action: { label: string; url: string };
   template?: EmailTemplate;
+}
+
+/** Pre-rendered HTML + text (welcome email and other richer templates). */
+export interface RenderedMail {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  template: EmailTemplate;
 }
 
 export interface SendMailResult {
@@ -30,7 +46,10 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 export function templateFromSubject(subject: string): EmailTemplate {
   const s = subject.toLowerCase();
-  if (s.includes("invited")) return "invite";
+  if (s.includes("welcome")) return "welcome";
+  if (s.includes("reminder") && s.includes("invite")) return "invite_reminder";
+  if (s.includes("accepted") && s.includes("invite")) return "invite_accepted_admin";
+  if (s.includes("invited") || s.includes("invite")) return "invite";
   if (s.includes("confirm")) return "verification";
   if (s.includes("reset")) return "password_reset";
   return "other";
@@ -55,10 +74,12 @@ export function renderMail(mail: Mail): { html: string; text: string } {
   return { html, text };
 }
 
-export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): Promise<SendMailResult> {
-  const { html, text } = renderMail(mail);
+async function postResend(
+  env: Env,
+  payload: { to: string; subject: string; html: string; text: string; template: EmailTemplate },
+  fetchImpl: typeof fetch,
+): Promise<SendMailResult> {
   const from = env.EMAIL_FROM?.trim() || "LifeSmart <accounts@lifesmartfinance.com>";
-  const template = mail.template ?? templateFromSubject(mail.subject);
   const res = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -67,10 +88,10 @@ export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): P
     },
     body: JSON.stringify({
       from,
-      to: [mail.to],
-      subject: mail.subject,
-      html,
-      text,
+      to: [payload.to],
+      subject: payload.subject,
+      html: payload.html,
+      text: payload.text,
     }),
   });
   if (!res.ok) throw new Error(`email send failed (${res.status})`);
@@ -81,7 +102,54 @@ export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): P
   } catch {
     id = null;
   }
-  return { id, from, template };
+  return { id, from, template: payload.template };
+}
+
+export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): Promise<SendMailResult> {
+  const { html, text } = renderMail(mail);
+  const template = mail.template ?? templateFromSubject(mail.subject);
+  return postResend(env, { to: mail.to, subject: mail.subject, html, text, template }, fetchImpl);
+}
+
+export async function sendRenderedMail(
+  env: Env,
+  mail: RenderedMail,
+  fetchImpl: typeof fetch,
+): Promise<SendMailResult> {
+  return postResend(
+    env,
+    {
+      to: mail.to,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      template: mail.template,
+    },
+    fetchImpl,
+  );
+}
+
+async function logSend(
+  access: AccessStore | undefined,
+  mail: { to: string; subject: string },
+  result: SendMailResult,
+  meta?: Record<string, unknown> | null,
+) {
+  if (!access) return;
+  const row: EmailLogInput = {
+    toEmail: mail.to,
+    fromEmail: result.from,
+    subject: mail.subject,
+    template: result.template,
+    resendId: result.id,
+    status: "sent",
+    meta: meta ?? null,
+  };
+  try {
+    await access.recordEmail(row);
+  } catch {
+    // Logging must not break sign-up, reset or invites.
+  }
 }
 
 /** Send, then record a row in email_log. A log failure never fails the send. */
@@ -93,22 +161,19 @@ export async function sendAndLogMail(
   meta?: Record<string, unknown> | null,
 ): Promise<SendMailResult> {
   const result = await sendMail(env, mail, fetchImpl);
-  if (access) {
-    const row: EmailLogInput = {
-      toEmail: mail.to,
-      fromEmail: result.from,
-      subject: mail.subject,
-      template: result.template,
-      resendId: result.id,
-      status: "sent",
-      meta: meta ?? null,
-    };
-    try {
-      await access.recordEmail(row);
-    } catch {
-      // Logging must not break sign-up, reset or invites.
-    }
-  }
+  await logSend(access, mail, result, meta);
+  return result;
+}
+
+export async function sendAndLogRenderedMail(
+  env: Env,
+  mail: RenderedMail,
+  fetchImpl: typeof fetch,
+  access?: AccessStore,
+  meta?: Record<string, unknown> | null,
+): Promise<SendMailResult> {
+  const result = await sendRenderedMail(env, mail, fetchImpl);
+  await logSend(access, mail, result, meta);
   return result;
 }
 

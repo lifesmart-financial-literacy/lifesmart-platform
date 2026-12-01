@@ -287,10 +287,34 @@ body.admin .panel-hint{margin:0 0 8px}
   body.admin #email-rows,body.admin #audit-rows,body.admin #user-rows,body.admin #invite-rows{display:flex;flex-direction:column}
   .item-chips{max-width:none}
 }
+/* Onboarding checklist + apps directory (account) and admin toggles */
+.onboarding-card{animation:ls-page-enter var(--duration-base) var(--ease-out) both}
+.checklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.checklist li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.checklist li.is-done{opacity:.72}
+.checklist .check-mark{flex:0 0 22px;width:22px;height:22px;border-radius:999px;border:2px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:800;margin-top:1px}
+.checklist li.is-done .check-mark{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+.checklist .check-body{flex:1;min-width:0}
+.checklist .check-title{font:700 .9rem var(--ui);margin:0 0 2px}
+.checklist .check-meta{margin:0;color:var(--muted);font-size:.78rem}
+.checklist .check-actions{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
+.checklist .check-actions .btn{width:auto;margin:0;min-height:36px;padding:6px 12px}
+.app-dir-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.app-dir-list a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:inherit;background:var(--bg);transition:transform var(--duration-fast) var(--ease-out)}
+.app-dir-list a:hover{transform:translateY(-2px)}
+.app-dir-list a:active{transform:scale(.98)}
+.app-dir-list .app-name{font:700 .92rem var(--ui);color:var(--link)}
+.app-dir-list .app-blurb{margin:2px 0 0;color:var(--muted);font-size:.8rem}
+.resource-links{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.resource-links a{display:inline-block;margin:0 10px 6px 0;color:var(--link);font-weight:700;font-size:.85rem}
+.onboarding-form .check{margin:0 0 6px}
+.onboarding-form textarea{min-height:96px;resize:vertical}
+#ob-expiry-days-wrap{max-width:220px}
+
 @media (prefers-reduced-motion:reduce){
   :root{--duration-fast:0ms;--duration-base:0ms}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important}
-  .btn:hover,.btn:active,.item-card:hover,.item-card:active{transform:none}
+  .btn:hover,.btn:active,.item-card:hover,.item-card:active,.app-dir-list a:hover,.app-dir-list a:active{transform:none}
 }
 `;

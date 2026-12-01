@@ -140,4 +140,10 @@ describe("helpers", () => {
     });
     expect(staff).not.toContain("analytics.view");
   });
+
+  it("keeps onboarding.manage Admin-only (not Leadership)", () => {
+    expect(SYSTEM_ROLES.admin.permissions).toContain("accounts.onboarding.manage");
+    expect(SYSTEM_ROLES.leadership.permissions).not.toContain("accounts.onboarding.manage");
+    expect(SYSTEM_ROLES.staff.permissions).not.toContain("accounts.onboarding.manage");
+  });
 });
