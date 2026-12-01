@@ -109,6 +109,7 @@ function writeTempKey(plaintext) {
 function run(cmd, cmdArgs, opts = {}) {
   const res = spawnSync(cmd, cmdArgs, {
     stdio: opts.stdio ?? "inherit",
+    shell: process.platform === "win32",
     env: opts.env ?? process.env,
     input: opts.input,
     encoding: opts.encoding,

@@ -60,6 +60,7 @@ function runWrangler(args, { dryRun }) {
   if (dryRun) return { id: null, stdout: "" };
   const res = spawnSync("npx", ["wrangler", ...args], {
     encoding: "utf8",
+    shell: process.platform === "win32",
     stdio: ["ignore", "pipe", "pipe"],
   });
   const stdout = `${res.stdout || ""}${res.stderr || ""}`;

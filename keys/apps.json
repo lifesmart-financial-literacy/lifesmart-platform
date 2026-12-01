@@ -68,7 +68,8 @@
       "baseUrl": "https://networthtool.lifesmartfinance.com",
       "analyticsPath": "/api/analytics/v1",
       "platform": "cloudflare-worker",
-      "workerName": "networth-api",
+      "workerName": "networth-tool-api-production",
+      "stagingWorkerName": "networth-tool-api-staging",
       "note": "Confirm worker name in the networth-tool repo before a live push.",
       "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
     },
@@ -117,7 +118,8 @@
       "baseUrl": "https://lifesmartfinance.com",
       "analyticsPath": "/api/analytics/v1",
       "platform": "cloudflare-worker",
-      "workerName": "lifesmart-marketing",
+      "workerName": "lifesmart-marketing-site",
+      "stagingWorkerName": "lifesmart-marketing-site-staging",
       "note": "Confirm OpenNext Worker name in Marketing-Site before a live push.",
       "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
     }
