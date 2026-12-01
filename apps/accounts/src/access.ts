@@ -3,6 +3,7 @@ import type { EmailTemplate } from "./email";
 import type { Env } from "./env";
 import type { EmployeeType, StaffProfile } from "./staff";
 import { parseEmployeeType } from "./staff";
+import { PERMISSION_KEYS, SYSTEM_ROLE_IDS, SYSTEM_ROLES } from "../../../packages/permissions/src/index";
 
 // Who may create a LifeSmart account, invitations, allowed domains and the admin audit log.
 // Enforced inside Better Auth (databaseHooks.user.create.before in auth.ts), so every way of
@@ -23,6 +24,7 @@ export interface Invite {
   id: string;
   email: string;
   name: string | null;
+  roleIds?: string[];
   invitedBy: string | null;
   jobTitle: string | null;
   employeeType: EmployeeType | null;
@@ -100,6 +102,7 @@ export interface AccessStore {
     expiresAt: Date;
     jobTitle?: string | null;
     employeeType?: EmployeeType | null;
+    roleIds?: string[];
   }): Promise<Invite>;
   /** New link (token) and expiry for a pending/expired invite. */
   refreshInvite(id: string, tokenHash: string, expiresAt: Date): Promise<Invite | null>;
@@ -130,6 +133,23 @@ export interface AccessStore {
   getStaffProfile(userId: string): Promise<StaffProfile>;
   getStaffProfiles(userIds: string[]): Promise<Map<string, StaffProfile>>;
   setStaffProfile(userId: string, profile: StaffProfile): Promise<void>;
+  ensureSystemRoles(): Promise<void>;
+  listRoles(): Promise<import("./rbac").RoleRecord[]>;
+  getRole(id: string): Promise<import("./rbac").RoleRecord | null>;
+  createRole(input: { name: string; description: string | null; permissions: string[] }): Promise<import("./rbac").RoleRecord | import("./rbac").RbacError>;
+  updateRole(id: string, input: { name?: string; description?: string | null; permissions?: string[] }): Promise<import("./rbac").RoleRecord | import("./rbac").RbacError | null>;
+  deleteRole(id: string): Promise<import("./rbac").RbacError | true>;
+  getUserRoleIds(userId: string): Promise<string[]>;
+  getUsersRoleIds(userIds: string[]): Promise<Map<string, string[]>>;
+  setUserRoleIds(userId: string, roleIds: string[]): Promise<void>;
+  getInviteRoleIds(inviteId: string): Promise<string[]>;
+  getInvitesRoleIds(inviteIds: string[]): Promise<Map<string, string[]>>;
+  setInviteRoleIds(inviteId: string, roleIds: string[]): Promise<void>;
+  listOverrides(userId: string): Promise<(import("../../../packages/permissions/src/index").PermissionOverride & { id: string })[]>;
+  setOverride(userId: string, input: { permission: string; effect: "grant" | "deny"; reason: string | null }): Promise<void>;
+  deleteOverride(userId: string, permission: string): Promise<boolean>;
+  effectivePermissions(userId: string, opts?: { email?: string | null; legacyAdmin?: boolean }): Promise<import("./rbac").EffectivePermissions>;
+  countAdmins(): Promise<number>;
 }
 
 export function normalizeEmail(email: string): string {
@@ -267,6 +287,37 @@ function toEmailLog(r: Row): EmailLog {
   };
 }
 
+
+async function loadRoles(sql: { query: (q: string, params?: unknown[]) => Promise<unknown> }, id?: string) {
+  const roles = (
+    id
+      ? await sql.query(`SELECT * FROM role WHERE id = $1`, [id])
+      : await sql.query(`SELECT * FROM role ORDER BY is_system DESC, name`)
+  ) as Row[];
+  if (!roles.length) return [];
+  const ids = roles.map((r) => r.id as string);
+  const ph = ids.map((_, i) => `$${i + 1}`).join(", ");
+  const perms = (await sql.query(
+    `SELECT role_id, permission FROM role_permission WHERE role_id IN (${ph})`,
+    ids,
+  )) as Row[];
+  const byRole = new Map<string, string[]>();
+  for (const p of perms) {
+    const list = byRole.get(p.role_id as string) ?? [];
+    list.push(p.permission as string);
+    byRole.set(p.role_id as string, list);
+  }
+  return roles.map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    description: (r.description as string) ?? null,
+    isSystem: Boolean(r.is_system),
+    permissions: byRole.get(r.id as string) ?? [],
+    createdAt: new Date(r.created_at as string),
+    updatedAt: new Date((r.updated_at as string) ?? (r.created_at as string)),
+  }));
+}
+
 export function neonAccessStore(env: Env): AccessStore {
   const sql = neon(env.DATABASE_URL);
   const one = async (q: string, p: unknown[]) => {
@@ -280,11 +331,12 @@ export function neonAccessStore(env: Env): AccessStore {
         `UPDATE invite SET revoked_at = now() WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL`,
         [i.email],
       );
-      return (await one(
+      const id = crypto.randomUUID();
+      const invite = (await one(
         `INSERT INTO invite (id, email, name, token_hash, invited_by, expires_at, job_title, employee_type)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
         [
-          crypto.randomUUID(),
+          id,
           i.email,
           i.name,
           i.tokenHash,
@@ -294,6 +346,8 @@ export function neonAccessStore(env: Env): AccessStore {
           i.employeeType ?? null,
         ],
       ))!;
+      if (i.roleIds?.length) await this.setInviteRoleIds(id, i.roleIds);
+      return { ...invite, roleIds: i.roleIds ?? [] };
     },
     refreshInvite: (id, tokenHash, expiresAt) =>
       one(
@@ -315,30 +369,46 @@ export function neonAccessStore(env: Env): AccessStore {
         [email],
       ),
     async acceptInvites(email, userId) {
+      const accepted = (await sql.query(
+        `UPDATE invite SET accepted_at = now(), accepted_user_id = $2
+         WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL
+         RETURNING id, job_title, employee_type, created_at`,
+        [email, userId],
+      )) as Row[];
+      if (!accepted.length) return;
       await sql.query(
-        `WITH accepted AS (
-           UPDATE invite SET accepted_at = now(), accepted_user_id = $2
-           WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL
-           RETURNING job_title, employee_type, created_at
-         )
-         UPDATE "user" u SET
+        `UPDATE "user" u SET
            job_title = COALESCE(
-             (SELECT job_title FROM accepted WHERE job_title IS NOT NULL ORDER BY created_at DESC LIMIT 1),
+             (SELECT job_title FROM invite WHERE accepted_user_id = $1 AND job_title IS NOT NULL ORDER BY created_at DESC LIMIT 1),
              u.job_title
            ),
            employee_type = COALESCE(
-             (SELECT employee_type FROM accepted WHERE employee_type IS NOT NULL ORDER BY created_at DESC LIMIT 1),
+             (SELECT employee_type FROM invite WHERE accepted_user_id = $1 AND employee_type IS NOT NULL ORDER BY created_at DESC LIMIT 1),
              u.employee_type
            )
-         WHERE u.id = $2`,
-        [email, userId],
+         WHERE u.id = $1`,
+        [userId],
       );
+      const ids = accepted.map((r) => r.id as string);
+      const ph = ids.map((_, i) => `$${i + 1}`).join(", ");
+      const roleRows = (
+        ids.length
+          ? ((await sql.query(`SELECT role_id FROM invite_role WHERE invite_id IN (${ph})`, ids)) as Row[])
+          : []
+      );
+      const roleIds = [...new Set(roleRows.map((r) => r.role_id as string))];
+      if (roleIds.length) {
+        const current = await this.getUserRoleIds(userId);
+        await this.setUserRoleIds(userId, [...new Set([...current, ...roleIds])]);
+      }
     },
     async listInvites(limit = 200) {
       const rows = (await sql.query(`SELECT * FROM invite ORDER BY created_at DESC LIMIT $1`, [
         limit,
       ])) as Row[];
-      return rows.map(toInvite);
+      const invites = rows.map(toInvite);
+      const roleMap = await this.getInvitesRoleIds(invites.map((i) => i.id));
+      return invites.map((i) => ({ ...i, roleIds: roleMap.get(i.id) ?? [] }));
     },
     async listDomains() {
       const rows = (await sql.query(
@@ -497,6 +567,7 @@ export function neonAccessStore(env: Env): AccessStore {
       }
       return out;
     },
+
     async setStaffProfile(userId, profile) {
       await sql.query(`UPDATE "user" SET job_title = $2, employee_type = $3 WHERE id = $1`, [
         userId,
@@ -504,8 +575,225 @@ export function neonAccessStore(env: Env): AccessStore {
         profile.employeeType,
       ]);
     },
+    async ensureSystemRoles() {
+      const { SYSTEM_ROLE_IDS, SYSTEM_ROLES, PERMISSION_KEYS } = await import("../../../packages/permissions/src/index");
+      for (const id of SYSTEM_ROLE_IDS) {
+        const def = SYSTEM_ROLES[id];
+        const existing = (await sql.query(`SELECT id FROM role WHERE id = $1`, [id])) as Row[];
+        if (!existing[0]) {
+          await sql.query(
+            `INSERT INTO role (id, name, description, is_system) VALUES ($1, $2, $3, true)`,
+            [def.id, def.name, def.description],
+          );
+          for (const key of def.permissions) {
+            await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+              def.id,
+              key,
+            ]);
+          }
+        } else if (id === "admin") {
+          await sql.query(`DELETE FROM role_permission WHERE role_id = 'admin'`);
+          for (const key of PERMISSION_KEYS) {
+            await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ('admin', $1) ON CONFLICT DO NOTHING`, [
+              key,
+            ]);
+          }
+        }
+      }
+    },
+    async listRoles() {
+      await this.ensureSystemRoles();
+      return loadRoles(sql);
+    },
+    async getRole(id) {
+      const all = await loadRoles(sql, id);
+      return all[0] ?? null;
+    },
+    async createRole(input) {
+      const id = crypto.randomUUID();
+      try {
+        await sql.query(`INSERT INTO role (id, name, description, is_system) VALUES ($1, $2, $3, false)`, [
+          id,
+          input.name,
+          input.description,
+        ]);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes("role_name") || msg.includes("unique") || msg.includes("duplicate")) {
+          return { error: "A role with that name already exists." };
+        }
+        throw e;
+      }
+      for (const key of input.permissions) {
+        await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ($1, $2)`, [id, key]);
+      }
+      const created = (await loadRoles(sql, id))[0];
+      if (!created) return { error: "Role not found." };
+      return created;
+    },
+    async updateRole(id, input) {
+      const current = (await loadRoles(sql, id))[0];
+      if (!current) return null;
+      if (current.isSystem && current.id === "admin" && input.permissions) {
+        return { error: "The Admin role always has every permission." };
+      }
+      if (input.name && input.name !== current.name) {
+        try {
+          await sql.query(`UPDATE role SET name = $2, updated_at = now() WHERE id = $1`, [id, input.name]);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (msg.includes("unique") || msg.includes("duplicate")) return { error: "A role with that name already exists." };
+          throw e;
+        }
+      }
+      if (input.description !== undefined) {
+        await sql.query(`UPDATE role SET description = $2, updated_at = now() WHERE id = $1`, [id, input.description]);
+      }
+      if (input.permissions && current.id !== "admin") {
+        await sql.query(`DELETE FROM role_permission WHERE role_id = $1`, [id]);
+        for (const key of input.permissions) {
+          await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ($1, $2)`, [id, key]);
+        }
+        await sql.query(`UPDATE role SET updated_at = now() WHERE id = $1`, [id]);
+      }
+      const updated = (await loadRoles(sql, id))[0];
+      if (!updated) return { error: "Role not found." };
+      return updated;
+    },
+    async deleteRole(id) {
+      const current = (await loadRoles(sql, id))[0];
+      if (!current) return { error: "Role not found." };
+      if (current.isSystem) return { error: "Default roles can't be deleted." };
+      await sql.query(`DELETE FROM role WHERE id = $1`, [id]);
+      return true;
+    },
+    async getUserRoleIds(userId) {
+      const rows = (await sql.query(`SELECT role_id FROM user_role WHERE user_id = $1`, [userId])) as Row[];
+      return rows.map((r) => r.role_id as string);
+    },
+    async getUsersRoleIds(userIds) {
+      const out = new Map<string, string[]>();
+      for (const id of userIds) out.set(id, []);
+      if (!userIds.length) return out;
+      const ph = userIds.map((_, i) => `$${i + 1}`).join(", ");
+      const rows = (await sql.query(
+        `SELECT user_id, role_id FROM user_role WHERE user_id IN (${ph})`,
+        userIds,
+      )) as Row[];
+      for (const r of rows) {
+        const list = out.get(r.user_id as string) ?? [];
+        list.push(r.role_id as string);
+        out.set(r.user_id as string, list);
+      }
+      return out;
+    },
+    async setUserRoleIds(userId, roleIds) {
+      await sql.query(`DELETE FROM user_role WHERE user_id = $1`, [userId]);
+      for (const roleId of roleIds) {
+        await sql.query(`INSERT INTO user_role (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [userId, roleId]);
+      }
+      const isAdmin = roleIds.includes("admin");
+      await sql.query(`UPDATE "user" SET role = $2 WHERE id = $1`, [userId, isAdmin ? "admin" : "user"]);
+    },
+    async getInviteRoleIds(inviteId) {
+      const rows = (await sql.query(`SELECT role_id FROM invite_role WHERE invite_id = $1`, [inviteId])) as Row[];
+      return rows.map((r) => r.role_id as string);
+    },
+    async getInvitesRoleIds(inviteIds) {
+      const out = new Map<string, string[]>();
+      for (const id of inviteIds) out.set(id, []);
+      if (!inviteIds.length) return out;
+      const ph = inviteIds.map((_, i) => `$${i + 1}`).join(", ");
+      const rows = (await sql.query(
+        `SELECT invite_id, role_id FROM invite_role WHERE invite_id IN (${ph})`,
+        inviteIds,
+      )) as Row[];
+      for (const r of rows) {
+        const list = out.get(r.invite_id as string) ?? [];
+        list.push(r.role_id as string);
+        out.set(r.invite_id as string, list);
+      }
+      return out;
+    },
+    async setInviteRoleIds(inviteId, roleIds) {
+      await sql.query(`DELETE FROM invite_role WHERE invite_id = $1`, [inviteId]);
+      for (const roleId of roleIds) {
+        await sql.query(`INSERT INTO invite_role (invite_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+          inviteId,
+          roleId,
+        ]);
+      }
+    },
+    async listOverrides(userId) {
+      const rows = (await sql.query(
+        `SELECT id, permission, effect, reason FROM permission_override WHERE user_id = $1 ORDER BY permission`,
+        [userId],
+      )) as Row[];
+      return rows.map((r) => ({
+        id: r.id as string,
+        permission: r.permission as string,
+        effect: r.effect as "grant" | "deny",
+        reason: (r.reason as string) ?? null,
+      }));
+    },
+    async setOverride(userId, input) {
+      await sql.query(
+        `INSERT INTO permission_override (id, user_id, permission, effect, reason, updated_at)
+         VALUES ($1, $2, $3, $4, $5, now())
+         ON CONFLICT (user_id, permission) DO UPDATE SET effect = EXCLUDED.effect, reason = EXCLUDED.reason, updated_at = now()`,
+        [crypto.randomUUID(), userId, input.permission, input.effect, input.reason],
+      );
+    },
+    async deleteOverride(userId, permission) {
+      const rows = (await sql.query(
+        `DELETE FROM permission_override WHERE user_id = $1 AND permission = $2 RETURNING id`,
+        [userId, permission],
+      )) as Row[];
+      return Boolean(rows[0]);
+    },
+    async effectivePermissions(userId, opts) {
+      const { evaluateEffectivePermissions, isProtectedAdminEmail } = await import("../../../packages/permissions/src/index");
+      const meta = (await sql.query(`SELECT email, role FROM "user" WHERE id = $1`, [userId])) as Row[];
+      const email = opts?.email ?? (meta[0]?.email as string | undefined) ?? null;
+      const legacyAdmin = opts?.legacyAdmin ?? meta[0]?.role === "admin";
+      const protectedAdmin = isProtectedAdminEmail(email);
+      const roleIds = await this.getUserRoleIds(userId);
+      const roles = await loadRoles(sql);
+      const permissionsByRole: Record<string, string[]> = {};
+      for (const r of roles) permissionsByRole[r.id] = r.permissions;
+      const overrides = await this.listOverrides(userId);
+      const permissions = evaluateEffectivePermissions({
+        roleIds,
+        permissionsByRole,
+        overrides,
+        legacyAdmin,
+        protectedAdmin,
+      });
+      return {
+        roleIds,
+        roles: roles.filter((r) => roleIds.includes(r.id)).map((r) => ({ id: r.id, name: r.name })),
+        overrides,
+        permissions,
+        legacyAdmin,
+        protectedAdmin,
+      };
+    },
+    async countAdmins() {
+      const rows = (await sql.query(
+        `SELECT COUNT(*)::int AS n FROM (
+           SELECT u.id FROM "user" u
+           WHERE u.role = 'admin' AND COALESCE(u.banned, false) = false
+           UNION
+           SELECT ur.user_id FROM user_role ur
+           JOIN "user" u ON u.id = ur.user_id
+           WHERE ur.role_id = 'admin' AND COALESCE(u.banned, false) = false
+         ) t`,
+      )) as Row[];
+      return (rows[0]?.n as number) ?? 0;
+    },
   };
 }
+
 
 /** In-memory store for tests. */
 export function memoryAccessStore() {
@@ -515,6 +803,11 @@ export function memoryAccessStore() {
   const firebaseApps = new Map<string, LinkedApp[]>();
   const emails: EmailLog[] = [];
   const staff = new Map<string, StaffProfile>();
+  const roles = new Map<string, import("./rbac").RoleRecord>();
+  const userRoles = new Map<string, string[]>();
+  const inviteRoles = new Map<string, string[]>();
+  const overrides = new Map<string, { id: string; permission: string; effect: "grant" | "deny"; reason: string | null }[]>();
+  const userMeta = new Map<string, { email: string; legacyAdmin: boolean; banned?: boolean }>();
   const pending = (i: Invite) => inviteStatus(i) === "pending";
   const store: AccessStore & {
     invites: typeof invites;
@@ -522,12 +815,14 @@ export function memoryAccessStore() {
     firebaseApps: typeof firebaseApps;
     emails: typeof emails;
     staff: typeof staff;
+    userMeta: typeof userMeta;
   } = {
     invites,
     auditRows,
     firebaseApps,
     emails,
     staff,
+    userMeta,
     async createInvite(i) {
       for (const old of invites) if (old.email === i.email && pending(old)) old.revokedAt = new Date();
       const invite = {
@@ -543,9 +838,11 @@ export function memoryAccessStore() {
         expiresAt: i.expiresAt,
         acceptedAt: null,
         revokedAt: null,
+        roleIds: i.roleIds ?? [],
       };
       invites.push(invite);
-      return { ...invite };
+      if (i.roleIds?.length) inviteRoles.set(invite.id, [...i.roleIds]);
+      return { ...invite, roleIds: i.roleIds ?? [] };
     },
     async refreshInvite(id, tokenHash, expiresAt) {
       const i = invites.find((x) => x.id === id && !x.acceptedAt && !x.revokedAt);
@@ -570,11 +867,13 @@ export function memoryAccessStore() {
     },
     async acceptInvites(email, userId) {
       let applied: StaffProfile | null = null;
+      const roleIds: string[] = [];
       for (const i of invites)
         if (i.email === email && !i.acceptedAt && !i.revokedAt) {
           i.acceptedAt = new Date();
           i.acceptedUserId = userId;
           if (i.jobTitle || i.employeeType) applied = { jobTitle: i.jobTitle, employeeType: i.employeeType };
+          for (const r of inviteRoles.get(i.id) ?? i.roleIds ?? []) if (!roleIds.includes(r)) roleIds.push(r);
         }
       if (applied) {
         const prev = staff.get(userId) ?? { jobTitle: null, employeeType: null };
@@ -583,9 +882,13 @@ export function memoryAccessStore() {
           employeeType: applied.employeeType ?? prev.employeeType,
         });
       }
+      if (roleIds.length) {
+        const current = userRoles.get(userId) ?? [];
+        userRoles.set(userId, [...new Set([...current, ...roleIds])]);
+      }
     },
     async listInvites() {
-      return [...invites].reverse();
+      return [...invites].reverse().map((i) => ({ ...i, roleIds: inviteRoles.get(i.id) ?? i.roleIds ?? [] }));
     },
     async listDomains() {
       return [...domains.values()];
@@ -661,9 +964,180 @@ export function memoryAccessStore() {
       for (const id of userIds) out.set(id, staff.get(id) ?? { jobTitle: null, employeeType: null });
       return out;
     },
+
     async setStaffProfile(userId, profile) {
       staff.set(userId, { ...profile });
     },
+    async ensureSystemRoles() {
+      const now = new Date();
+      for (const id of SYSTEM_ROLE_IDS) {
+        const def = SYSTEM_ROLES[id];
+        if (!roles.has(id)) {
+          roles.set(id, {
+            id: def.id,
+            name: def.name,
+            description: def.description,
+            isSystem: true,
+            permissions: [...def.permissions],
+            createdAt: now,
+            updatedAt: now,
+          });
+        } else if (id === "admin") {
+          const row = roles.get(id)!;
+          row.permissions = [...PERMISSION_KEYS];
+          row.updatedAt = now;
+        }
+      }
+    },
+    async listRoles() {
+      await this.ensureSystemRoles();
+      return [...roles.values()].sort((a, b) => Number(b.isSystem) - Number(a.isSystem) || a.name.localeCompare(b.name));
+    },
+    async getRole(id) {
+      await this.ensureSystemRoles();
+      const row = roles.get(id);
+      return row ? { ...row, permissions: [...row.permissions] } : null;
+    },
+    async createRole(input) {
+      await this.ensureSystemRoles();
+      if ([...roles.values()].some((r) => r.name.toLowerCase() === input.name.toLowerCase())) {
+        return { error: "A role with that name already exists." };
+      }
+      const now = new Date();
+      const row = {
+        id: crypto.randomUUID(),
+        name: input.name,
+        description: input.description,
+        isSystem: false,
+        permissions: [...input.permissions],
+        createdAt: now,
+        updatedAt: now,
+      };
+      roles.set(row.id, row);
+      return { ...row, permissions: [...row.permissions] };
+    },
+    async updateRole(id, input) {
+      await this.ensureSystemRoles();
+      const current = roles.get(id);
+      if (!current) return null;
+      if (current.isSystem && current.id === "admin" && input.permissions) {
+        return { error: "The Admin role always has every permission." };
+      }
+      if (input.name && input.name !== current.name) {
+        if ([...roles.values()].some((r) => r.id !== id && r.name.toLowerCase() === input.name!.toLowerCase())) {
+          return { error: "A role with that name already exists." };
+        }
+        current.name = input.name;
+      }
+      if (input.description !== undefined) current.description = input.description;
+      if (input.permissions && current.id !== "admin") current.permissions = [...input.permissions];
+      current.updatedAt = new Date();
+      return { ...current, permissions: [...current.permissions] };
+    },
+    async deleteRole(id) {
+      await this.ensureSystemRoles();
+      const current = roles.get(id);
+      if (!current) return { error: "Role not found." };
+      if (current.isSystem) return { error: "Default roles can't be deleted." };
+      roles.delete(id);
+      for (const [uid, list] of userRoles) userRoles.set(uid, list.filter((r) => r !== id));
+      for (const [iid, list] of inviteRoles) inviteRoles.set(iid, list.filter((r) => r !== id));
+      return true;
+    },
+    async getUserRoleIds(userId) {
+      return [...(userRoles.get(userId) ?? [])];
+    },
+    async getUsersRoleIds(userIds) {
+      const out = new Map<string, string[]>();
+      for (const id of userIds) out.set(id, [...(userRoles.get(id) ?? [])]);
+      return out;
+    },
+    async setUserRoleIds(userId, roleIds) {
+      userRoles.set(userId, [...roleIds]);
+      const meta = userMeta.get(userId);
+      if (meta) userMeta.set(userId, { ...meta, legacyAdmin: roleIds.includes("admin") });
+    },
+    async getInviteRoleIds(inviteId) {
+      return [...(inviteRoles.get(inviteId) ?? [])];
+    },
+    async getInvitesRoleIds(inviteIds) {
+      const out = new Map<string, string[]>();
+      for (const id of inviteIds) out.set(id, [...(inviteRoles.get(id) ?? [])]);
+      return out;
+    },
+    async setInviteRoleIds(inviteId, roleIds) {
+      inviteRoles.set(inviteId, [...roleIds]);
+      const inv = invites.find((x) => x.id === inviteId);
+      if (inv) inv.roleIds = [...roleIds];
+    },
+    async listOverrides(userId) {
+      return [...(overrides.get(userId) ?? [])];
+    },
+    async setOverride(userId, input) {
+      const list = overrides.get(userId) ?? [];
+      const existing = list.find((o) => o.permission === input.permission);
+      if (existing) {
+        existing.effect = input.effect;
+        existing.reason = input.reason;
+      } else {
+        list.push({ id: crypto.randomUUID(), permission: input.permission, effect: input.effect, reason: input.reason });
+        overrides.set(userId, list);
+      }
+    },
+    async deleteOverride(userId, permission) {
+      const list = overrides.get(userId) ?? [];
+      const next = list.filter((o) => o.permission !== permission);
+      overrides.set(userId, next);
+      return next.length !== list.length;
+    },
+    async effectivePermissions(userId, opts) {
+      const { evaluateEffectivePermissions, isProtectedAdminEmail } = await import("../../../packages/permissions/src/index");
+      await this.ensureSystemRoles();
+      const meta = userMeta.get(userId);
+      const email = opts?.email ?? meta?.email ?? null;
+      const legacyAdmin = opts?.legacyAdmin ?? meta?.legacyAdmin ?? false;
+      const protectedAdmin = isProtectedAdminEmail(email);
+      const roleIds = await this.getUserRoleIds(userId);
+      const permissionsByRole: Record<string, string[]> = {};
+      for (const r of roles.values()) permissionsByRole[r.id] = r.permissions;
+      const ov = await this.listOverrides(userId);
+      const permissions = evaluateEffectivePermissions({
+        roleIds,
+        permissionsByRole,
+        overrides: ov,
+        legacyAdmin,
+        protectedAdmin,
+      });
+      return {
+        roleIds,
+        roles: [...roles.values()].filter((r) => roleIds.includes(r.id)).map((r) => ({ id: r.id, name: r.name })),
+        overrides: ov,
+        permissions,
+        legacyAdmin,
+        protectedAdmin,
+      };
+    },
+    async countAdmins() {
+      const ids = new Set<string>();
+      for (const [id, list] of userRoles) if (list.includes("admin")) ids.add(id);
+      for (const [id, meta] of userMeta) if (meta.legacyAdmin && !meta.banned) ids.add(id);
+      return ids.size;
+    },
   };
+  const now = new Date();
+  for (const id of SYSTEM_ROLE_IDS) {
+    const def = SYSTEM_ROLES[id];
+    if (!roles.has(id)) {
+      roles.set(id, {
+        id: def.id,
+        name: def.name,
+        description: def.description,
+        isSystem: true,
+        permissions: id === "admin" ? [...PERMISSION_KEYS] : [...def.permissions],
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
   return store;
 }

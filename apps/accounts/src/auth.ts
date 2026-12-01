@@ -71,11 +71,14 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       "This LifeSmart account has been disabled. Contact LifeSmart if you think this is a mistake.",
   });
   const mail = emailEnabled(env);
-  const staffClaims = async (userId: string) => {
+  const profileClaims = async (userId: string, email?: string, legacyAdmin?: boolean) => {
     const profile = await access.getStaffProfile(userId);
+    const effective = await access.effectivePermissions(userId, { email, legacyAdmin });
     return {
       ...(profile.jobTitle ? { job_title: profile.jobTitle } : {}),
       ...(profile.employeeType ? { employee_type: profile.employeeType } : {}),
+      permissions: effective.permissions,
+      roles: effective.roles.map((r) => r.id),
     };
   };
 
@@ -219,7 +222,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             oauthProvider({
               loginPage: "/sign-in",
               consentPage: "/consent",
-              scopes: ["openid", "profile", "email", "offline_access"],
+              scopes: ["openid", "profile", "email", "offline_access", "permissions"],
               storeClientSecret: { hash: hashClientSecret },
               allowDynamicClientRegistration: false,
               // Standard claims in the ID token too, so clients that read only the ID token
@@ -229,11 +232,15 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                   ? { email: user.email, email_verified: user.emailVerified }
                   : {}),
                 ...(scopes.includes("profile")
-                  ? { name: user.name, picture: user.image ?? undefined, ...(await staffClaims(user.id)) }
-                  : {}),
+                  ? { name: user.name, picture: user.image ?? undefined, ...(await profileClaims(user.id, user.email, (user as { role?: string }).role === "admin")) }
+                  : scopes.includes("permissions")
+                    ? { permissions: (await profileClaims(user.id, user.email, (user as { role?: string }).role === "admin")).permissions }
+                    : {}),
               }),
               customUserInfoClaims: async ({ user, scopes }) => ({
-                ...(scopes.includes("profile") ? await staffClaims(user.id) : {}),
+                ...(scopes.includes("profile") || scopes.includes("permissions")
+                  ? await profileClaims(user.id, user.email, (user as { role?: string }).role === "admin")
+                  : {}),
               }),
             }),
           ],

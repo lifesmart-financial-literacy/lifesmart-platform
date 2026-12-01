@@ -80,3 +80,38 @@ Get the URL from the Neon console (project `lifesmart-accounts` or `lifesmart-ac
    `0004_email_log_and_staff.sql`).
 2. Deploy the Worker (`SIGNUP_MODE`, `PRIVACY_URL` and optional `TERMS_URL` are in `wrangler.toml`).
 3. Make the first admin: `npm run sso:make-admin -- --env production --email … --yes`.
+
+
+## Roles and permissions
+
+The legacy `user.role` column stays `admin` or `user` so existing logins keep working.
+The **Admin** custom role maps to that flag (assigning Admin sets `user.role = admin`;
+removing it sets `user`). The last admin cannot be removed, and Humza's account cannot
+lose Admin or be disabled.
+
+Custom roles live in `role` / `role_permission` / `user_role`. Invites can carry roles
+(`invite_role`); they are copied onto the user when the invite is accepted. Per-person
+overrides (`permission_override`) grant or deny a single permission; **deny wins**.
+Effective permissions are the union of a person's roles, plus grants, minus denials.
+The Admin role (and the legacy admin flag) means every catalogue key, including ones
+added later. Protected admin accounts also ignore denials.
+
+The catalogue and default roles (Admin, Leadership, Staff, Intern) are defined in
+`packages/permissions`. The accounts `/admin` area enforces the relevant
+`accounts.*` permissions immediately. Other LifeSmart apps must keep
+`LIFESMART_PERMISSIONS_ENFORCED` off until Humza approves; see
+`packages/permissions/README.md`.
+
+OIDC ID tokens and userinfo include a `permissions` array when the client requests
+the `profile` or `permissions` scope.
+
+```bash
+npm run sso:roles            -- --env production --database-url-file <file>
+npm run sso:invite           -- --env production --email intern@… --name "…" --title Intern --type intern --roles intern --yes --database-url-file <file>
+npm run sso:set-roles        -- --env production --email a@b.co --roles leadership --yes --database-url-file <file>
+npm run sso:set-override     -- --env production --email a@b.co --permission wrapped.view_all --effect grant --reason "EA" --yes --database-url-file <file>
+npm run sso:seed-permissions -- --env production --yes --database-url-file <file>
+```
+
+Migration `0005_permissions.sql` creates the tables. `ensureSystemRoles` (Worker
+startup / `sso:seed-permissions`) inserts the four default roles if missing.

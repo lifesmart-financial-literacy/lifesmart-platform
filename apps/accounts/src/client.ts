@@ -465,7 +465,7 @@ export const ADMIN_JS = String.raw`"use strict";
     var f = e.target, email = f.inviteEmail.value.trim(), name = f.inviteName.value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say("Enter a valid email address."); f.inviteEmail.focus(); return; }
     var btn = f.querySelector("button"); btn.disabled = true;
-    post("/api/admin/invites", { email: email, name: name, jobTitle: f.inviteTitle.value.trim(), employeeType: f.inviteType.value }).then(function (r) {
+    post("/api/admin/invites", { email: email, name: name, jobTitle: f.inviteTitle.value.trim(), employeeType: f.inviteType.value, roleIds: checkedRoleIds("invite-roles") }).then(function (r) {
       btn.disabled = false;
       if (r.res.ok) { f.reset(); say("Invite sent to " + email + "."); } else fail(r);
       loadInvites(); loadAudit(); loadEmails();
@@ -486,7 +486,7 @@ export const ADMIN_JS = String.raw`"use strict";
         var titleIn = document.createElement("input"); titleIn.type = "text"; titleIn.value = u.jobTitle || ""; titleIn.setAttribute("aria-label", "Job title for " + u.email); titleIn.maxLength = 120; titleTd.appendChild(titleIn);
         var typeTd = cell(tr, "");
         var typeIn = typeSelect(u.employeeType); typeIn.setAttribute("aria-label", "Employee type for " + u.email); typeTd.appendChild(typeIn);
-        cell(tr, u.role);
+        cell(tr, roleLabel(u));
         cell(tr, u.disabled ? "Disabled" : "Active");
         cell(tr, day(u.createdAt));
         var td = cell(tr, "");
@@ -502,6 +502,15 @@ export const ADMIN_JS = String.raw`"use strict";
           post("/api/admin/users/" + u.id + "/" + action).then(function (r) { if (r.res.ok) { say(u.email + (action === "disable" ? " disabled." : " enabled.")); loadUsers(); loadAudit(); } else { b.disabled = false; fail(r); } });
         });
         tb.appendChild(tr);
+        if (can.usersRoles || (u.permissions && u.permissions.length)) {
+          var extra = document.createElement("tr");
+          var box = document.createElement("td");
+          box.colSpan = 8;
+          box.className = "user-perms";
+          box.appendChild(userPermsPanel(u));
+          extra.appendChild(box);
+          tb.appendChild(extra);
+        }
       });
     }, denied);
   }
@@ -588,6 +597,213 @@ export const ADMIN_JS = String.raw`"use strict";
     }, function () {});
   }
 
-  loadInvites(); loadUsers(); loadEmails(); loadDomains(); loadAudit();
+
+  var can = {};
+  var allRoles = [];
+  var catalogue = [];
+  function roleLabel(u) {
+    if (u.roles && u.roles.length) return u.roles.map(function (r) { return r.name; }).join(", ");
+    return u.role || "user";
+  }
+  function checkedRoleIds(containerId) {
+    var ids = [];
+    var root = $(containerId);
+    if (!root) return ids;
+    Array.prototype.forEach.call(root.querySelectorAll("input[type=checkbox]:checked"), function (el) { ids.push(el.value); });
+    return ids;
+  }
+  function roleCheckboxes(containerId, selected) {
+    var root = $(containerId);
+    if (!root) return;
+    root.className = "role-checks";
+    root.textContent = "";
+    var selectedIds = selected || [];
+    allRoles.forEach(function (r) {
+      var lab = document.createElement("label");
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = r.id;
+      if (selectedIds.indexOf(r.id) !== -1) cb.checked = true;
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(" " + r.name));
+      root.appendChild(lab);
+    });
+    if (!allRoles.length) root.textContent = "No roles yet.";
+  }
+  function permissionChecks(container, selected, readOnly) {
+    container.textContent = "";
+    container.className = "perm-groups";
+    var selectedSet = {};
+    (selected || []).forEach(function (k) { selectedSet[k] = true; });
+    catalogue.forEach(function (group) {
+      var box = document.createElement("div"); box.className = "perm-group";
+      var h = document.createElement("h3"); h.textContent = group.label; box.appendChild(h);
+      group.permissions.forEach(function (p) {
+        var lab = document.createElement("label");
+        var cb = document.createElement("input");
+        cb.type = "checkbox"; cb.value = p.key;
+        cb.checked = !!selectedSet[p.key];
+        if (readOnly) cb.disabled = true;
+        lab.appendChild(cb);
+        lab.appendChild(document.createTextNode(" " + p.label));
+        lab.title = p.key;
+        box.appendChild(lab);
+      });
+      container.appendChild(box);
+    });
+  }
+  function userPermsPanel(u) {
+    var wrap = document.createElement("div");
+    var rolesBox = document.createElement("div");
+    rolesBox.id = "roles-for-" + u.id;
+    wrap.appendChild(rolesBox);
+    if (can.usersRoles) {
+      var save = document.createElement("button");
+      save.type = "button"; save.className = "btn btn-outline btn-small"; save.textContent = "Save roles";
+      save.addEventListener("click", function () {
+        save.disabled = true;
+        post("/api/admin/users/" + u.id + "/roles", { roleIds: checkedRoleIds("roles-for-" + u.id) }).then(function (r) {
+          save.disabled = false;
+          if (r.res.ok) { say("Updated roles for " + u.email + "."); loadUsers(); loadAudit(); } else fail(r);
+        });
+      });
+      wrap.appendChild(save);
+    }
+    var det = document.createElement("details");
+    var sum = document.createElement("summary");
+    sum.textContent = "Effective permissions (" + ((u.permissions && u.permissions.length) || 0) + ")";
+    det.appendChild(sum);
+    var ul = document.createElement("ul"); ul.className = "perm-list";
+    (u.permissions || []).forEach(function (k) { var li = document.createElement("li"); var code = document.createElement("code"); code.textContent = k; li.appendChild(code); ul.appendChild(li); });
+    det.appendChild(ul);
+    wrap.appendChild(det);
+    if (can.usersRoles) {
+      var ov = document.createElement("form");
+      ov.className = "grid-form";
+      var sel = document.createElement("select"); sel.setAttribute("aria-label", "Override permission for " + u.email);
+      var blank = document.createElement("option"); blank.value = ""; blank.textContent = "Permission…"; sel.appendChild(blank);
+      catalogue.forEach(function (group) {
+        group.permissions.forEach(function (p) {
+          var opt = document.createElement("option"); opt.value = p.key; opt.textContent = group.label + " · " + p.label; sel.appendChild(opt);
+        });
+      });
+      var effect = document.createElement("select"); effect.setAttribute("aria-label", "Grant or deny");
+      [["grant", "Grant"], ["deny", "Deny"]].forEach(function (o) { var opt = document.createElement("option"); opt.value = o[0]; opt.textContent = o[1]; effect.appendChild(opt); });
+      var reason = document.createElement("input"); reason.type = "text"; reason.placeholder = "Reason (optional)"; reason.maxLength = 200;
+      var add = document.createElement("button"); add.type = "submit"; add.className = "btn btn-outline btn-small"; add.textContent = "Add override";
+      ov.appendChild(sel); ov.appendChild(effect); ov.appendChild(reason); ov.appendChild(add);
+      ov.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (!sel.value) { say("Choose a permission to override."); return; }
+        add.disabled = true;
+        post("/api/admin/users/" + u.id + "/overrides", { permission: sel.value, effect: effect.value, reason: reason.value }).then(function (r) {
+          add.disabled = false;
+          if (r.res.ok) { say("Saved override for " + u.email + "."); loadUsers(); loadAudit(); } else fail(r);
+        });
+      });
+      wrap.appendChild(ov);
+      (u.overrides || []).forEach(function (o) {
+        var line = document.createElement("p");
+        line.textContent = (o.effect === "deny" ? "Deny" : "Grant") + " " + o.permission + (o.reason ? " (" + o.reason + ")" : "");
+        var rm = document.createElement("button"); rm.type = "button"; rm.className = "btn btn-outline btn-small"; rm.textContent = "Remove";
+        rm.addEventListener("click", function () {
+          post("/api/admin/users/" + u.id + "/overrides/delete", { permission: o.permission }).then(function (r) {
+            if (r.res.ok) { say("Removed override."); loadUsers(); loadAudit(); } else fail(r);
+          });
+        });
+        line.appendChild(rm);
+        wrap.appendChild(line);
+      });
+    }
+    setTimeout(function () { roleCheckboxes("roles-for-" + u.id, u.roleIds || []); }, 0);
+    return wrap;
+  }
+
+  function renderRoleCards() {
+    var root = $("role-cards");
+    if (!root) return;
+    root.textContent = "";
+    allRoles.forEach(function (r) {
+      var card = document.createElement("article"); card.className = "role-card";
+      var head = document.createElement("header");
+      var title = document.createElement("h3"); title.textContent = r.name + (r.isSystem ? " (default)" : "");
+      head.appendChild(title);
+      card.appendChild(head);
+      if (r.description) { var d = document.createElement("p"); d.className = "hint"; d.textContent = r.description; card.appendChild(d); }
+      var nameIn = document.createElement("input"); nameIn.type = "text"; nameIn.value = r.name; nameIn.maxLength = 60; nameIn.setAttribute("aria-label", "Name for " + r.name);
+      card.appendChild(nameIn);
+      var descIn = document.createElement("input"); descIn.type = "text"; descIn.value = r.description || ""; descIn.maxLength = 240; descIn.setAttribute("aria-label", "Description for " + r.name);
+      card.appendChild(descIn);
+      var perms = document.createElement("div");
+      permissionChecks(perms, r.permissions || [], r.id === "admin" || !can.rolesManage);
+      card.appendChild(perms);
+      if (can.rolesManage) {
+        var actions = document.createElement("p");
+        var save = document.createElement("button"); save.type = "button"; save.className = "btn btn-secondary btn-small"; save.textContent = "Save role";
+        save.addEventListener("click", function () {
+          var keys = [];
+          Array.prototype.forEach.call(perms.querySelectorAll("input:checked"), function (el) { keys.push(el.value); });
+          post("/api/admin/roles/" + r.id, { name: nameIn.value.trim(), description: descIn.value.trim(), permissions: r.id === "admin" ? undefined : keys }).then(function (res) {
+            if (res.res.ok) { say("Saved " + res.data.role.name + "."); loadRoleData(); loadAudit(); } else fail(res);
+          });
+        });
+        actions.appendChild(save);
+        if (!r.isSystem) {
+          var del = document.createElement("button"); del.type = "button"; del.className = "btn btn-outline btn-small"; del.textContent = "Delete";
+          del.addEventListener("click", function () {
+            if (!window.confirm("Delete the role " + r.name + "? People keep their other roles.")) return;
+            post("/api/admin/roles/" + r.id + "/delete").then(function (res) {
+              if (res.res.ok) { say("Deleted " + r.name + "."); loadRoleData(); loadUsers(); loadAudit(); } else fail(res);
+            });
+          });
+          actions.appendChild(del);
+        }
+        card.appendChild(actions);
+      }
+      root.appendChild(card);
+    });
+  }
+
+  function loadRoleData() {
+    return Promise.all([get("/api/admin/roles"), get("/api/admin/catalogue")]).then(function (r) {
+      allRoles = r[0].roles || [];
+      catalogue = r[1].groups || [];
+      roleCheckboxes("invite-roles", []);
+      renderRoleCards();
+    }, function () {});
+  }
+
+  if ($("role-form")) $("role-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = e.target;
+    post("/api/admin/roles", { name: f.roleName.value.trim(), description: f.roleDescription.value.trim(), permissions: [] }).then(function (r) {
+      if (r.res.ok) { f.reset(); say("Created " + r.data.role.name + ". Tick its permissions and save."); loadRoleData(); loadAudit(); } else fail(r);
+    });
+  });
+
+  function applyCan() {
+    document.querySelectorAll("nav.tabs a[data-can]").forEach(function (a) {
+      var key = a.getAttribute("data-can");
+      if (key && can[key] === false) a.classList.add("hidden-section");
+    });
+    [["invites", "invitesView"], ["users", "usersView"], ["roles", "rolesManage"], ["emails", "emailsView"], ["domains", "domains"], ["audit", "audit"]].forEach(function (pair) {
+      var el = $(pair[0]);
+      if (el && can[pair[1]] === false) el.classList.add("hidden-section");
+    });
+    if ($("invite-form") && can.invitesSend === false) $("invite-form").classList.add("hidden-section");
+    if ($("refresh-emails") && can.emailsRefresh === false) $("refresh-emails").hidden = true;
+  }
+
+  get("/api/admin/me").then(function (d) {
+    can = d.can || {};
+    applyCan();
+    loadRoleData().then(function () {
+      if (can.invitesView !== false) loadInvites();
+      if (can.usersView !== false) loadUsers();
+      if (can.emailsView !== false) loadEmails();
+      if (can.domains !== false) loadDomains();
+      if (can.audit !== false) loadAudit();
+    });
+  }, denied);
+
 })();
 `;

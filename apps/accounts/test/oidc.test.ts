@@ -149,6 +149,7 @@ describe("OIDC provider (OIDC_PROVIDER_ENABLED)", () => {
     expect(idClaims.iss).toBe(`${ACCOUNTS}/api/auth`);
     expect(idClaims.aud).toBe(CLIENT_ID);
     expect(idClaims).toMatchObject({ email: "teacher@example.com", name: "Ms Teacher" });
+    expect(idClaims.permissions).toEqual([]);
 
     const ui = await app.request(
       "/api/auth/oauth2/userinfo",
@@ -156,7 +157,7 @@ describe("OIDC provider (OIDC_PROVIDER_ENABLED)", () => {
       env,
     );
     expect(ui.status).toBe(200);
-    expect(await ui.json()).toMatchObject({ email: "teacher@example.com", name: "Ms Teacher" });
+    expect(await ui.json()).toMatchObject({ email: "teacher@example.com", name: "Ms Teacher", permissions: [] });
 
     // Already signed in: the next app gets a code straight away (single sign-on).
     const cookie = cookieFrom(signUp);

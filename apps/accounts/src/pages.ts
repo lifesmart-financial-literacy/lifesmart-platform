@@ -47,6 +47,8 @@ export interface PageOptions {
   isAdmin?: boolean;
   jobTitle?: string;
   employeeType?: EmployeeType;
+  roleNames?: string[];
+  permissions?: string[];
   /** One-off banner on the account page (e.g. "Email confirmed"). */
   notice?: string;
   /** Error page. */
@@ -267,6 +269,16 @@ function accountBody(opts: PageOptions): string {
         ? `<p class="hint" id="staff-profile">${esc(staffSummary({ jobTitle: opts.jobTitle ?? null, employeeType: opts.employeeType ?? null }))}</p>`
         : `<p class="hint" id="staff-profile">Your job title and employee type are set by LifeSmart staff.</p>`
     }
+    ${
+      opts.roleNames?.length
+        ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>`
+        : ""
+    }
+    ${
+      opts.permissions?.length
+        ? `<details id="effective-permissions"><summary>Effective permissions (${opts.permissions.length})</summary><ul class="perm-list">${opts.permissions.map((k) => `<li><code>${esc(k)}</code></li>`).join("")}</ul></details>`
+        : ""
+    }
   </section>
   <section aria-labelledby="h-email" class="card-section">
     <h2 id="h-email">Email</h2>
@@ -335,7 +347,7 @@ function accountBody(opts: PageOptions): string {
 function adminBody(): string {
   return `
   <nav class="tabs" aria-label="Admin sections">
-    <a href="#invites">Invites</a><a href="#users">Users</a><a href="#emails">Email log</a><a href="#domains">Allowed domains</a><a href="#audit">Audit log</a><a href="/">My account</a>
+    <a href="#invites" data-can="invitesView">Invites</a><a href="#users" data-can="usersView">Users</a><a href="#roles" data-can="rolesManage">Roles</a><a href="#emails" data-can="emailsView">Email log</a><a href="#domains" data-can="domains">Allowed domains</a><a href="#audit" data-can="audit">Audit log</a><a href="/">My account</a>
   </nav>
   <p id="admin-status" class="notice" role="status" hidden></p>
   <section id="invites" aria-labelledby="h-invites" class="card-section">
@@ -345,6 +357,7 @@ function adminBody(): string {
       ${field({ name: "inviteName", label: "Name (optional)", autocomplete: "off", required: false })}
       ${field({ name: "inviteTitle", label: "Job title (optional)", autocomplete: "off", required: false })}
       ${employeeTypeField("inviteType", false)}
+      <fieldset id="invite-roles-field"><legend>Roles</legend><div id="invite-roles" class="role-checks muted">Loading roles…</div></fieldset>
       <button type="submit" class="btn btn-primary">Send invite</button>
     </form>
     <p class="hint small">They get a branded email with a link that works for 7 days. Resending makes a new link and stops the old one.</p>
@@ -356,7 +369,17 @@ function adminBody(): string {
       ${field({ name: "q", label: "Search by email", type: "search", autocomplete: "off", required: false })}
       <button type="submit" class="btn btn-secondary">Search</button>
     </form>
-    <div class="table-wrap"><table><caption class="sr">Users</caption><thead><tr><th scope="col">Email</th><th scope="col">Name</th><th scope="col">Job title</th><th scope="col">Type</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="user-rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><caption class="sr">Users</caption><thead><tr><th scope="col">Email</th><th scope="col">Name</th><th scope="col">Job title</th><th scope="col">Type</th><th scope="col">Roles</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="user-rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div>
+  </section>
+  <section id="roles" aria-labelledby="h-roles" class="card-section">
+    <h2 id="h-roles">Roles</h2>
+    <p class="hint">Custom roles with a permission checklist, grouped by app. A person can have more than one role. Per-person grants and denials (deny wins) are edited on each user. The Admin role always has every permission and maps to the legacy admin flag.</p>
+    <form id="role-form" class="grid-form" novalidate>
+      ${field({ name: "roleName", label: "New role name", autocomplete: "off" })}
+      ${field({ name: "roleDescription", label: "Description (optional)", autocomplete: "off", required: false })}
+      <button type="submit" class="btn btn-secondary">Create role</button>
+    </form>
+    <div id="role-cards"><p class="muted">Loading…</p></div>
   </section>
   <section id="emails" aria-labelledby="h-emails" class="card-section">
     <h2 id="h-emails">Email log</h2>
@@ -475,6 +498,16 @@ details summary{cursor:pointer;color:var(--link);font-weight:700;font-family:var
 .grid-form .btn{margin-bottom:16px}
 .table-wrap{overflow-x:auto;margin:8px 0 12px}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
+.role-checks{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
+.role-checks label{display:flex;gap:6px;align-items:center;font-family:var(--ui);font-weight:600}
+.perm-groups{display:grid;gap:10px;margin:8px 0}
+.perm-group{border:1px solid var(--border, #ddd);border-radius:10px;padding:8px 12px}
+.perm-group h3{margin:0 0 6px;font-size:.95rem}
+.perm-list{margin:6px 0 0;padding-left:1.2em}
+.role-card{border:1px solid var(--border, #ddd);border-radius:12px;padding:12px 16px;margin:12px 0}
+.role-card header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.user-perms{margin:8px 0 0;font-size:.9rem}
+.hidden-section{display:none !important}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
 th{font-family:var(--ui);color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
 td .btn-small{margin-right:6px}
