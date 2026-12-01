@@ -30,7 +30,15 @@ import { inviteForToken, neonAccessStore, signupMode } from "./access";
 import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
 import { canOpenAccountsAdmin } from "./rbac";
 import { appNameFor } from "./apps";
-import { ACCOUNT_JS, ADMIN_JS } from "./client";
+import { ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS } from "./client";
+import { LIFESMART_ANALYTICS_JS } from "./analytics-vendor";
+import {
+  neonAnalyticsStore,
+  normalizeGa4Id,
+  parseFirstPartyEvent,
+  recordFirstParty,
+  type AnalyticsStore,
+} from "./first-party-analytics";
 import { fontBytes } from "./fonts";
 import { brandAsset, webManifest } from "./brand-assets";
 import type { Kind, PageOptions } from "./pages";
@@ -51,19 +59,35 @@ export interface Deps {
   auth: (env: Env) => Auth;
   links: (env: Env) => LinkStore;
   access: (env: Env) => AccessStore;
+  /** First-party product event store (GA4 companion / Neon analytics_event). */
+  analytics: (env: Env) => AnalyticsStore;
+  /** Aggregate Analytics API v1 query surface. */
+  analyticsQuery: (env: Env) => AnalyticsQuery;
   keys: (env: Env) => KeyStore;
-  analytics: (env: Env) => AnalyticsQuery;
   fetch: typeof fetch;
 }
 
 const defaultDeps: Deps = {
-  auth: (env) => createAuth(env),
+  auth: (env) => createAuth(env, { analytics: neonAnalyticsStore(env) }),
   links: (env) => neonLinkStore(env),
   access: (env) => neonAccessStore(env),
+  analytics: (env) => neonAnalyticsStore(env),
+  analyticsQuery: (env) => neonAnalyticsQuery(env),
   keys: (env) => neonKeyStore(env),
-  analytics: (env) => neonAnalyticsQuery(env),
   fetch: (...args) => fetch(...args),
 };
+
+function analyticsIds(env: Env) {
+  return {
+    ga4: normalizeGa4Id(env.GA_MEASUREMENT_ID) ?? "",
+    cfBeacon: (env.CF_BEACON_TOKEN ?? "")
+      .trim()
+      .toLowerCase()
+      .match(/^[a-f0-9]{32}$/)
+      ? (env.CF_BEACON_TOKEN ?? "").trim().toLowerCase()
+      : "",
+  };
+}
 // Sign-in, sign-up, sign-out and Google all go through Better Auth under /api/auth/*
 // (rate limited). Legacy Firebase users are migrated by a hook there; see migration.ts.
 
@@ -89,20 +113,35 @@ export function createApp(overrides: Partial<Deps> = {}) {
   const deps: Deps = { ...defaultDeps, ...overrides };
   const app = new Hono<AppEnv>();
 
-  app.use(
-    "*",
-    secureHeaders({
+  app.use("*", async (c, next) => {
+    const ids = analyticsIds(c.env);
+    const scriptSrc = ["'self'"];
+    const connectSrc = ["'self'"];
+    if (ids.ga4) {
+      scriptSrc.push("https://www.googletagmanager.com");
+      connectSrc.push(
+        "https://www.google-analytics.com",
+        "https://analytics.google.com",
+        "https://region1.google-analytics.com",
+        "https://www.googletagmanager.com",
+      );
+    }
+    if (ids.cfBeacon) {
+      scriptSrc.push("https://static.cloudflareinsights.com");
+      connectSrc.push("https://cloudflareinsights.com");
+    }
+    return secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        scriptSrc,
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "https:"],
-        connectSrc: ["'self'"],
+        connectSrc,
         formAction: ["'self'", "https://accounts.google.com"],
         frameAncestors: ["'none'"],
       },
-    }),
-  );
+    })(c, next);
+  });
 
   // Credentialed CORS for every trusted app origin, on the API only.
   app.use("/api/*", async (c, next) =>
@@ -116,6 +155,24 @@ export function createApp(overrides: Partial<Deps> = {}) {
   );
 
   app.get("/api/health", (c) => c.json({ ok: true, service: "accounts" }));
+
+  /**
+   * First-party analytics ingest. Same-origin only. Closed catalogue (no PII).
+   * Used by the browser after login / sign-up / consent, alongside consent-gated GA4.
+   */
+  app.post("/api/analytics", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const body = await readJson<{ name?: unknown; params?: unknown; path?: unknown }>(c);
+    const parsed = parseFirstPartyEvent(
+      body.name,
+      body.params,
+      body.path ?? c.req.header("referer"),
+    );
+    if (!parsed) return c.json({ error: "INVALID_EVENT" }, 400);
+    await recordFirstParty(deps.analytics(c.env), parsed.name, parsed.params, parsed.path);
+    return c.json({ ok: true });
+  });
 
   // Resend delivery events (no cookie; verified with RESEND_WEBHOOK_SECRET).
   app.post("/api/webhooks/resend", async (c) => {
@@ -252,10 +309,60 @@ export function createApp(overrides: Partial<Deps> = {}) {
   // Better Auth's admin plugin routes are only used server-side (admin.ts checks, rate limits
   // and audit-logs every change), so they are not reachable over HTTP.
   app.all("/api/auth/admin/*", (c) => c.json({ error: "NOT_FOUND" }, 404));
-  app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth(c.env).handler(c.req.raw));
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    const path = c.req.path;
+    let consentBody: { accept?: unknown; oauth_query?: unknown } | null = null;
+    if (path.endsWith("/oauth2/consent") && c.req.method === "POST") {
+      const rawBody: unknown = await c.req.raw
+        .clone()
+        .json()
+        .catch(() => null);
+      consentBody =
+        rawBody && typeof rawBody === "object"
+          ? (rawBody as { accept?: unknown; oauth_query?: unknown })
+          : null;
+    }
+    const res = await deps.auth(c.env).handler(c.req.raw);
 
-  registerAdminRoutes(app, deps);
-  registerAnalyticsApi(app, { query: (env) => deps.analytics(env), keys: (env) => deps.keys(env) });
+    // First-party: OIDC consent allow/deny (clients without skip_consent).
+    if (consentBody && res.ok) {
+      const accept = Boolean(consentBody.accept);
+      const client = clientIdFromOAuthQuery(consentBody.oauth_query) ?? "unknown";
+      void recordFirstParty(deps.analytics(c.env), "sso_authorize", {
+        client,
+        outcome: accept ? "allow" : "deny",
+      });
+    }
+
+    // First-party: successful authorize redirect for skip-consent clients.
+    if (path.includes("/oauth2/authorize") && (res.status === 302 || res.status === 303)) {
+      const location = res.headers.get("location") ?? "";
+      if (/[?&]code=/.test(location)) {
+        const client =
+          slugId(c.req.query("client_id") ?? "") ||
+          clientIdFromOAuthQuery(c.req.query("oauth_query")) ||
+          "unknown";
+        void recordFirstParty(deps.analytics(c.env), "sso_authorize", {
+          client,
+          outcome: "allow",
+        });
+      }
+    }
+
+    return res;
+  });
+
+  registerAdminRoutes(app, {
+    ...deps,
+    onPermissionDenied: (env, resource) => {
+      void recordFirstParty(deps.analytics(env), "permission_denied", { resource });
+    },
+  });
+
+  registerAnalyticsApi(app, {
+    query: (env) => deps.analyticsQuery(env),
+    keys: (env) => deps.keys(env),
+  });
 
   // Central key introspection (server-to-server). Never returns plaintext.
   app.post("/api/keys/introspect", async (c) => {
@@ -286,17 +393,24 @@ export function createApp(overrides: Partial<Deps> = {}) {
 
   // Pages. `redirect` is validated against the same origin policy as CORS.
   const home = (env: Env) => new URL("/", env.ACCOUNTS_URL).toString();
-  const common = (c: Context<AppEnv>, redirect: string): PageOptions => ({
-    redirect,
-    google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
-    mail: emailEnabled(c.env),
-    inviteOnly: signupMode(c.env) === "invite",
-    privacyUrl: c.env.PRIVACY_URL,
-    termsUrl: c.env.TERMS_URL,
-    appName: appNameFor(redirect, c.req.query("client_id")),
-    siteUrl: c.env.ACCOUNTS_URL,
-    path: c.req.path,
-  });
+  const common = (c: Context<AppEnv>, redirect: string): PageOptions => {
+    const ids = analyticsIds(c.env);
+    const cookieDomain = (c.env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
+    return {
+      redirect,
+      google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+      mail: emailEnabled(c.env),
+      inviteOnly: signupMode(c.env) === "invite",
+      privacyUrl: c.env.PRIVACY_URL,
+      termsUrl: c.env.TERMS_URL,
+      appName: appNameFor(redirect, c.req.query("client_id")),
+      siteUrl: c.env.ACCOUNTS_URL,
+      path: c.req.path,
+      ga4MeasurementId: ids.ga4 || undefined,
+      cfBeaconToken: ids.cfBeacon || undefined,
+      consentCookieDomain: cookieDomain ? `.${cookieDomain}` : undefined,
+    };
+  };
   const render = (c: Context<AppEnv>, kind: Kind, opts: PageOptions, status = 200) => {
     c.header("cache-control", "no-store");
     return c.html(page(kind, opts), status as 200);
@@ -315,12 +429,15 @@ export function createApp(overrides: Partial<Deps> = {}) {
       status,
     );
   };
-  const pageRoute = (kind: "sign-in" | "sign-up" | "sign-out" | "forgot-password") => (c: Context<AppEnv>) => {
-    const redirect = safeRedirect(c.env, c.req.query("redirect"), home(c.env));
-    const notice =
-      kind === "sign-in" && c.req.query("deleted") ? "Your LifeSmart account has been deleted." : undefined;
-    return render(c, kind, { ...common(c, redirect), ...(notice ? { notice } : {}) });
-  };
+  const pageRoute =
+    (kind: "sign-in" | "sign-up" | "sign-out" | "forgot-password") => (c: Context<AppEnv>) => {
+      const redirect = safeRedirect(c.env, c.req.query("redirect"), home(c.env));
+      const notice =
+        kind === "sign-in" && c.req.query("deleted")
+          ? "Your LifeSmart account has been deleted."
+          : undefined;
+      return render(c, kind, { ...common(c, redirect), ...(notice ? { notice } : {}) });
+    };
   app.get("/sign-in", pageRoute("sign-in"));
   app.get("/sign-up", pageRoute("sign-up"));
   app.get("/sign-out", pageRoute("sign-out"));
@@ -358,7 +475,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
   // OIDC consent. First-party clients skip it; a client registered without skip_consent lands here.
   app.get("/consent", (c) => {
     if (!oidcEnabled(c.env)) return c.notFound();
-    return render(c, "consent", { ...common(c, ""), google: false, client: c.req.query("client_id") ?? "" });
+    return render(c, "consent", {
+      ...common(c, ""),
+      google: false,
+      client: c.req.query("client_id") ?? "",
+    });
   });
   const NOTICES: Record<string, string> = {
     verified: "Thanks, your email is confirmed.",
@@ -374,7 +495,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
       .api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
     if (!session) return c.redirect("/sign-in");
     const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
-    const user = session.user as typeof session.user & { role?: string | null; banned?: boolean | null };
+    const user = session.user as typeof session.user & {
+      role?: string | null;
+      banned?: boolean | null;
+    };
     const access = deps.access(c.env);
     const staff = await access.getStaffProfile(user.id);
     const effective = await access.effectivePermissions(user.id, {
@@ -402,6 +526,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       legacyAdmin: user.role === "admin",
     });
     if (!canOpenAccountsAdmin(effective.permissions, isAdmin(user))) {
+      void recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" });
       return render(
         c,
         "error",
@@ -423,6 +548,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
   };
   app.get("/assets/accounts.js", script(ACCOUNT_JS));
   app.get("/assets/admin.js", script(ADMIN_JS));
+  app.get("/assets/analytics-boot.js", script(ANALYTICS_BOOT_JS));
+  app.get("/assets/lifesmart-analytics.js", script(LIFESMART_ANALYTICS_JS));
   app.get("/assets/fonts/:name", (c) => {
     const bytes = fontBytes(c.req.param("name"));
     if (!bytes) return c.notFound();
@@ -462,6 +589,32 @@ export function createApp(overrides: Partial<Deps> = {}) {
  */
 function sameSiteRequest(c: Context<AppEnv>): boolean {
   return isTrustedOrigin(c.env, c.req.header("origin"));
+}
+
+function slugId(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+/** Pull a safe client id slug from an oauth_query string or object. */
+function clientIdFromOAuthQuery(raw: unknown): string | null {
+  if (typeof raw === "string" && raw) {
+    try {
+      const params = new URLSearchParams(raw.startsWith("?") ? raw.slice(1) : raw);
+      const id = params.get("client_id");
+      return id ? slugId(id) || null : null;
+    } catch {
+      return null;
+    }
+  }
+  if (raw && typeof raw === "object" && "client_id" in raw) {
+    const id = (raw as { client_id?: unknown }).client_id;
+    return typeof id === "string" ? slugId(id) || null : null;
+  }
+  return null;
 }
 
 /** The OIDC endpoints exist only when the plugin is on, so the static Auth type lacks them. */

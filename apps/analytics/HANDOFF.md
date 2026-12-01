@@ -6,7 +6,7 @@ Branch `feat/analytics-dashboard`. Nothing is deployed, no PR exists, no migrati
 
 - `packages/permissions`: new key `analytics.view` (group "Analytics"). Admin (implicit all) and
   Leadership (all except `accounts.roles.manage`) get it; Staff/Intern do not. Test added.
-- `apps/accounts/migrations/0006_analytics_view.sql`: grants it to existing `admin`/`leadership`
+- `apps/accounts/migrations/0007_analytics_view.sql`: grants it to existing `admin`/`leadership`
   role rows, removes it from `staff`/`intern`. Idempotent. NOT applied anywhere yet.
 - Root `package-lock.json` resynced (`npm ci` failed on main: permissions package missing from lock).
 - `apps/analytics` Worker (Hono) in `worker/`:

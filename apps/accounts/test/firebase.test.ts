@@ -60,9 +60,10 @@ describe("setCustomUserClaims", () => {
       fetchImpl as unknown as typeof fetch,
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toMatch(/accounts:update$/);
-    expect(calls[0].auth).toBe("Bearer at");
-    expect(calls[0].body).toEqual({
+    const call = calls[0]!;
+    expect(call.url).toMatch(/accounts:update$/);
+    expect(call.auth).toBe("Bearer at");
+    expect(call.body).toEqual({
       localId: "uid-1",
       customAttributes: JSON.stringify({ lifesmart_user_id: "u1", permissions: ["fq.admin"] }),
     });

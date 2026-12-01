@@ -63,6 +63,23 @@ describe("validateEvent", () => {
     expect(validateEvent("tool_completed", { tool: "x1", duration_s: -3 }).ok).toBe(false);
     expect(validateEvent("result_exported", { tool: "x1", format: "docx" }).ok).toBe(false);
   });
+  it("accepts enquiry_submitted and accounts SSO events", () => {
+    expect(
+      validateEvent("enquiry_submitted", { org_type: "school", enquiry_kind: "quote" }),
+    ).toEqual({ ok: true, params: { org_type: "school", enquiry_kind: "quote" } });
+    expect(
+      validateEvent("enquiry_submitted", { org_type: "person", enquiry_kind: "quote" }).ok,
+    ).toBe(false);
+    expect(validateEvent("sso_authorize", { client: "buzzer", outcome: "allow" })).toEqual({
+      ok: true,
+      params: { client: "buzzer", outcome: "allow" },
+    });
+    expect(validateEvent("permission_denied", { resource: "admin" })).toEqual({
+      ok: true,
+      params: { resource: "admin" },
+    });
+    expect(validateEvent("permission_denied", { resource: "jo@school.org" }).ok).toBe(false);
+  });
   it("keeps every event name GA4-safe", () => {
     for (const name of Object.keys(EVENT_SCHEMAS)) {
       expect(name).toMatch(/^[a-z][a-z0-9_]{0,39}$/);

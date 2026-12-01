@@ -11,8 +11,8 @@ Shared contract: the bot spec `analytics-api-v1.md` (Central key management).
 
 | Piece | Location |
 | --- | --- |
-| Registry tables | `apps/accounts/migrations/0007_api_keys.sql` (`api_keys`, `key_audit`) |
-| Permission | `api_keys.manage` (Admin only) + `apps/accounts/migrations/0008_api_keys_manage.sql` |
+| Registry tables | `apps/accounts/migrations/0008_api_keys.sql` (`api_keys`, `key_audit`) |
+| Permission | `api_keys.manage` (Admin only) + `apps/accounts/migrations/0009_api_keys_manage.sql` |
 | App registry | `keys/apps.json` (11 apps + dashboard push target) |
 | CLI | `npm run keys -- …` → `scripts/keys.mjs` |
 | Introspection | `POST /api/keys/introspect` on accounts |
@@ -75,13 +75,13 @@ On **LifeSmart** Neon org only — never KERBSIDE:
 
 ```sh
 cd apps/accounts
-DATABASE_URL=… npm run db:migrate   # applies 0007 then 0008 (and earlier files if needed)
+DATABASE_URL=… npm run db:migrate   # applies 0008 then 0009 (and earlier files if needed)
 ```
 
 Or apply the two new files by hand:
 
-- `apps/accounts/migrations/0007_api_keys.sql`
-- `apps/accounts/migrations/0008_api_keys_manage.sql`
+- `apps/accounts/migrations/0008_api_keys.sql`
+- `apps/accounts/migrations/0009_api_keys_manage.sql`
 
 Then redeploy accounts so the Worker code and Admin catalogue are live. Admin’s `ensureSystemRoles` syncs the Admin role to every catalogue key (including `api_keys.manage`).
 
@@ -131,7 +131,7 @@ Create / rotate show the secret once in a sheet; revoke is immediate. Prefer the
 ## Rollout after merge
 
 1. Merge this PR (do not auto-deploy secrets).
-2. Run migrations `0007` + `0008` on staging, then production accounts Neon.
+2. Run migrations `0008` + `0009` on staging, then production accounts Neon.
 3. Redeploy accounts (staging → production).
 4. Set `KEYS_INTROSPECT_SECRET` on accounts; set `ANALYTICS_API_KEY` after creating the accounts key.
 5. For each app: `create` → save plaintext to a mode-600 file → `push --apply` → `verify` → delete the file.

@@ -53,6 +53,17 @@ export interface Env {
   PRIVACY_URL?: string;
   TERMS_URL?: string;
   /**
+   * GA4 measurement ID for consent-gated suite analytics (var, public). Blank by default:
+   * accounts has no dedicated stream yet. TODO: create a LifeSmart GA4 web stream for
+   * accounts.lifesmartfinance.com and set GA_MEASUREMENT_ID in wrangler.toml [vars].
+   */
+  GA_MEASUREMENT_ID?: string;
+  /**
+   * Optional Cloudflare Web Analytics site token (32 hex). Zone-level CWA already covers
+   * *.lifesmartfinance.com; leave blank unless a per-site beacon is required.
+   */
+  CF_BEACON_TOKEN?: string;
+  /**
    * Analytics API v1 secret (secret). Comma-separated values allowed for rotation overlap.
    * Missing → `/api/analytics/v1/*` (except /health) returns 503 analytics_api_disabled.
    */

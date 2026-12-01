@@ -48,7 +48,7 @@ From the monorepo root: `npm run setup` (installs this app and copies `.dev.vars
 
 1. Register the OIDC client against Accounts staging:
    `npm run sso:add-client -- --env staging --app analytics --origin https://analytics-staging.lifesmartfinance.com`
-2. Apply `apps/accounts/migrations/0006_analytics_view.sql` on Accounts staging Neon,
+2. Apply `apps/accounts/migrations/0007_analytics_view.sql` on Accounts staging Neon,
    then redeploy Accounts so the permission catalogue includes `analytics.view`.
 3. Deploy `lifesmart-analytics-staging` (`npm run deploy:staging` from this app),
    set Worker secrets (`SESSION_SECRET`, SSO client id/secret, optional GA/CF),

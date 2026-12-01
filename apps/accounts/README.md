@@ -20,9 +20,22 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 | `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps. |
 | `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working. |
 | `GET /api/health`                       | Liveness.                                                                                       |
+| `POST /api/analytics`                   | First-party product events (closed catalogue, same-origin). No personal data.                   |
 | `/api/analytics/v1/*`                   | Key-protected Analytics API (aggregates only). See [`docs/ANALYTICS-API.md`](../../docs/ANALYTICS-API.md). |
 | `POST /api/keys/introspect`             | Server-to-server API key introspection. See [`docs/API-KEYS.md`](../../docs/API-KEYS.md).       |
 | `/api/auth/oauth2/*`, `GET /consent`    | OIDC provider (when `OIDC_PROVIDER_ENABLED=true`), for apps outside `lifesmartfinance.com`.     |
+
+### Analytics
+
+Consent-gated GA4 via `@lifesmart-financial-literacy/analytics` (vendored). Set
+`GA_MEASUREMENT_ID` in `wrangler.toml` `[vars]` for production once a LifeSmart GA4 stream
+exists for this host (TODO: property ID TBD). Blank by default — the helper is a no-op.
+Optional `CF_BEACON_TOKEN` for a per-site Cloudflare Web Analytics beacon (zone-level CWA
+already covers `*.lifesmartfinance.com`).
+
+First-party events (`login`, `sign_up`, `sso_authorize`, `permission_denied`) are written to
+Neon `analytics_event` (migration `0006_analytics_events.sql`). Re-vendor the suite helper with
+`npm run embed-analytics` after bumping `packages/analytics`.
 
 The session cookie (`<COOKIE_PREFIX>.session_token`) is `HttpOnly; Secure; SameSite=Lax;
 Domain=lifesmartfinance.com`. Staging uses the `lifesmart-staging` prefix so it never clobbers

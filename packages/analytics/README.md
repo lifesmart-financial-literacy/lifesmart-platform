@@ -10,7 +10,7 @@ Why it works this way: [ADR 0001](../../docs/adr/0001-analytics.md).
 import { initAnalytics, track } from "./lib/lifesmart-analytics"; // vendored copy, see below
 
 initAnalytics({
-  app: "calculator", // buzzer | calculator | home | lifebalance | marketing | networth | quiz | spzero
+  app: "calculator", // accounts | budget | buzzer | calculator | home | lifebalance | marketing | networth | quiz | spzero
   audience: "public", // public | teacher | pupil (pupil = no third-party analytics, ever)
   ga4MeasurementId: import.meta.env.VITE_GA_MEASUREMENT_ID, // G-XXXXXXXXXX, optional
   cloudflareBeaconToken: import.meta.env.VITE_CF_BEACON_TOKEN, // optional, cookieless
@@ -19,6 +19,7 @@ initAnalytics({
 
 track("tool_started", { tool: "compound-interest", entry: "direct" });
 track("tool_completed", { tool: "compound-interest", duration_s: 42 });
+track("enquiry_submitted", { org_type: "school", enquiry_kind: "quote" });
 ```
 
 Apps that mix surfaces (for example a classroom app whose join page is for pupils and whose guide
@@ -63,6 +64,6 @@ Re-vendor whenever the package version changes.
 | GA4 > Admin > Data collection                            | Google signals **off**; user-provided data collection **off**.                                                                                               |
 | GA4 > Admin > Data retention                             | Event data retention: 2 months.                                                                                                                              |
 | GA4 > Data stream > Enhanced measurement                 | Turn **off** site search and form interactions (they read the URL query string).                                                                             |
-| GA4 > Admin > Custom definitions                         | Event-scoped dimensions: `app`, `audience`, `tool`, `entry`, `format`, `lesson_id`, `activity_id`, `cta_id`, `location`, `feature`, `action`, `destination`. |
+| GA4 > Admin > Custom definitions                         | Event-scoped dimensions: `app`, `audience`, `tool`, `entry`, `format`, `lesson_id`, `activity_id`, `cta_id`, `location`, `feature`, `action`, `destination`, `org_type`, `enquiry_kind`, `client`, `outcome`, `resource`. |
 | Cloudflare > Web Analytics > Add a site                  | One site per hostname; copy the token (32 hex characters). Skip it if the zone uses automatic setup.                                                         |
 | Per-repo env vars                                        | See each adoption PR for the variable name (`*_GA_MEASUREMENT_ID`, `*_CF_BEACON_TOKEN`). They are public values, not secrets.                                |

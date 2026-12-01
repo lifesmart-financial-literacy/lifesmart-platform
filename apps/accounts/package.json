@@ -10,6 +10,7 @@
   },
   "scripts": {
     "release": "node scripts/release.mjs",
+    "embed-analytics": "node scripts/embed-analytics.mjs",
     "dev": "node scripts/write-app-version.mjs && wrangler dev",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",

@@ -9,6 +9,8 @@ import { oauthProvider } from "@better-auth/oauth-provider";
 import type { AccessStore } from "./access";
 import { INVITE_HEADER, neonAccessStore, normalizeEmail, signupDecision } from "./access";
 import type { Env } from "./env";
+import type { AnalyticsStore } from "./first-party-analytics";
+import { authMethodFromPath, recordFirstParty } from "./first-party-analytics";
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { legacyMigrationHook } from "./migration";
@@ -46,6 +48,7 @@ export interface AuthDeps {
   database?: Database;
   links?: LinkStore;
   access?: AccessStore;
+  analytics?: AnalyticsStore;
   fetch?: typeof fetch;
   /** Tests turn this off; the limiter is per-isolate memory and shared across test cases. */
   rateLimit?: boolean;
@@ -55,6 +58,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
   const database = deps.database ?? neonDatabase(env);
   const links = deps.links ?? neonLinkStore(env);
   const access = deps.access ?? neonAccessStore(env);
+  const analytics = deps.analytics;
   const fetchImpl = deps.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const domain = (env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
   const google =
@@ -189,6 +193,23 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               target: user.id,
               detail: { via: ctx?.path ?? "unknown" },
             });
+            if (analytics) {
+              const method = authMethodFromPath(ctx?.path) ?? "password";
+              await recordFirstParty(analytics, "sign_up", { method });
+            }
+          },
+        },
+      },
+      session: {
+        create: {
+          after: async (_session, ctx) => {
+            if (!analytics) return;
+            // Sign-up also creates a session; skip so we do not double-count as login.
+            const path = ctx?.path ?? "";
+            if (path.includes("sign-up")) return;
+            const method = authMethodFromPath(path);
+            if (!method) return;
+            await recordFirstParty(analytics, "login", { method });
           },
         },
       },
@@ -232,14 +253,34 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                   ? { email: user.email, email_verified: user.emailVerified }
                   : {}),
                 ...(scopes.includes("profile")
-                  ? { name: user.name, picture: user.image ?? undefined, ...(await profileClaims(user.id, user.email, (user as { role?: string }).role === "admin")) }
+                  ? {
+                      name: user.name,
+                      picture: user.image ?? undefined,
+                      ...(await profileClaims(
+                        user.id,
+                        user.email,
+                        (user as { role?: string }).role === "admin",
+                      )),
+                    }
                   : scopes.includes("permissions")
-                    ? { permissions: (await profileClaims(user.id, user.email, (user as { role?: string }).role === "admin")).permissions }
+                    ? {
+                        permissions: (
+                          await profileClaims(
+                            user.id,
+                            user.email,
+                            (user as { role?: string }).role === "admin",
+                          )
+                        ).permissions,
+                      }
                     : {}),
               }),
               customUserInfoClaims: async ({ user, scopes }) => ({
                 ...(scopes.includes("profile") || scopes.includes("permissions")
-                  ? await profileClaims(user.id, user.email, (user as { role?: string }).role === "admin")
+                  ? await profileClaims(
+                      user.id,
+                      user.email,
+                      (user as { role?: string }).role === "admin",
+                    )
                   : {}),
               }),
             }),
