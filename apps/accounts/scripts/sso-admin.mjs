@@ -1,6 +1,9 @@
 // Command-line equivalents of the accounts admin area (/admin). Run from apps/accounts.
 //
-//   npm run sso:invite -- --env staging --email teacher@school.org --name "Ms Teacher" --title "Teacher" --type intern --database-url-file <f> [--resend-key-file <f>]
+//   npm run sso:invite -- --env staging --email teacher@school.org --name "Ms Teacher" --title "Teacher" --type intern --roles intern --database-url-file <f> [--resend-key-file <f>]
+//   npm run sso:roles -- --env production --database-url-file <f>
+//   npm run sso:set-roles -- --env production --email a@b.co --roles leadership,staff --yes --database-url-file <f>
+//   npm run sso:set-override -- --env production --email a@b.co --permission wrapped.view_all --effect grant --reason "EA" --yes --database-url-file <f>
 //   npm run sso:emails -- --env staging --database-url-file <f>
 //   npm run sso:set-staff -- --env production --email a@b.co --title "CEO" --type full-time --yes --database-url-file <f>
 //   npm run sso:invites -- --env staging --database-url-file <f>
@@ -35,6 +38,8 @@ import {
 import { sendAndLogMail } from "../src/email.ts";
 import { parseEmployeeType, parseJobTitle } from "../src/staff.ts";
 import { neonAccessStore } from "../src/access.ts";
+import { parseRoleTokens, resolveRoleTokens, guardRoleAssignment, isProtectedAdminEmail } from "../src/rbac.ts";
+import { isPermissionKey } from "../../../packages/permissions/src/index.ts";
 
 export const ACCOUNTS_URLS = {
   staging: "https://staging-accounts.lifesmartfinance.com",
@@ -45,7 +50,7 @@ export function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, "");
-    if (["yes", "revoke"].includes(key)) {
+    if (["yes", "revoke", "remove", "assign-defaults"].includes(key)) {
       out[key] = true;
       continue;
     }
@@ -103,6 +108,17 @@ async function userByEmail(sql, email) {
   return rows[0];
 }
 
+
+async function resolveRoles(access, args) {
+  const tokens = parseRoleTokens(args.roles ?? args.role ?? "");
+  if (!tokens.length) return [];
+  await access.ensureSystemRoles();
+  const roles = await access.listRoles();
+  const { ids, unknown } = resolveRoleTokens(tokens, roles);
+  if (unknown.length) throw new Error(`unknown role(s): ${unknown.join(", ")}`);
+  return ids;
+}
+
 const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
 export const commands = {
@@ -134,11 +150,14 @@ export const commands = {
         staff.employeeType,
       ],
     );
+    const roleIds = await resolveRoles(access, args);
+    if (roleIds.length) await access.setInviteRoleIds(id, roleIds);
     await audit("invite.created", email, {
       inviteId: id,
       via: "cli",
       jobTitle: staff.jobTitle,
       employeeType: staff.employeeType,
+      roleIds,
     });
     const env = {
       ACCOUNTS_URL: accountsUrl,
@@ -304,15 +323,146 @@ export const commands = {
     throw new Error(`no account or pending invite for ${email}`);
   },
   async "make-admin"(args) {
-    const { sql, audit } = setup(args, { change: true });
+    const { sql, audit, access } = setup(args, { change: true });
+    await access.ensureSystemRoles();
     const user = await userByEmail(sql, emailArg(args));
-    const role = args.revoke ? "user" : "admin";
-    await sql.query(`UPDATE "user" SET role = $2 WHERE id = $1`, [user.id, role]);
+    const previous = await access.getUserRoleIds(user.id);
+    const next = args.revoke ? previous.filter((id) => id !== "admin") : [...new Set([...previous, "admin"])];
+    const blocked = guardRoleAssignment({
+      email: user.email,
+      nextRoleIds: next,
+      previousRoleIds: user.role === "admin" || previous.includes("admin") ? [...new Set([...previous, "admin"])] : previous,
+      adminCount: await access.countAdmins(),
+      actorIsAdmin: true,
+    });
+    if (blocked) throw new Error(blocked.error);
+    await access.setUserRoleIds(user.id, next);
     await audit(args.revoke ? "admin.revoked" : "admin.granted", user.email, {
       userId: user.id,
       via: "cli",
+      roleIds: next,
     });
-    console.log(`${user.email} is now ${role === "admin" ? "an admin" : "a normal user"}.`);
+    console.log(`${user.email} is now ${next.includes("admin") ? "an admin" : "a normal user"}.`);
+  },
+  async roles(args) {
+    const { access } = setup(args, { change: false });
+    const roles = await access.listRoles();
+    for (const r of roles) {
+      console.log(`${r.id}  ${r.name}${r.isSystem ? "  (default)" : ""}  ${r.permissions.length} permissions`);
+    }
+  },
+  async "set-roles"(args) {
+    const { sql, audit, access } = setup(args, { change: true });
+    const email = emailArg(args);
+    const users = await sql.query(`SELECT id, email, role FROM "user" WHERE email = $1`, [email]);
+    const roleIds = await resolveRoles(access, args);
+    if (users[0]) {
+      const u = users[0];
+      const previous = await access.getUserRoleIds(u.id);
+      const blocked = guardRoleAssignment({
+        email: u.email,
+        nextRoleIds: roleIds,
+        previousRoleIds: u.role === "admin" || previous.includes("admin") ? [...new Set([...previous, "admin"])] : previous,
+        adminCount: await access.countAdmins(),
+        actorIsAdmin: true,
+      });
+      if (blocked) throw new Error(blocked.error);
+      await access.setUserRoleIds(u.id, roleIds);
+      await audit("roles.updated", email, { userId: u.id, via: "cli", from: previous, to: roleIds });
+      console.log(`Set roles for ${email}: ${roleIds.join(", ") || "(none)"}.`);
+      return;
+    }
+    const invites = await sql.query(
+      `SELECT id FROM invite WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+      [email],
+    );
+    if (invites[0]) {
+      if (roleIds.includes("admin")) throw new Error("Only assign Admin on an existing account, or after a careful invite from an admin.");
+      await access.setInviteRoleIds(invites[0].id, roleIds);
+      await audit("invite.roles-set", email, { inviteId: invites[0].id, via: "cli", roleIds });
+      console.log(`No account yet for ${email}. Set roles ${roleIds.join(", ") || "(none)"} on their pending invite.`);
+      return;
+    }
+    throw new Error(`no account or pending invite for ${email}`);
+  },
+  async "set-override"(args) {
+    const { audit, access, sql } = setup(args, { change: true });
+    const email = emailArg(args);
+    if (isProtectedAdminEmail(email)) throw new Error("Don't add overrides on the protected admin account.");
+    const users = await sql.query(`SELECT id, email FROM "user" WHERE email = $1`, [email]);
+    if (!users[0]) throw new Error(`no account for ${email}`);
+    const permission = String(args.permission ?? "");
+    if (!isPermissionKey(permission)) throw new Error("--permission must be a catalogue key");
+    const effect = args.effect;
+    if (effect !== "grant" && effect !== "deny") throw new Error("--effect must be grant or deny");
+    const reason = args.reason ? String(args.reason).trim().slice(0, 200) : null;
+    if (args.remove) {
+      await access.deleteOverride(users[0].id, permission);
+      await audit("override.deleted", email, { userId: users[0].id, via: "cli", permission });
+      console.log(`Removed ${permission} override for ${email}.`);
+      return;
+    }
+    await access.setOverride(users[0].id, { permission, effect, reason });
+    await audit("override.set", email, { userId: users[0].id, via: "cli", permission, effect, reason });
+    console.log(`Set ${effect} ${permission} for ${email}.`);
+  },
+  async "seed-permissions"(args) {
+    const { sql, audit, access } = setup(args, { change: true });
+    await access.ensureSystemRoles();
+    console.log("Default roles Admin, Leadership, Staff and Intern are in place.");
+    if (!args["assign-defaults"]) return;
+    const { CARLYN_EXTRA_GRANTS } = await import("../../../packages/permissions/src/index.ts");
+    const assignments = [
+      { email: "humzab1711@hotmail.com", roles: ["admin"] },
+      { email: "ali@lifesmartfinance.com", roles: ["leadership"] },
+      { email: "carlynlowkee@gmail.com", roles: ["staff"] },
+      { email: "paras@celestify.com", roles: ["leadership"] },
+      { email: "mariiakovalenko09@gmail.com", roles: ["intern"] },
+      { email: "bassilsleit3@gmail.com", roles: ["intern"] },
+      { email: "zara.cicek7@gmail.com", roles: ["intern"] },
+      { email: "farisalaun@gmail.com", roles: ["intern"] },
+    ];
+    for (const row of assignments) {
+      const users = await sql.query(`SELECT id, email, role FROM "user" WHERE lower(email) = $1`, [row.email]);
+      if (users[0]) {
+        const previous = await access.getUserRoleIds(users[0].id);
+        const next = [...new Set([...previous, ...row.roles])];
+        await access.setUserRoleIds(users[0].id, next);
+        await audit("roles.updated", users[0].email, { userId: users[0].id, via: "seed", from: previous, to: next });
+        console.log(`Assigned ${next.join(", ")} to ${users[0].email}.`);
+        continue;
+      }
+      const invites = await sql.query(
+        `SELECT id FROM invite WHERE lower(email) = $1 AND accepted_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+        [row.email],
+      );
+      if (invites[0]) {
+        const previous = await access.getInviteRoleIds(invites[0].id);
+        const next = [...new Set([...previous, ...row.roles])];
+        await access.setInviteRoleIds(invites[0].id, next);
+        await audit("invite.roles-set", row.email, { inviteId: invites[0].id, via: "seed", roleIds: next });
+        console.log(`No account for ${row.email}; set ${next.join(", ")} on their pending invite.`);
+        continue;
+      }
+      console.log(`Skipped ${row.email}: no account or pending invite.`);
+    }
+    const carlyn = await sql.query(`SELECT id, email FROM "user" WHERE lower(email) = 'carlynlowkee@gmail.com'`);
+    if (carlyn[0]) {
+      for (const permission of CARLYN_EXTRA_GRANTS) {
+        await access.setOverride(carlyn[0].id, {
+          permission,
+          effect: "grant",
+          reason: "EA to the CEO",
+        });
+      }
+      await audit("override.set", carlyn[0].email, {
+        userId: carlyn[0].id,
+        via: "seed",
+        grants: CARLYN_EXTRA_GRANTS,
+        reason: "EA to the CEO",
+      });
+      console.log(`Granted Carlyn's Staff extras (${CARLYN_EXTRA_GRANTS.length} permissions).`);
+    }
   },
 };
 

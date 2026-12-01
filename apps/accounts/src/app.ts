@@ -27,6 +27,7 @@ import { isTrustedOrigin, safeRedirect } from "./origins";
 import type { AccessStore } from "./access";
 import { inviteForToken, neonAccessStore, signupMode } from "./access";
 import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
+import { canOpenAccountsAdmin } from "./rbac";
 import { appNameFor } from "./apps";
 import { ACCOUNT_JS, ADMIN_JS } from "./client";
 import { fontBytes } from "./fonts";
@@ -310,22 +311,33 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!session) return c.redirect("/sign-in");
     const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
     const user = session.user as typeof session.user & { role?: string | null; banned?: boolean | null };
-    const staff = await deps.access(c.env).getStaffProfile(user.id);
+    const access = deps.access(c.env);
+    const staff = await access.getStaffProfile(user.id);
+    const effective = await access.effectivePermissions(user.id, {
+      email: user.email,
+      legacyAdmin: user.role === "admin",
+    });
     return render(c, "account", {
       ...common(c, ""),
       email: user.email,
       name: user.name,
       emailVerified: user.emailVerified,
-      isAdmin: isAdmin(user),
+      isAdmin: canOpenAccountsAdmin(effective.permissions, isAdmin(user)),
       jobTitle: staff.jobTitle ?? undefined,
       employeeType: staff.employeeType ?? undefined,
+      roleNames: effective.roles.map((r) => r.name),
+      permissions: effective.permissions,
       ...(notice ? { notice: NOTICES[notice] } : {}),
     });
   });
   app.get("/admin", async (c) => {
     const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
     if (!user) return c.redirect("/sign-in?redirect=%2Fadmin");
-    if (!isAdmin(user)) {
+    const effective = await deps.access(c.env).effectivePermissions(user.id, {
+      email: user.email,
+      legacyAdmin: user.role === "admin",
+    });
+    if (!canOpenAccountsAdmin(effective.permissions, isAdmin(user))) {
       return render(
         c,
         "error",

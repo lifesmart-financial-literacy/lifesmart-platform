@@ -55,8 +55,10 @@ describe("pages", () => {
     const js = await (await app.request("/assets/admin.js", {}, env)).text();
     expect(js).toContain("/api/admin/emails");
     expect(js).toContain("/api/admin/users/");
+    expect(js).toContain("/api/admin/roles");
     expect(js).toContain("jobTitle");
     expect(js).toContain("employeeType");
+    expect(js).toContain("Effective permissions");
   });
 
   it("answers health checks", async () => {
