@@ -73,6 +73,9 @@ export const PERMISSIONS: PermissionDef[] = [
   { group: "fq", groupLabel: "Financial Quiz", key: "fq.billing.manage", label: "Manage FQ billing", description: "Manage Financial Quiz billing and entitlements." },
   { group: "fq", groupLabel: "Financial Quiz", key: "fq.analytics.view", label: "View FQ analytics", description: "See Financial Quiz activity and analytics." },
 
+  // Suite analytics dashboard (analytics.lifesmartfinance.com)
+  { group: "analytics", groupLabel: "Analytics", key: "analytics.view", label: "View suite analytics", description: "Open the all-apps analytics dashboard: visitors, top pages, events and enquiry counts." },
+
   // Wrapped (shared across apps that ship a yearly story)
   { group: "wrapped", groupLabel: "Wrapped", key: "wrapped.view_all", label: "View all of LifeSmart Wrapped", description: "See the platform-wide Wrapped, not only your own." },
 

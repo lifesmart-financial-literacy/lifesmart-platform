@@ -1,0 +1,59 @@
+# analytics.lifesmartfinance.com: the internal all-apps analytics dashboard.
+# See apps/analytics/README.md.
+#
+# Secrets (wrangler secret put NAME [--env staging]):
+#   SESSION_SECRET               32+ random bytes, signs the session cookie
+#   LIFESMART_SSO_CLIENT_ID      from `npm run sso:add-client -- --app analytics` in apps/accounts
+#   LIFESMART_SSO_CLIENT_SECRET  from the --out file of the same command
+#   GA_SERVICE_ACCOUNT_JSON      Google service account key, Viewer on GA4 properties
+#                                566627429, 566218074 and 526706924
+#   CF_API_TOKEN                 Cloudflare API token, Account Analytics: Read
+# Missing GA4 / Cloudflare credentials fall back to demo numbers (DEMO_MODE = "auto").
+name = "lifesmart-analytics"
+main = "worker/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+routes = [{ pattern = "analytics.lifesmartfinance.com", custom_domain = true }]
+
+[assets]
+directory = "dist/client"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[observability]
+enabled = true
+
+[vars]
+APP_URL = "https://analytics.lifesmartfinance.com"
+APP_ENV = "production"
+LIFESMART_SSO_ISSUER = "https://accounts.lifesmartfinance.com/api/auth"
+REQUIRED_PERMISSION = "analytics.view"
+CF_ACCOUNT_ID = "36b0795316e93e38794cd1fd29009be3"
+# Production must never show invented numbers.
+DEMO_MODE = "off"
+
+# Marketing site enquiries (production D1). Read with COUNT queries only.
+[[d1_databases]]
+binding = "ENQUIRIES_DB"
+database_name = "lifesmart-marketing-enquiries"
+database_id = "533d0818-df3a-4c06-8311-0553faa9633b"
+
+[env.staging]
+name = "lifesmart-analytics-staging"
+workers_dev = true
+routes = [{ pattern = "analytics-staging.lifesmartfinance.com", custom_domain = true }]
+
+[env.staging.vars]
+APP_URL = "https://analytics-staging.lifesmartfinance.com"
+APP_ENV = "staging"
+LIFESMART_SSO_ISSUER = "https://staging-accounts.lifesmartfinance.com/api/auth"
+REQUIRED_PERMISSION = "analytics.view"
+CF_ACCOUNT_ID = "36b0795316e93e38794cd1fd29009be3"
+DEMO_MODE = "auto"
+
+[[env.staging.d1_databases]]
+binding = "ENQUIRIES_DB"
+database_name = "lifesmart-marketing-enquiries-staging"
+database_id = "6025d9b5-e9d6-4cd7-889a-38057fce53c6"

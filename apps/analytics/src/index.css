@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+/* LifeSmart tokens (packages/tokens, same palette and type as the accounts app). */
+@font-face { font-family: "Hanken Grotesk"; src: url(/fonts/hanken-grotesk-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Boldonse"; src: url(/fonts/boldonse-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  color-scheme: light dark;
+  --background: #faf7f3;
+  --foreground: #06081a;
+  --card: #ffffff;
+  --card-foreground: #06081a;
+  --muted: #f1ece5;
+  --muted-foreground: #4f5368;
+  --border: #ddd8d0;
+  --input: #ddd8d0;
+  --primary: #1fcb6a;
+  --primary-foreground: #06081a;
+  --secondary: #eef6f1;
+  --secondary-foreground: #06081a;
+  --accent: #e9f7f0;
+  --accent-foreground: #06081a;
+  --link: #14616e;
+  --ring: #14616e;
+  --ok: #08783a;
+  --ok-bg: #e9f7f0;
+  --warn: #a63f1c;
+  --warn-bg: #fdeee8;
+  --amber: #8a5a00;
+  --amber-bg: #fbf1d3;
+  --radius: 1.375rem;
+  --chart-ga: #1fcb6a;
+  --chart-cf: #14616e;
+  --shadow-card: 0 1px 2px rgb(9 18 35 / 0.04), 0 8px 24px -12px rgb(9 18 35 / 0.12);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #06081a;
+    --foreground: #faf7f3;
+    --card: #0d1130;
+    --card-foreground: #faf7f3;
+    --muted: #141a3d;
+    --muted-foreground: #a9bcc6;
+    --border: #24324a;
+    --input: #24324a;
+    --primary: #27df79;
+    --primary-foreground: #06081a;
+    --secondary: #10301f;
+    --secondary-foreground: #faf7f3;
+    --accent: #161b45;
+    --accent-foreground: #faf7f3;
+    --link: #86d0ac;
+    --ring: #27df79;
+    --ok: #86d0ac;
+    --ok-bg: #10301f;
+    --warn: #ff8a6b;
+    --warn-bg: #3a1a12;
+    --amber: #f5c56a;
+    --amber-bg: #3a2a10;
+    --chart-ga: #27df79;
+    --chart-cf: #86d0ac;
+    --shadow-card: 0 18px 40px -24px rgb(0 0 0 / 0.8);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-link: var(--link);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-amber: var(--amber);
+  --color-amber-bg: var(--amber-bg);
+  --radius-lg: var(--radius);
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --font-sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
+  --font-display: "Boldonse", Impact, sans-serif;
+  --shadow-card: var(--shadow-card);
+  --ease-out-quint: var(--ease-out);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { -webkit-text-size-adjust: 100%; }
+  html, body { overflow-x: clip; max-width: 100%; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    min-height: 100dvh;
+    font-size: 15px;
+    line-height: 1.45;
+    background-image: radial-gradient(ellipse 90% 38% at 50% -8%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 62%);
+    background-repeat: no-repeat;
+  }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+.boot { min-height: 100dvh; display: grid; place-items: center; }
+.boot img { animation: boot-pulse 1.4s var(--ease-out) infinite alternate; }
+@keyframes boot-pulse { from { opacity: 0.35; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
+
+.shimmer {
+  background: linear-gradient(90deg, var(--muted) 0%, color-mix(in srgb, var(--muted) 55%, var(--card)) 50%, var(--muted) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .boot img, .shimmer { animation: none; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
