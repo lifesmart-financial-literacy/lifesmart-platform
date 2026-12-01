@@ -454,15 +454,21 @@ function adminBody(): string {
     <div class="stat-grid" id="home-stats"></div>
     <div class="home-block" data-can="invitesView">
       <div class="panel-head"><h3>Pending invites</h3><a href="#invites">See all</a></div>
-      <div id="home-invites" class="card-list"><p class="empty muted">Loading…</p></div>
+      <div id="home-invites" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
     </div>
     <div class="home-block" data-can="emailsView">
       <div class="panel-head"><h3>Recent email</h3><a href="#emails">See all</a></div>
-      <div id="home-emails" class="card-list"><p class="empty muted">Loading…</p></div>
+      <div id="home-emails" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
     </div>
     <div class="home-block" data-can="audit">
       <div class="panel-head"><h3>Recent activity</h3><a href="#audit">See all</a></div>
-      <div id="home-audit" class="card-list"><p class="empty muted">Loading…</p></div>
+      <div id="home-audit" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
     </div>
   </section>
   <section id="users" class="panel" aria-labelledby="h-users">
@@ -479,7 +485,9 @@ function adminBody(): string {
         <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
       </div>
     </form>
-    <div id="user-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+    <div id="user-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
     <p><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>
   <section id="invites" class="panel" aria-labelledby="h-invites-list">
@@ -494,7 +502,9 @@ function adminBody(): string {
       <button type="button" class="chip" data-filter="expired" aria-pressed="false">Expired</button>
       <button type="button" class="chip" data-filter="revoked" aria-pressed="false">Revoked</button>
     </div>
-    <div id="invite-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+    <div id="invite-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
   </section>
   <section id="roles" class="panel" aria-labelledby="h-roles">
     <div class="panel-head"><h2 id="h-roles">Roles and permissions</h2></div>
@@ -509,7 +519,9 @@ function adminBody(): string {
   <section id="overrides" class="panel" aria-labelledby="h-overrides">
     <div class="panel-head"><h2 id="h-overrides">Overrides</h2></div>
     <p class="hint panel-hint">Per-person grants and denials. Deny wins over a role. Tap a person to edit.</p>
-    <div id="override-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+    <div id="override-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
   </section>
   <section id="emails" class="panel" aria-labelledby="h-emails">
     <div class="panel-head">
@@ -521,11 +533,14 @@ function adminBody(): string {
     <div class="chips" id="email-filters" role="toolbar" aria-label="Filter emails">
       <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
       <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Delivered</button>
+      <button type="button" class="chip" data-filter="delayed" aria-pressed="false">Delayed</button>
       <button type="button" class="chip" data-filter="sent" aria-pressed="false">Sent</button>
       <button type="button" class="chip" data-filter="bounced" aria-pressed="false">Bounced</button>
       <button type="button" class="chip" data-filter="failed" aria-pressed="false">Failed</button>
     </div>
-    <div id="email-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+    <div id="email-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
   </section>
   <section id="domains" class="panel" aria-labelledby="h-domains">
     <div class="panel-head"><h2 id="h-domains">Allowed email domains</h2></div>
@@ -543,7 +558,9 @@ function adminBody(): string {
       <button type="button" id="refresh-audit" class="btn btn-secondary btn-small">Refresh</button>
     </div>
     <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
-    <div id="audit-rows" class="card-list"><p class="empty muted">Loading…</p></div>
+    <div id="audit-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
   </section>
   <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>
   <nav class="dock" aria-label="Admin">

@@ -1,6 +1,9 @@
-export const ADMIN_JS = String.raw`"use strict";
+import { labelsRuntimeJs } from "./labels";
+
+export const ADMIN_JS = `"use strict";
 (function () {
-  function $(id) { return document.getElementById(id); }
+${labelsRuntimeJs()}
+` + String.raw`  function $(id) { return document.getElementById(id); }
   function post(path, body) {
     return fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) })
       .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) { return { res: res, data: data || {} }; }); });
@@ -22,11 +25,65 @@ export const ADMIN_JS = String.raw`"use strict";
   function badge(text, cls) { return el("span", "badge " + (cls || (text || "").toLowerCase()), text || ""); }
   var TYPE_LABELS = { intern: "Intern", "full-time": "Full-time", "part-time": "Part-time", fractional: "Fractional", contractor: "Contractor" };
   function typeLabel(v) { return (v && TYPE_LABELS[v]) || v || ""; }
-  function shortStatus(s) {
-    var v = String(s || "").toLowerCase().replace(/[._]/g, " ").trim();
-    var map = { "delivery delayed": "Delayed", delivered: "Delivered", sent: "Sent", bounced: "Bounced", failed: "Failed", complained: "Complaint", opened: "Opened", clicked: "Clicked", pending: "Pending" };
-    if (map[v]) return map[v];
-    return v ? v.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : "—";
+  function shortStatus(s) { return s ? statusLabel(s) : "—"; }
+  function statusBadge(code) { return badge(statusLabel(code), statusTone(code)); }
+  function directory() {
+    var people = [];
+    userCache.forEach(function (u) { people.push({ email: u.email, name: u.name, id: u.id }); });
+    inviteCache.forEach(function (i) { people.push({ email: i.email, name: i.name, id: i.acceptedUserId || i.userId || i.id }); });
+    return people;
+  }
+  function bindTime(node, iso) {
+    if (!node || !iso) return node;
+    var exact = exactTimeUk(iso);
+    var rel = relativeTimeUk(iso);
+    node.dateTime = iso;
+    node.textContent = rel;
+    node.title = exact;
+    node.setAttribute("aria-label", rel + ". " + exact + ". Tap to show the exact time.");
+    node.classList.add("log-time");
+    node.style.cursor = "pointer";
+    function flip(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      var showExact = node.getAttribute("data-exact") !== "1";
+      node.setAttribute("data-exact", showExact ? "1" : "0");
+      node.textContent = showExact ? exact : rel;
+    }
+    node.addEventListener("click", flip);
+    node.addEventListener("contextmenu", flip);
+    return node;
+  }
+  function peopleLine(actor, target) {
+    var dir = directory();
+    var who = personLabel(actor, dir);
+    var whom = target ? personLabel(target, dir) : "";
+    if (whom && whom !== who) return who + " · " + whom;
+    return who;
+  }
+  function emptyState(root, title, hint) {
+    root.textContent = "";
+    root.removeAttribute("aria-busy");
+    var box = el("div", "empty-state");
+    box.appendChild(el("p", "empty-title", title));
+    if (hint) box.appendChild(el("p", "empty-hint", hint));
+    root.appendChild(box);
+  }
+  function showSkeleton(root, n) {
+    if (!root) return;
+    root.textContent = "";
+    root.setAttribute("aria-busy", "true");
+    for (var i = 0; i < (n || 4); i++) {
+      var row = el("div", "skeleton-row");
+      row.setAttribute("aria-hidden", "true");
+      row.appendChild(el("span", "skeleton avatar-sk"));
+      var mid = el("span", "skeleton-lines");
+      mid.appendChild(el("span", "skeleton line"));
+      mid.appendChild(el("span", "skeleton line short"));
+      row.appendChild(mid);
+      row.appendChild(el("span", "skeleton line chip"));
+      root.appendChild(row);
+    }
   }
   function typeSelect(current) {
     var s = document.createElement("select");
@@ -55,7 +112,7 @@ export const ADMIN_JS = String.raw`"use strict";
     row.appendChild(main);
     return row;
   }
-  function logRow(title, subtitle, status, time) {
+  function logRow(title, subtitle, status, iso) {
     var row = el("article", "item-card log-row");
     row.style.cursor = "default";
     var main = el("div", "item-main");
@@ -65,8 +122,7 @@ export const ADMIN_JS = String.raw`"use strict";
     main.appendChild(line);
     if (subtitle) main.appendChild(el("p", "item-meta", subtitle));
     row.appendChild(main);
-    var t = el("time", "log-time", time || "");
-    row.appendChild(t);
+    row.appendChild(bindTime(el("time", "log-time"), iso));
     return row;
   }
   function chipWrap() { return el("div", "item-chips"); }
@@ -80,6 +136,7 @@ export const ADMIN_JS = String.raw`"use strict";
   var userFilter = "all";
   var userOffset = 0;
   var userTotal = 0;
+  var usersReady = false;
   var emailCache = [];
   var emailFilter = "all";
   var auditCache = [];
@@ -109,6 +166,9 @@ export const ADMIN_JS = String.raw`"use strict";
     });
     var meta = SECTIONS.filter(function (s) { return s.id === id; })[0];
     if ($("admin-title") && meta) $("admin-title").textContent = meta.title;
+    if ($("fab-invite") && can.invitesSend !== false) {
+      $("fab-invite").classList.toggle("hidden-section", ["home","users","invites"].indexOf(id) < 0);
+    }
     if (location.hash !== "#" + id && allowedSections().length) {
       if (history.replaceState) history.replaceState(null, "", "#" + id);
       else location.hash = id;
@@ -153,41 +213,58 @@ export const ADMIN_JS = String.raw`"use strict";
 
   function emptyBox(root, text) { root.textContent = ""; root.appendChild(el("p", "empty muted", text)); }
 
+  function inviteActions(i) {
+    var actions = el("div", "item-actions");
+    if ((i.status === "pending" || i.status === "expired") && can.invitesSend !== false) {
+      actions.appendChild(btn("Resend", "btn btn-outline btn-small", "Resend invite to " + i.email, function (b) {
+        if (!window.confirm("Send a new invite to " + i.email + "? The existing link will stop working.")) { b.disabled = false; return; }
+        post("/api/admin/invites/" + i.id + "/resend").then(function (r) { b.disabled = false; if (r.res.ok) { say("New invite sent to " + i.email + "."); loadInvites(); loadAudit(); loadEmails(); } else fail(r); });
+      }));
+    }
+    if (i.status === "pending" && can.invitesRevoke !== false) {
+      actions.appendChild(btn("Revoke", "btn btn-outline btn-small", "Revoke invite for " + i.email, function (b) {
+        if (!window.confirm("Revoke the invite for " + i.email + "? Their link will stop working.")) { b.disabled = false; return; }
+        post("/api/admin/invites/" + i.id + "/revoke").then(function (r) { if (r.res.ok) { say("Invite revoked."); loadInvites(); loadAudit(); } else { b.disabled = false; fail(r); } });
+      }));
+    }
+    return actions.childNodes.length ? actions : null;
+  }
   function loadInvites() {
+    if (!$("invite-rows").querySelector(".item-card")) showSkeleton($("invite-rows"), 4);
     get("/api/admin/invites").then(function (d) {
       inviteCache = d.invites || [];
       renderInvites();
+      renderAudit();
+      renderEmails(emailCache);
     }, denied);
   }
   function renderInvites() {
-    var root = $("invite-rows"); root.textContent = "";
+    var root = $("invite-rows"); root.textContent = ""; root.removeAttribute("aria-busy");
     var list = inviteCache.filter(function (i) { return inviteFilter === "all" || i.status === inviteFilter; });
-    if (!list.length) return emptyBox(root, inviteCache.length ? "No invites in this filter." : "No invites yet.");
+    if (!list.length) {
+      return emptyState(root,
+        inviteCache.length ? "No invites in this filter" : "No invites yet",
+        inviteCache.length ? "Try a different filter, or invite someone new." : "Tap Invite to send a link. Pending invites will appear here until they're accepted.");
+    }
     list.forEach(function (i) {
       var title = i.name || i.email;
       var card = compactRow("article", title, title === i.email ? (i.jobTitle || "") : i.email);
       var chips = chipWrap();
-      chips.appendChild(badge(i.status));
-      if (i.jobTitle && title === i.email) {}
+      chips.appendChild(statusBadge(i.status));
       if (typeLabel(i.employeeType)) chips.appendChild(badge(typeLabel(i.employeeType), "sent"));
       card.appendChild(chips);
       var sub = [];
-      if (i.sentAt) sub.push("Sent " + day(i.sentAt));
-      if (i.status === "pending" && i.expiresAt) sub.push("Expires " + day(i.expiresAt));
-      if (sub.length) card.querySelector(".item-main").appendChild(el("p", "item-meta", sub.join(" · ")));
-      var actions = el("div", "item-actions");
-      if (i.status === "pending" || i.status === "expired") {
-        actions.appendChild(btn("Resend", "btn btn-outline btn-small", "Resend invite to " + i.email, function (b) {
-          post("/api/admin/invites/" + i.id + "/resend").then(function (r) { b.disabled = false; if (r.res.ok) { say("New invite sent to " + i.email + "."); loadInvites(); loadAudit(); loadEmails(); } else fail(r); });
-        }));
+      var meta = el("p", "item-meta");
+      if (i.sentAt) {
+        meta.appendChild(document.createTextNode("Sent "));
+        meta.appendChild(bindTime(el("time", "log-time"), i.sentAt));
       }
-      if (i.status === "pending") {
-        actions.appendChild(btn("Revoke", "btn btn-outline btn-small", "Revoke invite for " + i.email, function (b) {
-          if (!window.confirm("Revoke the invite for " + i.email + "? Their link will stop working.")) { b.disabled = false; return; }
-          post("/api/admin/invites/" + i.id + "/revoke").then(function (r) { if (r.res.ok) { say("Invite revoked."); loadInvites(); loadAudit(); } else { b.disabled = false; fail(r); } });
-        }));
+      if (i.status === "pending" && i.expiresAt) {
+        meta.appendChild(document.createTextNode((i.sentAt ? " · " : "") + "Expires " + day(i.expiresAt)));
       }
-      if (actions.childNodes.length) card.appendChild(actions);
+      if (meta.childNodes.length) card.querySelector(".item-main").appendChild(meta);
+      var actions = inviteActions(i);
+      if (actions) card.appendChild(actions);
       root.appendChild(card);
     });
     renderHome();
@@ -207,14 +284,18 @@ export const ADMIN_JS = String.raw`"use strict";
 
   function loadUsers(append) {
     if (!append) { userOffset = 0; userCache = []; }
+    if (!append && $("user-rows") && !$("user-rows").querySelector(".item-card")) showSkeleton($("user-rows"), 6);
     var qEl = $("f-q"); var q = qEl ? qEl.value.trim() : "";
     get("/api/admin/users?q=" + encodeURIComponent(q) + "&offset=" + userOffset).then(function (d) {
       var incoming = d.users || [];
       userTotal = d.total || incoming.length;
       if (append) userCache = userCache.concat(incoming); else userCache = incoming;
       userOffset = userCache.length;
+      usersReady = true;
       renderUsers();
       renderOverrides();
+      renderAudit();
+      renderEmails(emailCache);
       var more = $("users-more");
       if (more) more.hidden = userCache.length >= userTotal;
     }, denied);
@@ -226,7 +307,8 @@ export const ADMIN_JS = String.raw`"use strict";
       if (userFilter === "active") return !u.disabled;
       return true;
     });
-    if (!list.length) return emptyBox(root, userCache.length ? "No users in this filter." : "No users found.");
+    root.removeAttribute("aria-busy");
+    if (!list.length) return emptyState(root, userCache.length ? "No users in this filter" : "No people to show", userCache.length ? "Try a different search or filter." : "When someone accepts an invite, they'll appear here.");
     list.forEach(function (u) {
       var card = compactRow("button", u.name || u.email, u.email + (u.emailVerified ? "" : " (unconfirmed)"));
       var chips = chipWrap();
@@ -284,12 +366,12 @@ export const ADMIN_JS = String.raw`"use strict";
 
   function renderOverrides() {
     var root = $("override-rows"); if (!root) return;
-    root.textContent = "";
+    root.textContent = ""; root.removeAttribute("aria-busy");
     var rows = [];
     userCache.forEach(function (u) {
       (u.overrides || []).forEach(function (o) { rows.push({ u: u, o: o }); });
     });
-    if (!rows.length) return emptyBox(root, "No per-person overrides yet. Open a user to add one.");
+    if (!rows.length) return emptyState(root, "No overrides yet", "Open a person to grant or deny a permission just for them.");
     rows.forEach(function (row) {
       var card = compactRow("button", row.u.name || row.u.email, row.u.email);
       var chips = chipWrap();
@@ -325,24 +407,28 @@ export const ADMIN_JS = String.raw`"use strict";
   });
 
   function loadEmails() {
+    if ($("email-rows") && !$("email-rows").querySelector(".item-card")) showSkeleton($("email-rows"), 5);
     get("/api/admin/emails").then(function (d) { emailCache = d.emails || []; renderEmails(emailCache); }, function () {});
+  }
+  function emailMatchesFilter(e, filter) {
+    if (filter === "all") return true;
+    return statusTone(e.status || "") === filter || normalizeCode(e.status || "") === filter;
   }
   function renderEmails(list) {
     emailCache = list || emailCache;
-    var root = $("email-rows"); root.textContent = "";
-    var shown = emailCache.filter(function (e) {
-      if (emailFilter === "all") return true;
-      return (e.status || "").toLowerCase() === emailFilter;
-    });
-    if (!shown.length) return emptyBox(root, emailCache.length ? "No emails in this filter." : "No emails logged yet.");
+    var root = $("email-rows"); root.textContent = ""; root.removeAttribute("aria-busy");
+    var shown = emailCache.filter(function (e) { return emailMatchesFilter(e, emailFilter); });
+    if (!shown.length) return emptyState(root, emailCache.length ? "No emails in this filter" : "No emails yet", emailCache.length ? "Try a different status filter." : "Invites, confirmation and password-reset emails will appear here.");
     shown.forEach(function (e) {
-      var card = logRow(e.to, (e.subject || "") + (e.template ? " · " + e.template : ""), badge(e.status || "", (e.status || "").toLowerCase()), when(e.sentAt));
+      var who = personLabel(e.to, directory());
+      var card = logRow(who, (e.subject || "") + (e.template ? " · " + e.template : ""), statusBadge(e.status || ""), e.sentAt);
+      if (e.to && who !== e.to) card.querySelector(".item-main").appendChild(el("p", "item-meta", e.to));
       if (e.resendId) {
         var actions = el("div", "item-actions");
         actions.appendChild(btn("Refresh status", "btn btn-outline btn-small", "Refresh status for " + e.to, function (b) {
           post("/api/admin/emails/" + e.id + "/refresh").then(function (r) {
             b.disabled = false;
-            if (r.res.ok) { say("Updated status for " + e.to + ": " + r.data.email.status + "."); loadEmails(); } else fail(r);
+            if (r.res.ok) { say("Updated status for " + e.to + ": " + statusLabel(r.data.email.status) + "."); loadEmails(); } else fail(r);
           });
         }));
         card.appendChild(actions);
@@ -362,14 +448,15 @@ export const ADMIN_JS = String.raw`"use strict";
 
   function renderAudit() {
     var root = $("audit-rows"); if (!root) return;
-    root.textContent = "";
-    if (!auditCache.length) return emptyBox(root, "Nothing yet.");
+    root.textContent = ""; root.removeAttribute("aria-busy");
+    if (!auditCache.length) return emptyState(root, "No activity yet", "Invites, role changes, overrides and other admin actions will appear here.");
     auditCache.forEach(function (a) {
-      var card = logRow(a.action, (a.actorEmail || "system") + (a.target ? " · " + a.target : ""), badge(a.action.split(".")[0] || "event", "sent"), when(a.createdAt));
+      var card = logRow(actionLabel(a.action), peopleLine(a.actorEmail, a.target), null, a.createdAt);
       root.appendChild(card);
     });
   }
   function loadAudit() {
+    if ($("audit-rows") && !$("audit-rows").querySelector(".item-card")) showSkeleton($("audit-rows"), 6);
     get("/api/admin/audit").then(function (d) {
       auditCache = d.entries || [];
       renderAudit();
@@ -593,29 +680,35 @@ export const ADMIN_JS = String.raw`"use strict";
       stats.appendChild(a);
     }
     var pending = inviteCache.filter(function (i) { return i.status === "pending"; });
-    stat("#users", userTotal || userCache.length || 0, "People", "usersView");
+    stat("#users", usersReady ? (userTotal || userCache.length || 0) : "…", "People", "usersView");
     stat("#invites", pending.length, pending.length === 1 ? "Pending invite" : "Pending invites", "invitesView");
     var latest = emailCache[0];
-    stat("#emails", latest ? shortStatus(latest.status) : "—", latest ? "Latest email" : "No emails yet", "emailsView");
+    stat("#emails", latest ? statusLabel(latest.status) : "—", latest ? "Latest email" : "No emails yet", "emailsView");
 
-    function fill(id, nodes, emptyText) {
+    function fill(id, nodes, title, hint) {
       var root = $(id); if (!root) return;
-      root.textContent = "";
-      if (!nodes.length) return emptyBox(root, emptyText);
+      root.textContent = ""; root.removeAttribute("aria-busy");
+      if (!nodes.length) return emptyState(root, title, hint);
       nodes.forEach(function (n) { root.appendChild(n); });
     }
     fill("home-invites", pending.slice(0, 4).map(function (i) {
-      var row = compactRow("a", i.name || i.email, i.email);
-      row.href = "#invites";
-      var chips = chipWrap(); chips.appendChild(badge(i.status)); row.appendChild(chips);
+      var row = compactRow("article", i.name || i.email, i.email);
+      var chips = chipWrap(); chips.appendChild(statusBadge(i.status)); row.appendChild(chips);
+      var actions = inviteActions(i);
+      if (actions) row.appendChild(actions);
+      row.addEventListener("click", function (ev) {
+        if (ev.target.closest(".item-actions")) return;
+        location.hash = "invites";
+      });
+      row.style.cursor = "pointer";
       return row;
-    }), inviteCache.length ? "No pending invites." : "No invites yet.");
+    }), "No pending invites", "When you invite someone, they'll stay here until they accept.");
     fill("home-emails", emailCache.slice(0, 4).map(function (e) {
-      return logRow(e.to, e.subject || e.template || "", badge(e.status || "", (e.status || "").toLowerCase()), when(e.sentAt));
-    }), "No emails logged yet.");
+      return logRow(personLabel(e.to, directory()), e.subject || e.template || "", statusBadge(e.status || ""), e.sentAt);
+    }), "No emails yet", "Invites, confirmation and password-reset emails will appear here.");
     fill("home-audit", auditCache.slice(0, 4).map(function (a) {
-      return logRow(a.action, a.actorEmail || "system", badge(a.action.split(".")[0] || "event", "sent"), when(a.createdAt));
-    }), "Nothing yet.");
+      return logRow(actionLabel(a.action), peopleLine(a.actorEmail, a.target), null, a.createdAt);
+    }), "No activity yet", "Invites, role changes and overrides will appear here.");
   }
 
   function applyCan() {
