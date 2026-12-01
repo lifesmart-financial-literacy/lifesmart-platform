@@ -350,7 +350,11 @@ ${labelsRuntimeJs()}
       var chips = chipWrap();
       chips.appendChild(badge(u.disabled ? "Disabled" : "Active", u.disabled ? "disabled" : "active"));
       var roles = roleLabel(u);
-      if (roles) chips.appendChild(badge(roles, "sent"));
+      if (u.owner || u.accessLevel === "owner" || (u.roleIds && u.roleIds.indexOf("owner") !== -1)) {
+        chips.appendChild(badge("Owner", "owner"));
+      } else if (roles) {
+        chips.appendChild(badge(roles, "sent"));
+      }
       var typ = typeLabel(u.employeeType);
       if (typ && roles.toLowerCase().indexOf(typ.toLowerCase()) === -1) chips.appendChild(badge(typ, "pending"));
       card.appendChild(chips);
@@ -534,7 +538,14 @@ ${labelsRuntimeJs()}
   attachPull("emails", "email-ptr", function () { $("refresh-emails").click(); });
   attachPull("audit", "audit-ptr", function () { loadAudit(); say("Audit log updated."); });
 
+  var accessLevelCache = [];
   function roleLabel(u) {
+    if (u.owner || u.accessLevel === "owner" || (u.roleIds && u.roleIds.indexOf("owner") !== -1)) return "Owner";
+    if (u.accessLevel) {
+      var match = accessLevelCache.find(function (l) { return l.id === u.accessLevel; });
+      if (match) return match.name;
+      return u.accessLevel.charAt(0).toUpperCase() + u.accessLevel.slice(1);
+    }
     if (u.roles && u.roles.length) return u.roles.map(function (r) { return r.name; }).join(", ");
     return u.role || "user";
   }
@@ -591,24 +602,74 @@ ${labelsRuntimeJs()}
   function userPermsPanel(u) {
     var wrap = document.createElement("div");
     wrap.className = "user-perms";
+    if (u.owner || u.accessLevel === "owner") {
+      var ownerNote = el("p", "hint");
+      ownerNote.appendChild(badge("Owner", "owner"));
+      ownerNote.appendChild(document.createTextNode(" Holds every permission, including ones added later."));
+      wrap.appendChild(ownerNote);
+    }
+    wrap.appendChild(el("h3", "", "Access level"));
+    var levelField = el("div", "field");
+    var levelLab = el("label", "", "Access level");
+    levelLab.setAttribute("for", "access-level-" + u.id);
+    var levelSel = document.createElement("select");
+    levelSel.id = "access-level-" + u.id;
+    levelSel.setAttribute("aria-label", "Access level for " + u.email);
+    var blank = document.createElement("option"); blank.value = ""; blank.textContent = "Choose level…"; levelSel.appendChild(blank);
+    var currentLevel = u.accessLevel || (u.roleIds && u.roleIds.filter(function (id) {
+      return ["owner", "admin", "leadership", "staff", "intern", "viewer"].indexOf(id) !== -1;
+    })[0]) || "";
+    (accessLevelCache.length ? accessLevelCache : [
+      { id: "owner", name: "Owner", summary: "Full control", assignable: false },
+      { id: "admin", name: "Admin", summary: "All current permissions", assignable: true },
+      { id: "leadership", name: "Leadership", summary: "Ops across apps", assignable: true },
+      { id: "staff", name: "Staff", summary: "Day-to-day work", assignable: true },
+      { id: "intern", name: "Intern", summary: "Limited sessions", assignable: true },
+      { id: "viewer", name: "Viewer", summary: "Analytics only", assignable: true }
+    ]).forEach(function (lvl) {
+      var opt = document.createElement("option");
+      opt.value = lvl.id;
+      opt.textContent = lvl.name + (lvl.summary ? " — " + lvl.summary : "");
+      if (lvl.id === currentLevel) opt.selected = true;
+      if (lvl.assignable === false && lvl.id !== currentLevel) opt.disabled = true;
+      levelSel.appendChild(opt);
+    });
+    if (u.alwaysOwner) levelSel.disabled = true;
+    levelField.appendChild(levelLab);
+    levelField.appendChild(levelSel);
+    var levelHint = el("p", "hint", u.alwaysOwner ? "Always-owner emails keep Owner and can't be demoted here." : "Higher levels inherit everything below. You can only assign levels below your own.");
+    levelField.appendChild(levelHint);
+    wrap.appendChild(levelField);
     var rolesBox = document.createElement("div");
     rolesBox.id = "roles-for-" + u.id;
-    wrap.appendChild(el("h3", "", "Roles"));
+    wrap.appendChild(el("h3", "", "Extra custom roles"));
+    wrap.appendChild(el("p", "hint", "Optional. Access level is the main bundle; custom roles add more."));
     wrap.appendChild(rolesBox);
     if (can.usersRoles) {
-      wrap.appendChild(btn("Save roles", "btn btn-secondary", null, function (b) {
-        post("/api/admin/users/" + u.id + "/roles", { roleIds: checkedRoleIds("roles-for-" + u.id) }).then(function (r) {
+      wrap.appendChild(btn("Save access", "btn btn-secondary", null, function (b) {
+        var payload = { roleIds: checkedRoleIds("roles-for-" + u.id) };
+        if (levelSel.value) payload.accessLevel = levelSel.value;
+        post("/api/admin/users/" + u.id + "/roles", payload).then(function (r) {
           b.disabled = false;
-          if (r.res.ok) { say("Updated roles for " + u.email + "."); loadUsers(false); loadAudit(); } else fail(r);
+          if (r.res.ok) { say("Updated access for " + u.email + "."); loadUsers(false); loadAudit(); closeSheets(); } else fail(r);
         });
       }));
     }
+    var matrix = document.createElement("details");
+    matrix.className = "perm-matrix";
+    var matrixSum = document.createElement("summary");
+    matrixSum.textContent = "Permission matrix by app";
+    matrix.appendChild(matrixSum);
+    var matrixBody = document.createElement("div");
+    permissionChecks(matrixBody, u.permissions || [], true);
+    matrix.appendChild(matrixBody);
+    wrap.appendChild(matrix);
     var det = document.createElement("details");
     var sum = document.createElement("summary");
     sum.textContent = "Effective permissions (" + ((u.permissions && u.permissions.length) || 0) + ")";
     det.appendChild(sum);
     var ul = document.createElement("ul"); ul.className = "perm-list";
-    (u.permissions || []).forEach(function (k) { var li = document.createElement("li"); var code = document.createElement("code"); code.textContent = k; li.appendChild(code); ul.appendChild(li); });
+    (u.permissionsClaim || u.permissions || []).forEach(function (k) { var li = document.createElement("li"); var code = document.createElement("code"); code.textContent = k; li.appendChild(code); ul.appendChild(li); });
     det.appendChild(ul);
     wrap.appendChild(det);
     if (can.usersRoles) {
@@ -648,7 +709,31 @@ ${labelsRuntimeJs()}
         wrap.appendChild(line);
       });
     }
-    setTimeout(function () { roleCheckboxes("roles-for-" + u.id, u.roleIds || []); }, 0);
+    setTimeout(function () {
+      var customOnly = (u.roleIds || []).filter(function (id) {
+        return ["owner", "admin", "leadership", "staff", "intern", "viewer"].indexOf(id) === -1;
+      });
+      // Role chips list only custom roles; access level is the dropdown above.
+      var root = $("roles-for-" + u.id);
+      if (!root) return;
+      root.className = "role-chips";
+      root.setAttribute("role", "group");
+      root.textContent = "";
+      var customs = allRoles.filter(function (r) {
+        return ["owner", "admin", "leadership", "staff", "intern", "viewer"].indexOf(r.id) === -1;
+      });
+      customs.forEach(function (r) {
+        var lab = document.createElement("label");
+        lab.className = "role-chip";
+        var cb = document.createElement("input");
+        cb.type = "checkbox"; cb.value = r.id;
+        if (customOnly.indexOf(r.id) !== -1) cb.checked = true;
+        lab.appendChild(cb);
+        lab.appendChild(document.createTextNode(r.name));
+        root.appendChild(lab);
+      });
+      if (!customs.length) root.textContent = "No custom roles yet.";
+    }, 0);
     return wrap;
   }
 
@@ -668,7 +753,7 @@ ${labelsRuntimeJs()}
       var descIn = document.createElement("input"); descIn.type = "text"; descIn.value = r.description || ""; descIn.maxLength = 240; descIn.setAttribute("aria-label", "Description for " + r.name);
       var descField = el("div", "field"); descField.appendChild(el("label", "", "Description")); descField.appendChild(descIn); card.appendChild(descField);
       var perms = document.createElement("div");
-      permissionChecks(perms, r.permissions || [], r.id === "admin" || !can.rolesManage);
+      permissionChecks(perms, r.permissions || [], r.id === "admin" || r.id === "owner" || !can.rolesManage);
       card.appendChild(perms);
       if (can.rolesManage) {
         var actions = document.createElement("p"); actions.className = "item-actions";
@@ -676,7 +761,7 @@ ${labelsRuntimeJs()}
         save.addEventListener("click", function () {
           var keys = [];
           Array.prototype.forEach.call(perms.querySelectorAll("input:checked"), function (box) { keys.push(box.value); });
-          post("/api/admin/roles/" + r.id, { name: nameIn.value.trim(), description: descIn.value.trim(), permissions: r.id === "admin" ? undefined : keys }).then(function (res) {
+          post("/api/admin/roles/" + r.id, { name: nameIn.value.trim(), description: descIn.value.trim(), permissions: (r.id === "admin" || r.id === "owner") ? undefined : keys }).then(function (res) {
             if (res.res.ok) { say("Saved " + res.data.role.name + "."); loadRoleData(); loadAudit(); } else fail(res);
           });
         });
@@ -911,6 +996,7 @@ ${labelsRuntimeJs()}
   }
 
   get("/api/admin/me").then(function (d) {
+    accessLevelCache = d.accessLevels || [];
     can = d.can || {};
     applyCan();
     showSection();

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCESS_LEVELS,
+  ACCESS_LEVEL_IDS,
+  ADMIN_ONLY_PERMISSIONS,
+  ALWAYS_OWNER_EMAILS,
   CARLYN_EXTRA_GRANTS,
   INTERN_PERMISSIONS,
   LEADERSHIP_PERMISSIONS,
@@ -7,48 +11,94 @@ import {
   SENSITIVE_PERMISSIONS,
   STAFF_PERMISSIONS,
   SYSTEM_ROLES,
+  VIEWER_PERMISSIONS,
+  WILDCARD_PERMISSION,
+  alwaysOwnerEmails,
+  canAssignAccessLevel,
   canOpenAccountsAdmin,
   evaluateEffectivePermissions,
+  hasKey,
   hasPermission,
+  holdsAllPermissions,
+  isAccessLevelId,
+  isAlwaysOwnerEmail,
   isPermissionKey,
   isProtectedAdminEmail,
   isSystemRoleId,
+  matchesDomainDefault,
+  permissionsClaim,
   permissionsFromClaims,
+  primaryAccessLevel,
 } from "./index";
 
-describe("catalogue", () => {
-  it("has unique keys and stable system role ids", () => {
+describe("catalogue and access levels", () => {
+  it("has unique keys and ordered levels Owner → Viewer", () => {
     expect(new Set(PERMISSION_KEYS).size).toBe(PERMISSION_KEYS.length);
+    expect(ACCESS_LEVEL_IDS).toEqual(["owner", "admin", "leadership", "staff", "intern", "viewer"]);
     expect(isSystemRoleId("admin")).toBe(true);
+    expect(isAccessLevelId("owner")).toBe(true);
     expect(isSystemRoleId("custom")).toBe(false);
-    expect(SYSTEM_ROLES.admin.implicitAll).toBe(true);
+    expect(SYSTEM_ROLES.owner.implicitAll).toBe(true);
+    expect(SYSTEM_ROLES.admin.implicitAll).toBeUndefined();
     expect(SYSTEM_ROLES.admin.permissions).toEqual(PERMISSION_KEYS);
+    expect(SYSTEM_ROLES.owner.permissions).toEqual(PERMISSION_KEYS);
+  });
+
+  it("inherits: higher levels include everything below", () => {
+    for (const key of VIEWER_PERMISSIONS) {
+      expect(INTERN_PERMISSIONS).toContain(key);
+      expect(STAFF_PERMISSIONS).toContain(key);
+      expect(LEADERSHIP_PERMISSIONS).toContain(key);
+      expect(ACCESS_LEVELS.admin.permissions).toContain(key);
+    }
+    for (const key of INTERN_PERMISSIONS) expect(STAFF_PERMISSIONS).toContain(key);
+    for (const key of STAFF_PERMISSIONS) expect(LEADERSHIP_PERMISSIONS).toContain(key);
+    expect(VIEWER_PERMISSIONS).toContain("analytics.view");
+    expect(LEADERSHIP_PERMISSIONS).toContain("analytics.view");
+    expect(LEADERSHIP_PERMISSIONS).toContain("accounts.users.disable");
+    expect(LEADERSHIP_PERMISSIONS).not.toContain("accounts.roles.manage");
+    expect(LEADERSHIP_PERMISSIONS).not.toContain("api_keys.manage");
   });
 
   it("keeps Intern and Staff off billing, exports, school linking and staff admin", () => {
     for (const key of SENSITIVE_PERMISSIONS) {
       expect(STAFF_PERMISSIONS).not.toContain(key);
       expect(INTERN_PERMISSIONS).not.toContain(key);
+      expect(VIEWER_PERMISSIONS).not.toContain(key);
     }
-    expect(LEADERSHIP_PERMISSIONS).not.toContain("accounts.roles.manage");
-    expect(LEADERSHIP_PERMISSIONS).not.toContain("api_keys.manage");
+    for (const key of ADMIN_ONLY_PERMISSIONS) {
+      expect(LEADERSHIP_PERMISSIONS).not.toContain(key);
+    }
     expect(LEADERSHIP_PERMISSIONS).toContain("buzzer.billing.manage");
-    expect(LEADERSHIP_PERMISSIONS).toContain("buzzer.schools.link");
-    expect(LEADERSHIP_PERMISSIONS).toContain("buzzer.data.export");
     expect(PERMISSION_KEYS).toContain("api_keys.manage");
+    expect(PERMISSION_KEYS).toContain("accounts.users.disable");
   });
 });
 
 describe("evaluateEffectivePermissions", () => {
-  it("treats the Admin role and the legacy admin flag as everything", () => {
-    const viaRole = evaluateEffectivePermissions({ roleIds: ["admin"], permissionsByRole: {} });
-    const viaLegacy = evaluateEffectivePermissions({
-      roleIds: [],
-      permissionsByRole: {},
-      legacyAdmin: true,
-    });
-    expect(viaRole).toEqual(PERMISSION_KEYS);
-    expect(viaLegacy).toEqual(PERMISSION_KEYS);
+  it("treats Owner, always-owner, Admin and the legacy admin flag as everything", () => {
+    expect(
+      evaluateEffectivePermissions({ roleIds: ["owner"], permissionsByRole: {} }),
+    ).toEqual(PERMISSION_KEYS);
+    expect(
+      evaluateEffectivePermissions({
+        roleIds: [],
+        permissionsByRole: {},
+        alwaysOwner: true,
+      }),
+    ).toEqual(PERMISSION_KEYS);
+    expect(
+      evaluateEffectivePermissions({ roleIds: ["admin"], permissionsByRole: {} }),
+    ).toEqual(PERMISSION_KEYS);
+    expect(
+      evaluateEffectivePermissions({
+        roleIds: [],
+        permissionsByRole: {},
+        legacyAdmin: true,
+      }),
+    ).toEqual(PERMISSION_KEYS);
+    expect(holdsAllPermissions({ roleIds: ["owner"], permissionsByRole: {} })).toBe(true);
+    expect(holdsAllPermissions({ roleIds: ["admin"], permissionsByRole: {} })).toBe(false);
   });
 
   it("unions roles and lets deny win over grant, including over Admin", () => {
@@ -65,11 +115,12 @@ describe("evaluateEffectivePermissions", () => {
     });
     expect(keys).toContain("wrapped.view_all");
     expect(keys).toContain("accounts.invites.send");
+    expect(keys).toContain("analytics.view");
     expect(keys).not.toContain("buzzer.league.view");
     expect(keys).not.toContain("buzzer.billing.manage");
   });
 
-  it("ignores overrides that would lock a protected admin out", () => {
+  it("ignores overrides that would lock an always-owner out", () => {
     const keys = evaluateEffectivePermissions({
       roleIds: [],
       permissionsByRole: {},
@@ -90,25 +141,64 @@ describe("evaluateEffectivePermissions", () => {
   });
 });
 
-describe("helpers", () => {
-  it("recognises Humza as a protected admin", () => {
-    expect(isProtectedAdminEmail("HumzaB1711@hotmail.com")).toBe(true);
-    expect(isProtectedAdminEmail("ali@lifesmartfinance.com")).toBe(false);
+describe("wildcard claims and hasPermission", () => {
+  it("puts * plus every catalogue key on an owner claim", () => {
+    const claim = permissionsClaim(PERMISSION_KEYS, { owner: true });
+    expect(claim[0]).toBe(WILDCARD_PERMISSION);
+    expect(claim).toEqual(expect.arrayContaining(PERMISSION_KEYS));
+    expect(hasKey(claim, "analytics.view")).toBe(true);
+    expect(hasKey(claim, "api_keys.manage")).toBe(true);
+    expect(hasKey(claim, "brand.new.permission")).toBe(true);
   });
 
-  it("lets people with any accounts permission open /admin", () => {
-    expect(canOpenAccountsAdmin(["accounts.audit.view"])).toBe(true);
-    expect(canOpenAccountsAdmin(["buzzer.sessions.run"])).toBe(false);
-    expect(canOpenAccountsAdmin([], true)).toBe(true);
-  });
-
-  it("leaves downstream apps alone when the flag is off or the claim is missing", () => {
+  it("treats wildcard as every permission when enforcement is on", () => {
+    expect(hasPermission([WILDCARD_PERMISSION], "analytics.view", true)).toBe(true);
+    expect(hasPermission([WILDCARD_PERMISSION], "api_keys.manage", true)).toBe(true);
     expect(hasPermission(["fq.admin"], "fq.admin", false)).toBeNull();
     expect(hasPermission(null, "fq.admin", true)).toBeNull();
     expect(hasPermission(["fq.admin"], "fq.admin", true)).toBe(true);
     expect(hasPermission(["fq.admin"], "fq.billing.manage", true)).toBe(false);
-    expect(permissionsFromClaims({ permissions: ["fq.admin"] })).toEqual(["fq.admin"]);
-    expect(permissionsFromClaims({ email: "a@b.c" })).toBeNull();
+    expect(permissionsFromClaims({ permissions: ["*", "fq.admin"] })).toEqual(["*", "fq.admin"]);
+  });
+});
+
+describe("always-owner and assignment guards", () => {
+  it("treats Humza and Ali as always-owners and merges env extras", () => {
+    expect(ALWAYS_OWNER_EMAILS).toEqual(
+      expect.arrayContaining(["humzab1711@hotmail.com", "ali@lifesmartfinance.com"]),
+    );
+    expect(isAlwaysOwnerEmail("HumzaB1711@hotmail.com")).toBe(true);
+    expect(isAlwaysOwnerEmail("ali@lifesmartfinance.com")).toBe(true);
+    expect(isProtectedAdminEmail("ali@lifesmartfinance.com")).toBe(true);
+    expect(isAlwaysOwnerEmail("other@lifesmartfinance.com")).toBe(false);
+    expect(alwaysOwnerEmails(" extra@lifesmartfinance.com ")).toEqual(
+      expect.arrayContaining(["humzab1711@hotmail.com", "ali@lifesmartfinance.com", "extra@lifesmartfinance.com"]),
+    );
+  });
+
+  it("only lets Owner assign Owner; others assign strictly below themselves", () => {
+    expect(canAssignAccessLevel("owner", "owner")).toBe(true);
+    expect(canAssignAccessLevel("owner", "admin")).toBe(true);
+    expect(canAssignAccessLevel("admin", "owner")).toBe(false);
+    expect(canAssignAccessLevel("admin", "admin")).toBe(false);
+    expect(canAssignAccessLevel("admin", "leadership")).toBe(true);
+    expect(canAssignAccessLevel("staff", "intern")).toBe(true);
+    expect(canAssignAccessLevel("staff", "staff")).toBe(false);
+    expect(canAssignAccessLevel(null, "viewer")).toBe(false);
+    expect(primaryAccessLevel(["staff", "leadership", "custom"])).toBe("leadership");
+    expect(primaryAccessLevel(["viewer", "owner"])).toBe("owner");
+  });
+
+  it("matches the lifesmartfinance.com domain default", () => {
+    expect(matchesDomainDefault("new@lifesmartfinance.com")).toBe(true);
+    expect(matchesDomainDefault("new@school.org")).toBe(false);
+  });
+
+  it("lets people with any accounts permission open /admin", () => {
+    expect(canOpenAccountsAdmin(["accounts.audit.view"])).toBe(true);
+    expect(canOpenAccountsAdmin([WILDCARD_PERMISSION])).toBe(true);
+    expect(canOpenAccountsAdmin(["buzzer.sessions.run"])).toBe(false);
+    expect(canOpenAccountsAdmin([], true)).toBe(true);
   });
 
   it("lists Carlyn extras on top of Staff without giving her billing or role admin", () => {
@@ -123,21 +213,11 @@ describe("helpers", () => {
     });
     expect(keys).toContain("accounts.invites.send");
     expect(keys).toContain("accounts.audit.view");
+    expect(keys).toContain("accounts.users.disable");
     expect(keys).toContain("wrapped.view_all");
+    expect(keys).toContain("analytics.view");
     expect(keys).not.toContain("buzzer.billing.manage");
     expect(keys).not.toContain("accounts.roles.manage");
     expect(keys).not.toContain("buzzer.schools.link");
-  });
-  it("gives analytics.view to Admin and Leadership but not Staff or Intern", () => {
-    expect(isPermissionKey("analytics.view")).toBe(true);
-    expect(SYSTEM_ROLES.admin.permissions).toContain("analytics.view");
-    expect(SYSTEM_ROLES.leadership.permissions).toContain("analytics.view");
-    expect(SYSTEM_ROLES.staff.permissions).not.toContain("analytics.view");
-    expect(SYSTEM_ROLES.intern.permissions).not.toContain("analytics.view");
-    const staff = evaluateEffectivePermissions({
-      roleIds: ["staff"],
-      permissionsByRole: { staff: STAFF_PERMISSIONS },
-    });
-    expect(staff).not.toContain("analytics.view");
   });
 });

@@ -8,7 +8,7 @@ import {
   devBypass,
   finishLogin,
   logout,
-  readSession,
+  readSessionDetailed,
   ssoConfigured,
   startLogin,
   type Session,
@@ -39,7 +39,7 @@ app.get("/api/health", (c) =>
 );
 
 app.get("/api/me", async (c) => {
-  const session = await readSession(c.env, c.req.raw);
+  const { session, setCookie } = await readSessionDetailed(c.env, c.req.raw);
   const body: MeResponse = {
     signedIn: Boolean(session),
     allowed: Boolean(session?.allowed),
@@ -48,7 +48,9 @@ app.get("/api/me", async (c) => {
     version: APP_VERSION_TITLE,
     ssoConfigured: ssoConfigured(c.env) || devBypass(c.env, new URL(c.req.url)),
   };
-  return c.json(body, 200, { "cache-control": "no-store" });
+  const headers: Record<string, string> = { "cache-control": "no-store" };
+  if (setCookie) headers["set-cookie"] = setCookie;
+  return c.json(body, 200, headers);
 });
 
 app.get("/api/auth/login", async (c) => {
@@ -61,9 +63,10 @@ app.get("/api/auth/callback/lifesmart", async (c) => {
 });
 app.post("/api/auth/logout", (c) => logout(new URL(c.req.url)));
 
-// Everything below needs an allowed session.
+// Everything below needs an allowed session. Access is recomputed from the
+// permissions claim on every request; the claim itself refreshes within 5 minutes.
 app.use("/api/data/*", async (c, next) => {
-  const session = await readSession(c.env, c.req.raw);
+  const { session, setCookie } = await readSessionDetailed(c.env, c.req.raw);
   if (!session) return c.json({ error: "sign_in_required" }, 401, { "cache-control": "no-store" });
   if (!session.allowed) return c.json({ error: "no_access" }, 403, { "cache-control": "no-store" });
   c.set("session", session);
@@ -71,6 +74,7 @@ app.use("/api/data/*", async (c, next) => {
   // Aggregates only, but still per-signed-in-viewer: never let a shared cache keep them.
   c.res.headers.set("cache-control", "private, max-age=60");
   c.res.headers.set("vary", "cookie");
+  if (setCookie) c.res.headers.append("set-cookie", setCookie);
 });
 
 app.get("/api/data/apps", (c) =>

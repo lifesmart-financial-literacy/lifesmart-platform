@@ -76,13 +76,17 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
   });
   const mail = emailEnabled(env);
   const profileClaims = async (userId: string, email?: string, legacyAdmin?: boolean) => {
+    if (email) await access.applyAccessDefaults(userId, email);
     const profile = await access.getStaffProfile(userId);
     const effective = await access.effectivePermissions(userId, { email, legacyAdmin });
     return {
       ...(profile.jobTitle ? { job_title: profile.jobTitle } : {}),
       ...(profile.employeeType ? { employee_type: profile.employeeType } : {}),
-      permissions: effective.permissions,
+      // Owners get `*` plus every current key so consumers that understand the
+      // wildcard cover future permissions, and ones that only check concrete keys still work.
+      permissions: effective.permissionsClaim ?? effective.permissions,
       roles: effective.roles.map((r) => r.id),
+      ...(effective.accessLevel ? { access_level: effective.accessLevel } : {}),
     };
   };
 
@@ -186,6 +190,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           },
           after: async (user, ctx) => {
             await access.acceptInvites(normalizeEmail(user.email), user.id);
+            await access.applyAccessDefaults(user.id, normalizeEmail(user.email));
             await access.audit({
               actorId: user.id,
               actorEmail: user.email,

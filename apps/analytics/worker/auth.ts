@@ -1,15 +1,21 @@
 /**
  * Sign-in with LifeSmart accounts (OIDC authorization code + PKCE, client_secret_basic).
- * The dashboard has no user table: after the callback it keeps a short signed session cookie
- * with the person's name, email and whether they hold the required permission. Only people
- * whose effective permissions include `analytics.view` (Admin and Leadership by default) get in.
+ * The dashboard has no user table: after the callback it keeps a signed session cookie
+ * with identity + the permissions claim. Access (`allowed`) is recomputed from those
+ * permissions on every request (wildcard `*` counts). The permissions snapshot itself
+ * is refreshed from userinfo at most every PERMISSIONS_CACHE_SECONDS (5 minutes), so a
+ * grant or revoke is picked up without waiting for an 8-hour cookie to expire.
  */
 import { SignJWT, createRemoteJWKSet, jwtVerify } from "jose";
+import { hasKey } from "../../../packages/permissions/src/index";
 import type { Env } from "./env";
 
 export const SESSION_COOKIE = "ls_analytics_session";
 export const FLOW_COOKIE = "ls_analytics_oidc";
+/** How long the signed identity cookie may live. Permissions are refreshed sooner. */
 export const SESSION_HOURS = 8;
+/** Max age of a cached permissions snapshot before userinfo is re-fetched. */
+export const PERMISSIONS_CACHE_SECONDS = 5 * 60;
 export const CALLBACK_PATH = "/api/auth/callback/lifesmart";
 export const DEFAULT_PERMISSION = "analytics.view";
 
@@ -18,7 +24,15 @@ export interface Session {
   name: string;
   email: string;
   allowed: boolean;
+  permissions?: string[];
 }
+
+type SessionPayload = Session & {
+  permissions: string[];
+  accessToken?: string;
+  /** Unix seconds when permissions were last taken from accounts. */
+  permCheckedAt: number;
+};
 
 interface Discovery {
   issuer: string;
@@ -105,6 +119,35 @@ export function readCookie(header: string | null, name: string): string | null {
   return null;
 }
 
+function requiredPermission(env: Env): string {
+  return env.REQUIRED_PERMISSION || DEFAULT_PERMISSION;
+}
+
+function permissionsFromClaims(claims: Claims): string[] {
+  return Array.isArray(claims.permissions)
+    ? claims.permissions.filter((p): p is string => typeof p === "string")
+    : [];
+}
+
+/** Decide access from accounts claims. Unverified emails are refused outright. */
+export function sessionFromClaims(claims: Claims, required = DEFAULT_PERMISSION): Session | null {
+  if (typeof claims.sub !== "string" || !claims.sub) return null;
+  if (typeof claims.email !== "string" || claims.email_verified !== true) return null;
+  const permissions = permissionsFromClaims(claims);
+  const email = claims.email.trim().toLowerCase();
+  const name =
+    typeof claims.name === "string" && claims.name.trim()
+      ? claims.name.trim().slice(0, 80)
+      : email.split("@")[0]!;
+  return {
+    sub: claims.sub,
+    email,
+    name,
+    permissions,
+    allowed: hasKey(permissions, required),
+  };
+}
+
 /** Step 1: redirect to accounts with state, nonce and a PKCE challenge kept in a signed cookie. */
 export async function startLogin(
   env: Env,
@@ -150,19 +193,45 @@ export interface Claims {
   permissions?: unknown;
 }
 
-/** Decide access from accounts claims. Unverified emails are refused outright. */
-export function sessionFromClaims(claims: Claims, required = DEFAULT_PERMISSION): Session | null {
-  if (typeof claims.sub !== "string" || !claims.sub) return null;
-  if (typeof claims.email !== "string" || claims.email_verified !== true) return null;
-  const perms = Array.isArray(claims.permissions)
-    ? claims.permissions.filter((p): p is string => typeof p === "string")
-    : [];
-  const email = claims.email.trim().toLowerCase();
-  const name =
-    typeof claims.name === "string" && claims.name.trim()
-      ? claims.name.trim().slice(0, 80)
-      : email.split("@")[0]!;
-  return { sub: claims.sub, email, name, allowed: perms.includes(required) };
+async function signSession(
+  env: Env,
+  payload: SessionPayload,
+): Promise<string> {
+  return new SignJWT({ ...payload })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_HOURS}h`)
+    .sign(key(env.SESSION_SECRET!));
+}
+
+function publicSession(payload: SessionPayload, required: string): Session {
+  return {
+    sub: payload.sub,
+    email: payload.email,
+    name: payload.name,
+    permissions: payload.permissions,
+    // Always recompute from the stored claim — never trust a stale `allowed` boolean.
+    allowed: hasKey(payload.permissions, required),
+  };
+}
+
+async function fetchUserinfo(
+  env: Env,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+): Promise<Claims | null> {
+  try {
+    const doc = await discover(env.LIFESMART_SSO_ISSUER!, fetchImpl);
+    const userinfo =
+      doc.userinfo_endpoint ?? `${env.LIFESMART_SSO_ISSUER!.replace(/\/$/, "")}/oauth2/userinfo`;
+    const res = await fetchImpl(userinfo, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Claims;
+  } catch {
+    return null;
+  }
 }
 
 /** Step 2: verify state, swap the code, verify the ID token, read permissions, set the session. */
@@ -241,13 +310,19 @@ export async function finishLogin(
       if (info.sub === idClaims.sub) claims = { ...idClaims, ...info };
     }
   }
-  const session = sessionFromClaims(claims, env.REQUIRED_PERMISSION || DEFAULT_PERMISSION);
+  const required = requiredPermission(env);
+  const session = sessionFromClaims(claims, required);
   if (!session) return fail("email_not_confirmed");
-  const jwt = await new SignJWT({ ...session })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_HOURS}h`)
-    .sign(key(env.SESSION_SECRET!));
+  const payload: SessionPayload = {
+    sub: session.sub,
+    email: session.email,
+    name: session.name,
+    permissions: session.permissions ?? [],
+    allowed: session.allowed,
+    accessToken: tokens.access_token,
+    permCheckedAt: Math.floor(Date.now() / 1000),
+  };
+  const jwt = await signSession(env, payload);
   const headers = new Headers({
     location: session.allowed ? flow.next : "/?error=no_access",
     "cache-control": "no-store",
@@ -257,22 +332,93 @@ export async function finishLogin(
   return new Response(null, { status: 302, headers });
 }
 
-export async function readSession(env: Env, request: Request): Promise<Session | null> {
+export type ReadSessionResult = {
+  session: Session | null;
+  /** Fresh Set-Cookie when permissions were refreshed mid-request. */
+  setCookie?: string;
+};
+
+/**
+ * Read the session and recompute `allowed` from the stored permissions claim.
+ * When the claim is older than PERMISSIONS_CACHE_SECONDS, refresh from userinfo
+ * (using the access token kept in the cookie) so grants/revokes apply within 5 minutes.
+ */
+export async function readSessionDetailed(
+  env: Env,
+  request: Request,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ReadSessionResult> {
   const url = new URL(request.url);
+  const required = requiredPermission(env);
   if (devBypass(env, url))
-    return { sub: "dev", name: "Local developer", email: "dev@localhost", allowed: true };
-  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return null;
+    return {
+      session: {
+        sub: "dev",
+        name: "Local developer",
+        email: "dev@localhost",
+        allowed: true,
+        permissions: ["*"],
+      },
+    };
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return { session: null };
   const raw = readCookie(request.headers.get("cookie"), SESSION_COOKIE);
-  if (!raw) return null;
+  if (!raw) return { session: null };
   try {
     const { payload } = await jwtVerify(raw, key(env.SESSION_SECRET), { algorithms: ["HS256"] });
-    const s = payload as unknown as Session;
-    return typeof s.sub === "string" && typeof s.email === "string"
-      ? { sub: s.sub, email: s.email, name: String(s.name ?? ""), allowed: s.allowed === true }
-      : null;
+    const p = payload as unknown as SessionPayload;
+    if (typeof p.sub !== "string" || typeof p.email !== "string") return { session: null };
+
+    let permissions = Array.isArray(p.permissions)
+      ? p.permissions.filter((x): x is string => typeof x === "string")
+      : [];
+    // Legacy cookies only stored `allowed` — treat true as a one-shot grant until refreshed.
+    if (!permissions.length && p.allowed === true) permissions = [required];
+
+    let permCheckedAt =
+      typeof p.permCheckedAt === "number" ? p.permCheckedAt : Math.floor(Date.now() / 1000);
+    let accessToken = typeof p.accessToken === "string" ? p.accessToken : undefined;
+    let setCookie: string | undefined;
+    const age = Math.floor(Date.now() / 1000) - permCheckedAt;
+    if (age > PERMISSIONS_CACHE_SECONDS && accessToken && ssoConfigured(env)) {
+      const info = await fetchUserinfo(env, accessToken, fetchImpl);
+      if (info && info.sub === p.sub) {
+        permissions = permissionsFromClaims(info);
+        permCheckedAt = Math.floor(Date.now() / 1000);
+        const next: SessionPayload = {
+          sub: p.sub,
+          email: p.email.trim().toLowerCase(),
+          name: String(p.name ?? ""),
+          permissions,
+          allowed: hasKey(permissions, required),
+          accessToken,
+          permCheckedAt,
+        };
+        const jwt = await signSession(env, next);
+        setCookie = cookie(SESSION_COOKIE, jwt, SESSION_HOURS * 3600, url.protocol === "https:");
+        return { session: publicSession(next, required), setCookie };
+      }
+      // Token dead or userinfo failed: drop cached allow so a stale denial/grant can't stick.
+      // Keep identity; force a re-login for a fresh claim by clearing access.
+      permissions = [];
+    }
+
+    const sessionPayload: SessionPayload = {
+      sub: p.sub,
+      email: p.email.trim().toLowerCase(),
+      name: String(p.name ?? ""),
+      permissions,
+      allowed: hasKey(permissions, required),
+      accessToken,
+      permCheckedAt,
+    };
+    return { session: publicSession(sessionPayload, required), setCookie };
   } catch {
-    return null;
+    return { session: null };
   }
+}
+
+export async function readSession(env: Env, request: Request): Promise<Session | null> {
+  return (await readSessionDetailed(env, request)).session;
 }
 
 export function logout(url: URL): Response {

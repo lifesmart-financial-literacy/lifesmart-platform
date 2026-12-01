@@ -101,6 +101,7 @@ a{color:var(--link);text-underline-offset:3px}
 .badge.sent,.badge.queued,.badge.scheduled{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 .badge.pending{background:color-mix(in srgb, var(--link) 14%, var(--surface));color:var(--link)}
 .badge.expired,.badge.revoked,.badge.disabled{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.badge.owner{background:color-mix(in srgb, var(--primary) 22%, var(--surface));color:var(--ink);border:1px solid color-mix(in srgb, var(--primary) 55%, var(--line));letter-spacing:.04em;text-transform:uppercase}
 .card-section{border-top:1px solid var(--line);padding:16px 0 4px}
 .card-section:first-of-type{border-top:0;padding-top:4px}
 .danger h2{color:var(--warn)}

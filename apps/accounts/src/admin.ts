@@ -22,21 +22,33 @@ import {
 import type { Env } from "./env";
 import { parseEmployeeType, parseJobTitle } from "./staff";
 import {
+  ACCESS_LEVELS,
+  ACCESS_LEVEL_IDS,
+  actorAccessLevel,
   actorIsFullAdmin,
+  actorIsOwner,
   canOpenAccountsAdmin,
   guardRoleAssignment,
+  hasKey,
   isRbacError,
+  parseAccessLevel,
   parseEffect,
   parsePermissionList,
   parseReason,
   parseRoleIds,
   parseRoleName,
+  withAccessLevel,
 } from "./rbac";
 import {
+  ACCESS_LEVELS as PERM_ACCESS_LEVELS,
   permissionGroups,
   isPermissionKey,
   isProtectedAdminEmail,
+  isAlwaysOwnerEmail,
   evaluateEffectivePermissions,
+  primaryAccessLevel,
+  permissionsClaim,
+  holdsAllPermissions,
 } from "../../../packages/permissions/src/index";
 import {
   APP_IDS,
@@ -158,7 +170,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     }
     if (permission) {
       const need = Array.isArray(permission) ? permission : [permission];
-      const ok = need.some((k) => effective.permissions.includes(k));
+      const claim = effective.permissionsClaim ?? effective.permissions;
+      const ok = need.some((k) => hasKey(claim, k));
       if (!ok) {
         const resource = slugResource(need[0] ?? "admin");
         deps.onPermissionDenied?.(c.env, resource);
@@ -268,18 +281,30 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       );
     }
     const token = newInviteToken();
-    const requested = parseRoleIds(b.roleIds ?? b.roles) ?? [];
-    const actorAdmin = actorIsFullAdmin({
-      legacyAdmin: g.effective.legacyAdmin,
-      roleIds: g.effective.roleIds,
-      protectedAdmin: g.effective.protectedAdmin,
-      effective: g.effective.permissions,
+    const accessLevel = parseAccessLevel(b.accessLevel ?? b.access_level);
+    let requested = parseRoleIds(b.roleIds ?? b.roles) ?? [];
+    if (accessLevel) requested = withAccessLevel(requested, accessLevel);
+    const actorLevel = actorAccessLevel(g.effective);
+    const actorOwner = actorIsOwner({
+      ...g.effective,
+      effective: g.effective.permissionsClaim ?? g.effective.permissions,
     });
-    if (requested.includes("admin") && !actorAdmin) {
-      return c.json(
-        { error: "FORBIDDEN", message: "Only an admin can invite someone as Admin." },
-        403,
-      );
+    const actorAdmin = actorIsFullAdmin({
+      ...g.effective,
+      effective: g.effective.permissionsClaim ?? g.effective.permissions,
+    });
+    const blockedInvite = guardRoleAssignment({
+      email: email,
+      nextRoleIds: requested,
+      previousRoleIds: [],
+      adminCount: await g.access.countAdmins(),
+      ownerCount: await g.access.countOwners(),
+      actorIsAdmin: actorAdmin,
+      actorIsOwner: actorOwner,
+      actorLevel,
+    });
+    if (blockedInvite) {
+      return c.json({ error: "FORBIDDEN", message: blockedInvite.error }, 403);
     }
     if (requested.length) {
       const known = new Set((await g.access.listRoles()).map((r) => r.id));
@@ -418,14 +443,26 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         const roleIds = roleMap.get(u.id) ?? [];
         const overrides = overridesByUser.get(u.id) ?? [];
         const legacyAdmin = u.role === "admin";
-        const protectedAdmin = isProtectedAdminEmail(u.email);
-        const permissions = evaluateEffectivePermissions({
+        const alwaysOwner = isAlwaysOwnerEmail(u.email);
+        const protectedAdmin = alwaysOwner;
+        const input = {
           roleIds,
           permissionsByRole,
           overrides,
           legacyAdmin,
+          alwaysOwner,
           protectedAdmin,
-        });
+        };
+        const permissions = evaluateEffectivePermissions(input);
+        const owner = holdsAllPermissions(input) || roleIds.includes("owner");
+        const ranked = [
+          alwaysOwner || owner ? ("owner" as const) : null,
+          primaryAccessLevel(roleIds),
+          legacyAdmin ? ("admin" as const) : null,
+        ]
+          .filter((id): id is keyof typeof PERM_ACCESS_LEVELS => Boolean(id))
+          .sort((a, b) => PERM_ACCESS_LEVELS[b].rank - PERM_ACCESS_LEVELS[a].rank);
+        const accessLevel = ranked[0] ?? null;
         const created = u.createdAt ? new Date(u.createdAt) : new Date();
         users.push({
           id: u.id,
@@ -436,7 +473,11 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
           employeeType: staff.employeeType,
           roleIds,
           roles: roleIds.map((id) => ({ id, name: roleName.get(id) ?? id })),
+          accessLevel,
+          owner,
+          alwaysOwner,
           permissions,
+          permissionsClaim: permissionsClaim(permissions, { owner }),
           overrides,
           disabled: Boolean(u.banned),
           emailVerified: u.emailVerified,
@@ -464,14 +505,22 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       const b = action === "disable" ? await body(c) : {};
       const reason = action === "disable" ? resolveDisableReason(parseReason(b.reason)) : null;
       if (action === "disable") {
-        if (isProtectedAdminEmail(target.email)) {
+        if (isProtectedAdminEmail(target.email) || isAlwaysOwnerEmail(target.email)) {
           return c.json({ error: "PROTECTED", message: "This account can't be disabled." }, 400);
         }
         const targetEff = await g.access.effectivePermissions(userId, {
           email: target.email,
           legacyAdmin: (target as { role?: string }).role === "admin",
         });
-        if (targetEff.roleIds.includes("admin") || targetEff.legacyAdmin) {
+        if (targetEff.owner || targetEff.roleIds.includes("owner")) {
+          if ((await g.access.countOwners()) <= 1) {
+            return c.json(
+              { error: "LAST_OWNER", message: "The last owner can't be removed." },
+              400,
+            );
+          }
+        }
+        if (targetEff.roleIds.includes("admin") || targetEff.roleIds.includes("owner") || targetEff.legacyAdmin) {
           if ((await g.access.countAdmins()) <= 1) {
             return c.json(
               { error: "LAST_ADMIN", message: "The last admin can't be removed." },
@@ -652,26 +701,35 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/me", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    const perms = g.effective.permissions;
+    const perms = g.effective.permissionsClaim ?? g.effective.permissions;
+    const level = actorAccessLevel(g.effective);
     return c.json({
       user: { id: g.user.id, email: g.user.email, name: g.user.name, role: g.user.role ?? "user" },
       ...g.effective,
+      accessLevels: ACCESS_LEVEL_IDS.map((id) => ({
+        id,
+        name: ACCESS_LEVELS[id].name,
+        description: ACCESS_LEVELS[id].description,
+        summary: ACCESS_LEVELS[id].summary,
+        rank: ACCESS_LEVELS[id].rank,
+        assignable: id === "owner" ? g.effective.owner || g.effective.alwaysOwner : Boolean(level && ACCESS_LEVELS[level].rank > ACCESS_LEVELS[id].rank),
+      })),
       can: {
-        invitesView: perms.includes("accounts.invites.view"),
-        invitesSend: perms.includes("accounts.invites.send"),
-        invitesRevoke: perms.includes("accounts.invites.revoke"),
-        usersView: perms.includes("accounts.users.view"),
-        usersDisable: perms.includes(USERS_DISABLE_PERMISSION),
+        invitesView: hasKey(perms, "accounts.invites.view"),
+        invitesSend: hasKey(perms, "accounts.invites.send"),
+        invitesRevoke: hasKey(perms, "accounts.invites.revoke"),
+        usersView: hasKey(perms, "accounts.users.view"),
+        usersDisable: hasKey(perms, USERS_DISABLE_PERMISSION),
         /** @deprecated Prefer usersDisable; kept so older admin tabs keep working briefly. */
-        usersManage: perms.includes(USERS_DISABLE_PERMISSION),
-        usersStaff: perms.includes("accounts.users.staff"),
-        usersRoles: perms.includes("accounts.users.roles"),
-        domains: perms.includes("accounts.domains.manage"),
-        audit: perms.includes("accounts.audit.view"),
-        emailsView: perms.includes("accounts.email_log.view"),
-        emailsRefresh: perms.includes("accounts.email_log.refresh"),
-        rolesManage: perms.includes("accounts.roles.manage"),
-        apiKeysManage: perms.includes("api_keys.manage"),
+        usersManage: hasKey(perms, USERS_DISABLE_PERMISSION),
+        usersStaff: hasKey(perms, "accounts.users.staff"),
+        usersRoles: hasKey(perms, "accounts.users.roles"),
+        domains: hasKey(perms, "accounts.domains.manage"),
+        audit: hasKey(perms, "accounts.audit.view"),
+        emailsView: hasKey(perms, "accounts.email_log.view"),
+        emailsRefresh: hasKey(perms, "accounts.email_log.refresh"),
+        rolesManage: hasKey(perms, "accounts.roles.manage"),
+        apiKeysManage: hasKey(perms, "api_keys.manage"),
       },
     });
   });
@@ -764,27 +822,39 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const target = await ctx.internalAdapter.findUserById(userId);
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     const b = await body(c);
-    const next = parseRoleIds(b.roleIds ?? b.roles);
-    if (!next) return c.json({ error: "INVALID_ROLES", message: "Send a list of role ids." }, 400);
+    const accessLevel = parseAccessLevel(b.accessLevel ?? b.access_level);
+    let next = parseRoleIds(b.roleIds ?? b.roles);
+    if (!next && !accessLevel)
+      return c.json({ error: "INVALID_ROLES", message: "Send a list of role ids or an accessLevel." }, 400);
+    const previous = await g.access.getUserRoleIds(userId);
+    if (!next) next = [...previous];
+    if (accessLevel) next = withAccessLevel(next, accessLevel);
     const known = new Set((await g.access.listRoles()).map((r) => r.id));
     if (next.some((id) => !known.has(id)))
       return c.json({ error: "INVALID_ROLES", message: "One of those roles doesn't exist." }, 400);
-    const previous = await g.access.getUserRoleIds(userId);
-    const actorAdmin = actorIsFullAdmin({
-      legacyAdmin: g.effective.legacyAdmin,
-      roleIds: g.effective.roleIds,
-      protectedAdmin: g.effective.protectedAdmin,
-      effective: g.effective.permissions,
+    const actorOwner = actorIsOwner({
+      ...g.effective,
+      effective: g.effective.permissionsClaim ?? g.effective.permissions,
     });
+    const actorAdmin = actorIsFullAdmin({
+      ...g.effective,
+      effective: g.effective.permissionsClaim ?? g.effective.permissions,
+    });
+    const prevForGuard =
+      previous.includes("admin") ||
+      previous.includes("owner") ||
+      (target as { role?: string }).role === "admin"
+        ? [...new Set([...previous, ...((target as { role?: string }).role === "admin" ? ["admin"] : [])])]
+        : previous;
     const blocked = guardRoleAssignment({
       email: target.email,
       nextRoleIds: next,
-      previousRoleIds:
-        previous.includes("admin") || (target as { role?: string }).role === "admin"
-          ? [...new Set([...previous, "admin"])]
-          : previous,
+      previousRoleIds: prevForGuard,
       adminCount: await g.access.countAdmins(),
+      ownerCount: await g.access.countOwners(),
       actorIsAdmin: actorAdmin,
+      actorIsOwner: actorOwner,
+      actorLevel: actorAccessLevel(g.effective),
     });
     if (blocked) return c.json({ error: "PROTECTED", message: blocked.error }, 400);
     await g.access.setUserRoleIds(userId, next);
@@ -792,10 +862,11 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       userId,
       from: previous,
       to: next,
+      accessLevel: accessLevel ?? primaryAccessLevel(next),
     });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: next.includes("admin"),
+      legacyAdmin: next.includes("admin") || next.includes("owner"),
     });
     return c.json({ ok: true, ...effective, roleIds: next });
   });
@@ -807,9 +878,9 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const ctx = await g.auth.$context;
     const target = await ctx.internalAdapter.findUserById(userId);
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
-    if (isProtectedAdminEmail(target.email)) {
+    if (isAlwaysOwnerEmail(target.email)) {
       return c.json(
-        { error: "PROTECTED", message: "Don't add overrides that could lock this admin out." },
+        { error: "PROTECTED", message: "Don't add overrides on an always-owner account." },
         400,
       );
     }
