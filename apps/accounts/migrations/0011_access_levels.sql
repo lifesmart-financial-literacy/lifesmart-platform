@@ -66,6 +66,7 @@ FROM (VALUES
   ('accounts.email_log.view'),
   ('accounts.email_log.refresh'),
   ('accounts.roles.manage'),
+  ('accounts.onboarding.manage'),
   ('api_keys.manage'),
   ('buzzer.sessions.run'),
   ('buzzer.staff.view'),
