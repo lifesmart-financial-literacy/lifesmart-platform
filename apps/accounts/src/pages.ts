@@ -359,11 +359,34 @@ function accountBody(opts: PageOptions): string {
     : `<span class="badge warn">Not confirmed</span>`;
   return `
   ${opts.notice ? `<p class="notice" role="status">${esc(opts.notice)}</p>` : ""}
+  <section id="welcome-checklist" class="card-section onboarding-card" hidden aria-labelledby="h-checklist">
+    <div class="panel-head">
+      <h2 id="h-checklist">Welcome checklist</h2>
+      <button type="button" id="dismiss-checklist" class="btn btn-outline btn-small">Dismiss</button>
+    </div>
+    <p class="hint">A few first steps so your LifeSmart account feels ready.</p>
+    <ul id="checklist-items" class="checklist"></ul>
+    <div id="checklist-resources" class="resource-links" hidden></div>
+  </section>
+  <section id="apps-directory" class="card-section onboarding-card" hidden aria-labelledby="h-apps-dir">
+    <h2 id="h-apps-dir">Apps you can access</h2>
+    <p class="hint" id="apps-dir-level"></p>
+    <ul id="apps-dir-list" class="app-dir-list"></ul>
+  </section>
   <section aria-labelledby="h-profile" class="card-section">
     <h2 id="h-profile">Profile</h2>
     <form id="name-form" class="inline-form" novalidate>
       ${field({ name: "name", label: "Name", autocomplete: "name", value: opts.name })}
       <button type="submit" class="btn btn-secondary">Save name</button>
+      <p class="form-status" role="status"></p>
+    </form>
+    <form id="photo-form" class="inline-form" novalidate>
+      <div class="field">
+        <label for="photo">Profile photo</label>
+        <input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="photo-hint">
+        <p class="hint" id="photo-hint">Optional. PNG, JPEG or WebP, under 500 KB.</p>
+      </div>
+      <button type="submit" class="btn btn-secondary">Save photo</button>
       <p class="form-status" role="status"></p>
     </form>
     ${
@@ -568,6 +591,32 @@ function adminBody(): string {
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
   </section>
+  <section id="onboarding" class="panel" aria-labelledby="h-onboarding" data-can="onboardingManage">
+    <div class="panel-head"><h2 id="h-onboarding">Onboarding</h2></div>
+    <p class="hint panel-hint">Global staff onboarding features. Turn each one on or off for everyone. Changes apply to new invites and first logins.</p>
+    <form id="onboarding-form" class="onboarding-form" novalidate>
+      <label class="check"><input type="checkbox" name="welcomeEmail" id="ob-welcomeEmail"><span>Welcome email when an invite is accepted</span></label>
+      <label class="check"><input type="checkbox" name="checklist" id="ob-checklist"><span>First-login welcome checklist</span></label>
+      <label class="check"><input type="checkbox" name="appsDirectory" id="ob-appsDirectory"><span>Apps you can access directory</span></label>
+      <label class="check"><input type="checkbox" name="adminNotification" id="ob-adminNotification"><span>Email admins when an invite is accepted</span></label>
+      <label class="check"><input type="checkbox" name="inviteReminders" id="ob-inviteReminders"><span>Reminders for pending invites</span></label>
+      <label class="check"><input type="checkbox" name="inviteExpiry" id="ob-inviteExpiry"><span>Configurable invite expiry</span></label>
+      <div class="field" id="ob-expiry-days-wrap">
+        <label for="ob-inviteExpiryDays">Invite expiry (days)</label>
+        <input id="ob-inviteExpiryDays" name="inviteExpiryDays" type="number" min="1" max="90" step="1" value="7">
+      </div>
+      <div class="field">
+        <label for="ob-resource-links">Resource links (one per line: Label | https://…)</label>
+        <textarea id="ob-resource-links" name="resourceLinks" rows="4" placeholder="Staff handbook | https://example.com/handbook"></textarea>
+        <p class="hint">Shown in the welcome email and checklist.</p>
+      </div>
+      <div class="sheet-actions" style="margin-top:12px">
+        <button type="submit" class="btn btn-primary">Save onboarding settings</button>
+        <button type="button" class="btn btn-secondary" id="ob-test-welcome">Send me a test welcome email</button>
+      </div>
+      <p class="form-status" id="ob-status" role="status"></p>
+    </form>
+  </section>
   <section id="keys" class="panel" aria-labelledby="h-keys" data-can="apiKeysManage">
     <div class="panel-head">
       <h2 id="h-keys">API keys</h2>
@@ -626,6 +675,7 @@ function adminBody(): string {
     <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="h-more">More</h2>
     <nav class="list" aria-label="More admin sections">
+      <a href="#onboarding" data-can="onboardingManage" class="item-card" data-close-sheet><span class="item-title">Onboarding</span><span class="item-meta">Welcome email, checklist, invite reminders</span></a>
       <a href="#keys" data-can="apiKeysManage" class="item-card" data-close-sheet><span class="item-title">API keys</span><span class="item-meta">Analytics keys for every app</span></a>
       <a href="#overrides" data-can="usersRoles" class="item-card" data-close-sheet><span class="item-title">Overrides</span><span class="item-meta">Per-person grants and denials</span></a>
       <a href="#domains" data-can="domains" class="item-card" data-close-sheet><span class="item-title">Domains</span><span class="item-meta">Allowed sign-up email domains</span></a>

@@ -1,7 +1,6 @@
 import type { Context, Hono } from "hono";
 import type { AccessStore, EmailLog } from "./access";
 import {
-  INVITE_TTL_SECONDS,
   hashInviteToken,
   inviteMail,
   inviteStatus,
@@ -20,6 +19,15 @@ import {
   statusFromResendEvent,
 } from "./email";
 import type { Env } from "./env";
+import {
+  maybeSendInviteReminders,
+  resolveInviteTtlSeconds,
+  sendTestWelcomeEmail,
+} from "./onboarding-flow";
+import {
+  parseOnboardingPatch,
+  publicOnboardingSettings,
+} from "./onboarding";
 import { parseEmployeeType, parseJobTitle } from "./staff";
 import {
   ACCESS_LEVELS,
@@ -227,6 +235,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     token: string,
     inviteId: string,
   ) {
+    const ttl = await resolveInviteTtlSeconds(access);
     await sendAndLogMail(
       c.env,
       inviteMail(c.env, {
@@ -234,6 +243,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         name,
         inviter: user.name || user.email,
         url: inviteUrl(c.env, token),
+        days: Math.round(ttl / 86400),
       }),
       deps.fetch,
       access,
@@ -245,6 +255,9 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/invites", async (c) => {
     const g = await guard(c, false, "accounts.invites.view");
     if ("error" in g) return g.error;
+    void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
+      actorEmail: g.user.email,
+    });
     return c.json({ invites: (await g.access.listInvites(200)).map(publicInvite) });
   });
 
@@ -315,12 +328,13 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         );
       }
     }
+    const ttl = await resolveInviteTtlSeconds(g.access);
     const invite = await g.access.createInvite({
       email,
       name,
       invitedBy: g.user.id,
       tokenHash: await hashInviteToken(token),
-      expiresAt: new Date(Date.now() + INVITE_TTL_SECONDS * 1000),
+      expiresAt: new Date(Date.now() + ttl * 1000),
       jobTitle,
       employeeType,
       roleIds: requested,
@@ -351,10 +365,11 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     if ("error" in g) return g.error;
     if (!emailEnabled(c.env)) return c.json({ error: "EMAIL_DISABLED" }, 503);
     const token = newInviteToken();
+    const ttl = await resolveInviteTtlSeconds(g.access);
     const invite = await g.access.refreshInvite(
       c.req.param("id"),
       await hashInviteToken(token),
-      new Date(Date.now() + INVITE_TTL_SECONDS * 1000),
+      new Date(Date.now() + ttl * 1000),
     );
     if (!invite)
       return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
@@ -701,6 +716,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/me", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
+    const perms = g.effective.permissions;
+    void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
+      actorEmail: g.user.email,
+    });
     const perms = g.effective.permissionsClaim ?? g.effective.permissions;
     const level = actorAccessLevel(g.effective);
     return c.json({
@@ -715,6 +734,20 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         assignable: id === "owner" ? g.effective.owner || g.effective.alwaysOwner : Boolean(level && ACCESS_LEVELS[level].rank > ACCESS_LEVELS[id].rank),
       })),
       can: {
+        invitesView: perms.includes("accounts.invites.view"),
+        invitesSend: perms.includes("accounts.invites.send"),
+        invitesRevoke: perms.includes("accounts.invites.revoke"),
+        usersView: perms.includes("accounts.users.view"),
+        usersManage: perms.includes("accounts.users.manage"),
+        usersStaff: perms.includes("accounts.users.staff"),
+        usersRoles: perms.includes("accounts.users.roles"),
+        domains: perms.includes("accounts.domains.manage"),
+        audit: perms.includes("accounts.audit.view"),
+        emailsView: perms.includes("accounts.email_log.view"),
+        emailsRefresh: perms.includes("accounts.email_log.refresh"),
+        rolesManage: perms.includes("accounts.roles.manage"),
+        apiKeysManage: perms.includes("api_keys.manage"),
+        onboardingManage: perms.includes("accounts.onboarding.manage"),
         invitesView: hasKey(perms, "accounts.invites.view"),
         invitesSend: hasKey(perms, "accounts.invites.send"),
         invitesRevoke: hasKey(perms, "accounts.invites.revoke"),
@@ -732,6 +765,44 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         apiKeysManage: hasKey(perms, "api_keys.manage"),
       },
     });
+  });
+
+  // ---- onboarding settings (Admin)
+  app.get("/api/admin/onboarding", async (c) => {
+    const g = await guard(c, false, "accounts.onboarding.manage");
+    if ("error" in g) return g.error;
+    const settings = await g.access.getOnboardingSettings();
+    return c.json({ settings: publicOnboardingSettings(settings) });
+  });
+
+  app.post("/api/admin/onboarding", async (c) => {
+    const g = await guard(c, true, "accounts.onboarding.manage");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const patch = parseOnboardingPatch(b);
+    const settings = await g.access.updateOnboardingSettings(patch, g.user.id);
+    await log(c, g.access, g.user, "onboarding.updated", "onboarding", {
+      patch: Object.keys(patch),
+    });
+    return c.json({ settings: publicOnboardingSettings(settings) });
+  });
+
+  app.post("/api/admin/onboarding/test-welcome", async (c) => {
+    const g = await guard(c, true, "accounts.onboarding.manage");
+    if ("error" in g) return g.error;
+    if (!emailEnabled(c.env))
+      return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
+    try {
+      await sendTestWelcomeEmail(c.env, g.access, deps.fetch, {
+        id: g.user.id,
+        email: g.user.email,
+        name: g.user.name || null,
+      });
+    } catch {
+      return c.json({ error: "EMAIL_FAILED", message: "The test email didn't send." }, 502);
+    }
+    await log(c, g.access, g.user, "onboarding.test_welcome", g.user.email, { via: "admin" });
+    return c.json({ ok: true, to: g.user.email });
   });
 
   app.get("/api/admin/catalogue", async (c) => {

@@ -187,13 +187,17 @@ describe("invites", () => {
     const user = (db.user as Users).find((u) => u.email === "teacher@school.org");
     expect(user?.emailVerified).toBe(true);
     // Already confirmed by the invite link, so no "confirm your email" message follows.
+    // A branded welcome email is sent when the invite is accepted (onboarding.welcomeEmail).
     await new Promise((r) => setTimeout(r, 20));
     expect(
       box.sent.filter((m) => m.to?.includes("teacher@school.org")).map((m) => m.subject),
-    ).toEqual(["You're invited to LifeSmart"]);
+    ).toEqual(["You're invited to LifeSmart", "Welcome to LifeSmart, New"]);
     expect(inviteStatus(access.invites[0]!)).toBe("accepted");
     expect(access.invites[0]).toMatchObject({ jobTitle: "Teacher", employeeType: "full-time" });
     expect(access.emails.some((e) => e.toEmail === "teacher@school.org" && e.template === "invite")).toBe(
+      true,
+    );
+    expect(access.emails.some((e) => e.toEmail === "teacher@school.org" && e.template === "welcome")).toBe(
       true,
     );
     expect(access.staff.get(user!.id)).toMatchObject({ jobTitle: "Teacher", employeeType: "full-time" });

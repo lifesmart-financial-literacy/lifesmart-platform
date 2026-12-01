@@ -311,6 +311,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
       if (!name) { fieldError(nameForm, "name", "Enter your name.").focus(); return; }
       post("/api/auth/update-user", { name: name }).then(function (res) {
         status(nameForm, res.ok ? "Saved." : "Couldn't save your name. Try again.");
+        if (res.ok) post("/api/me/onboarding", { profileDone: true }).catch(function () {});
       }).catch(function () { status(nameForm, NETWORK); });
     });
 
@@ -383,6 +384,128 @@ export const ACCOUNT_JS = String.raw`"use strict";
       if (!apps.length) { var li = document.createElement("li"); li.className = "muted"; li.textContent = "None yet. Apps appear here after you sign in to them with LifeSmart."; ul.appendChild(li); return; }
       apps.forEach(function (a) { var li = document.createElement("li"); li.textContent = a.name; ul.appendChild(li); });
     });
+
+    var photoForm = $("photo-form");
+    if (photoForm) photoForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var input = photoForm.querySelector("[name=photo]");
+      var file = input && input.files && input.files[0];
+      if (!file) { status(photoForm, "Choose a photo first."); return; }
+      if (file.size > 500 * 1024) { status(photoForm, "Keep the photo under 500 KB."); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var dataUrl = String(reader.result || "");
+        if (!/^data:image\\/(png|jpeg|jpg|webp);base64,/i.test(dataUrl)) {
+          status(photoForm, "Use a PNG, JPEG or WebP image.");
+          return;
+        }
+        post("/api/auth/update-user", { image: dataUrl }).then(function (res) {
+          status(photoForm, res.ok ? "Photo saved." : "Couldn't save your photo. Try again.");
+          if (res.ok) post("/api/me/onboarding", { profileDone: true }).catch(function () {});
+        }).catch(function () { status(photoForm, NETWORK); });
+      };
+      reader.onerror = function () { status(photoForm, "Couldn't read that file."); };
+      reader.readAsDataURL(file);
+    });
+
+    function renderOnboarding(d) {
+      if (!d) return;
+      var checklist = $("welcome-checklist");
+      var dir = $("apps-directory");
+      if (d.appsDirectory && dir) {
+        dir.hidden = false;
+        var level = $("apps-dir-level");
+        if (level) level.textContent = (d.accessLevel && d.accessLevel.length)
+          ? ("Your access: " + d.accessLevel.join(", "))
+          : "Based on your roles and permissions.";
+        var list = $("apps-dir-list");
+        if (list) {
+          list.textContent = "";
+          (d.apps || []).forEach(function (a) {
+            var li = document.createElement("li");
+            var link = document.createElement("a");
+            link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+            var name = document.createElement("div"); name.className = "app-name"; name.textContent = a.name;
+            var blurb = document.createElement("div"); blurb.className = "app-blurb"; blurb.textContent = a.blurb || "";
+            link.appendChild(name); link.appendChild(blurb); li.appendChild(link); list.appendChild(li);
+          });
+          if (!(d.apps || []).length) {
+            var empty = document.createElement("li");
+            empty.className = "muted";
+            empty.textContent = "No apps matched your permissions yet.";
+            list.appendChild(empty);
+          }
+        }
+      }
+      if (!d.checklist || !checklist || !d.progress || d.progress.dismissed) return;
+      checklist.hidden = false;
+      var items = $("checklist-items");
+      if (!items) return;
+      items.textContent = "";
+      function row(done, title, meta, actions) {
+        var li = document.createElement("li");
+        if (done) li.className = "is-done";
+        var mark = document.createElement("span"); mark.className = "check-mark"; mark.textContent = done ? "✓" : "";
+        mark.setAttribute("aria-hidden", "true");
+        var body = document.createElement("div"); body.className = "check-body";
+        var h = document.createElement("p"); h.className = "check-title"; h.textContent = title;
+        var m = document.createElement("p"); m.className = "check-meta"; m.textContent = meta;
+        body.appendChild(h); body.appendChild(m);
+        if (actions && !done) {
+          var wrap = document.createElement("div"); wrap.className = "check-actions";
+          actions.forEach(function (a) { wrap.appendChild(a); });
+          body.appendChild(wrap);
+        }
+        li.appendChild(mark); li.appendChild(body); items.appendChild(li);
+      }
+      var profileBtn = document.createElement("button");
+      profileBtn.type = "button"; profileBtn.className = "btn btn-outline btn-small"; profileBtn.textContent = "Edit profile";
+      profileBtn.addEventListener("click", function () { ($("name-form") || {}).scrollIntoView({ behavior: "smooth", block: "center" }); });
+      row(!!d.progress.profileDone, "Complete your profile", "Add your name and a photo so teammates recognise you.", [profileBtn]);
+
+      var securityBtn = document.createElement("button");
+      securityBtn.type = "button"; securityBtn.className = "btn btn-outline btn-small"; securityBtn.textContent = "Open connected accounts";
+      securityBtn.addEventListener("click", function () {
+        var section = document.getElementById("h-connected");
+        if (section) section.scrollIntoView({ behavior: "smooth", block: "center" });
+        post("/api/me/onboarding", { securityDone: true }).then(function () {
+          getJson("/api/me/onboarding").then(renderOnboarding);
+        });
+      });
+      row(!!d.progress.securityDone, "Add a second sign-in method", "Passkeys and 2FA are not on accounts yet. Connect Google for a safer second way in.", [securityBtn]);
+
+      var appsBtn = document.createElement("button");
+      appsBtn.type = "button"; appsBtn.className = "btn btn-outline btn-small"; appsBtn.textContent = "Explore apps";
+      appsBtn.addEventListener("click", function () {
+        if (dir && !dir.hidden) dir.scrollIntoView({ behavior: "smooth", block: "center" });
+        post("/api/me/onboarding", { appsDone: true }).then(function () {
+          getJson("/api/me/onboarding").then(renderOnboarding);
+        });
+      });
+      row(!!d.progress.appsDone, "Explore your apps", "Open the directory below and bookmark the tools you use.", [appsBtn]);
+
+      var resources = $("checklist-resources");
+      if (resources) {
+        resources.textContent = "";
+        var links = d.resourceLinks || [];
+        if (links.length) {
+          resources.hidden = false;
+          links.forEach(function (l) {
+            var a = document.createElement("a");
+            a.href = l.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = l.label;
+            resources.appendChild(a);
+          });
+        } else resources.hidden = true;
+      }
+      var dismiss = $("dismiss-checklist");
+      if (dismiss && !dismiss.getAttribute("data-bound")) {
+        dismiss.setAttribute("data-bound", "1");
+        dismiss.addEventListener("click", function () {
+          post("/api/me/onboarding", { dismiss: true }).then(function () { checklist.hidden = true; });
+        });
+      }
+    }
+    getJson("/api/me/onboarding").then(renderOnboarding, function () {});
 
     function device(ua) {
       ua = ua || "";

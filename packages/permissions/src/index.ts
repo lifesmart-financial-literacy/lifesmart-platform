@@ -82,6 +82,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { group: "accounts", groupLabel: "Accounts", key: "accounts.email_log.view", label: "View email log", description: "Read outbound accounts emails and their delivery status." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.email_log.refresh", label: "Refresh email status", description: "Pull the latest delivery status from Resend." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.roles.manage", label: "Manage roles", description: "Create, rename, edit and delete custom roles and their permission checklists." },
+  { group: "accounts", groupLabel: "Accounts", key: "accounts.onboarding.manage", label: "Manage onboarding", description: "Turn staff onboarding features on or off and edit welcome resource links." },
   { group: "accounts", groupLabel: "Accounts", key: "api_keys.manage", label: "Manage API keys", description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app." },
 
   // Buzzer (LifeSmart.live) - mirrors teacher vs staff vs admin gates in the Buzzer app
@@ -159,7 +160,11 @@ export const SENSITIVE_PERMISSIONS = [
 ] as const;
 
 /** Admin-only catalogue keys Leadership must not inherit by default. */
-export const ADMIN_ONLY_PERMISSIONS = ["accounts.roles.manage", "api_keys.manage"] as const;
+export const ADMIN_ONLY_PERMISSIONS = [
+  "accounts.roles.manage",
+  "accounts.onboarding.manage",
+  "api_keys.manage",
+] as const;
 
 /** Own (non-inherited) grants per level. Higher levels also inherit everything below. */
 export const VIEWER_OWN_PERMISSIONS: string[] = ["analytics.view"];

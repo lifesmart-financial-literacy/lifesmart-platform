@@ -391,6 +391,89 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return c.json({ apps: await deps.access(c.env).linkedApps(user.id) });
   });
 
+  // First-login onboarding checklist + permission-driven apps directory.
+  app.get("/api/me/onboarding", async (c) => {
+    c.header("cache-control", "no-store");
+    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const access = deps.access(c.env);
+    let settings;
+    try {
+      settings = await access.getOnboardingSettings();
+    } catch {
+      return c.json({
+        checklist: false,
+        appsDirectory: false,
+        progress: null,
+        apps: [],
+        resourceLinks: [],
+      });
+    }
+    const effective = await access.effectivePermissions(user.id, {
+      email: user.email,
+      legacyAdmin: user.role === "admin",
+    });
+    const { appsForPermissions } = await import("./onboarding");
+    const progress = settings.checklist
+      ? await access.getOnboardingProgress(user.id)
+      : null;
+    return c.json({
+      checklist: settings.checklist,
+      appsDirectory: settings.appsDirectory,
+      resourceLinks: settings.resourceLinks,
+      progress: progress
+        ? {
+            profileDone: progress.profileDone,
+            securityDone: progress.securityDone,
+            appsDone: progress.appsDone,
+            dismissed: Boolean(progress.dismissedAt),
+          }
+        : null,
+      apps: settings.appsDirectory
+        ? appsForPermissions(effective.permissions).map((a) => ({
+            id: a.id,
+            name: a.name,
+            url: a.url,
+            blurb: a.blurb,
+          }))
+        : [],
+      accessLevel: effective.roles.map((r) => r.name),
+    });
+  });
+
+  app.post("/api/me/onboarding", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const body = await readJson<{
+      profileDone?: unknown;
+      securityDone?: unknown;
+      appsDone?: unknown;
+      dismiss?: unknown;
+    }>(c);
+    const access = deps.access(c.env);
+    const patch: {
+      profileDone?: boolean;
+      securityDone?: boolean;
+      appsDone?: boolean;
+      dismissedAt?: Date | null;
+    } = {};
+    if (typeof body.profileDone === "boolean") patch.profileDone = body.profileDone;
+    if (typeof body.securityDone === "boolean") patch.securityDone = body.securityDone;
+    if (typeof body.appsDone === "boolean") patch.appsDone = body.appsDone;
+    if (body.dismiss === true) patch.dismissedAt = new Date();
+    const progress = await access.setOnboardingProgress(user.id, patch);
+    return c.json({
+      progress: {
+        profileDone: progress.profileDone,
+        securityDone: progress.securityDone,
+        appsDone: progress.appsDone,
+        dismissed: Boolean(progress.dismissedAt),
+      },
+    });
+  });
+
   // Pages. `redirect` is validated against the same origin policy as CORS.
   const home = (env: Env) => new URL("/", env.ACCOUNTS_URL).toString();
   const common = (c: Context<AppEnv>, redirect: string): PageOptions => {
