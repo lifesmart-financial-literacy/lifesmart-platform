@@ -105,6 +105,7 @@ const ICONS = {
   users: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.6 19c.4-3 2.7-5 5.4-5s5 2 5.4 5"/><circle cx="17" cy="9" r="2.4"/><path d="M20.6 19c-.3-2.4-1.9-4.1-4-4.6"/></svg>`,
   invites: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16v11H4z"/><path d="m4 7 8 6 8-6"/></svg>`,
   roles: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6v5.2c0 4.3-2.9 7.4-7 8.8-4.1-1.4-7-4.5-7-8.8V6z"/></svg>`,
+  keys: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="3.2"/><path d="M10.5 12.5 20 3m-5 1 2 2M14 7l2 2"/></svg>`,
   more: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>`,
   search: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>`,
   plus: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
@@ -562,6 +563,21 @@ function adminBody(): string {
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
   </section>
+  <section id="keys" class="panel" aria-labelledby="h-keys" data-can="apiKeysManage">
+    <div class="panel-head">
+      <h2 id="h-keys">API keys</h2>
+      <button type="button" class="btn btn-primary btn-small" id="open-key-create">New key</button>
+    </div>
+    <p class="hint panel-hint">Central Analytics API keys for every LifeSmart app. Hashes only are stored. Create and rotate show the secret once — copy it, then push with <code>npm run keys -- push</code>.</p>
+    <div class="chips" id="key-app-filters" role="toolbar" aria-label="Filter by app"></div>
+    <div id="key-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
+    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
+    <div class="home-block" style="margin-top:1.25rem">
+      <div class="panel-head"><h3>Key audit</h3></div>
+      <div id="key-audit-rows" class="card-list"></div>
+    </div>
+  </section>
   <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>
   <nav class="dock" aria-label="Admin">
     <a href="#home">${ICONS.home}<span>Home</span></a>
@@ -605,12 +621,33 @@ function adminBody(): string {
     <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="h-more">More</h2>
     <nav class="list" aria-label="More admin sections">
+      <a href="#keys" data-can="apiKeysManage" class="item-card" data-close-sheet><span class="item-title">API keys</span><span class="item-meta">Analytics keys for every app</span></a>
       <a href="#overrides" data-can="usersRoles" class="item-card" data-close-sheet><span class="item-title">Overrides</span><span class="item-meta">Per-person grants and denials</span></a>
       <a href="#domains" data-can="domains" class="item-card" data-close-sheet><span class="item-title">Domains</span><span class="item-meta">Allowed sign-up email domains</span></a>
       <a href="#audit" data-can="audit" class="item-card" data-close-sheet><span class="item-title">Audit log</span><span class="item-meta">Recent admin actions</span></a>
       <a href="#emails" data-can="emailsView" class="item-card" data-close-sheet><span class="item-title">Email log</span><span class="item-meta">Invites, confirmation, password reset</span></a>
       <a href="/" class="item-card"><span class="item-title">My account</span><span class="item-meta">Profile, password, sign out</span></a>
     </nav>
+  </div>
+  <div id="key-sheet" class="sheet" role="dialog" aria-labelledby="h-key-create" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <h2 id="h-key-create">New API key</h2>
+    <form id="key-form" class="invite-form" novalidate>
+      <div class="field">
+        <label for="key-app">App</label>
+        <select id="key-app" name="keyApp" required></select>
+      </div>
+      ${field({ name: "keyLabel", label: "Label", autocomplete: "off", required: false, hint: "e.g. analytics production" })}
+      <div class="sheet-actions">
+        <button type="submit" class="btn btn-primary">Create key</button>
+      </div>
+    </form>
+    <div id="key-secret-box" class="hint" hidden>
+      <p><strong>Copy this secret now.</strong> It will not be shown again.</p>
+      <p><code id="key-secret-value" class="mono"></code></p>
+      <button type="button" class="btn btn-secondary btn-small" id="copy-key-secret">Copy</button>
+    </div>
   </div>`;
 }
 

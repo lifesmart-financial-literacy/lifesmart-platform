@@ -39,3 +39,9 @@ PRIVACY_URL=
 
 # Optional OIDC provider flag.
 # OIDC_PROVIDER_ENABLED=false
+
+# Analytics API v1 (comma-separated for rotation overlap). Leave empty → /api/analytics/v1 returns 503.
+# ANALYTICS_API_KEY=
+
+# Shared secret for POST /api/keys/introspect (server-to-server). Never commit a real value.
+# KEYS_INTROSPECT_SECRET=

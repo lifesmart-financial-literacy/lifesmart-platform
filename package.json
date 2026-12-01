@@ -19,6 +19,7 @@
     "dev": "npm run dev --prefix apps/accounts",
     "dev:analytics": "npm run dev --prefix apps/analytics",
     "setup": "node scripts/setup.mjs",
+    "keys": "node scripts/keys.mjs",
     "release:accounts": "npm run release --prefix apps/accounts",
     "release:analytics": "npm run release --prefix apps/analytics",
     "build": "node scripts/run-workspaces.mjs build",

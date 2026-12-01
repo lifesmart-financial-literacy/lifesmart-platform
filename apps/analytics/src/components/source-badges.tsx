@@ -5,10 +5,11 @@ const LABEL: Record<keyof Sources, string> = {
   ga4: "GA4",
   cloudflare: "Cloudflare",
   enquiries: "Enquiries",
+  appApis: "App APIs",
 };
 
 export function SourceBadges({ sources }: { sources: Sources }) {
-  const keys: (keyof Sources)[] = ["ga4", "cloudflare", "enquiries"];
+  const keys: (keyof Sources)[] = ["ga4", "cloudflare", "enquiries", "appApis"];
   const anyDemo = keys.some((k) => sources[k] === "demo");
   const anyError = keys.some((k) => sources[k] === "error");
   return (

@@ -20,6 +20,8 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 | `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps. |
 | `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working. |
 | `GET /api/health`                       | Liveness.                                                                                       |
+| `/api/analytics/v1/*`                   | Key-protected Analytics API (aggregates only). See [`docs/ANALYTICS-API.md`](../../docs/ANALYTICS-API.md). |
+| `POST /api/keys/introspect`             | Server-to-server API key introspection. See [`docs/API-KEYS.md`](../../docs/API-KEYS.md).       |
 | `/api/auth/oauth2/*`, `GET /consent`    | OIDC provider (when `OIDC_PROVIDER_ENABLED=true`), for apps outside `lifesmartfinance.com`.     |
 
 The session cookie (`<COOKIE_PREFIX>.session_token`) is `HttpOnly; Secure; SameSite=Lax;

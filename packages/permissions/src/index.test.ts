@@ -31,9 +31,11 @@ describe("catalogue", () => {
       expect(INTERN_PERMISSIONS).not.toContain(key);
     }
     expect(LEADERSHIP_PERMISSIONS).not.toContain("accounts.roles.manage");
+    expect(LEADERSHIP_PERMISSIONS).not.toContain("api_keys.manage");
     expect(LEADERSHIP_PERMISSIONS).toContain("buzzer.billing.manage");
     expect(LEADERSHIP_PERMISSIONS).toContain("buzzer.schools.link");
     expect(LEADERSHIP_PERMISSIONS).toContain("buzzer.data.export");
+    expect(PERMISSION_KEYS).toContain("api_keys.manage");
   });
 });
 

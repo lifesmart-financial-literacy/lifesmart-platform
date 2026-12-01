@@ -6,6 +6,8 @@ import { createAuth } from "../src/auth";
 import type { Env } from "../src/env";
 import { memoryLinkStore } from "../src/links";
 import { memoryAccessStore } from "../src/access";
+import { memoryAnalyticsQuery } from "../src/analytics-api";
+import { memoryKeyStore } from "../src/keys";
 
 export const ACCOUNTS = "https://accounts.lifesmartfinance.com";
 export const HOME = "https://home.lifesmartfinance.com";
@@ -38,6 +40,8 @@ export function makeApp(fetchImpl?: typeof fetch) {
   const database = memoryAdapter(db);
   const links = memoryLinkStore();
   const access = memoryAccessStore();
+  const keys = memoryKeyStore();
+  const analytics = memoryAnalyticsQuery();
   const deps: Partial<Deps> = {
     auth: (env) =>
       createAuth(env, {
@@ -49,9 +53,11 @@ export function makeApp(fetchImpl?: typeof fetch) {
       }),
     links: () => links,
     access: () => access,
+    keys: () => keys,
+    analytics: () => analytics,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   };
-  return { app: createApp(deps), db, links, access };
+  return { app: createApp(deps), db, links, access, keys, analytics };
 }
 
 /** Joins Set-Cookie headers into a Cookie header value. */

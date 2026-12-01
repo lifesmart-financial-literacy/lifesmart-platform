@@ -35,11 +35,24 @@ import { fontBytes } from "./fonts";
 import { brandAsset, webManifest } from "./brand-assets";
 import type { Kind, PageOptions } from "./pages";
 import { errorCopy, page } from "./pages";
+import {
+  neonAnalyticsQuery,
+  registerAnalyticsApi,
+  type AnalyticsQuery,
+} from "./analytics-api";
+import {
+  introspectKey,
+  neonKeyStore,
+  verifyIntrospectCaller,
+  type KeyStore,
+} from "./keys";
 
 export interface Deps {
   auth: (env: Env) => Auth;
   links: (env: Env) => LinkStore;
   access: (env: Env) => AccessStore;
+  keys: (env: Env) => KeyStore;
+  analytics: (env: Env) => AnalyticsQuery;
   fetch: typeof fetch;
 }
 
@@ -47,6 +60,8 @@ const defaultDeps: Deps = {
   auth: (env) => createAuth(env),
   links: (env) => neonLinkStore(env),
   access: (env) => neonAccessStore(env),
+  keys: (env) => neonKeyStore(env),
+  analytics: (env) => neonAnalyticsQuery(env),
   fetch: (...args) => fetch(...args),
 };
 // Sign-in, sign-up, sign-out and Google all go through Better Auth under /api/auth/*
@@ -240,6 +255,26 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth(c.env).handler(c.req.raw));
 
   registerAdminRoutes(app, deps);
+  registerAnalyticsApi(app, { query: (env) => deps.analytics(env), keys: (env) => deps.keys(env) });
+
+  // Central key introspection (server-to-server). Never returns plaintext.
+  app.post("/api/keys/introspect", async (c) => {
+    c.header("cache-control", "no-store");
+    const gate = verifyIntrospectCaller(c.req.raw.headers, c.env.KEYS_INTROSPECT_SECRET);
+    if (gate === "disabled") return c.json({ error: "introspect_disabled" }, 503);
+    if (gate === "unauthorized") return c.json({ error: "unauthorized" }, 401);
+    let body: { token?: unknown; app?: unknown } = {};
+    try {
+      body = (await c.req.json()) as typeof body;
+    } catch {
+      return c.json({ error: "invalid_json" }, 400);
+    }
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+    if (!token) return c.json({ active: false });
+    const expectedApp = typeof body.app === "string" ? body.app.trim() : undefined;
+    const result = await introspectKey(deps.keys(c.env), token, { expectedApp });
+    return c.json(result);
+  });
 
   // Apps this person has used with LifeSmart (account page).
   app.get("/api/me/apps", async (c) => {

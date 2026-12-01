@@ -151,6 +151,63 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
             </BlurFade>
           )}
 
+          {data.appApis && data.appApis.length > 0 && (
+            <BlurFade delay={0.13}>
+              <Card>
+                <CardHeader>
+                  <CardTitle>App APIs</CardTitle>
+                  <CardDescription>
+                    First-party `/api/analytics/v1/summary` per app. Missing keys and failures stay
+                    soft — the rest of the dashboard still loads.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {data.appApis.map((row) => {
+                    const highlight =
+                      row.metrics?.users_total ??
+                      row.metrics?.users_created ??
+                      row.metrics?.sessions_created ??
+                      row.metrics?.page_views;
+                    return (
+                      <div
+                        key={row.app}
+                        className="rounded-md border bg-muted/40 p-3"
+                        data-status={row.status}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-ui font-bold tracking-tight">{row.name}</p>
+                            <p className="truncate text-xs text-muted-foreground">{row.app}</p>
+                          </div>
+                          <span
+                            className={
+                              row.status === "ok"
+                                ? "text-xs text-ok"
+                                : row.status === "missing_key"
+                                  ? "text-xs text-muted-foreground"
+                                  : "text-xs text-warn"
+                            }
+                          >
+                            {row.status}
+                          </span>
+                        </div>
+                        {row.status === "ok" && highlight !== undefined ? (
+                          <p className="mt-2 font-ui text-lg font-bold tabular-nums">
+                            {formatNumber(highlight)}
+                          </p>
+                        ) : (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {row.message || "No first-party metrics yet"}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            </BlurFade>
+          )}
+
           <section aria-labelledby="apps-heading">
             <BlurFade delay={0.14}>
               <div className="mb-3 flex items-end justify-between gap-3">

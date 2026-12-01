@@ -52,4 +52,14 @@ export interface Env {
   /** Privacy policy and (optional) terms pages linked from sign-up (vars). */
   PRIVACY_URL?: string;
   TERMS_URL?: string;
+  /**
+   * Analytics API v1 secret (secret). Comma-separated values allowed for rotation overlap.
+   * Missing → `/api/analytics/v1/*` (except /health) returns 503 analytics_api_disabled.
+   */
+  ANALYTICS_API_KEY?: string;
+  /**
+   * Shared server-to-server secret for POST /api/keys/introspect (secret).
+   * Apps may set the same value as LIFESMART_KEYS_APP_TOKEN when calling introspection.
+   */
+  KEYS_INTROSPECT_SECRET?: string;
 }

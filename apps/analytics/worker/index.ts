@@ -83,7 +83,7 @@ app.get("/api/data/apps", (c) =>
       color: a.color,
       hasGa4: Boolean(a.ga4),
     })),
-    sources: sourceModes(c.env),
+    sources: sourceModes(c.env, resolveApps(c.env.GA4_PROPERTY_OVERRIDES)),
   }),
 );
 
