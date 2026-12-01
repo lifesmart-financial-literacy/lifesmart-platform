@@ -147,3 +147,32 @@ export async function createFirebaseUser(
   if (message.startsWith("EMAIL_EXISTS")) return "email-taken";
   throw new Error(`Firebase accounts create failed (${res.status})`);
 }
+
+/**
+ * Persists custom claims on the Firebase user so they survive ID-token refresh.
+ * `signInWithCustomToken` only puts additional claims on the first ID token;
+ * later refreshes read `customAttributes` from the user record. Best-effort:
+ * a failure here must not block minting the custom token. Custom attributes
+ * are capped at 1000 bytes by Firebase.
+ */
+export async function setCustomUserClaims(
+  sa: ServiceAccount,
+  uid: string,
+  claims: Record<string, unknown>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const attributes = JSON.stringify(claims);
+  if (attributes.length > 1000) {
+    throw new Error("Firebase customAttributes exceed 1000 bytes");
+  }
+  const token = await accessToken(sa, fetchImpl);
+  const res = await fetchImpl(
+    `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/accounts:update`,
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ localId: uid, customAttributes: attributes }),
+    },
+  );
+  if (!res.ok) throw new Error(`Firebase accounts:update failed (${res.status})`);
+}

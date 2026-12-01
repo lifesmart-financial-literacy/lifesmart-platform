@@ -41,7 +41,10 @@ describe("sign-up, session, sign-out", () => {
     expect(body).toMatchObject({
       authenticated: true,
       user: { email: "pupil@example.com", name: "Test User" },
+      permissions: [],
+      roles: [],
     });
+    expect(Array.isArray(body.permissions)).toBe(true);
   });
 
   it("returns 401 and no CORS grant for untrusted origins", async () => {

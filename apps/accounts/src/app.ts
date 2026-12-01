@@ -19,6 +19,7 @@ import {
   createCustomToken,
   createFirebaseUser,
   lookupUidByEmail,
+  setCustomUserClaims,
   serviceAccounts,
 } from "./firebase/serviceAccount";
 import type { LinkStore } from "./links";
@@ -63,6 +64,9 @@ export interface SessionResponse {
     emailVerified: boolean;
   } | null;
   expiresAt: string | null;
+  /** Effective SSO permissions; present when authenticated. */
+  permissions?: string[];
+  roles?: { id: string; name: string }[];
 }
 
 export function createApp(overrides: Partial<Deps> = {}) {
@@ -134,6 +138,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
       return c.json<SessionResponse>({ authenticated: false, user: null, expiresAt: null }, 401);
     }
     const u = session.user;
+    const effective = await deps.access(c.env).effectivePermissions(u.id, {
+      email: u.email,
+      legacyAdmin: isAdmin(u),
+    });
     return c.json<SessionResponse>({
       authenticated: true,
       user: {
@@ -144,6 +152,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
         emailVerified: u.emailVerified,
       },
       expiresAt: new Date(session.session.expiresAt).toISOString(),
+      permissions: effective.permissions,
+      roles: effective.roles,
     });
   });
 
@@ -190,7 +200,23 @@ export function createApp(overrides: Partial<Deps> = {}) {
     }
     if (!uid) uid = await links.put(user.id, projectId, user.id);
 
-    const token = await createCustomToken(sa, uid, { lifesmart_user_id: user.id });
+    const effective = await deps.access(c.env).effectivePermissions(user.id, {
+      email: user.email,
+      legacyAdmin: isAdmin(user),
+    });
+    const claims = {
+      lifesmart_user_id: user.id,
+      permissions: effective.permissions,
+    };
+    try {
+      await setCustomUserClaims(sa, uid, claims, deps.fetch);
+    } catch (error) {
+      console.error("firebase custom claims update failed", {
+        projectId,
+        message: error instanceof Error ? error.message : "unknown",
+      });
+    }
+    const token = await createCustomToken(sa, uid, claims);
     return c.json({ token, uid, expiresIn: 3600 });
   });
 
