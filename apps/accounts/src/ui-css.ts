@@ -44,6 +44,7 @@ header.top{width:min(100%,1120px);padding:calc(12px + var(--safe-top)) 20px 0;di
 .wordmark span{font-family:var(--ui);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0;vertical-align:middle}
 @keyframes ls-page-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes ls-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes ls-rise-in{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 @keyframes ls-sheet-in{from{transform:translateY(28px)}to{transform:translateY(0)}}
 @keyframes ls-skeleton{50%{opacity:.45}}
 @keyframes ls-toast-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
@@ -168,6 +169,17 @@ body.admin h1.page-title,body.account main > h1{position:absolute;width:1px;heig
 body.account main,body.admin main{width:100%;max-width:100%;margin:0;background:transparent;border:0;box-shadow:none;border-radius:0;padding:8px 14px calc(var(--dock) + var(--safe-bottom) + 20px);animation:ls-fade-in var(--duration-base) var(--ease-out) both}
 body.account .card-section{padding:14px 0 4px;margin:0;background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
 body.account .card-section:first-of-type{padding-top:8px;border-top:0}
+.profile-hero{margin-bottom:10px}
+.profile-avatar-row{display:flex;align-items:center;gap:14px}
+.profile-avatar{width:72px;height:72px;border-radius:50%;object-fit:cover;box-shadow:0 4px 14px rgb(9 18 35 / .12);background:var(--surface)}
+@media (prefers-reduced-motion: no-preference){
+  .motion-safe-enter{animation:ls-fade-in var(--duration-base) var(--ease-out) both, ls-rise-in var(--duration-base) var(--ease-out) both}
+  .profile-avatar{transition:transform var(--duration-fast) var(--ease-out),opacity var(--duration-fast) var(--ease-out)}
+  .profile-avatar-row:hover .profile-avatar{transform:translateY(-2px)}
+}
+@media (prefers-reduced-motion: reduce){
+  .motion-safe-enter{animation:ls-fade-in var(--duration-fast) var(--ease-out) both}
+}
 body.admin .panel{background:transparent;border:0;box-shadow:none;border-radius:0;padding:0;margin:0}
 body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--safe-bottom) + 12px);padding-right:calc(64px + var(--safe-right))}
 

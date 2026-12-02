@@ -72,7 +72,7 @@ export const PERMISSIONS: PermissionDef[] = [
   // Accounts admin
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.view", label: "View users", description: "See the user list in the accounts admin." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.disable", label: "Disable or enable users", description: "Disable or re-enable a LifeSmart account (signs them out everywhere and blocks SSO)." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.staff", label: "Edit staff profile", description: "Change job title and employee type." },
+  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.staff", label: "Edit staff profile", description: "View and edit another staff member's global profile (name, photo, title, organisation, timezone, preferences)." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.users.roles", label: "Assign roles and overrides", description: "Attach roles and per-person grants or denials." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.invites.view", label: "View invites", description: "See pending and accepted invites." },
   { group: "accounts", groupLabel: "Accounts", key: "accounts.invites.send", label: "Send invites", description: "Invite someone and resend a link." },

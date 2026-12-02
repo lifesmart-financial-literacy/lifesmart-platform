@@ -21,6 +21,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "role.updated": "Role updated",
   "roles.updated": "Roles updated",
   "staff.updated": "Staff details updated",
+  "profile.updated": "Profile updated",
   "user.disabled": "Account disabled",
   "user.enabled": "Account enabled",
 };

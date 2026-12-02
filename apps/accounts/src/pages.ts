@@ -6,8 +6,14 @@
 
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
 import { CSS } from "./ui-css";
-import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABELS, staffSummary } from "./staff";
-import type { EmployeeType } from "./staff";
+import {
+  EMPLOYEE_TYPES,
+  EMPLOYEE_TYPE_LABELS,
+  THEME_PREFERENCES,
+  pictureForUser,
+  staffSummary,
+} from "./staff";
+import type { EmployeeType, ThemePreference } from "./staff";
 
 export { ACCOUNT_JS as CLIENT_JS } from "./client";
 
@@ -22,7 +28,8 @@ export type Kind =
   | "invite"
   | "check-email"
   | "error"
-  | "admin";
+  | "admin"
+  | "profile";
 
 export interface PageOptions {
   redirect: string;
@@ -46,10 +53,20 @@ export interface PageOptions {
   termsUrl?: string;
   /** Account page. */
   isAdmin?: boolean;
+  image?: string | null;
   jobTitle?: string;
   employeeType?: EmployeeType;
+  pronouns?: string | null;
+  organisation?: string | null;
+  timezone?: string | null;
+  themePreference?: ThemePreference;
+  notifyEmailProduct?: boolean;
+  notifyEmailSecurity?: boolean;
   roleNames?: string[];
   permissions?: string[];
+  /** Profile page: admin editing someone else. */
+  profileUserId?: string;
+  profileEditingOther?: boolean;
   /** One-off banner on the account page (e.g. "Email confirmed"). */
   notice?: string;
   /** Error page. */
@@ -82,6 +99,7 @@ const TITLES: Record<Kind, string> = {
   "check-email": "Check your email",
   error: "Something went wrong",
   admin: "LifeSmart accounts admin",
+  profile: "Your profile",
 };
 
 const DESCRIPTIONS: Record<Kind, string> = {
@@ -96,6 +114,7 @@ const DESCRIPTIONS: Record<Kind, string> = {
   "check-email": "Check your email to continue with your LifeSmart account.",
   error: "Something went wrong with your LifeSmart account. Please try again.",
   admin: "Manage LifeSmart users, invites, roles and access.",
+  profile: "Edit how you appear across LifeSmart tools.",
 };
 
 const INDEXABLE = new Set<Kind>(["sign-in", "sign-up", "forgot-password"]);
@@ -116,6 +135,7 @@ const ICONS = {
   search: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>`,
   plus: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
   close: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
+  profile: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-3.4 3.2-6 6.5-6s5.9 2.6 6.5 6"/></svg>`,
 };
 
 const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/favicon.svg" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
@@ -219,12 +239,17 @@ function selectField(opts: {
   label: string;
   required?: boolean;
   hint?: string;
+  value?: string | null;
   options: { value: string; label: string }[];
 }) {
   const id = `f-${opts.name}`;
+  const selected = opts.value ?? "";
   const choices = [
     `<option value="">${opts.required === false ? "Not set" : "Choose…"}</option>`,
-    ...opts.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`),
+    ...opts.options.map((o) => {
+      const sel = selected === o.value ? " selected" : "";
+      return `<option value="${esc(o.value)}"${sel}>${esc(o.label)}</option>`;
+    }),
   ].join("");
   return `<div class="field">
       <label for="${id}">${esc(opts.label)}</label>
@@ -234,13 +259,14 @@ function selectField(opts: {
     </div>`;
 }
 
-function employeeTypeField(name: string, required = false) {
+function employeeTypeField(name: string, required = false, value?: string | null) {
   return selectField({
     name,
     label: "Employee type",
     required,
+    value,
     hint: "Separate from the admin/user permission.",
-    options: EMPLOYEE_TYPES.map((value) => ({ value, label: EMPLOYEE_TYPE_LABELS[value] })),
+    options: EMPLOYEE_TYPES.map((v) => ({ value: v, label: EMPLOYEE_TYPE_LABELS[v] })),
   });
 }
 
@@ -348,12 +374,132 @@ function body(kind: Kind, opts: PageOptions): string {
       <p class="switch"><a href="/sign-in">Sign in</a> · <a href="https://lifesmartfinance.com/contact">Contact LifeSmart</a></p>`;
     case "account":
       return accountBody(opts);
+    case "profile":
+      return profileBody(opts);
     case "admin":
       return adminBody();
   }
 }
 
+function staffFromOpts(opts: PageOptions) {
+  return {
+    jobTitle: opts.jobTitle ?? null,
+    employeeType: opts.employeeType ?? null,
+    pronouns: opts.pronouns ?? null,
+    organisation: opts.organisation ?? null,
+    timezone: opts.timezone ?? null,
+    themePreference: opts.themePreference ?? "system",
+    notifyEmailProduct: opts.notifyEmailProduct ?? true,
+    notifyEmailSecurity: opts.notifyEmailSecurity ?? true,
+  };
+}
+
+function profileBody(opts: PageOptions): string {
+  const picture = pictureForUser({
+    image: opts.image,
+    name: opts.name,
+    email: opts.email,
+  });
+  const themeLabels: Record<ThemePreference, string> = {
+    system: "Match device",
+    light: "Light",
+    dark: "Dark",
+  };
+  const adminNote = opts.profileEditingOther
+    ? `<p class="notice" role="status">Editing profile for <strong>${esc(opts.email ?? "")}</strong>. Changes apply to their LifeSmart account.</p>`
+    : "";
+  const avatarUpload = opts.profileUserId
+    ? ""
+    : `<form id="profile-avatar-form" class="inline-form" novalidate enctype="multipart/form-data">
+      <div class="field">
+        <label for="profile-avatar-file">Upload photo</label>
+        <input id="profile-avatar-file" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="profile-avatar-hint">
+        <p class="hint" id="profile-avatar-hint">PNG, JPEG or WebP, under 500 KB. Requires R2 when enabled on the Worker.</p>
+      </div>
+      <button type="submit" class="btn btn-secondary">Upload photo</button>
+      <p class="form-status" role="status"></p>
+    </form>`;
+  return `${adminNote}
+  <section aria-labelledby="h-profile-edit" class="card-section">
+    <div class="profile-hero motion-safe-enter">
+      <h2 id="h-profile-edit">How you appear</h2>
+      <div class="profile-avatar-row">
+        <img class="profile-avatar" src="${esc(picture)}" width="72" height="72" alt="">
+        <p class="hint">This picture and name show up in Buzzer, Analytics, and other LifeSmart tools.</p>
+      </div>
+    </div>
+    <form id="profile-form" class="grid-form" novalidate${opts.profileUserId ? ` data-user-id="${esc(opts.profileUserId)}"` : ""}>
+      ${field({ name: "name", label: "Display name", autocomplete: "name", value: opts.name })}
+      ${field({
+        name: "pronouns",
+        label: "Pronouns",
+        autocomplete: "off",
+        required: false,
+        value: opts.pronouns ?? "",
+        hint: "Optional. e.g. she/her, they/them",
+      })}
+      ${field({
+        name: "jobTitle",
+        label: "Job title",
+        autocomplete: "organization-title",
+        required: false,
+        value: opts.jobTitle ?? "",
+      })}
+      ${employeeTypeField("employeeType", false, opts.employeeType ?? null)}
+      ${field({
+        name: "organisation",
+        label: "Organisation",
+        autocomplete: "organization",
+        required: false,
+        value: opts.organisation ?? "",
+        hint: "School, trust, or company name",
+      })}
+      ${field({
+        name: "timezone",
+        label: "Timezone",
+        autocomplete: "off",
+        required: false,
+        value: opts.timezone ?? "",
+        hint: "IANA name, e.g. Europe/London",
+      })}
+      ${field({
+        name: "image",
+        label: "Photo URL",
+        type: "url",
+        required: false,
+        value: opts.image ?? "",
+        hint: "HTTPS image URL, or leave blank to use initials",
+      })}
+      ${selectField({
+        name: "themePreference",
+        label: "Theme",
+        required: false,
+        value: opts.themePreference ?? "system",
+        hint: "Applies where LifeSmart reads your profile theme.",
+        options: THEME_PREFERENCES.map((v) => ({ value: v, label: themeLabels[v] })),
+      })}
+      <fieldset class="field">
+        <legend class="label">Email notifications</legend>
+        <label class="check"><input type="checkbox" name="notifyEmailProduct"${opts.notifyEmailProduct !== false ? " checked" : ""}><span>Product updates and tips</span></label>
+        <label class="check"><input type="checkbox" name="notifyEmailSecurity"${opts.notifyEmailSecurity !== false ? " checked" : ""}><span>Security alerts</span></label>
+      </fieldset>
+      <button type="submit" class="btn btn-primary">Save profile</button>
+      <p class="form-status" role="status"></p>
+    </form>
+    ${avatarUpload}
+  </section>
+  <p class="switch"><a href="/">Back to account</a>${opts.isAdmin ? ` · <a href="/admin">Admin</a>` : ""}</p>
+  <nav class="dock" aria-label="Account">
+    <a href="/">${ICONS.home}<span>Account</span></a>
+    <a href="/profile" class="is-active">${ICONS.profile}<span>Profile</span></a>
+    ${opts.isAdmin ? `<a href="/admin">${ICONS.roles}<span>Admin</span></a>` : ""}
+    <a href="/sign-out">${ICONS.close}<span>Sign out</span></a>
+  </nav>`;
+}
+
 function accountBody(opts: PageOptions): string {
+  const staff = staffFromOpts(opts);
+  const summary = staffSummary(staff);
   const verify = opts.emailVerified
     ? `<span class="badge ok">Confirmed</span>`
     : `<span class="badge warn">Not confirmed</span>`;
@@ -375,25 +521,13 @@ function accountBody(opts: PageOptions): string {
   </section>
   <section aria-labelledby="h-profile" class="card-section">
     <h2 id="h-profile">Profile</h2>
-    <form id="name-form" class="inline-form" novalidate>
-      ${field({ name: "name", label: "Name", autocomplete: "name", value: opts.name })}
-      <button type="submit" class="btn btn-secondary">Save name</button>
-      <p class="form-status" role="status"></p>
-    </form>
-    <form id="photo-form" class="inline-form" novalidate>
-      <div class="field">
-        <label for="photo">Profile photo</label>
-        <input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="photo-hint">
-        <p class="hint" id="photo-hint">Optional. PNG, JPEG or WebP, under 500 KB.</p>
-      </div>
-      <button type="submit" class="btn btn-secondary">Save photo</button>
-      <p class="form-status" role="status"></p>
-    </form>
+    <p><strong>${esc(opts.name ?? "")}</strong></p>
     ${
-      staffSummary({ jobTitle: opts.jobTitle ?? null, employeeType: opts.employeeType ?? null })
-        ? `<p class="hint" id="staff-profile">${esc(staffSummary({ jobTitle: opts.jobTitle ?? null, employeeType: opts.employeeType ?? null }))}</p>`
-        : `<p class="hint" id="staff-profile">Your job title and employee type are set by LifeSmart staff.</p>`
+      summary
+        ? `<p class="hint" id="staff-profile">${esc(summary)}</p>`
+        : `<p class="hint" id="staff-profile">Add your job title, photo, and how you appear across LifeSmart.</p>`
     }
+    <p><a class="btn btn-secondary" href="/profile">Edit profile</a></p>
     ${opts.roleNames?.length ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>` : ""}
     ${
       opts.permissions?.length
@@ -465,6 +599,7 @@ function accountBody(opts: PageOptions): string {
   <p class="switch">${opts.isAdmin ? `<a href="/admin">Admin</a> · ` : ""}<a href="https://home.lifesmartfinance.com">LifeSmart Home</a> · <a href="/sign-out">Sign out</a></p>
   <nav class="dock" aria-label="Account">
     <a href="/" class="is-active">${ICONS.home}<span>Account</span></a>
+    <a href="/profile">${ICONS.profile}<span>Profile</span></a>
     ${opts.isAdmin ? `<a href="/admin">${ICONS.roles}<span>Admin</span></a>` : ""}
     <a href="/sign-out">${ICONS.close}<span>Sign out</span></a>
   </nav>`;
@@ -724,12 +859,15 @@ function adminBody(): string {
 
 export function page(kind: Kind, opts: PageOptions): string {
   const title = kind === "error" && opts.errorTitle ? opts.errorTitle : TITLES[kind];
-  const width = kind === "admin" ? "wide" : kind === "account" ? "wide-ish" : "";
+  const width = kind === "admin" ? "wide" : kind === "account" || kind === "profile" ? "wide-ish" : "";
   const script = kind === "admin" ? "/assets/admin.js" : "/assets/accounts.js";
-  const shell = kind === "admin" ? "admin" : kind === "account" ? "account" : "auth";
+  const shell = kind === "admin" ? "admin" : kind === "account" || kind === "profile" ? "account" : "auth";
+  const userIdAttr = kind === "profile" && opts.profileUserId ? ` data-user-id="${esc(opts.profileUserId)}"` : "";
   const appBar =
     kind === "account"
       ? `<header class="app-bar">${WORDMARK}<p class="app-title">Your account</p></header>`
+      : kind === "profile"
+        ? `<header class="app-bar">${WORDMARK}<p class="app-title">Your profile</p></header>`
       : kind === "admin"
         ? ""
         : `<header class="top">${WORDMARK}</header>`;
@@ -754,8 +892,8 @@ ${siteHead(kind, opts, title)}
 <body class="${shell}">
 <a class="skip" href="#content">Skip to content</a>
 ${appBar}
-<main id="content" class="${width}" data-redirect="${esc(opts.redirect)}" data-page="${kind}">
-  <h1${kind === "admin" || kind === "account" ? ' class="page-title"' : ""}>${esc(title)}</h1>
+<main id="content" class="${width}" data-redirect="${esc(opts.redirect)}" data-page="${kind}"${userIdAttr}>
+  <h1${kind === "admin" || kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${esc(title)}</h1>
   ${body(kind, opts)}
 </main>
 <footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>
@@ -806,6 +944,12 @@ export function errorCopy(code: string): {
       title: "Sign-in cancelled",
       body: "You cancelled signing in. You can try again any time.",
       action: { label: "Sign in", href: "/sign-in" },
+    };
+  if (c === "not_found")
+    return {
+      title: "Not found",
+      body: "That page or person does not exist, or you do not have permission to view it.",
+      action: { label: "Your account", href: "/" },
     };
   return {
     title: "Something went wrong",

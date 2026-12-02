@@ -13,6 +13,7 @@ names are `@lifesmart-financial-literacy/<name>`. Apps that prefer the short
 | `@lifesmart-financial-literacy/money-core`   | Shared money / Life Balance maths                                                                            |
 | `@lifesmart-financial-literacy/tokens`       | Design tokens (including a Tailwind v3 preset, springs, and `motion.css` utilities; `ls-` prefixed families) |
 | `@lifesmart-financial-literacy/motion-react` | React helpers on top of Motion and the tokens (Reveal, PageTransition, Skeleton, reduced-motion hook)        |
+| `@lifesmart-financial-literacy/profile-client` | Dependency-free fetch + avatar chip for the global accounts staff profile (`lifesmart_profile` / `/api/profile/me`) |
 
 Apps often vendor analytics (and sometimes tokens) so production builds do
 not need a registry token.

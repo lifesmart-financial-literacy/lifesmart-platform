@@ -28,6 +28,12 @@ import {
   parseOnboardingPatch,
   publicOnboardingSettings,
 } from "./onboarding";
+import {
+  applyProfilePatch,
+  loadPublicProfile,
+  parseProfilePatch,
+  persistProfilePatch,
+} from "./profile";
 import { parseEmployeeType, parseJobTitle } from "./staff";
 import {
   ACCESS_LEVELS,
@@ -112,6 +118,7 @@ type SessionUser = {
   id: string;
   email: string;
   name: string;
+  image?: string | null;
   role?: string | null;
   banned?: boolean | null;
 };
@@ -648,13 +655,61 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         400,
       );
     const before = await g.access.getStaffProfile(userId);
-    await g.access.setStaffProfile(userId, { jobTitle, employeeType });
+    const next = applyProfilePatch(before, { jobTitle, employeeType });
+    await g.access.setStaffProfile(userId, next);
     await log(c, g.access, g.user, "staff.updated", target.email, {
       userId,
       from: before,
       to: { jobTitle, employeeType },
     });
     return c.json({ ok: true, jobTitle, employeeType });
+  });
+
+  app.get("/api/admin/users/:id/profile", async (c) => {
+    const g = await guard(c, false, "accounts.users.staff");
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const profile = await loadPublicProfile(g.access, {
+      id: target.id,
+      email: target.email,
+      name: target.name,
+      image: target.image ?? null,
+      emailVerified: (target as { emailVerified?: boolean }).emailVerified,
+    });
+    return c.json({ profile });
+  });
+
+  app.patch("/api/admin/users/:id/profile", async (c) => {
+    const g = await guard(c, true, "accounts.users.staff");
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const raw = await body(c);
+    const parsed = parseProfilePatch(raw as Record<string, unknown>);
+    if ("error" in parsed) {
+      return c.json(
+        { error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) },
+        400,
+      );
+    }
+    const beforeStaff = await g.access.getStaffProfile(userId);
+    const result = await persistProfilePatch(g.auth, g.access, userId, parsed);
+    if (!result.ok) {
+      const status = (result.status === 404 ? 404 : 400) as 400 | 404;
+      return c.json({ error: result.error }, status);
+    }
+    const profile = await loadPublicProfile(g.access, result.user);
+    await log(c, g.access, g.user, "profile.updated", target.email, {
+      userId,
+      from: beforeStaff,
+      patch: parsed,
+    });
+    return c.json({ profile });
   });
 
   // ---- email log

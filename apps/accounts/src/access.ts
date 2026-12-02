@@ -2,7 +2,11 @@ import { neon } from "@neondatabase/serverless";
 import type { EmailTemplate } from "./email";
 import type { Env } from "./env";
 import type { EmployeeType, StaffProfile } from "./staff";
-import { parseEmployeeType } from "./staff";
+import {
+  EMPTY_STAFF_PROFILE,
+  parseEmployeeType,
+  parseThemePreference,
+} from "./staff";
 import {
   DEFAULT_ONBOARDING_SETTINGS,
   parseResourceLinks,
@@ -308,6 +312,22 @@ const FIREBASE_APPS: Record<string, string> = {
 
 type Row = Record<string, unknown>;
 const d = (v: unknown) => (v ? new Date(v as string) : null);
+
+function rowToStaffProfile(r: Row): StaffProfile {
+  const typ = parseEmployeeType(r.employee_type);
+  const theme = parseThemePreference(r.theme_preference) ?? "system";
+  return {
+    jobTitle: (r.job_title as string) ?? null,
+    employeeType: typ === undefined ? null : typ,
+    pronouns: (r.pronouns as string) ?? null,
+    organisation: (r.organisation as string) ?? null,
+    timezone: (r.timezone as string) ?? null,
+    themePreference: theme,
+    notifyEmailProduct: r.notify_email_product == null ? true : Boolean(r.notify_email_product),
+    notifyEmailSecurity: r.notify_email_security == null ? true : Boolean(r.notify_email_security),
+  };
+}
+
 function toInvite(r: Row): Invite {
   const typ = parseEmployeeType(r.employee_type);
   return {
@@ -798,32 +818,49 @@ export function neonAccessStore(env: Env): AccessStore {
     },
     async getStaffProfile(userId) {
       const map = await this.getStaffProfiles([userId]);
-      return map.get(userId) ?? { jobTitle: null, employeeType: null };
+      return map.get(userId) ?? { ...EMPTY_STAFF_PROFILE };
     },
     async getStaffProfiles(userIds) {
       const out = new Map<string, StaffProfile>();
       if (!userIds.length) return out;
       const placeholders = userIds.map((_, i) => `$${i + 1}`).join(", ");
       const rows = (await sql.query(
-        `SELECT id, job_title, employee_type FROM "user" WHERE id IN (${placeholders})`,
+        `SELECT id, job_title, employee_type, pronouns, organisation, timezone,
+                theme_preference, notify_email_product, notify_email_security
+           FROM "user" WHERE id IN (${placeholders})`,
         userIds,
       )) as Row[];
       for (const r of rows) {
-        const typ = parseEmployeeType(r.employee_type);
-        out.set(r.id as string, {
-          jobTitle: (r.job_title as string) ?? null,
-          employeeType: typ === undefined ? null : typ,
-        });
+        out.set(r.id as string, rowToStaffProfile(r));
       }
       return out;
     },
 
     async setStaffProfile(userId, profile) {
-      await sql.query(`UPDATE "user" SET job_title = $2, employee_type = $3 WHERE id = $1`, [
-        userId,
-        profile.jobTitle,
-        profile.employeeType,
-      ]);
+      await sql.query(
+        `UPDATE "user" SET
+           job_title = $2,
+           employee_type = $3,
+           pronouns = $4,
+           organisation = $5,
+           timezone = $6,
+           theme_preference = $7,
+           notify_email_product = $8,
+           notify_email_security = $9,
+           updated_at = now()
+         WHERE id = $1`,
+        [
+          userId,
+          profile.jobTitle,
+          profile.employeeType,
+          profile.pronouns,
+          profile.organisation,
+          profile.timezone,
+          profile.themePreference,
+          profile.notifyEmailProduct,
+          profile.notifyEmailSecurity,
+        ],
+      );
     },
     async ensureSystemRoles() {
       const { SYSTEM_ROLE_IDS, SYSTEM_ROLES, PERMISSION_KEYS } = await import("../../../packages/permissions/src/index");
@@ -1213,7 +1250,9 @@ export function memoryAccessStore() {
         if (i.email === email && !i.acceptedAt && !i.revokedAt) {
           i.acceptedAt = new Date();
           i.acceptedUserId = userId;
-          if (i.jobTitle || i.employeeType) applied = { jobTitle: i.jobTitle, employeeType: i.employeeType };
+          if (i.jobTitle || i.employeeType) {
+            applied = { ...EMPTY_STAFF_PROFILE, jobTitle: i.jobTitle, employeeType: i.employeeType };
+          }
           const ids = inviteRoles.get(i.id) ?? i.roleIds ?? [];
           for (const r of ids) if (!roleIds.includes(r)) roleIds.push(r);
           accepted.push({
@@ -1225,8 +1264,9 @@ export function memoryAccessStore() {
           });
         }
       if (applied) {
-        const prev = staff.get(userId) ?? { jobTitle: null, employeeType: null };
+        const prev = staff.get(userId) ?? { ...EMPTY_STAFF_PROFILE };
         staff.set(userId, {
+          ...prev,
           jobTitle: applied.jobTitle ?? prev.jobTitle,
           employeeType: applied.employeeType ?? prev.employeeType,
         });
@@ -1369,17 +1409,17 @@ export function memoryAccessStore() {
       return { ...row };
     },
     async getStaffProfile(userId) {
-      return staff.get(userId) ?? { jobTitle: null, employeeType: null };
+      return staff.get(userId) ?? { ...EMPTY_STAFF_PROFILE };
     },
     async listDirectoryUsers() { return null; },
     async getStaffProfiles(userIds) {
       const out = new Map<string, StaffProfile>();
-      for (const id of userIds) out.set(id, staff.get(id) ?? { jobTitle: null, employeeType: null });
+      for (const id of userIds) out.set(id, staff.get(id) ?? { ...EMPTY_STAFF_PROFILE });
       return out;
     },
 
     async setStaffProfile(userId, profile) {
-      staff.set(userId, { ...profile });
+      staff.set(userId, { ...EMPTY_STAFF_PROFILE, ...profile });
     },
     async ensureSystemRoles() {
       const now = new Date();
