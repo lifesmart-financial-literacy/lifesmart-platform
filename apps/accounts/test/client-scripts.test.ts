@@ -1,0 +1,29 @@
+import { Script } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { ADMIN_JS } from "../src/admin-client";
+import { ACCOUNT_JS, ANALYTICS_BOOT_JS } from "../src/client";
+
+// The browser scripts are plain strings (String.raw templates) with no build step, so a
+// typo only shows up in the browser. A syntax error there stops every form on the page,
+// and the sign-in form then falls back to a native GET that puts the password in the URL.
+describe("browser scripts served by accounts", () => {
+  it.each([
+    ["accounts.js", ACCOUNT_JS],
+    ["admin.js", ADMIN_JS],
+  ])("%s parses as a classic script", (_name, source) => {
+    expect(() => new Script(source)).not.toThrow();
+  });
+
+  it("analytics-boot.js parses as a module", async () => {
+    const { SourceTextModule } = (await import("node:vm")) as unknown as {
+      SourceTextModule?: new (src: string) => unknown;
+    };
+    if (SourceTextModule) {
+      expect(() => new SourceTextModule(ANALYTICS_BOOT_JS)).not.toThrow();
+    } else {
+      // Module syntax only adds import/export; a classic parse still catches typos.
+      const body = ANALYTICS_BOOT_JS.replace(/^\s*import[^;]+;/gm, "").replace(/^\s*export\s+/gm, "");
+      expect(() => new Script(body)).not.toThrow();
+    }
+  });
+});

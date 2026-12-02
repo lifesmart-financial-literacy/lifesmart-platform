@@ -472,7 +472,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
       var reader = new FileReader();
       reader.onload = function () {
         var dataUrl = String(reader.result || "");
-        if (!/^data:image\\/(png|jpeg|jpg|webp);base64,/i.test(dataUrl)) {
+        if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(dataUrl)) {
           status(photoForm, "Use a PNG, JPEG or WebP image.");
           return;
         }

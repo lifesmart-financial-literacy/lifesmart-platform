@@ -863,29 +863,59 @@ export function neonAccessStore(env: Env): AccessStore {
       );
     },
     async ensureSystemRoles() {
+      // Runs on every sign-in and token request (via applyAccessDefaults), and each query over
+      // Neon HTTP is a Worker subrequest. Read the current state in one round trip and only
+      // write what is out of date, in batched statements: the old one-row-per-query sync
+      // made ~86 requests and broke the OIDC token endpoint with "Too many subrequests".
       const { SYSTEM_ROLE_IDS, SYSTEM_ROLES, PERMISSION_KEYS } = await import("../../../packages/permissions/src/index");
+      const rows = (await sql.query(
+        `SELECT r.id, r.name, r.description, rp.permission
+           FROM role r LEFT JOIN role_permission rp ON rp.role_id = r.id
+          WHERE r.id = ANY($1)`,
+        [[...SYSTEM_ROLE_IDS]],
+      )) as Row[];
+      const existing = new Map<string, { name: string; description: string; perms: Set<string> }>();
+      for (const row of rows) {
+        const id = row.id as string;
+        let entry = existing.get(id);
+        if (!entry) {
+          entry = { name: row.name as string, description: (row.description as string) ?? "", perms: new Set() };
+          existing.set(id, entry);
+        }
+        if (row.permission) entry.perms.add(row.permission as string);
+      }
       for (const id of SYSTEM_ROLE_IDS) {
         const def = SYSTEM_ROLES[id];
-        const existing = (await sql.query(`SELECT id FROM role WHERE id = $1`, [id])) as Row[];
-        if (!existing[0]) {
+        const current = existing.get(id);
+        if (!current) {
           await sql.query(
-            `INSERT INTO role (id, name, description, is_system) VALUES ($1, $2, $3, true)`,
+            `INSERT INTO role (id, name, description, is_system) VALUES ($1, $2, $3, true) ON CONFLICT (id) DO NOTHING`,
             [def.id, def.name, def.description],
           );
-          for (const key of def.permissions) {
-            await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
-              def.id,
-              key,
-            ]);
+          if (def.permissions.length) {
+            await sql.query(
+              `INSERT INTO role_permission (role_id, permission) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+              [def.id, [...def.permissions]],
+            );
           }
-        } else if (id === "admin" || id === "owner") {
-          await sql.query(`DELETE FROM role_permission WHERE role_id = $1`, [id]);
-          for (const key of PERMISSION_KEYS) {
-            await sql.query(`INSERT INTO role_permission (role_id, permission) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
-              id,
-              key,
-            ]);
-          }
+          continue;
+        }
+        if (id !== "admin" && id !== "owner") continue;
+        // Admin and Owner always hold every current catalogue key, and nothing else.
+        const wanted = new Set<string>(PERMISSION_KEYS);
+        const inSync =
+          current.perms.size === wanted.size && [...wanted].every((key) => current.perms.has(key));
+        if (!inSync) {
+          await sql.query(`DELETE FROM role_permission WHERE role_id = $1 AND NOT (permission = ANY($2::text[]))`, [
+            id,
+            [...wanted],
+          ]);
+          await sql.query(
+            `INSERT INTO role_permission (role_id, permission) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+            [id, [...wanted]],
+          );
+        }
+        if (current.name !== def.name || current.description !== (def.description ?? "")) {
           await sql.query(`UPDATE role SET name = $2, description = $3, updated_at = now() WHERE id = $1`, [
             def.id,
             def.name,

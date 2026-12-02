@@ -299,7 +299,7 @@ function body(kind: Kind, opts: PageOptions): string {
       return `${opts.appName ? continueTo(opts) : `<p class="lead">One account for every LifeSmart tool.</p>`}
       ${opts.notice ? `<p class="notice" role="status">${esc(opts.notice)}</p>` : ""}
       ${opts.google ? `${googleButton("Continue with Google")}${divider}` : ""}
-      <form id="auth-form" data-mode="sign-in" novalidate>
+      <form id="auth-form" method="post" data-mode="sign-in" novalidate>
         ${field({ name: "email", label: "Email", type: "email", autocomplete: "email" })}
         ${passwordField({ name: "password", label: "Password", autocomplete: "current-password" })}
         ${opts.mail ? `<p class="aside"><a href="/forgot-password${esc(redirectQs)}">Forgot your password?</a></p>` : ""}
@@ -312,7 +312,7 @@ function body(kind: Kind, opts: PageOptions): string {
       return `${continueTo(opts)}
       ${opts.inviteOnly ? `<p class="notice" role="note"><strong>LifeSmart accounts are by invitation.</strong> If you were invited, use the link in your invitation email. Some schools and organisations can sign up directly with their work email.</p>` : ""}
       ${opts.google ? `${googleButton("Sign up with Google")}${divider}` : ""}
-      <form id="auth-form" data-mode="sign-up" novalidate>
+      <form id="auth-form" method="post" data-mode="sign-up" novalidate>
         ${field({ name: "name", label: "Full name", autocomplete: "name" })}
         ${field({ name: "email", label: "Email", type: "email", autocomplete: "email", hint: "We'll send a link to confirm it." })}
         ${passwordField({ name: "password", label: "Password", autocomplete: "new-password", meter: true, hint: "8 or more characters. A short phrase is easy to remember and hard to guess." })}
@@ -323,7 +323,7 @@ function body(kind: Kind, opts: PageOptions): string {
       <p class="switch">Already have an account? <a href="/sign-in${esc(redirectQs)}">Sign in</a></p>`;
     case "invite":
       return `<p class="lead">You've been invited to LifeSmart. Choose a password to finish setting up your account.</p>
-      <form id="auth-form" data-mode="invite" data-token="${esc(opts.token ?? "")}" novalidate>
+      <form id="auth-form" method="post" data-mode="invite" data-token="${esc(opts.token ?? "")}" novalidate>
         ${field({ name: "name", label: "Full name", autocomplete: "name", value: opts.name })}
         ${field({ name: "email", label: "Email", type: "email", autocomplete: "email", value: opts.email, readonly: true, hint: "Your invitation is for this address." })}
         ${passwordField({ name: "password", label: "Password", autocomplete: "new-password", meter: true, hint: "8 or more characters." })}
@@ -352,7 +352,7 @@ function body(kind: Kind, opts: PageOptions): string {
       <p class="switch"><a href="/sign-in${esc(redirectQs)}">Back to sign in</a></p>`;
     case "reset-password":
       return opts.token
-        ? `<form id="reset-form" data-token="${esc(opts.token)}" novalidate>
+        ? `<form id="reset-form" method="post" data-token="${esc(opts.token)}" novalidate>
         ${passwordField({ name: "password", label: "New password", autocomplete: "new-password", meter: true, hint: "8 or more characters." })}
         <button type="submit" class="btn btn-primary">Save password</button>
         <p id="error" class="form-error" role="alert" hidden></p>
@@ -553,7 +553,7 @@ function accountBody(opts: PageOptions): string {
     <h2 id="h-password">Password</h2>
     <div id="password-change" hidden>
       <details><summary>Change password</summary>
-      <form id="password-form" class="inline-form" novalidate>
+      <form id="password-form" method="post" class="inline-form" novalidate>
         ${passwordField({ name: "currentPassword", label: "Current password", autocomplete: "current-password" })}
         ${passwordField({ name: "newPassword", label: "New password", autocomplete: "new-password", meter: true, hint: "8 or more characters. Other devices will be signed out." })}
         <button type="submit" class="btn btn-secondary">Change password</button>
@@ -587,7 +587,7 @@ function accountBody(opts: PageOptions): string {
   <section aria-labelledby="h-delete" class="card-section danger">
     <h2 id="h-delete">Delete account</h2>
     <details><summary>Delete my LifeSmart account</summary>
-    <form id="delete-form" class="inline-form" novalidate>
+    <form id="delete-form" method="post" class="inline-form" novalidate>
       <p>This deletes your LifeSmart sign-in. Data inside each app (for example your Net Worth Tool or Buzzer data) stays with that app; contact LifeSmart to remove it.</p>
       <div id="delete-password" hidden>${passwordField({ name: "deletePassword", label: "Your password", autocomplete: "current-password" })}</div>
       ${field({ name: "confirm", label: "Type DELETE to confirm", autocomplete: "off" })}
