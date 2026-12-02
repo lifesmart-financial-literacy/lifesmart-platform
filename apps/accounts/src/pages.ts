@@ -138,7 +138,7 @@ const ICONS = {
   profile: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-3.4 3.2-6 6.5-6s5.9 2.6 6.5 6"/></svg>`,
 };
 
-const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/favicon.svg" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
+const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
 
 function siteHead(kind: Kind, opts: PageOptions, title: string): string {
   const origin = (opts.siteUrl || "https://accounts.lifesmartfinance.com").replace(/\/$/, "");
@@ -176,7 +176,6 @@ function siteHead(kind: Kind, opts: PageOptions, title: string): string {
 <meta name="twitter:image" content="${esc(og)}">
 <title>${esc(fullTitle)}</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/brand/favicon-16.png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">

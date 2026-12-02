@@ -15,7 +15,6 @@ OUT = ROOT / "brand"
 OUT.mkdir(parents=True, exist_ok=True)
 
 BUZZER = Path("/workspace/lifesmart-permissions-enforce/Buzzer/apps/web/public/brand")
-FQ_SVG = Path("/workspace/lifesmart-permissions-enforce/Financial-Quiz/html/favicon.svg")
 FONTS = Path("/workspace/lifesmart-prs/Marketing-Site/src/app/fonts")
 
 CREAM = (250, 247, 243, 255)
@@ -33,7 +32,6 @@ def copy_official() -> None:
     shutil.copy2(BUZZER / "apple-touch-icon.png", OUT / "apple-touch-icon.png")
     shutil.copy2(BUZZER / "icon-192.png", OUT / "icon-192.png")
     shutil.copy2(BUZZER / "icon-512.png", OUT / "icon-512.png")
-    shutil.copy2(FQ_SVG, OUT / "favicon.svg")
 
 
 def write_ico() -> None:
@@ -155,7 +153,6 @@ export function webManifest(origin: string): string {
 
 FILES = [
     ("favicon.ico", "image/x-icon", "favicon.ico"),
-    ("favicon.svg", "image/svg+xml; charset=utf-8", "favicon.svg"),
     ("favicon-16.png", "image/png", "favicon-16.png"),
     ("favicon-32.png", "image/png", "favicon-32.png"),
     ("apple-touch-icon.png", "image/png", "apple-touch-icon.png"),
@@ -188,15 +185,15 @@ def main() -> None:
     write_og()
     (OUT / "README.md").write_text(
         "LifeSmart brand assets for the accounts app.\n\n"
-        "Copied from the official Buzzer (`apps/web/public/brand`) and Financial Quiz\n"
-        "(`html/favicon.svg`) marks: favicon 16/32 PNG, apple-touch-icon, icon-192/512,\n"
-        "and the SVG favicon.\n\n"
+        "Copied from the official LifeSmart mark in Buzzer (`apps/web/public/brand`):\n"
+        "favicon 16/32 PNG, apple-touch-icon, icon-192/512. There is deliberately no SVG\n"
+        "favicon: the old one was a placeholder, not the LifeSmart mark.\n\n"
         "Generated here (same mark, cream background, LifeSmart type):\n"
         "- favicon.ico (16 and 32)\n"
         "- icon-192-maskable.png and icon-512-maskable.png (safe-zone padded, cream)\n"
         "- og-image.png (1200×630 Open Graph / Twitter card)\n"
         "\nRegenerate with `python apps/accounts/scripts/generate-brand.py` after installing\n"
-        "Pillow, fonttools and brotli, then the official Buzzer/FQ sources must be available.\n",
+        "Pillow, fonttools and brotli, then the official Buzzer source must be available.\n",
         encoding="utf-8",
     )
     embed()

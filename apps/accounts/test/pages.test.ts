@@ -97,8 +97,11 @@ describe("pages", () => {
     const og = await app.request("/brand/og-image.png", {}, env);
     expect(og.status).toBe(200);
     expect(og.headers.get("content-type")).toBe("image/png");
-    const svg = await app.request("/brand/favicon.svg", {}, env);
-    expect(svg.status).toBe(200);
+    const mark = await app.request("/brand/icon-192.png", {}, env);
+    expect(mark.status).toBe(200);
+    expect(mark.headers.get("content-type")).toBe("image/png");
+    const oldMark = await app.request("/brand/favicon.svg", {}, env);
+    expect(oldMark.status).toBe(404);
     const manifestRes = await app.request("/manifest.webmanifest", {}, env);
     expect(manifestRes.status).toBe(200);
     const manifest = (await manifestRes.json()) as {

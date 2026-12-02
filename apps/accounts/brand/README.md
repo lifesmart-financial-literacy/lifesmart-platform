@@ -1,8 +1,8 @@
 LifeSmart brand assets for the accounts app.
 
-Copied from the official Buzzer (`apps/web/public/brand`) and Financial Quiz
-(`html/favicon.svg`) marks: favicon 16/32 PNG, apple-touch-icon, icon-192/512,
-and the SVG favicon.
+Copied from the official LifeSmart mark in Buzzer (`apps/web/public/brand`):
+favicon 16/32 PNG, apple-touch-icon, icon-192/512. There is deliberately no SVG
+favicon: the old one was a placeholder, not the LifeSmart mark.
 
 Generated here (same mark, cream background, LifeSmart type):
 - favicon.ico (16 and 32)
@@ -10,4 +10,4 @@ Generated here (same mark, cream background, LifeSmart type):
 - og-image.png (1200×630 Open Graph / Twitter card)
 
 Regenerate with `python apps/accounts/scripts/generate-brand.py` after installing
-Pillow, fonttools and brotli, then the official Buzzer/FQ sources must be available.
+Pillow, fonttools and brotli, then the official Buzzer source must be available.
