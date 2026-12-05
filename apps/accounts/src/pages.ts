@@ -451,7 +451,7 @@ function profileBody(opts: PageOptions): string {
     email: opts.email,
   });
   const themeLabels: Record<ThemePreference, string> = {
-    system: "Match device",
+    system: "Match system",
     light: "Light",
     dark: "Dark",
   };

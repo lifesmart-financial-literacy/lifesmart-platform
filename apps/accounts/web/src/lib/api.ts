@@ -32,6 +32,9 @@ export interface PublicProfile {
   employee_type: string | null;
   organisation: string | null;
   timezone: string | null;
+  email_verified?: boolean;
+  theme?: "system" | "light" | "dark";
+  notify_email?: { product: boolean; security: boolean };
 }
 
 export interface LinkedApp {
@@ -85,9 +88,7 @@ export async function loadSessions(signal?: AbortSignal): Promise<{
     fetch("/api/auth/get-session", { credentials: "include", signal }),
   ]);
   const sessions = listRes.ok ? ((await listRes.json()) as AuthSessionRow[]) : [];
-  const current = currentRes.ok
-    ? ((await currentRes.json()) as { session?: { id?: string } })
-    : {};
+  const current = currentRes.ok ? ((await currentRes.json()) as { session?: { id?: string } }) : {};
   return { sessions, currentId: current.session?.id ?? "" };
 }
 

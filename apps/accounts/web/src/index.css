@@ -13,8 +13,6 @@
   font-display: swap;
 }
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 :root {
   color-scheme: light dark;
   --background: #e7f1ea;
@@ -42,8 +40,9 @@
   --font-ui: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
 }
 
+/* No data-theme means match the system. Light and dark only apply when chosen. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --background: #0c1c16;
     --foreground: #e7f6ee;
     --card: #12261d;
@@ -64,6 +63,31 @@
     --ring: #3dbe86;
     --warn: #f0a8a8;
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0c1c16;
+  --foreground: #e7f6ee;
+  --card: #12261d;
+  --card-foreground: #e7f6ee;
+  --muted: #1a3328;
+  --muted-foreground: #9dccb4;
+  --border: #234536;
+  --input: #234536;
+  --primary: #3dbe86;
+  --primary-foreground: #062117;
+  --secondary: #163026;
+  --secondary-foreground: #e7f6ee;
+  --accent: #1a3328;
+  --accent-foreground: #e7f6ee;
+  --rail: #071910;
+  --rail-foreground: #e7f6ee;
+  --rail-muted: #7eae96;
+  --ring: #3dbe86;
+  --warn: #f0a8a8;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 @theme inline {
@@ -113,6 +137,43 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+@property --beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes beam {
+  to {
+    --beam: 360deg;
+  }
+}
+.beam {
+  position: relative;
+  isolation: isolate;
+}
+.beam::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -2;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--beam),
+    transparent 0 72%,
+    var(--primary) 86%,
+    transparent 100%
+  );
+  animation: beam 8s linear infinite;
+}
+.beam::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--card);
 }
 
 @media (prefers-reduced-motion: reduce) {
