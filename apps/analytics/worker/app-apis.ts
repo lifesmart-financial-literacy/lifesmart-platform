@@ -33,7 +33,10 @@ export function keyRegistryId(app: Pick<AppConfig, "id" | "keyAppId">): string {
   return app.keyAppId || app.id;
 }
 
-export function readAppApiKey(env: Env, app: Pick<AppConfig, "id" | "keyAppId">): string | undefined {
+export function readAppApiKey(
+  env: Env,
+  app: Pick<AppConfig, "id" | "keyAppId">,
+): string | undefined {
   const id = keyRegistryId(app);
   const name = appApiSecretName(id);
   const direct = (env as unknown as Record<string, string | undefined>)[name]?.trim();
@@ -96,7 +99,12 @@ async function fetchOne(
     }
     if (res.status === 401 || res.status === 403) {
       const code = await errorCode(res);
-      return { app: app.id, status: "error", statusCode: res.status, message: code ?? "unauthorized" };
+      return {
+        app: app.id,
+        status: "error",
+        statusCode: res.status,
+        message: code ?? "unauthorized",
+      };
     }
     if (!res.ok) {
       const code = await errorCode(res);

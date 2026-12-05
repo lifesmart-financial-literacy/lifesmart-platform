@@ -31,7 +31,7 @@ Staff with the `admin` role (column `user.role`) get **Admin** at
   invite and copied to the account when they accept. Resend or revoke pending invites.
 - **Users**: search, disable (gated by `accounts.users.disable`: signs them out everywhere,
   revokes OIDC tokens and any API keys they created, blocks sign-in / SSO, and optionally cuts
-  Cloudflare Access for staging — see `docs/zero-trust-access.md`) and enable. Optional reason
+  Cloudflare Access for staging - see `docs/zero-trust-access.md`) and enable. Optional reason
   is stored on the account and in the audit log. Set a job title and employee type (intern,
   full-time, part-time, fractional, contractor). These are a staff profile, not a permission;
   `user.role` stays `admin` or `user`.
@@ -84,7 +84,6 @@ Get the URL from the Neon console (project `lifesmart-accounts` or `lifesmart-ac
    `0004_email_log_and_staff.sql`).
 2. Deploy the Worker (`SIGNUP_MODE`, `PRIVACY_URL` and optional `TERMS_URL` are in `wrangler.toml`).
 3. Make the first admin: `npm run sso:make-admin -- --env production --email … --yes`.
-
 
 ## Roles and permissions
 

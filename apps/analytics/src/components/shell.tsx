@@ -46,7 +46,13 @@ export function Shell({
           }}
           className="inline-flex items-baseline gap-2 font-display text-lg tracking-tight text-foreground no-underline"
         >
-          <img src="/lifesmart-mark.png" alt="" width={22} height={22} className="self-center object-contain" />
+          <img
+            src="/lifesmart-mark.png"
+            alt=""
+            width={22}
+            height={22}
+            className="self-center object-contain"
+          />
           LifeSmart
           <span className="font-ui text-[0.7rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
             Analytics

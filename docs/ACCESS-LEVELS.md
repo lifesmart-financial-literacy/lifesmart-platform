@@ -8,16 +8,16 @@ everything below. **Owner** holds every permission, including ones added later
 Owner > Admin > Leadership > Staff > Intern > Viewer
 ```
 
-| Level | What they can do |
-| --- | --- |
-| **Owner** | Everything, including future catalogue keys. Only Owners can grant or revoke Owner. Always-owner emails cannot be demoted or disabled. |
-| **Admin** | Every *current* catalogue key (roles, API keys, disable users, billing, analytics). Maps to the legacy `user.role = admin` flag. Cannot grant Owner. |
-| **Leadership** | Ops across apps (billing, exports, school linking, disable users, analytics). No role catalogue or API keys. |
-| **Staff** | Invite people, run sessions, view league and app/suite analytics. Default for new `@lifesmartfinance.com` sign-ups. |
-| **Intern** | Run sessions, view staff/league and suite analytics. No accounts admin. |
-| **Viewer** | Suite analytics dashboard only (`analytics.view`). |
+| Level          | What they can do                                                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Owner**      | Everything, including future catalogue keys. Only Owners can grant or revoke Owner. Always-owner emails cannot be demoted or disabled.               |
+| **Admin**      | Every _current_ catalogue key (roles, API keys, disable users, billing, analytics). Maps to the legacy `user.role = admin` flag. Cannot grant Owner. |
+| **Leadership** | Ops across apps (billing, exports, school linking, disable users, analytics). No role catalogue or API keys.                                         |
+| **Staff**      | Invite people, run sessions, view league and app/suite analytics. Default for new `@lifesmartfinance.com` sign-ups.                                  |
+| **Intern**     | Run sessions, view staff/league and suite analytics. No accounts admin.                                                                              |
+| **Viewer**     | Suite analytics dashboard only (`analytics.view`).                                                                                                   |
 
-Existing role names keep working: they *are* the access levels. Custom roles still
+Existing role names keep working: they _are_ the access levels. Custom roles still
 exist as optional extras on top of a person's level. Per-person grants and denials
 (`permission_override`) still apply; **deny wins**, except always-owners ignore denials.
 
@@ -81,6 +81,6 @@ npm run access -- set --env production --email colleague@lifesmartfinance.com --
    - `0011_access_levels.sql`
    - `0012_onboarding.sql` (staff onboarding settings; after access levels)
 2. Deploy the accounts Worker, then the analytics Worker (session recompute).
-3. Do not merge or run production migrations from the PR itself — Humza runs them.
+3. Do not merge or run production migrations from the PR itself - Humza runs them.
 
 See also `docs/accounts-access.md` and `packages/permissions/README.md`.

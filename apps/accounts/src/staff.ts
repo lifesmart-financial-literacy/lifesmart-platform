@@ -116,7 +116,10 @@ export function initialsFromName(name: string | null | undefined, email?: string
 }
 
 /** Tiny SVG data-URL avatar when no photo is set. */
-export function initialsAvatarDataUrl(name: string | null | undefined, email?: string | null): string {
+export function initialsAvatarDataUrl(
+  name: string | null | undefined,
+  email?: string | null,
+): string {
   const initials = initialsFromName(name, email).replace(/[<>&"']/g, "") || "?";
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
@@ -186,7 +189,9 @@ export function mergeStaffProfile(
     themePreference:
       patch.themePreference !== undefined ? patch.themePreference : current.themePreference,
     notifyEmailProduct:
-      patch.notifyEmailProduct !== undefined ? patch.notifyEmailProduct : current.notifyEmailProduct,
+      patch.notifyEmailProduct !== undefined
+        ? patch.notifyEmailProduct
+        : current.notifyEmailProduct,
     notifyEmailSecurity:
       patch.notifyEmailSecurity !== undefined
         ? patch.notifyEmailSecurity

@@ -1,9 +1,11 @@
 import { labelsRuntimeJs } from "./labels";
 
-export const ADMIN_JS = `"use strict";
+export const ADMIN_JS =
+  `"use strict";
 (function () {
 ${labelsRuntimeJs()}
-` + String.raw`  function $(id) { return document.getElementById(id); }
+` +
+  String.raw`  function $(id) { return document.getElementById(id); }
   function post(path, body) {
     return fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) })
       .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) { return { res: res, data: data || {} }; }); });

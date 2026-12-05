@@ -26,10 +26,7 @@ export const WILDCARD_PERMISSION = "*";
  * Emails that always receive Owner on sign-up / sign-in and cannot be demoted
  * or disabled through the UI. Env `ALWAYS_OWNER_EMAILS` may add more (comma-separated).
  */
-export const ALWAYS_OWNER_EMAILS = [
-  "humzab1711@hotmail.com",
-  "ali@lifesmartfinance.com",
-] as const;
+export const ALWAYS_OWNER_EMAILS = ["humzab1711@hotmail.com", "ali@lifesmartfinance.com"] as const;
 
 /**
  * @deprecated Prefer ALWAYS_OWNER_EMAILS. Kept so disable/enable guards and
@@ -70,54 +67,285 @@ export type PermissionOverride = {
 
 export const PERMISSIONS: PermissionDef[] = [
   // Accounts admin
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.view", label: "View users", description: "See the user list in the accounts admin." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.disable", label: "Disable or enable users", description: "Disable or re-enable a LifeSmart account (signs them out everywhere and blocks SSO)." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.staff", label: "Edit staff profile", description: "View and edit another staff member's global profile (name, photo, title, organisation, timezone, preferences)." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.users.roles", label: "Assign roles and overrides", description: "Attach roles and per-person grants or denials." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.invites.view", label: "View invites", description: "See pending and accepted invites." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.invites.send", label: "Send invites", description: "Invite someone and resend a link." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.invites.revoke", label: "Revoke invites", description: "Invalidate a pending invite." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.domains.manage", label: "Manage allowed domains", description: "Add or remove email domains that may sign up without an invite." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.audit.view", label: "View audit log", description: "Read the accounts audit log." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.email_log.view", label: "View email log", description: "Read outbound accounts emails and their delivery status." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.email_log.refresh", label: "Refresh email status", description: "Pull the latest delivery status from Resend." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.roles.manage", label: "Manage roles", description: "Create, rename, edit and delete custom roles and their permission checklists." },
-  { group: "accounts", groupLabel: "Accounts", key: "accounts.onboarding.manage", label: "Manage onboarding", description: "Turn staff onboarding features on or off and edit welcome resource links." },
-  { group: "accounts", groupLabel: "Accounts", key: "api_keys.manage", label: "Manage API keys", description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app." },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.users.view",
+    label: "View users",
+    description: "See the user list in the accounts admin.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.users.disable",
+    label: "Disable or enable users",
+    description:
+      "Disable or re-enable a LifeSmart account (signs them out everywhere and blocks SSO).",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.users.staff",
+    label: "Edit staff profile",
+    description:
+      "View and edit another staff member's global profile (name, photo, title, organisation, timezone, preferences).",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.users.roles",
+    label: "Assign roles and overrides",
+    description: "Attach roles and per-person grants or denials.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.invites.view",
+    label: "View invites",
+    description: "See pending and accepted invites.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.invites.send",
+    label: "Send invites",
+    description: "Invite someone and resend a link.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.invites.revoke",
+    label: "Revoke invites",
+    description: "Invalidate a pending invite.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.domains.manage",
+    label: "Manage allowed domains",
+    description: "Add or remove email domains that may sign up without an invite.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.audit.view",
+    label: "View audit log",
+    description: "Read the accounts audit log.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.email_log.view",
+    label: "View email log",
+    description: "Read outbound accounts emails and their delivery status.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.email_log.refresh",
+    label: "Refresh email status",
+    description: "Pull the latest delivery status from Resend.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.roles.manage",
+    label: "Manage roles",
+    description: "Create, rename, edit and delete custom roles and their permission checklists.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.onboarding.manage",
+    label: "Manage onboarding",
+    description: "Turn staff onboarding features on or off and edit welcome resource links.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "api_keys.manage",
+    label: "Manage API keys",
+    description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app.",
+  },
 
   // Buzzer (LifeSmart.live) - mirrors teacher vs staff vs admin gates in the Buzzer app
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.sessions.run", label: "Run sessions", description: "Host or run a live classroom session." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.staff.view", label: "View staff area", description: "Open the Buzzer staff dashboard (read-only)." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.staff.manage", label: "Manage staff area", description: "Make changes in the Buzzer staff dashboard (ops, release notes, team names)." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.access.manage", label: "Manage school access list", description: "Allow, pause or block teacher domains and access requests." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.schools.link", label: "Link schools", description: "Link teachers and staff-run classes to schools." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.schools.manage", label: "Manage schools", description: "Edit or merge school profiles." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.league.view", label: "View league", description: "See league standings and observations." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.league.manage", label: "Manage league", description: "Adjust league settings or entries." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.billing.manage", label: "Manage billing", description: "Open Buzzer billing and subscription tools." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.data.export", label: "Export data", description: "Export Buzzer data." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.analytics.view", label: "View analytics", description: "See staff analytics and usage." },
-  { group: "buzzer", groupLabel: "Buzzer", key: "buzzer.accounts.roles", label: "Manage Buzzer account roles", description: "Change a Buzzer user's teacher/staff/admin role (staff admin)." },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.sessions.run",
+    label: "Run sessions",
+    description: "Host or run a live classroom session.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.staff.view",
+    label: "View staff area",
+    description: "Open the Buzzer staff dashboard (read-only).",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.staff.manage",
+    label: "Manage staff area",
+    description: "Make changes in the Buzzer staff dashboard (ops, release notes, team names).",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.access.manage",
+    label: "Manage school access list",
+    description: "Allow, pause or block teacher domains and access requests.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.schools.link",
+    label: "Link schools",
+    description: "Link teachers and staff-run classes to schools.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.schools.manage",
+    label: "Manage schools",
+    description: "Edit or merge school profiles.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.league.view",
+    label: "View league",
+    description: "See league standings and observations.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.league.manage",
+    label: "Manage league",
+    description: "Adjust league settings or entries.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.billing.manage",
+    label: "Manage billing",
+    description: "Open Buzzer billing and subscription tools.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.data.export",
+    label: "Export data",
+    description: "Export Buzzer data.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.analytics.view",
+    label: "View analytics",
+    description: "See staff analytics and usage.",
+  },
+  {
+    group: "buzzer",
+    groupLabel: "Buzzer",
+    key: "buzzer.accounts.roles",
+    label: "Manage Buzzer account roles",
+    description: "Change a Buzzer user's teacher/staff/admin role (staff admin).",
+  },
 
   // Financial Quiz
-  { group: "fq", groupLabel: "Financial Quiz", key: "fq.admin", label: "Open admin console", description: "Open the Financial Quiz admin console." },
-  { group: "fq", groupLabel: "Financial Quiz", key: "fq.accounts.manage", label: "Manage FQ accounts", description: "Create, edit, approve or disable Financial Quiz accounts." },
-  { group: "fq", groupLabel: "Financial Quiz", key: "fq.organisations.manage", label: "Manage organisations", description: "Edit Financial Quiz organisations and their content." },
-  { group: "fq", groupLabel: "Financial Quiz", key: "fq.invites.send", label: "Send FQ invites", description: "Invite people to Financial Quiz." },
-  { group: "fq", groupLabel: "Financial Quiz", key: "fq.billing.manage", label: "Manage FQ billing", description: "Manage Financial Quiz billing and entitlements." },
-  { group: "fq", groupLabel: "Financial Quiz", key: "fq.analytics.view", label: "View FQ analytics", description: "See Financial Quiz activity and analytics." },
+  {
+    group: "fq",
+    groupLabel: "Financial Quiz",
+    key: "fq.admin",
+    label: "Open admin console",
+    description: "Open the Financial Quiz admin console.",
+  },
+  {
+    group: "fq",
+    groupLabel: "Financial Quiz",
+    key: "fq.accounts.manage",
+    label: "Manage FQ accounts",
+    description: "Create, edit, approve or disable Financial Quiz accounts.",
+  },
+  {
+    group: "fq",
+    groupLabel: "Financial Quiz",
+    key: "fq.organisations.manage",
+    label: "Manage organisations",
+    description: "Edit Financial Quiz organisations and their content.",
+  },
+  {
+    group: "fq",
+    groupLabel: "Financial Quiz",
+    key: "fq.invites.send",
+    label: "Send FQ invites",
+    description: "Invite people to Financial Quiz.",
+  },
+  {
+    group: "fq",
+    groupLabel: "Financial Quiz",
+    key: "fq.billing.manage",
+    label: "Manage FQ billing",
+    description: "Manage Financial Quiz billing and entitlements.",
+  },
+  {
+    group: "fq",
+    groupLabel: "Financial Quiz",
+    key: "fq.analytics.view",
+    label: "View FQ analytics",
+    description: "See Financial Quiz activity and analytics.",
+  },
 
   // Suite analytics dashboard (analytics.lifesmartfinance.com)
-  { group: "analytics", groupLabel: "Analytics", key: "analytics.view", label: "View suite analytics", description: "Open the all-apps analytics dashboard: visitors, top pages, events and enquiry counts." },
+  {
+    group: "analytics",
+    groupLabel: "Analytics",
+    key: "analytics.view",
+    label: "View suite analytics",
+    description:
+      "Open the all-apps analytics dashboard: visitors, top pages, events and enquiry counts.",
+  },
 
   // Wrapped (shared across apps that ship a yearly story)
-  { group: "wrapped", groupLabel: "Wrapped", key: "wrapped.view_all", label: "View all of LifeSmart Wrapped", description: "See the platform-wide Wrapped, not only your own." },
+  {
+    group: "wrapped",
+    groupLabel: "Wrapped",
+    key: "wrapped.view_all",
+    label: "View all of LifeSmart Wrapped",
+    description: "See the platform-wide Wrapped, not only your own.",
+  },
 
   // Other SSO apps - reserved for when those apps switch the enforcement flag on
-  { group: "networth", groupLabel: "Net Worth Tool", key: "networth.admin", label: "Net Worth admin", description: "Open Net Worth Tool staff or admin tools." },
-  { group: "networth", groupLabel: "Net Worth Tool", key: "networth.billing.manage", label: "Manage Net Worth billing", description: "Manage Net Worth Tool billing." },
-  { group: "spzero", groupLabel: "SPZero", key: "spzero.admin", label: "SPZero admin", description: "Open SPZero staff or admin tools." },
-  { group: "home", groupLabel: "Home", key: "home.admin", label: "Home admin", description: "Open LifeSmart Home staff or admin tools." },
+  {
+    group: "networth",
+    groupLabel: "Net Worth Tool",
+    key: "networth.admin",
+    label: "Net Worth admin",
+    description: "Open Net Worth Tool staff or admin tools.",
+  },
+  {
+    group: "networth",
+    groupLabel: "Net Worth Tool",
+    key: "networth.billing.manage",
+    label: "Manage Net Worth billing",
+    description: "Manage Net Worth Tool billing.",
+  },
+  {
+    group: "spzero",
+    groupLabel: "SPZero",
+    key: "spzero.admin",
+    label: "SPZero admin",
+    description: "Open SPZero staff or admin tools.",
+  },
+  {
+    group: "home",
+    groupLabel: "Home",
+    key: "home.admin",
+    label: "Home admin",
+    description: "Open LifeSmart Home staff or admin tools.",
+  },
 ];
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
@@ -205,7 +433,10 @@ function inherit(...bundles: string[][]): string[] {
 export const VIEWER_PERMISSIONS: string[] = inherit(VIEWER_OWN_PERMISSIONS);
 export const INTERN_PERMISSIONS: string[] = inherit(INTERN_OWN_PERMISSIONS, VIEWER_PERMISSIONS);
 export const STAFF_PERMISSIONS: string[] = inherit(STAFF_OWN_PERMISSIONS, INTERN_PERMISSIONS);
-export const LEADERSHIP_PERMISSIONS: string[] = inherit(LEADERSHIP_OWN_PERMISSIONS, STAFF_PERMISSIONS);
+export const LEADERSHIP_PERMISSIONS: string[] = inherit(
+  LEADERSHIP_OWN_PERMISSIONS,
+  STAFF_PERMISSIONS,
+);
 /** Admin = every current catalogue key (synced on Worker start). Not a future wildcard. */
 export const ADMIN_PERMISSIONS: string[] = [...PERMISSION_KEYS];
 
@@ -235,31 +466,38 @@ export const ACCESS_LEVELS: Record<AccessLevelId, AccessLevelDef> = {
   admin: {
     id: "admin",
     name: "Admin",
-    description: "Full access to every current permission. Maps to the legacy admin flag. Cannot grant Owner.",
+    description:
+      "Full access to every current permission. Maps to the legacy admin flag. Cannot grant Owner.",
     rank: 80,
     permissions: [...ADMIN_PERMISSIONS],
-    summary: "All current catalogue permissions (roles, API keys, disable users, billing, analytics).",
+    summary:
+      "All current catalogue permissions (roles, API keys, disable users, billing, analytics).",
   },
   leadership: {
     id: "leadership",
     name: "Leadership",
-    description: "Operational access across apps, including billing, exports and school linking. Cannot edit the role catalogue or API keys.",
+    description:
+      "Operational access across apps, including billing, exports and school linking. Cannot edit the role catalogue or API keys.",
     rank: 60,
     permissions: [...LEADERSHIP_PERMISSIONS],
-    summary: "Ops across apps (billing, exports, disable users, analytics). No role catalogue or API keys.",
+    summary:
+      "Ops across apps (billing, exports, disable users, analytics). No role catalogue or API keys.",
   },
   staff: {
     id: "staff",
     name: "Staff",
-    description: "Day-to-day work: invite people, run sessions, view league and app analytics. No billing, exports, school linking or staff admin.",
+    description:
+      "Day-to-day work: invite people, run sessions, view league and app analytics. No billing, exports, school linking or staff admin.",
     rank: 40,
     permissions: [...STAFF_PERMISSIONS],
-    summary: "Invite people, run sessions, view league and app analytics. Default for @lifesmartfinance.com.",
+    summary:
+      "Invite people, run sessions, view league and app analytics. Default for @lifesmartfinance.com.",
   },
   intern: {
     id: "intern",
     name: "Intern",
-    description: "Limited: run sessions and view staff/league plus suite analytics. No accounts admin.",
+    description:
+      "Limited: run sessions and view staff/league plus suite analytics. No accounts admin.",
     rank: 20,
     permissions: [...INTERN_PERMISSIONS],
     summary: "Run sessions, view staff/league and suite analytics. No accounts admin.",
@@ -277,7 +515,13 @@ export const ACCESS_LEVELS: Record<AccessLevelId, AccessLevelDef> = {
 /** Back-compat shape used by ensureSystemRoles and the roles API. */
 export const SYSTEM_ROLES: Record<
   SystemRoleId,
-  { id: SystemRoleId; name: string; description: string; permissions: string[]; implicitAll?: boolean }
+  {
+    id: SystemRoleId;
+    name: string;
+    description: string;
+    permissions: string[];
+    implicitAll?: boolean;
+  }
 > = Object.fromEntries(
   ACCESS_LEVEL_IDS.map((id) => {
     const level = ACCESS_LEVELS[id];
@@ -292,7 +536,16 @@ export const SYSTEM_ROLES: Record<
       },
     ];
   }),
-) as Record<SystemRoleId, { id: SystemRoleId; name: string; description: string; permissions: string[]; implicitAll?: boolean }>;
+) as Record<
+  SystemRoleId,
+  {
+    id: SystemRoleId;
+    name: string;
+    description: string;
+    permissions: string[];
+    implicitAll?: boolean;
+  }
+>;
 
 /** Extra grants on top of Staff for Carlyn (EA to the CEO). Stored as per-person grants. */
 export const CARLYN_EXTRA_GRANTS: string[] = [
@@ -401,7 +654,7 @@ export function matchesDomainDefault(
 
 export type EffectiveInput = {
   roleIds: string[];
-  /** Permissions granted by each role id (Owner/Admin may omit — implicit all current). */
+  /** Permissions granted by each role id (Owner/Admin may omit - implicit all current). */
   /** Permissions granted by each role id (Admin may omit - implicit all). */
   permissionsByRole: Record<string, string[]>;
   overrides?: PermissionOverride[];
@@ -417,11 +670,7 @@ export type EffectiveInput = {
 };
 
 export function holdsAllPermissions(input: EffectiveInput): boolean {
-  return Boolean(
-    input.alwaysOwner ||
-      input.protectedAdmin ||
-      input.roleIds.includes("owner"),
-  );
+  return Boolean(input.alwaysOwner || input.protectedAdmin || input.roleIds.includes("owner"));
 }
 
 export function evaluateEffectivePermissions(input: EffectiveInput): string[] {
@@ -457,13 +706,19 @@ export function evaluateEffectivePermissions(input: EffectiveInput): string[] {
  * key so consumers that only check concrete keys keep working, and ones that
  * understand the wildcard cover future catalogue entries.
  */
-export function permissionsClaim(effective: readonly string[], opts?: { owner?: boolean }): string[] {
+export function permissionsClaim(
+  effective: readonly string[],
+  opts?: { owner?: boolean },
+): string[] {
   if (opts?.owner || effective.includes(WILDCARD_PERMISSION)) {
     return [WILDCARD_PERMISSION, ...PERMISSION_KEYS];
   }
   // Owner role yields the full catalogue from evaluateEffectivePermissions.
-  if (effective.length === PERMISSION_KEYS.length && PERMISSION_KEYS.every((k) => effective.includes(k))) {
-    // Ambiguous Admin vs Owner — callers should pass owner:true for Owner.
+  if (
+    effective.length === PERMISSION_KEYS.length &&
+    PERMISSION_KEYS.every((k) => effective.includes(k))
+  ) {
+    // Ambiguous Admin vs Owner - callers should pass owner:true for Owner.
     return [...effective];
   }
   return [...effective];
@@ -505,7 +760,9 @@ export function hasPermission(
   return hasKey(permissions, key);
 }
 
-export function permissionsFromClaims(claims: Record<string, unknown> | null | undefined): string[] | null {
+export function permissionsFromClaims(
+  claims: Record<string, unknown> | null | undefined,
+): string[] | null {
   const raw = claims?.[PERMISSIONS_CLAIM];
   if (!Array.isArray(raw)) return null;
   return raw.filter((k): k is string => typeof k === "string");

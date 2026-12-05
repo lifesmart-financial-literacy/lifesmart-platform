@@ -25,7 +25,13 @@ const overview: OverviewResponse = {
       spark: [1, 2],
     },
   ],
-  enquiries: { total: 4, previous: 2, quote: 3, signup: 1, byOrg: { school: 2, business: 1, charity: 1 } },
+  enquiries: {
+    total: 4,
+    previous: 2,
+    quote: 3,
+    signup: 1,
+    byOrg: { school: 2, business: 1, charity: 1 },
+  },
   appApis: [{ app: "accounts", name: "Accounts", status: "missing_key", message: "No key" }],
 };
 
@@ -103,6 +109,8 @@ describe("buildAiExport", () => {
   });
 
   it("treats an empty tick list as nothing to build", () => {
-    expect(selectionIsEmpty({ overview: false, enquiries: false, appApis: false, appIds: [] })).toBe(true);
+    expect(
+      selectionIsEmpty({ overview: false, enquiries: false, appApis: false, appIds: [] }),
+    ).toBe(true);
   });
 });

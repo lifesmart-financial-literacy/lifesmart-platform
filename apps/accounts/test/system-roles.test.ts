@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PERMISSION_KEYS, SYSTEM_ROLE_IDS, SYSTEM_ROLES } from "../../../packages/permissions/src/index";
+import {
+  PERMISSION_KEYS,
+  SYSTEM_ROLE_IDS,
+  SYSTEM_ROLES,
+} from "../../../packages/permissions/src/index";
 
 // ensureSystemRoles runs on every sign-in and OIDC token request. Each query over Neon HTTP is
 // a Worker subrequest (50 per request on the free plan), so the steady state must stay tiny.
@@ -19,7 +23,9 @@ vi.mock("@neondatabase/serverless", () => ({
         for (const id of ids) {
           const role = db.roles.get(id);
           if (!role) continue;
-          const perms = [...db.perms].filter((k) => k.startsWith(`${id}\u0000`)).map((k) => k.split("\u0000")[1]);
+          const perms = [...db.perms]
+            .filter((k) => k.startsWith(`${id}\u0000`))
+            .map((k) => k.split("\u0000")[1]);
           if (!perms.length) out.push({ ...role, permission: null });
           for (const permission of perms) out.push({ ...role, permission });
         }
@@ -54,7 +60,11 @@ vi.mock("@neondatabase/serverless", () => ({
 }));
 
 const { neonAccessStore } = await import("../src/access");
-const store = () => neonAccessStore({ DATABASE_URL: "postgres://fake", ACCOUNTS_URL: "https://accounts.test" } as never);
+const store = () =>
+  neonAccessStore({
+    DATABASE_URL: "postgres://fake",
+    ACCOUNTS_URL: "https://accounts.test",
+  } as never);
 
 describe("neonAccessStore.ensureSystemRoles", () => {
   beforeEach(() => {
@@ -85,7 +95,9 @@ describe("neonAccessStore.ensureSystemRoles", () => {
     db.queries.length = 0;
     await store().ensureSystemRoles();
     for (const id of ["admin", "owner"]) {
-      const held = [...db.perms].filter((k) => k.startsWith(`${id}\u0000`)).map((k) => k.split("\u0000")[1]);
+      const held = [...db.perms]
+        .filter((k) => k.startsWith(`${id}\u0000`))
+        .map((k) => k.split("\u0000")[1]);
       expect(held.sort()).toEqual([...PERMISSION_KEYS].sort());
     }
     expect(db.queries.length).toBeLessThanOrEqual(5);

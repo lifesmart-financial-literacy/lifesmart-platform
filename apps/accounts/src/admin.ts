@@ -1,5 +1,6 @@
 import type { Context, Hono } from "hono";
 import type { AccessStore, EmailLog } from "./access";
+import type { EmployeeType } from "./staff";
 import {
   hashInviteToken,
   inviteMail,
@@ -24,10 +25,7 @@ import {
   resolveInviteTtlSeconds,
   sendTestWelcomeEmail,
 } from "./onboarding-flow";
-import {
-  parseOnboardingPatch,
-  publicOnboardingSettings,
-} from "./onboarding";
+import { parseOnboardingPatch, publicOnboardingSettings } from "./onboarding";
 import {
   applyProfilePatch,
   loadPublicProfile,
@@ -448,7 +446,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
               u.id,
               {
                 jobTitle: u.jobTitle ?? null,
-                employeeType: (u.employeeType as import("./staff").EmployeeType | null) ?? null,
+                employeeType: (u.employeeType as EmployeeType | null) ?? null,
               },
             ]),
           )
@@ -542,7 +540,11 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
             );
           }
         }
-        if (targetEff.roleIds.includes("admin") || targetEff.roleIds.includes("owner") || targetEff.legacyAdmin) {
+        if (
+          targetEff.roleIds.includes("admin") ||
+          targetEff.roleIds.includes("owner") ||
+          targetEff.legacyAdmin
+        ) {
           if ((await g.access.countAdmins()) <= 1) {
             return c.json(
               { error: "LAST_ADMIN", message: "The last admin can't be removed." },
@@ -562,7 +564,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         const apiKeys = await revokeApiKeysCreatedBy(keyStore, target.email, g.user.email);
         const accessCut = await cutStagingAccess(c.env, target.email, deps.fetch);
         if (!accessCut.skipped && accessCut.error) {
-          console.error("cloudflare access cut failed", { email: target.email, error: accessCut.error });
+          console.error("cloudflare access cut failed", {
+            email: target.email,
+            error: accessCut.error,
+          });
         }
         await log(c, g.access, g.user, "user.disabled", target.email, {
           userId,
@@ -692,10 +697,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const raw = await body(c);
     const parsed = parseProfilePatch(raw as Record<string, unknown>);
     if ("error" in parsed) {
-      return c.json(
-        { error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) },
-        400,
-      );
+      return c.json({ error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) }, 400);
     }
     const beforeStaff = await g.access.getStaffProfile(userId);
     const result = await persistProfilePatch(g.auth, g.access, userId, parsed);
@@ -785,7 +787,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         description: ACCESS_LEVELS[id].description,
         summary: ACCESS_LEVELS[id].summary,
         rank: ACCESS_LEVELS[id].rank,
-        assignable: id === "owner" ? g.effective.owner || g.effective.alwaysOwner : Boolean(level && ACCESS_LEVELS[level].rank > ACCESS_LEVELS[id].rank),
+        assignable:
+          id === "owner"
+            ? g.effective.owner || g.effective.alwaysOwner
+            : Boolean(level && ACCESS_LEVELS[level].rank > ACCESS_LEVELS[id].rank),
       })),
       can: {
         invitesView: hasKey(perms, "accounts.invites.view"),
@@ -937,7 +942,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const accessLevel = parseAccessLevel(b.accessLevel ?? b.access_level);
     let next = parseRoleIds(b.roleIds ?? b.roles);
     if (!next && !accessLevel)
-      return c.json({ error: "INVALID_ROLES", message: "Send a list of role ids or an accessLevel." }, 400);
+      return c.json(
+        { error: "INVALID_ROLES", message: "Send a list of role ids or an accessLevel." },
+        400,
+      );
     const previous = await g.access.getUserRoleIds(userId);
     if (!next) next = [...previous];
     if (accessLevel) next = withAccessLevel(next, accessLevel);
@@ -956,7 +964,12 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       previous.includes("admin") ||
       previous.includes("owner") ||
       (target as { role?: string }).role === "admin"
-        ? [...new Set([...previous, ...((target as { role?: string }).role === "admin" ? ["admin"] : [])])]
+        ? [
+            ...new Set([
+              ...previous,
+              ...((target as { role?: string }).role === "admin" ? ["admin"] : []),
+            ]),
+          ]
         : previous;
     const blocked = guardRoleAssignment({
       email: target.email,
@@ -1081,14 +1094,20 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     if ("error" in g) return g.error;
     const b = await body(c);
     const appId = String(b.app ?? "").trim();
-    if (!isAppId(appId)) return c.json({ error: "INVALID_APP", message: "Choose an app from the registry." }, 400);
-    const label = String(b.label ?? "analytics").trim().slice(0, 80);
+    if (!isAppId(appId))
+      return c.json({ error: "INVALID_APP", message: "Choose an app from the registry." }, 400);
+    const label = String(b.label ?? "analytics")
+      .trim()
+      .slice(0, 80);
     const { record, plaintext } = await createApiKey(keysFor(c.env), {
       app: appId,
       label,
       createdBy: g.user.email,
     });
-    await log(c, g.access, g.user, "api_key.created", appId, { keyId: record.id, prefix: record.keyPrefix });
+    await log(c, g.access, g.user, "api_key.created", appId, {
+      keyId: record.id,
+      prefix: record.keyPrefix,
+    });
     return c.json({ key: toPublicKey(record), secret: plaintext }, 201);
   });
 
@@ -1123,8 +1142,12 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const g = await guard(c, true, "api_keys.manage");
     if ("error" in g) return g.error;
     const row = await revokeApiKey(keysFor(c.env), { id: c.req.param("id"), actor: g.user.email });
-    if (!row) return c.json({ error: "NOT_FOUND", message: "Key already revoked or unknown." }, 404);
-    await log(c, g.access, g.user, "api_key.revoked", row.app, { keyId: row.id, prefix: row.keyPrefix });
+    if (!row)
+      return c.json({ error: "NOT_FOUND", message: "Key already revoked or unknown." }, 404);
+    await log(c, g.access, g.user, "api_key.revoked", row.app, {
+      keyId: row.id,
+      prefix: row.keyPrefix,
+    });
     return c.json({ key: toPublicKey(row) });
   });
 }

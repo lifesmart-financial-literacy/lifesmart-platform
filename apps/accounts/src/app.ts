@@ -51,17 +51,8 @@ import { fontBytes } from "./fonts";
 import { brandAsset, webManifest } from "./brand-assets";
 import type { Kind, PageOptions } from "./pages";
 import { errorCopy, page } from "./pages";
-import {
-  neonAnalyticsQuery,
-  registerAnalyticsApi,
-  type AnalyticsQuery,
-} from "./analytics-api";
-import {
-  introspectKey,
-  neonKeyStore,
-  verifyIntrospectCaller,
-  type KeyStore,
-} from "./keys";
+import { neonAnalyticsQuery, registerAnalyticsApi, type AnalyticsQuery } from "./analytics-api";
+import { introspectKey, neonKeyStore, verifyIntrospectCaller, type KeyStore } from "./keys";
 
 export interface Deps {
   auth: (env: Env) => Auth;
@@ -432,10 +423,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const body = await readJson<Record<string, unknown>>(c);
     const parsed = parseProfilePatch(body as Record<string, unknown>);
     if ("error" in parsed) {
-      return c.json(
-        { error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) },
-        400,
-      );
+      return c.json({ error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) }, 400);
     }
     const access = deps.access(c.env);
     const result = await persistProfilePatch(auth, access, user.id, parsed);
@@ -499,9 +487,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       legacyAdmin: user.role === "admin",
     });
     const { appsForPermissions } = await import("./onboarding");
-    const progress = settings.checklist
-      ? await access.getOnboardingProgress(user.id)
-      : null;
+    const progress = settings.checklist ? await access.getOnboardingProgress(user.id) : null;
     return c.json({
       checklist: settings.checklist,
       appsDirectory: settings.appsDirectory,
@@ -763,7 +749,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
         403,
       );
     }
-    return render(c, "admin", { ...common(c, ""), google: false });
+    const staff = await deps.access(c.env).getStaffProfile(user.id);
+    return render(c, "admin", { ...common(c, ""), google: false, themePreference: staff.themePreference });
   });
   const script = (body: string) => (c: Context<AppEnv>) => {
     c.header("content-type", "text/javascript; charset=utf-8");

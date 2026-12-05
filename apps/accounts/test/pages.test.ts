@@ -79,8 +79,12 @@ describe("pages", () => {
     const html = await (await app.request("/sign-in", {}, env)).text();
     expect(html).toContain("viewport-fit=cover");
     expect(html).toContain('<meta name="robots" content="index,follow">');
-    expect(html).toContain('<link rel="canonical" href="https://accounts.lifesmartfinance.com/sign-in">');
-    expect(html).toContain('<meta property="og:image" content="https://accounts.lifesmartfinance.com/brand/og-image.png">');
+    expect(html).toContain(
+      '<link rel="canonical" href="https://accounts.lifesmartfinance.com/sign-in">',
+    );
+    expect(html).toContain(
+      '<meta property="og:image" content="https://accounts.lifesmartfinance.com/brand/og-image.png">',
+    );
     expect(html).toContain('<meta property="og:image:width" content="1200">');
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
     expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest">');

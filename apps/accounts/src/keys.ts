@@ -512,7 +512,8 @@ export async function introspectKey(
   if (!row) return { active: false };
   const now = Date.now();
   const active =
-    !row.revokedAt && (!row.expiresAt || row.expiresAt.getTime() > now) &&
+    !row.revokedAt &&
+    (!row.expiresAt || row.expiresAt.getTime() > now) &&
     (!opts?.expectedApp || row.app === opts.expectedApp);
   if (active && opts?.touch !== false) {
     await store.markUsed(row.id).catch(() => {});
@@ -537,9 +538,7 @@ export function verifyIntrospectCaller(
 ): "ok" | "unauthorized" | "disabled" {
   const configured = secret?.trim();
   if (!configured) return "disabled";
-  const presented =
-    headers.get("x-lifesmart-keys-token")?.trim() ||
-    extractBearerOrApiKey(headers);
+  const presented = headers.get("x-lifesmart-keys-token")?.trim() || extractBearerOrApiKey(headers);
   if (!presented) return "unauthorized";
   return presented.length === configured.length && timingSafeEqualString(presented, configured)
     ? "ok"

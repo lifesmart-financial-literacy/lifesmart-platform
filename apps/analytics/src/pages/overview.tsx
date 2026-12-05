@@ -87,7 +87,8 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
               <div>
                 <p className="font-ui text-base font-bold tracking-tight">Export for AI</p>
                 <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-                  Copy the numbers into Claude. Pick a period and which apps, then copy a brief that starts with instructions.
+                  Copy the numbers into Claude. Pick a period and which apps, then copy a brief that
+                  starts with instructions.
                 </p>
               </div>
               <Button type="button" size="lg" onClick={() => setExportOpen(true)}>

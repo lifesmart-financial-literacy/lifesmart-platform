@@ -161,7 +161,11 @@ describe("access levels", () => {
     const { app, owner, db, access } = await ownerSession();
     await app.request(
       "/api/auth/sign-up/email",
-      json({ email: "newhire@lifesmartfinance.com", password: "correct horse battery", name: "New" }),
+      json({
+        email: "newhire@lifesmartfinance.com",
+        password: "correct horse battery",
+        name: "New",
+      }),
       open,
     );
     const user = (db.user as Users).find((u) => u.email === "newhire@lifesmartfinance.com")!;

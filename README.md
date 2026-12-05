@@ -23,7 +23,7 @@ npm run setup
 npm run dev --prefix apps/accounts
 ```
 
-`npm run setup` checks your Node and npm versions, installs the shared packages *and* `apps/accounts` (it has its own lockfile), and creates `apps/accounts/.dev.vars` from the committed template without overwriting a file you already have. Then open http://localhost:8787.
+`npm run setup` checks your Node and npm versions, installs the shared packages _and_ `apps/accounts` (it has its own lockfile), and creates `apps/accounts/.dev.vars` from the committed template without overwriting a file you already have. Then open http://localhost:8787.
 
 Fill a Neon connection string for `lifesmart-accounts-staging` (or a dev branch) from the Neon console. Google sign-in needs the OAuth client from the Google Cloud console or the team password manager. Accounts is invite-only - ask the team for an invite.
 

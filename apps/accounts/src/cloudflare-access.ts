@@ -59,10 +59,7 @@ export type AccessRestoreResult =
 export function cloudflareAccessConfig(
   env: Pick<
     Env,
-    | "CF_ACCOUNT_ID"
-    | "CF_API_TOKEN"
-    | "CF_ACCESS_STAFF_GROUP"
-    | "CF_ACCESS_DENY_GROUP"
+    "CF_ACCOUNT_ID" | "CF_API_TOKEN" | "CF_ACCESS_STAFF_GROUP" | "CF_ACCESS_DENY_GROUP"
   >,
   fetchImpl: typeof fetch = fetch,
 ): CloudflareAccessConfig | null {
@@ -98,12 +95,11 @@ export function patchEmailInInclude(
   return kept;
 }
 
-export function includeHasEmail(
-  include: AccessGroupRule[] | undefined,
-  email: string,
-): boolean {
+export function includeHasEmail(include: AccessGroupRule[] | undefined, email: string): boolean {
   const normalized = normalizeEmail(email);
-  return (include ?? []).some((r) => r.email?.email && normalizeEmail(r.email.email) === normalized);
+  return (include ?? []).some(
+    (r) => r.email?.email && normalizeEmail(r.email.email) === normalized,
+  );
 }
 
 type CfEnvelope<T> = { success: boolean; errors?: { message: string }[]; result: T };

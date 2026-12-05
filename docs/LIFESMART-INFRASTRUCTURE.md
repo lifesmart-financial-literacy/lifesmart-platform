@@ -10,20 +10,20 @@ analytics, secrets, deploys and runbooks) is:
 
 **[docs/infrastructure/](./infrastructure/README.md)**
 
-Read that first. This page only covers what lives *in this repo*.
+Read that first. This page only covers what lives _in this repo_.
 
 ## Accounts service
 
-| | |
-| --- | --- |
-| Production | https://accounts.lifesmartfinance.com (`GET /api/health`) |
-| Staging | https://staging-accounts.lifesmartfinance.com |
-| Workers | `lifesmart-accounts` (default wrangler env) and `lifesmart-accounts-staging` |
-| Stack | Cloudflare Worker, Hono, Better Auth, Drizzle, Neon HTTP driver |
-| Data | Neon `lifesmart-accounts` (`morning-grass-67384062`) / `lifesmart-accounts-staging` (`red-water-03348136`) |
-| Email | Resend, from `accounts@lifesmartfinance.com` |
+|            |                                                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| Production | https://accounts.lifesmartfinance.com (`GET /api/health`)                                                  |
+| Staging    | https://staging-accounts.lifesmartfinance.com                                                              |
+| Workers    | `lifesmart-accounts` (default wrangler env) and `lifesmart-accounts-staging`                               |
+| Stack      | Cloudflare Worker, Hono, Better Auth, Drizzle, Neon HTTP driver                                            |
+| Data       | Neon `lifesmart-accounts` (`morning-grass-67384062`) / `lifesmart-accounts-staging` (`red-water-03348136`) |
+| Email      | Resend, from `accounts@lifesmartfinance.com`                                                               |
 
-Existing “login” *is* the accounts site (email/password, Google when the
+Existing “login” _is_ the accounts site (email/password, Google when the
 OAuth redirect URIs are configured). It issues the shared cookie and, for
 OIDC apps, authorisation codes. Flag: `OIDC_PROVIDER_ENABLED` (on in
 staging and production).

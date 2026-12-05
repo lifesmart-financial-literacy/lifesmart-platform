@@ -77,9 +77,9 @@ describe("catalogue and access levels", () => {
 
 describe("evaluateEffectivePermissions", () => {
   it("treats Owner, always-owner, Admin and the legacy admin flag as everything", () => {
-    expect(
-      evaluateEffectivePermissions({ roleIds: ["owner"], permissionsByRole: {} }),
-    ).toEqual(PERMISSION_KEYS);
+    expect(evaluateEffectivePermissions({ roleIds: ["owner"], permissionsByRole: {} })).toEqual(
+      PERMISSION_KEYS,
+    );
     expect(
       evaluateEffectivePermissions({
         roleIds: [],
@@ -87,9 +87,9 @@ describe("evaluateEffectivePermissions", () => {
         alwaysOwner: true,
       }),
     ).toEqual(PERMISSION_KEYS);
-    expect(
-      evaluateEffectivePermissions({ roleIds: ["admin"], permissionsByRole: {} }),
-    ).toEqual(PERMISSION_KEYS);
+    expect(evaluateEffectivePermissions({ roleIds: ["admin"], permissionsByRole: {} })).toEqual(
+      PERMISSION_KEYS,
+    );
     expect(
       evaluateEffectivePermissions({
         roleIds: [],
@@ -172,7 +172,11 @@ describe("always-owner and assignment guards", () => {
     expect(isProtectedAdminEmail("ali@lifesmartfinance.com")).toBe(true);
     expect(isAlwaysOwnerEmail("other@lifesmartfinance.com")).toBe(false);
     expect(alwaysOwnerEmails(" extra@lifesmartfinance.com ")).toEqual(
-      expect.arrayContaining(["humzab1711@hotmail.com", "ali@lifesmartfinance.com", "extra@lifesmartfinance.com"]),
+      expect.arrayContaining([
+        "humzab1711@hotmail.com",
+        "ali@lifesmartfinance.com",
+        "extra@lifesmartfinance.com",
+      ]),
     );
   });
 

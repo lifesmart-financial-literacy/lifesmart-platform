@@ -109,7 +109,9 @@ function main() {
     if (r.previewId) console.log(`# preview_id: ${r.previewId}`);
     console.log(`#`);
     console.log(`# Option A - Cloudflare dashboard:`);
-    console.log(`#   Workers & Pages → ${r.pagesProject} → Settings → Bindings → Add → KV namespace`);
+    console.log(
+      `#   Workers & Pages → ${r.pagesProject} → Settings → Bindings → Add → KV namespace`,
+    );
     console.log(`#   Variable name: ${r.binding}`);
     console.log(`#   Select the namespace created above, then redeploy the Pages project.`);
     console.log(`#`);

@@ -9,21 +9,21 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 
 ## Endpoints
 
-| Route                                   | What it does                                                                                    |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `GET /sign-in`, `/sign-up`, `/sign-out` | Pages. `?redirect=` must be on a trusted origin (`*.lifesmartfinance.com`), otherwise ignored.  |
-| `GET /`, `/invite`, `/check-email`      | Account page; invite acceptance (`?token=`); "check your email" with resend.                    |
-| `GET /forgot-password`, `/error`        | Password reset request; friendly errors (`?error=invite_required`, expired links, …).           |
-| `GET /admin`, `/api/admin/*`            | Staff-only admin area (role `admin`): invites, users, allowed domains, audit log.               |
-| `GET /api/me/apps`                      | The LifeSmart apps linked to the signed-in account (account page).                              |
-| `/api/auth/*`                           | Better Auth (email + password, Google when configured, sign-out). Rate limited, origin checked. |
-| `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps. |
-| `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working. |
-| `GET /api/health`                       | Liveness.                                                                                       |
-| `POST /api/analytics`                   | First-party product events (closed catalogue, same-origin). No personal data.                   |
+| Route                                   | What it does                                                                                               |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GET /sign-in`, `/sign-up`, `/sign-out` | Pages. `?redirect=` must be on a trusted origin (`*.lifesmartfinance.com`), otherwise ignored.             |
+| `GET /`, `/invite`, `/check-email`      | Account page; invite acceptance (`?token=`); "check your email" with resend.                               |
+| `GET /forgot-password`, `/error`        | Password reset request; friendly errors (`?error=invite_required`, expired links, …).                      |
+| `GET /admin`, `/api/admin/*`            | Staff-only admin area (role `admin`): invites, users, allowed domains, audit log.                          |
+| `GET /api/me/apps`                      | The LifeSmart apps linked to the signed-in account (account page).                                         |
+| `/api/auth/*`                           | Better Auth (email + password, Google when configured, sign-out). Rate limited, origin checked.            |
+| `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps.            |
+| `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working.            |
+| `GET /api/health`                       | Liveness.                                                                                                  |
+| `POST /api/analytics`                   | First-party product events (closed catalogue, same-origin). No personal data.                              |
 | `/api/analytics/v1/*`                   | Key-protected Analytics API (aggregates only). See [`docs/ANALYTICS-API.md`](../../docs/ANALYTICS-API.md). |
-| `POST /api/keys/introspect`             | Server-to-server API key introspection. See [`docs/API-KEYS.md`](../../docs/API-KEYS.md).       |
-| `/api/auth/oauth2/*`, `GET /consent`    | OIDC provider (when `OIDC_PROVIDER_ENABLED=true`), for apps outside `lifesmartfinance.com`.     |
+| `POST /api/keys/introspect`             | Server-to-server API key introspection. See [`docs/API-KEYS.md`](../../docs/API-KEYS.md).                  |
+| `/api/auth/oauth2/*`, `GET /consent`    | OIDC provider (when `OIDC_PROVIDER_ENABLED=true`), for apps outside `lifesmartfinance.com`.                |
 
 ### Analytics
 

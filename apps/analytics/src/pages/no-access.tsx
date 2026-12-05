@@ -7,7 +7,13 @@ export function NoAccessPage({ me }: { me: MeResponse }) {
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4 py-[calc(24px+var(--safe-top))] pb-[calc(28px+var(--safe-bottom))]">
       <BlurFade>
         <div className="mb-6 inline-flex items-baseline gap-2 font-display text-2xl tracking-tight">
-          <img src="/lifesmart-mark.png" alt="" width={28} height={28} className="self-center object-contain" />
+          <img
+            src="/lifesmart-mark.png"
+            alt=""
+            width={28}
+            height={28}
+            className="self-center object-contain"
+          />
           LifeSmart
         </div>
         <div className="rounded-lg border bg-card p-6 shadow-card sm:p-8">

@@ -35,7 +35,11 @@ import {
 } from "@lifesmart-financial-literacy/permissions";
 
 const enforced = env.LIFESMART_PERMISSIONS_ENFORCED === "true";
-const granted = hasPermission(permissionsFromClaims(idTokenClaims), "buzzer.billing.manage", enforced);
+const granted = hasPermission(
+  permissionsFromClaims(idTokenClaims),
+  "buzzer.billing.manage",
+  enforced,
+);
 if (granted === null) {
   // Flag off, or no SSO permissions claim: use the app's existing role check.
 } else if (!granted) {

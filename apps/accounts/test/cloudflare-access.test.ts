@@ -81,7 +81,10 @@ describe("cutStagingAccess / restoreStagingAccess", () => {
       if (method === "PUT" || method === "POST") {
         return Response.json({ success: true, result: { id: "ok", name: "x", include: [] } });
       }
-      return Response.json({ success: false, errors: [{ message: "unexpected " + path }] }, { status: 500 });
+      return Response.json(
+        { success: false, errors: [{ message: "unexpected " + path }] },
+        { status: 500 },
+      );
     }) as unknown as typeof fetch;
 
     const env = makeEnv({

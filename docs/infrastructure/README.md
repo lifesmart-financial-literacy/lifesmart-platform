@@ -22,7 +22,7 @@ id, which sit in a partner org this workspace cannot list.
 | [Analytics](./analytics.md)                                        | Shared consent-gated package and GA4 measurement IDs                               |
 | [Shared packages](./shared-packages.md)                            | GitHub Packages, tokens, analytics, auth-client, money-core                        |
 | [Email](./email.md)                                                | Resend senders and secrets                                                         |
-| [Stripe](./stripe.md)                                              | Payments (flag-gated; production billing off)                                                        |
+| [Stripe](./stripe.md)                                              | Payments (flag-gated; production billing off)                                      |
 | [CI/CD](./ci-cd.md)                                                | GitHub Actions, desktop wrangler deploys, Dependabot, rollbacks                    |
 | [Secrets](./secrets.md)                                            | Where each secret lives, by name only                                              |
 | [Environments, flags and runbooks](./environments-and-runbooks.md) | Staging vs production, feature flags, local run, rollback                          |

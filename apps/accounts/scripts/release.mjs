@@ -17,7 +17,6 @@
  */
 import { execSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import path from "node:path";
 
 const usage = `Usage:
   node scripts/release.mjs --current
@@ -84,7 +83,9 @@ function latestTag() {
     // offline is fine; use local tags
   }
   try {
-    return run("git tag --list \"v[0-9]*\" --sort=-v:refname").split(/\r?\n/).filter(Boolean)[0] || "";
+    return (
+      run('git tag --list "v[0-9]*" --sort=-v:refname').split(/\r?\n/).filter(Boolean)[0] || ""
+    );
   } catch {
     return "";
   }
@@ -131,7 +132,9 @@ function main() {
     console.log(`Latest release tag: ${tag}`);
     console.log(`Tag points to: ${tagCommit || "(unknown)"}`);
     console.log(`Current commit: ${head}`);
-    console.log(`Status: ${tagCommit === head ? "Current commit is tagged" : "Current commit is not tagged"}`);
+    console.log(
+      `Status: ${tagCommit === head ? "Current commit is tagged" : "Current commit is not tagged"}`,
+    );
     return;
   }
 
@@ -183,17 +186,27 @@ function main() {
   sh("git push origin HEAD");
   sh(`git push origin ${JSON.stringify(newTag)}`);
 
-  const gh = spawnSync("gh", ["release", "create", newTag, "--generate-notes", "--title", `Release ${newTag}`], {
-    stdio: "inherit",
-    env: process.env,
-    shell: process.platform === "win32",
-  });
+  const gh = spawnSync(
+    "gh",
+    ["release", "create", newTag, "--generate-notes", "--title", `Release ${newTag}`],
+    {
+      stdio: "inherit",
+      env: process.env,
+      shell: process.platform === "win32",
+    },
+  );
   if (gh.status !== 0) {
-    console.error("Tag was pushed, but creating the GitHub Release failed. Run: gh release create " + newTag + " --generate-notes");
+    console.error(
+      "Tag was pushed, but creating the GitHub Release failed. Run: gh release create " +
+        newTag +
+        " --generate-notes",
+    );
     process.exit(gh.status ?? 1);
   }
 
-  console.log(`\n${newTag} tagged and published. Deploy from the desktop, then check the version is visible on the live site.`);
+  console.log(
+    `\n${newTag} tagged and published. Deploy from the desktop, then check the version is visible on the live site.`,
+  );
 }
 
 main();

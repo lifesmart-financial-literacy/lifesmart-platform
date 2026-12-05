@@ -1,6 +1,10 @@
 import { importSPKI, jwtVerify } from "jose";
 import { describe, expect, it, vi } from "vitest";
-import { createCustomToken, serviceAccounts, setCustomUserClaims } from "../src/firebase/serviceAccount";
+import {
+  createCustomToken,
+  serviceAccounts,
+  setCustomUserClaims,
+} from "../src/firebase/serviceAccount";
 import { HOME, cookieFrom, json, makeApp, makeEnv, testKeys } from "./helpers";
 
 const keys = testKeys();
@@ -36,7 +40,6 @@ describe("createCustomToken", () => {
     await expect(createCustomToken(SA, "x".repeat(129))).rejects.toThrow();
   });
 });
-
 
 describe("setCustomUserClaims", () => {
   it("writes customAttributes on the Firebase user", async () => {

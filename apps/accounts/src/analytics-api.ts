@@ -6,11 +6,7 @@ import { neon } from "@neondatabase/serverless";
 import type { Context, Hono } from "hono";
 import { APP_VERSION_TITLE } from "./app-version";
 import type { Env } from "./env";
-import {
-  extractBearerOrApiKey,
-  type KeyStore,
-  verifyLocalAnalyticsKey,
-} from "./keys";
+import { extractBearerOrApiKey, type KeyStore, verifyLocalAnalyticsKey } from "./keys";
 
 export const ANALYTICS_APP_ID = "accounts";
 export const ANALYTICS_VERSION = "1";
@@ -46,7 +42,11 @@ export function formatLondonDate(d: Date): string {
   }).format(d);
 }
 
-export function parseRange(from?: string | null, to?: string | null, now = new Date()): AnalyticsRange {
+export function parseRange(
+  from?: string | null,
+  to?: string | null,
+  now = new Date(),
+): AnalyticsRange {
   const fallback = defaultRange(now);
   const re = /^\d{4}-\d{2}-\d{2}$/;
   return {
@@ -104,7 +104,9 @@ export function neonAnalyticsQuery(env: Pick<Env, "DATABASE_URL">): AnalyticsQue
         [from, to],
       ).catch(() => 0),
     countOauthClients: () =>
-      num(`SELECT COUNT(*)::int AS n FROM oauth_client WHERE COALESCE(disabled, false) = false`).catch(() => 0),
+      num(
+        `SELECT COUNT(*)::int AS n FROM oauth_client WHERE COALESCE(disabled, false) = false`,
+      ).catch(() => 0),
     countRoles: () => num(`SELECT COUNT(*)::int AS n FROM role`).catch(() => 0),
     countUsersWithAdminRole: () =>
       num(`SELECT COUNT(*)::int AS n FROM user_role WHERE role_id = 'admin'`).catch(() => 0),
@@ -206,7 +208,9 @@ export function memoryAnalyticsQuery(seed?: {
         const d = formatLondonDate(u.createdAt);
         map.set(d, (map.get(d) ?? 0) + 1);
       }
-      return [...map].sort((a, b) => a[0].localeCompare(b[0])).map(([date, value]) => ({ date, value }));
+      return [...map]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, value]) => ({ date, value }));
     },
     async sessionsCreatedByDay(from, to) {
       const map = new Map<string, number>();
@@ -214,12 +218,17 @@ export function memoryAnalyticsQuery(seed?: {
         const d = formatLondonDate(s.createdAt);
         map.set(d, (map.get(d) ?? 0) + 1);
       }
-      return [...map].sort((a, b) => a[0].localeCompare(b[0])).map(([date, value]) => ({ date, value }));
+      return [...map]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, value]) => ({ date, value }));
     },
   };
 }
 
-export async function buildSummaryMetrics(q: AnalyticsQuery, range: AnalyticsRange): Promise<AnalyticsMetrics> {
+export async function buildSummaryMetrics(
+  q: AnalyticsQuery,
+  range: AnalyticsRange,
+): Promise<AnalyticsMetrics> {
   const [
     users_total,
     users_created,
@@ -277,8 +286,11 @@ export type AnalyticsApiDeps = {
   keys?: (env: Env) => KeyStore;
 };
 
-async function requireAnalyticsAuth(c: Context<{ Bindings: Env }>, deps: AnalyticsApiDeps) {
-  const local = verifyLocalAnalyticsKey(extractBearerOrApiKey(c.req.raw.headers), c.env.ANALYTICS_API_KEY);
+async function requireAnalyticsAuth(c: Context<{ Bindings: Env }>, _deps: AnalyticsApiDeps) {
+  const local = verifyLocalAnalyticsKey(
+    extractBearerOrApiKey(c.req.raw.headers),
+    c.env.ANALYTICS_API_KEY,
+  );
   if (local === "ok") return { ok: true as const };
   if (local === "disabled") {
     // Fail closed when no local secret - do not fall through to registry unless explicitly enabled.
@@ -347,7 +359,9 @@ export function registerAnalyticsApi(
         const key = d.toISOString().slice(0, 10);
         map.set(key, (map.get(key) ?? 0) + p.value);
       }
-      points = [...map].sort((a, b) => a[0].localeCompare(b[0])).map(([date, value]) => ({ date, value }));
+      points = [...map]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, value]) => ({ date, value }));
     }
     return c.json({
       app: ANALYTICS_APP_ID,

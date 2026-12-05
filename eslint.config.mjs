@@ -10,7 +10,7 @@ export default tseslint.config(
       "**/coverage/**",
       "**/node_modules/**",
       "**/.changeset/**",
-      "apps/analytics/.wrangler/**",
+      "**/.wrangler/**",
     ],
   },
   js.configs.recommended,

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { INTERN_PERMISSIONS, PERMISSION_KEYS, STAFF_PERMISSIONS } from "../../../packages/permissions/src/index";
+import {
+  INTERN_PERMISSIONS,
+  PERMISSION_KEYS,
+  STAFF_PERMISSIONS,
+} from "../../../packages/permissions/src/index";
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
 
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
@@ -47,7 +51,9 @@ async function adminSession() {
 describe("custom roles and overrides", () => {
   it("seeds default roles and lets an admin create and assign them", async () => {
     const { app, admin, access, email } = await adminSession();
-    const roles = (await (await app.request("/api/admin/roles", { headers: { cookie: admin } }, invite)).json()) as {
+    const roles = (await (
+      await app.request("/api/admin/roles", { headers: { cookie: admin } }, invite)
+    ).json()) as {
       roles: { id: string; name: string }[];
     };
     expect(roles.roles.map((r) => r.id).sort()).toEqual([
@@ -61,7 +67,15 @@ describe("custom roles and overrides", () => {
 
     const created = await app.request(
       "/api/admin/roles",
-      json({ name: "Facilitator", description: "Run sessions only", permissions: ["buzzer.sessions.run"] }, ACCOUNTS, admin),
+      json(
+        {
+          name: "Facilitator",
+          description: "Run sessions only",
+          permissions: ["buzzer.sessions.run"],
+        },
+        ACCOUNTS,
+        admin,
+      ),
       invite,
     );
     expect(created.status).toBe(201);
@@ -80,7 +94,9 @@ describe("custom roles and overrides", () => {
     const body = (await assigned.json()) as { permissions: string[]; roleIds: string[] };
     expect(body.roleIds).toEqual(expect.arrayContaining(["owner", role.id]));
     expect(body.permissions).toEqual(PERMISSION_KEYS);
-    expect(access.auditRows.map((a) => a.action)).toEqual(expect.arrayContaining(["role.created", "roles.updated"]));
+    expect(access.auditRows.map((a) => a.action)).toEqual(
+      expect.arrayContaining(["role.created", "roles.updated"]),
+    );
   });
 
   it("copies invite roles onto the user at accept and shows them as effective permissions", async () => {
@@ -89,7 +105,13 @@ describe("custom roles and overrides", () => {
     const sent = await app.request(
       "/api/admin/invites",
       json(
-        { email: "intern@example.com", name: "Intern", jobTitle: "Intern", employeeType: "intern", roleIds: ["intern"] },
+        {
+          email: "intern@example.com",
+          name: "Intern",
+          jobTitle: "Intern",
+          employeeType: "intern",
+          roleIds: ["intern"],
+        },
         ACCOUNTS,
         admin,
       ),
@@ -101,14 +123,25 @@ describe("custom roles and overrides", () => {
       "/api/auth/sign-up/email",
       {
         method: "POST",
-        headers: { "content-type": "application/json", origin: ACCOUNTS, "x-lifesmart-invite": token },
-        body: JSON.stringify({ email: "intern@example.com", password: "correct horse battery", name: "Intern" }),
+        headers: {
+          "content-type": "application/json",
+          origin: ACCOUNTS,
+          "x-lifesmart-invite": token,
+        },
+        body: JSON.stringify({
+          email: "intern@example.com",
+          password: "correct horse battery",
+          name: "Intern",
+        }),
       },
       invite,
     );
     expect(created.status).toBe(200);
     const user = (db.user as Users).find((u) => u.email === "intern@example.com")!;
-    const effective = await access.effectivePermissions(user.id, { email: user.email, legacyAdmin: false });
+    const effective = await access.effectivePermissions(user.id, {
+      email: user.email,
+      legacyAdmin: false,
+    });
     expect(effective.roleIds).toEqual(["intern"]);
     expect(effective.permissions).toEqual(INTERN_PERMISSIONS);
   });
@@ -141,7 +174,11 @@ describe("custom roles and overrides", () => {
       (
         await app.request(
           `/api/admin/users/${carlyn.id}/overrides`,
-          json({ permission: "wrapped.view_all", effect: "grant", reason: "EA to the CEO" }, ACCOUNTS, admin),
+          json(
+            { permission: "wrapped.view_all", effect: "grant", reason: "EA to the CEO" },
+            ACCOUNTS,
+            admin,
+          ),
           invite,
         )
       ).status,
@@ -150,15 +187,19 @@ describe("custom roles and overrides", () => {
       (
         await app.request(
           `/api/admin/users/${carlyn.id}/overrides`,
-          json({ permission: "buzzer.league.view", effect: "deny", reason: "not yet" }, ACCOUNTS, admin),
+          json(
+            { permission: "buzzer.league.view", effect: "deny", reason: "not yet" },
+            ACCOUNTS,
+            admin,
+          ),
           invite,
         )
       ).status,
     ).toBe(200);
     const effective = await access.effectivePermissions(carlyn.id, { email: carlyn.email });
     expect(effective.permissions).toEqual(
-      [...STAFF_PERMISSIONS.filter((k) => k !== "buzzer.league.view"), "wrapped.view_all"].sort((a, b) =>
-        PERMISSION_KEYS.indexOf(a) - PERMISSION_KEYS.indexOf(b),
+      [...STAFF_PERMISSIONS.filter((k) => k !== "buzzer.league.view"), "wrapped.view_all"].sort(
+        (a, b) => PERMISSION_KEYS.indexOf(a) - PERMISSION_KEYS.indexOf(b),
       ),
     );
 
@@ -180,7 +221,11 @@ describe("custom roles and overrides", () => {
       openEnv,
     );
     const intern = (db.user as Users).find((u) => u.email === "intern2@example.com")!;
-    await app.request(`/api/admin/users/${intern.id}/roles`, json({ roleIds: ["intern"] }, ACCOUNTS, admin), invite);
+    await app.request(
+      `/api/admin/users/${intern.id}/roles`,
+      json({ roleIds: ["intern"] }, ACCOUNTS, admin),
+      invite,
+    );
     const signIn = await app.request(
       "/api/auth/sign-in/email",
       json({ email: "intern2@example.com", password: "correct horse battery" }),
@@ -188,6 +233,8 @@ describe("custom roles and overrides", () => {
     );
     const cookie = cookieFrom(signIn);
     expect((await app.request("/admin", { headers: { cookie } }, invite)).status).toBe(403);
-    expect((await app.request("/api/admin/users", { headers: { cookie } }, invite)).status).toBe(403);
+    expect((await app.request("/api/admin/users", { headers: { cookie } }, invite)).status).toBe(
+      403,
+    );
   });
 });

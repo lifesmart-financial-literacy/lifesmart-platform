@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  appApiSecretName,
-  fetchAppApis,
-  keyRegistryId,
-  readAppApiKey,
-} from "../worker/app-apis";
+import { appApiSecretName, fetchAppApis, keyRegistryId, readAppApiKey } from "../worker/app-apis";
 import { APPS } from "../worker/config";
 import type { Env } from "../worker/env";
 
@@ -91,10 +86,9 @@ describe("probeAppConnections", () => {
       if (url.includes("financial-quiz")) {
         return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
       }
-      return new Response(
-        JSON.stringify({ app: "networth", metrics: { snapshots_recorded: 3 } }),
-        { status: 200 },
-      );
+      return new Response(JSON.stringify({ app: "networth", metrics: { snapshots_recorded: 3 } }), {
+        status: 200,
+      });
     };
     const rows = await probeAppConnections(e, apps, { fetchImpl });
     const encoded = JSON.stringify(rows);

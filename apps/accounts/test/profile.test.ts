@@ -62,7 +62,9 @@ describe("staff profile helpers", () => {
     expect(next.organisation).toBe("LifeSmart Academy");
     expect(next.themePreference).toBe("light");
     expect(next.notifyEmailProduct).toBe(false);
-    expect(parseProfilePatch({ timezone: "Not/AZone" })).toMatchObject({ error: "INVALID_TIMEZONE" });
+    expect(parseProfilePatch({ timezone: "Not/AZone" })).toMatchObject({
+      error: "INVALID_TIMEZONE",
+    });
   });
 });
 

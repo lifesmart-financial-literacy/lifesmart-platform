@@ -54,10 +54,10 @@ and are not documented as live behaviour until that work lands.
 
 ## Two integration patterns
 
-| Pattern | Used by | How it works |
-| ------- | ------- | ------------ |
-| **OIDC** (“Sign in with your LifeSmart account”) | Buzzer, Net Worth Tool, SPZero | The app redirects to accounts, gets a one-time code, and swaps it (client id + secret) for the person's name and email. The app then signs them into its **own** account system |
-| **Firebase custom-token bridge** | Home, Financial Quiz | The app is on `*.lifesmartfinance.com`, so it can read the shared cookie. It calls `POST /api/firebase-token` and signs in with `signInWithCustomToken`. Firestore and its rules do not change |
+| Pattern                                          | Used by                        | How it works                                                                                                                                                                                   |
+| ------------------------------------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **OIDC** (“Sign in with your LifeSmart account”) | Buzzer, Net Worth Tool, SPZero | The app redirects to accounts, gets a one-time code, and swaps it (client id + secret) for the person's name and email. The app then signs them into its **own** account system                |
+| **Firebase custom-token bridge**                 | Home, Financial Quiz           | The app is on `*.lifesmartfinance.com`, so it can read the shared cookie. It calls `POST /api/firebase-token` and signs in with `signInWithCustomToken`. Firestore and its rules do not change |
 
 OIDC issuer:
 
@@ -86,14 +86,14 @@ App-specific gates still apply after SSO:
 
 ## Flags (one switch per app and environment)
 
-| App | Flag | Where | Staging | Production |
-| --- | ---- | ----- | ------- | ---------- |
-| Accounts | `OIDC_PROVIDER_ENABLED` | wrangler vars | `"true"` | `"true"` |
-| Buzzer | `LIFESMART_SSO_ENABLED` | wrangler vars (`apps/api/wrangler.toml`) | `"true"` | `"true"` (top-level default is `"false"`; the named envs turn it on) |
-| Net Worth | `LIFESMART_SSO_ENABLED` | `apps/api/wrangler.{staging,production}.toml` | `"true"` | `"true"` |
-| SPZero | `LIFESMART_SSO_ENABLED` | `website/wrangler.jsonc` | `"true"` | `"true"` |
-| Financial Quiz | `LIFESMART_SSO_ENABLED` | `wrangler.toml` | `"true"` | File default is **`"false"`**. Production is currently turned on at deploy time with `--var LIFESMART_SSO_ENABLED:true`. A plain `wrangler deploy --env=` without that var will hide the button |
-| Home | `VITE_SSO_ENABLED`, `VITE_ACCOUNTS_URL`, `VITE_SSO_FIREBASE_PROJECT` | Build-time (`.env` / GitHub vars `SSO_ENABLED`, `ACCOUNTS_URL`, `SSO_FIREBASE_PROJECT`) | Use `VITE_ACCOUNTS_URL=staging` and serve from a `*.lifesmartfinance.com` host | Repo vars currently `SSO_ENABLED=true`, `ACCOUNTS_URL=production`, `SSO_FIREBASE_PROJECT=lifesmart-home`. Home must be rebuilt to change this |
+| App            | Flag                                                                 | Where                                                                                   | Staging                                                                        | Production                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accounts       | `OIDC_PROVIDER_ENABLED`                                              | wrangler vars                                                                           | `"true"`                                                                       | `"true"`                                                                                                                                                                                        |
+| Buzzer         | `LIFESMART_SSO_ENABLED`                                              | wrangler vars (`apps/api/wrangler.toml`)                                                | `"true"`                                                                       | `"true"` (top-level default is `"false"`; the named envs turn it on)                                                                                                                            |
+| Net Worth      | `LIFESMART_SSO_ENABLED`                                              | `apps/api/wrangler.{staging,production}.toml`                                           | `"true"`                                                                       | `"true"`                                                                                                                                                                                        |
+| SPZero         | `LIFESMART_SSO_ENABLED`                                              | `website/wrangler.jsonc`                                                                | `"true"`                                                                       | `"true"`                                                                                                                                                                                        |
+| Financial Quiz | `LIFESMART_SSO_ENABLED`                                              | `wrangler.toml`                                                                         | `"true"`                                                                       | File default is **`"false"`**. Production is currently turned on at deploy time with `--var LIFESMART_SSO_ENABLED:true`. A plain `wrangler deploy --env=` without that var will hide the button |
+| Home           | `VITE_SSO_ENABLED`, `VITE_ACCOUNTS_URL`, `VITE_SSO_FIREBASE_PROJECT` | Build-time (`.env` / GitHub vars `SSO_ENABLED`, `ACCOUNTS_URL`, `SSO_FIREBASE_PROJECT`) | Use `VITE_ACCOUNTS_URL=staging` and serve from a `*.lifesmartfinance.com` host | Repo vars currently `SSO_ENABLED=true`, `ACCOUNTS_URL=production`, `SSO_FIREBASE_PROJECT=lifesmart-home`. Home must be rebuilt to change this                                                   |
 
 OIDC apps also have wrangler vars `LIFESMART_SSO_ISSUER` and secrets
 `LIFESMART_SSO_CLIENT_ID` / `LIFESMART_SSO_CLIENT_SECRET`.

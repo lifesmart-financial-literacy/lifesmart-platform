@@ -21,7 +21,10 @@ import {
   primaryAccessLevel,
   isAccessLevelId,
 } from "../src/rbac.ts";
-import { ALWAYS_OWNER_EMAILS, isAlwaysOwnerEmail } from "../../../packages/permissions/src/index.ts";
+import {
+  ALWAYS_OWNER_EMAILS,
+  isAlwaysOwnerEmail,
+} from "../../../packages/permissions/src/index.ts";
 
 const ACCOUNTS_URLS = {
   staging: "https://staging-accounts.lifesmartfinance.com",
@@ -42,7 +45,8 @@ function parseArgs(argv) {
       continue;
     }
     const value = argv[i + 1];
-    if (value === undefined || value.startsWith("--")) throw new Error(`missing value for --${key}`);
+    if (value === undefined || value.startsWith("--"))
+      throw new Error(`missing value for --${key}`);
     out[key] = value;
     i++;
   }
@@ -77,7 +81,9 @@ function emailArg(args) {
 }
 
 function levelArg(args) {
-  const raw = String(args.level ?? args._[1] ?? "").trim().toLowerCase();
+  const raw = String(args.level ?? args._[1] ?? "")
+    .trim()
+    .toLowerCase();
   if (!isAccessLevelId(raw)) {
     throw new Error(`--level must be one of: ${ACCESS_LEVEL_IDS.join(", ")}`);
   }
@@ -90,7 +96,9 @@ async function cmdList(args) {
   console.log("Access levels (high → low):\n");
   for (const id of ACCESS_LEVEL_IDS) {
     const l = ACCESS_LEVELS[id];
-    console.log(`${l.name.padEnd(12)}  ${l.permissions.length.toString().padStart(2)} keys  ${l.summary}`);
+    console.log(
+      `${l.name.padEnd(12)}  ${l.permissions.length.toString().padStart(2)} keys  ${l.summary}`,
+    );
   }
   console.log("\nAlways-owner emails:");
   for (const e of ALWAYS_OWNER_EMAILS) console.log(`  ${e}`);
@@ -100,11 +108,15 @@ async function cmdExplain(args) {
   const { sql, access } = setup(args, { change: false });
   const email = emailArg(args);
   await access.ensureSystemRoles();
-  const users = await sql.query(`SELECT id, email, role, banned FROM "user" WHERE email = $1`, [email]);
+  const users = await sql.query(`SELECT id, email, role, banned FROM "user" WHERE email = $1`, [
+    email,
+  ]);
   if (!users[0]) {
     console.log(`No account for ${email}.`);
     if (isAlwaysOwnerEmail(email)) {
-      console.log("They are on the always-owner list: Owner will apply on first sign-up / sign-in.");
+      console.log(
+        "They are on the always-owner list: Owner will apply on first sign-up / sign-in.",
+      );
     }
     return;
   }
@@ -116,12 +128,15 @@ async function cmdExplain(args) {
   const level = effective.accessLevel ?? primaryAccessLevel(effective.roleIds);
   console.log(`${u.email}`);
   console.log(`  access level : ${level ?? "(none)"}`);
-  console.log(`  owner        : ${effective.owner ? "yes" : "no"}${effective.alwaysOwner ? " (always-owner email)" : ""}`);
+  console.log(
+    `  owner        : ${effective.owner ? "yes" : "no"}${effective.alwaysOwner ? " (always-owner email)" : ""}`,
+  );
   console.log(`  legacy admin : ${effective.legacyAdmin ? "yes" : "no"}`);
   console.log(`  disabled     : ${u.banned ? "yes" : "no"}`);
   console.log(`  roles        : ${effective.roleIds.join(", ") || "(none)"}`);
   console.log(`  permissions  : ${effective.permissions.length} keys`);
-  if (effective.permissionsClaim?.includes("*")) console.log(`  claim        : * + ${effective.permissions.length} keys`);
+  if (effective.permissionsClaim?.includes("*"))
+    console.log(`  claim        : * + ${effective.permissions.length} keys`);
   if (effective.overrides?.length) {
     console.log("  overrides:");
     for (const o of effective.overrides) {
@@ -158,7 +173,13 @@ async function cmdSet(args) {
   });
   if (blocked) throw new Error(blocked.error);
   await access.setUserRoleIds(u.id, next);
-  await audit("access_level.set", email, { userId: u.id, via: "cli", from: previous, to: next, level });
+  await audit("access_level.set", email, {
+    userId: u.id,
+    via: "cli",
+    from: previous,
+    to: next,
+    level,
+  });
   console.log(`Set ${email} to ${ACCESS_LEVELS[level].name}.`);
 }
 

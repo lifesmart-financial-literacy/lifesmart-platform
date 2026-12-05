@@ -59,7 +59,11 @@ export function ExportWizard({
   }
 
   function setAll(on: boolean) {
-    setSelection(on ? defaultSelection(apps.map((app) => app.id)) : { overview: false, enquiries: false, appApis: false, appIds: [] });
+    setSelection(
+      on
+        ? defaultSelection(apps.map((app) => app.id))
+        : { overview: false, enquiries: false, appApis: false, appIds: [] },
+    );
   }
 
   async function build() {
@@ -67,7 +71,9 @@ export function ExportWizard({
     setError(null);
     try {
       const needOverview = selection.overview || selection.enquiries || selection.appApis;
-      const overview: OverviewResponse | null = needOverview ? await api.overview(range, true) : null;
+      const overview: OverviewResponse | null = needOverview
+        ? await api.overview(range, true)
+        : null;
       const details = await Promise.all(selection.appIds.map((id) => api.app(id, range, true)));
       const text = buildAiExport({
         preparedFor: { name: me.name, email: me.email },
@@ -141,7 +147,9 @@ export function ExportWizard({
                       aria-pressed={range === value}
                       onClick={() => setRange(value)}
                       className={`min-h-10 rounded-full border-2 px-4 text-sm font-ui font-bold ${
-                        range === value ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card"
+                        range === value
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-input bg-card"
                       }`}
                     >
                       {value} days
@@ -158,19 +166,25 @@ export function ExportWizard({
                   checked={selection.overview}
                   label="Suite overview"
                   hint="Totals, daily trend, and a comparison of every app"
-                  onChange={(checked) => setSelection((current) => ({ ...current, overview: checked }))}
+                  onChange={(checked) =>
+                    setSelection((current) => ({ ...current, overview: checked }))
+                  }
                 />
                 <CheckRow
                   checked={selection.enquiries}
                   label="Marketing enquiries"
                   hint="Quote, sign-up, and organisation totals. No names or messages"
-                  onChange={(checked) => setSelection((current) => ({ ...current, enquiries: checked }))}
+                  onChange={(checked) =>
+                    setSelection((current) => ({ ...current, enquiries: checked }))
+                  }
                 />
                 <CheckRow
                   checked={selection.appApis}
                   label="First-party app metrics"
                   hint="Each app's own summary, when a key is set"
-                  onChange={(checked) => setSelection((current) => ({ ...current, appApis: checked }))}
+                  onChange={(checked) =>
+                    setSelection((current) => ({ ...current, appApis: checked }))
+                  }
                 />
               </fieldset>
 
@@ -179,7 +193,11 @@ export function ExportWizard({
                   <legend className="font-ui text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
                     App detail
                   </legend>
-                  <button type="button" className="text-sm font-ui font-bold text-link" onClick={() => setAll(!allOn)}>
+                  <button
+                    type="button"
+                    className="text-sm font-ui font-bold text-link"
+                    onClick={() => setAll(!allOn)}
+                  >
                     {allOn ? "Clear all" : "Select all"}
                   </button>
                 </div>
@@ -197,7 +215,10 @@ export function ExportWizard({
               </fieldset>
 
               {error && (
-                <p className="rounded-md border border-warn/30 bg-warn-bg px-3 py-2 text-sm text-warn" role="alert">
+                <p
+                  className="rounded-md border border-warn/30 bg-warn-bg px-3 py-2 text-sm text-warn"
+                  role="alert"
+                >
                   Could not build the export ({error}).
                 </p>
               )}

@@ -74,11 +74,13 @@ export function statusLabel(code: string): string {
   return lookup(STATUS_LABELS, code) ?? titleCaseUnknown(code);
 }
 
-export type BadgeTone = "delivered" | "delayed" | "bounced" | "sent" | "pending" | "active" | "disabled";
+export type BadgeTone =
+  "delivered" | "delayed" | "bounced" | "sent" | "pending" | "active" | "disabled";
 
 export function statusTone(code: string): BadgeTone {
   const key = normalizeCode(code).replace(/^delivery\./, "");
-  if (["delivered", "opened", "clicked", "accepted", "active", "ok"].includes(key)) return "delivered";
+  if (["delivered", "opened", "clicked", "accepted", "active", "ok"].includes(key))
+    return "delivered";
   if (key === "delayed" || key.includes("delay")) return "delayed";
   if (["bounced", "failed", "complained", "suppressed", "error"].includes(key)) return "bounced";
   if (key === "pending") return "pending";

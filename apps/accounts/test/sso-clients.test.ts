@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 type Script = {
-  parseArgs: (argv: string[]) => Record<string, any>;
-  planClient: (args: Record<string, any>) => {
+  parseArgs: (argv: string[]) => Record<string, unknown>;
+  planClient: (args: Record<string, unknown>) => {
     clientId: string;
     name: string;
     redirects: string[];
     issuer: string;
   };
-  appInstructions: (plan: any, outFile: string, env: string) => string;
+  appInstructions: (plan: unknown, outFile: string, env: string) => string;
   mergeServiceAccounts: (keys: unknown[]) => Record<string, unknown>;
 };
 const load = async () =>

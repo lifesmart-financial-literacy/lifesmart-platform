@@ -22,7 +22,13 @@ function mailbox() {
   return { sent, fetchImpl, lastLink };
 }
 
-type Users = { id: string; email: string; role?: string; emailVerified: boolean; banned?: boolean }[];
+type Users = {
+  id: string;
+  email: string;
+  role?: string;
+  emailVerified: boolean;
+  banned?: boolean;
+}[];
 
 async function setup() {
   const box = mailbox();
@@ -194,13 +200,16 @@ describe("invites", () => {
     ).toEqual(["You're invited to LifeSmart", "Welcome to LifeSmart, New"]);
     expect(inviteStatus(access.invites[0]!)).toBe("accepted");
     expect(access.invites[0]).toMatchObject({ jobTitle: "Teacher", employeeType: "full-time" });
-    expect(access.emails.some((e) => e.toEmail === "teacher@school.org" && e.template === "invite")).toBe(
-      true,
-    );
-    expect(access.emails.some((e) => e.toEmail === "teacher@school.org" && e.template === "welcome")).toBe(
-      true,
-    );
-    expect(access.staff.get(user!.id)).toMatchObject({ jobTitle: "Teacher", employeeType: "full-time" });
+    expect(
+      access.emails.some((e) => e.toEmail === "teacher@school.org" && e.template === "invite"),
+    ).toBe(true);
+    expect(
+      access.emails.some((e) => e.toEmail === "teacher@school.org" && e.template === "welcome"),
+    ).toBe(true);
+    expect(access.staff.get(user!.id)).toMatchObject({
+      jobTitle: "Teacher",
+      employeeType: "full-time",
+    });
     expect((await app.request(`/invite?token=${token}`, {}, invite)).status).toBe(410);
     expect(access.auditRows.map((a) => a.action)).toEqual(
       expect.arrayContaining(["invite.created", "account.created"]),
@@ -209,16 +218,19 @@ describe("invites", () => {
 
   it("lets an admin set a staff profile without changing the permission role", async () => {
     const { app, admin, access, db } = await setup();
-    const target = (db.user as { id: string; email: string; role?: string }[]).find(
-      (u) => u.email !== "staff@lifesmartfinance.com",
-    );
-    // Use the admin themselves if setup only created the admin - create a user via invite? 
+    // Use the admin themselves if setup only created the admin - create a user via invite?
     // setup() creates an admin; list users or sign up open? invite env is invite-only.
     // We'll update the admin's own staff details (allowed).
-    const me = (db.user as { id: string; email: string }[]).find((u) => u.email === "staff@lifesmartfinance.com")!;
+    const me = (db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "staff@lifesmartfinance.com",
+    )!;
     const res = await app.request(
       `/api/admin/users/${me.id}/staff`,
-      json({ jobTitle: "Full Stack Software Developer", employeeType: "full-time" }, ACCOUNTS, admin),
+      json(
+        { jobTitle: "Full Stack Software Developer", employeeType: "full-time" },
+        ACCOUNTS,
+        admin,
+      ),
       invite,
     );
     expect(res.status).toBe(200);
@@ -233,7 +245,9 @@ describe("invites", () => {
     expect(access.auditRows.map((a) => a.action)).toContain("staff.updated");
     const users = (await (
       await app.request("/api/admin/users", { headers: { cookie: admin } }, invite)
-    ).json()) as { users: { id: string; role: string; jobTitle: string | null; employeeType: string | null }[] };
+    ).json()) as {
+      users: { id: string; role: string; jobTitle: string | null; employeeType: string | null }[];
+    };
     expect(users.users.find((u) => u.id === me.id)).toMatchObject({
       role: "admin",
       jobTitle: "Full Stack Software Developer",

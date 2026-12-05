@@ -105,7 +105,11 @@ async function postResend(
   return { id, from, template: payload.template };
 }
 
-export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch): Promise<SendMailResult> {
+export async function sendMail(
+  env: Env,
+  mail: Mail,
+  fetchImpl: typeof fetch,
+): Promise<SendMailResult> {
   const { html, text } = renderMail(mail);
   const template = mail.template ?? templateFromSubject(mail.subject);
   return postResend(env, { to: mail.to, subject: mail.subject, html, text, template }, fetchImpl);
@@ -277,7 +281,9 @@ export async function verifyResendWebhook(
   );
   const expected = b64(new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, signed)));
   return signature.split(" ").some((part) => {
-    const value = part.includes(",") ? part.split(",").slice(1).join(",") : part.replace(/^v1[=,]/, "");
+    const value = part.includes(",")
+      ? part.split(",").slice(1).join(",")
+      : part.replace(/^v1[=,]/, "");
     return value === expected;
   });
 }

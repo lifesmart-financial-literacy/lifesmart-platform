@@ -1,4 +1,10 @@
-import type { AppDetailResponse, EnquiryCounts, OverviewResponse, Sources, Totals } from "../../worker/types";
+import type {
+  AppDetailResponse,
+  EnquiryCounts,
+  OverviewResponse,
+  Sources,
+  Totals,
+} from "../../worker/types";
 
 /** What the wizard includes. App ids are the per-app detail sections. */
 export interface AiExportSelection {
@@ -72,7 +78,9 @@ function totalsTable(current: Totals, previous: Totals): string {
   );
 }
 
-function trendTable(points: { date: string; visitors: number; sessions: number; cfVisits: number }[]): string {
+function trendTable(
+  points: { date: string; visitors: number; sessions: number; cfVisits: number }[],
+): string {
   return table(
     ["Date", "GA4 visitors", "Sessions", "Cloudflare visits"],
     points.map((point) => [point.date, n(point.visitors), n(point.sessions), n(point.cfVisits)]),
@@ -315,5 +323,10 @@ export function buildAiExport(input: AiExportInput): string {
     lines.push(detailSection(detail), "");
   }
 
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  return (
+    lines
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim() + "\n"
+  );
 }

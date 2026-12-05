@@ -35,14 +35,14 @@ calls it cross-origin from the browser (it has its own auth and CORS allow-list)
 ## Disable / re-enable from accounts
 
 When a LifeSmart account is disabled in the accounts admin (or admin API), the Worker can also cut
-staging Access immediately — optional and env-driven:
+staging Access immediately - optional and env-driven:
 
-| Binding | Kind | Purpose |
-| --- | --- | --- |
-| `CF_ACCOUNT_ID` | var | Cloudflare account id |
-| `CF_API_TOKEN` | secret | Token with **Access: Organizations, Identity Providers, and Groups Edit** and **Access: Organizations Revoke** |
-| `CF_ACCESS_STAFF_GROUP` | var (optional) | Default `lifesmart-registered-staff` |
-| `CF_ACCESS_DENY_GROUP` | var (optional) | Default `lifesmart-disabled-accounts` |
+| Binding                 | Kind           | Purpose                                                                                                        |
+| ----------------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `CF_ACCOUNT_ID`         | var            | Cloudflare account id                                                                                          |
+| `CF_API_TOKEN`          | secret         | Token with **Access: Organizations, Identity Providers, and Groups Edit** and **Access: Organizations Revoke** |
+| `CF_ACCESS_STAFF_GROUP` | var (optional) | Default `lifesmart-registered-staff`                                                                           |
+| `CF_ACCESS_DENY_GROUP`  | var (optional) | Default `lifesmart-disabled-accounts`                                                                          |
 
 If either account id or token is unset, Access sync is skipped cleanly and the audit record notes
 `cloudflareAccess: { skipped: true, reason: "not_configured" }`.
@@ -62,13 +62,14 @@ the staff group. Result is written into the `user.disabled` / `user.enabled` aud
 Create Access group `lifesmart-disabled-accounts` (empty is fine; the Worker creates/updates it).
 On every staging Access application, add a **Deny** policy above the allow policy, matching that
 group (name e.g. `Disabled LifeSmart accounts`). Without this, domain users can still pass the
-`@lifesmartfinance.com` allow rule after disable until their Access session expires — session revoke
+`@lifesmartfinance.com` allow rule after disable until their Access session expires - session revoke
 still helps immediately.
 
 ## Keeping the group in sync
 
 `scripts/sync-access-group.mjs` rebuilds the staff group from the accounts database. Disabled (banned)
 users drop out on the next run (useful after CLI disables, which do not call the Cloudflare API).
+
 ## Keeping the group in sync
 
 `scripts/sync-access-group.mjs` rebuilds the group from the accounts database. Disabled (banned) users drop

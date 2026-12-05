@@ -128,7 +128,8 @@ export function parseOnboardingPatch(body: Record<string, unknown>): Partial<Onb
   bool("adminNotification", "adminNotification");
   bool("inviteReminders", "inviteReminders");
   bool("inviteExpiry", "inviteExpiry");
-  if ("inviteExpiryDays" in body) patch.inviteExpiryDays = clampInviteExpiryDays(body.inviteExpiryDays);
+  if ("inviteExpiryDays" in body)
+    patch.inviteExpiryDays = clampInviteExpiryDays(body.inviteExpiryDays);
   if ("resourceLinks" in body) patch.resourceLinks = parseResourceLinks(body.resourceLinks);
   return patch;
 }

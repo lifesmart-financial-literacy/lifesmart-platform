@@ -91,7 +91,10 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
       return { error: "INVALID_IMAGE", field: "image" };
     } else {
       const v = raw.trim().slice(0, 2048);
-      if (v && !(v.startsWith("https://") || v.startsWith("http://") || v.startsWith("data:image/"))) {
+      if (
+        v &&
+        !(v.startsWith("https://") || v.startsWith("http://") || v.startsWith("data:image/"))
+      ) {
         return { error: "INVALID_IMAGE", field: "image" };
       }
       patch.image = v || null;
@@ -106,7 +109,8 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
 
   if ("employeeType" in body || "employee_type" in body || "type" in body) {
     const employeeType = parseEmployeeType(body.employeeType ?? body.employee_type ?? body.type);
-    if (employeeType === undefined) return { error: "INVALID_EMPLOYEE_TYPE", field: "employeeType" };
+    if (employeeType === undefined)
+      return { error: "INVALID_EMPLOYEE_TYPE", field: "employeeType" };
     patch.employeeType = employeeType;
   }
 
@@ -131,7 +135,11 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
   }
 
   const notify = (body.notify_email ?? body.notifyEmail) as Record<string, unknown> | undefined;
-  if ("notifyEmailProduct" in body || "notify_email_product" in body || notify?.product !== undefined) {
+  if (
+    "notifyEmailProduct" in body ||
+    "notify_email_product" in body ||
+    notify?.product !== undefined
+  ) {
     const v = parseNotifyFlag(
       body.notifyEmailProduct ?? body.notify_email_product ?? notify?.product,
       true,
@@ -139,7 +147,11 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
     if (v === undefined) return { error: "INVALID_NOTIFY", field: "notifyEmailProduct" };
     patch.notifyEmailProduct = v;
   }
-  if ("notifyEmailSecurity" in body || "notify_email_security" in body || notify?.security !== undefined) {
+  if (
+    "notifyEmailSecurity" in body ||
+    "notify_email_security" in body ||
+    notify?.security !== undefined
+  ) {
     const v = parseNotifyFlag(
       body.notifyEmailSecurity ?? body.notify_email_security ?? notify?.security,
       true,
@@ -221,13 +233,14 @@ export async function storeAvatarInR2(
   const bucket = env.PROFILE_AVATARS;
   if (!bucket) return null;
   const safeType = contentType.startsWith("image/") ? contentType : "image/png";
-  const ext = safeType.includes("jpeg") || safeType.includes("jpg")
-    ? "jpg"
-    : safeType.includes("webp")
-      ? "webp"
-      : safeType.includes("gif")
-        ? "gif"
-        : "png";
+  const ext =
+    safeType.includes("jpeg") || safeType.includes("jpg")
+      ? "jpg"
+      : safeType.includes("webp")
+        ? "webp"
+        : safeType.includes("gif")
+          ? "gif"
+          : "png";
   const key = `avatars/${userId}/${Date.now()}.${ext}`;
   await bucket.put(key, bytes, {
     httpMetadata: { contentType: safeType, cacheControl: "public, max-age=31536000, immutable" },

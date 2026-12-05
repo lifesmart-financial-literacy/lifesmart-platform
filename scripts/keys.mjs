@@ -60,7 +60,8 @@ function parseArgs(argv) {
       continue;
     }
     const value = argv[i + 1];
-    if (value === undefined || value.startsWith("--")) throw new Error(`missing value for --${key}`);
+    if (value === undefined || value.startsWith("--"))
+      throw new Error(`missing value for --${key}`);
     out[key] = value;
     i++;
   }
@@ -79,7 +80,8 @@ function appEntry(registry, id) {
 
 function setupStore(args) {
   const envName = args.env || "staging";
-  if (!["staging", "production"].includes(envName)) throw new Error("--env must be staging or production");
+  if (!["staging", "production"].includes(envName))
+    throw new Error("--env must be staging or production");
   if (
     envName === "production" &&
     ["create", "rotate", "revoke", "bootstrap"].includes(args._[0]) &&
@@ -90,12 +92,20 @@ function setupStore(args) {
   const url = args["database-url-file"]
     ? readFileSync(args["database-url-file"], "utf8").trim()
     : process.env.DATABASE_URL?.trim();
-  if (!url) throw new Error("set DATABASE_URL or pass --database-url-file (accounts Neon for --env)");
-  return { store: neonKeyStore({ DATABASE_URL: url }), envName, actor: `cli:${userInfo().username}` };
+  if (!url)
+    throw new Error("set DATABASE_URL or pass --database-url-file (accounts Neon for --env)");
+  return {
+    store: neonKeyStore({ DATABASE_URL: url }),
+    envName,
+    actor: `cli:${userInfo().username}`,
+  };
 }
 
 function readKeyFile(path) {
-  if (!path) throw new Error("pass --key-file (a file containing the plaintext key; never paste into shell history)");
+  if (!path)
+    throw new Error(
+      "pass --key-file (a file containing the plaintext key; never paste into shell history)",
+    );
   return readFileSync(path, "utf8").trim();
 }
 
@@ -160,7 +170,8 @@ function pushPlan(registry, app, envName, secretName) {
 
   const dash = registry.dashboard;
   if (dash?.push?.method === "wrangler-secret") {
-    const worker = envName === "staging" ? dash.stagingWorkerName || dash.workerName : dash.workerName;
+    const worker =
+      envName === "staging" ? dash.stagingWorkerName || dash.workerName : dash.workerName;
     const dName = dashboardSecretName(app.id);
     const args = ["secret", "put", dName, "--name", worker];
     steps.push({ kind: "wrangler", args, label: `wrangler ${args.join(" ")} (dashboard)` });
@@ -187,14 +198,21 @@ async function cmdList(args) {
   const { store } = setupStore(args);
   if (args.app && !isAppId(args.app)) throw new Error("invalid --app");
   const rows = await store.list(args.app);
-  console.log(JSON.stringify(rows.map((r) => toPublicKey(r)), null, 2));
+  console.log(
+    JSON.stringify(
+      rows.map((r) => toPublicKey(r)),
+      null,
+      2,
+    ),
+  );
 }
 
 async function cmdRotate(args) {
   const app = args.app;
   if (!isAppId(app)) throw new Error("invalid --app");
   const { store, actor } = setupStore(args);
-  const overlap = args["overlap-hours"] != null ? Number(args["overlap-hours"]) : DEFAULT_OVERLAP_HOURS;
+  const overlap =
+    args["overlap-hours"] != null ? Number(args["overlap-hours"]) : DEFAULT_OVERLAP_HOURS;
   const { record, plaintext, retiring } = await rotateApiKey(store, {
     app,
     label: args.label,
@@ -202,7 +220,9 @@ async function cmdRotate(args) {
     overlapHours: overlap,
     keyId: args["key-id"],
   });
-  console.log(JSON.stringify({ key: toPublicKey(record), retiring: retiring.map(toPublicKey) }, null, 2));
+  console.log(
+    JSON.stringify({ key: toPublicKey(record), retiring: retiring.map(toPublicKey) }, null, 2),
+  );
   console.log("---");
   console.log("plaintext (copy once, then store via push --key-file):");
   console.log(plaintext);
@@ -232,7 +252,10 @@ async function cmdPush(args) {
     console.log(`→ ${step.label}`);
     if (!apply) continue;
     if (step.kind === "wrangler") {
-      run("npx", ["wrangler", ...step.args], { input: plaintext, stdio: ["pipe", "inherit", "inherit"] });
+      run("npx", ["wrangler", ...step.args], {
+        input: plaintext,
+        stdio: ["pipe", "inherit", "inherit"],
+      });
     } else if (step.kind === "pages") {
       run(
         "npx",
@@ -242,7 +265,12 @@ async function cmdPush(args) {
     } else if (step.kind === "firebase") {
       const file = writeTempKey(plaintext);
       try {
-        run("firebase", ["functions:secrets:set", step.secretName, `--project=${step.project}`, `--data-file=${file}`]);
+        run("firebase", [
+          "functions:secrets:set",
+          step.secretName,
+          `--project=${step.project}`,
+          `--data-file=${file}`,
+        ]);
       } finally {
         try {
           unlinkSync(file);
@@ -327,7 +355,10 @@ async function pushPlaintext(registry, app, envName, plaintext, { apply }) {
     console.log(`  → ${step.label}`);
     if (!apply) continue;
     if (step.kind === "wrangler") {
-      run("npx", ["wrangler", ...step.args], { input: plaintext, stdio: ["pipe", "inherit", "inherit"] });
+      run("npx", ["wrangler", ...step.args], {
+        input: plaintext,
+        stdio: ["pipe", "inherit", "inherit"],
+      });
     } else if (step.kind === "pages") {
       run(
         "npx",
@@ -385,7 +416,11 @@ async function cmdBootstrap(args) {
       console.log(
         `[${appId}] skip - ${existing.length} active key(s) (prefix ${existing.map((k) => k.keyPrefix).join(",")}); pass --rotate to replace`,
       );
-      summary.skipped.push({ app: appId, reason: "active_key", prefixes: existing.map((k) => k.keyPrefix) });
+      summary.skipped.push({
+        app: appId,
+        reason: "active_key",
+        prefixes: existing.map((k) => k.keyPrefix),
+      });
       continue;
     }
 

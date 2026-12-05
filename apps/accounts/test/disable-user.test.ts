@@ -108,7 +108,7 @@ describe("disable / enable accounts", () => {
       open,
     );
     const viewer = (db.user as Users).find((u) => u.email === "viewer@example.com")!;
-    // Open /admin with view only — no disable permission.
+    // Open /admin with view only - no disable permission.
     await app.request(
       `/api/admin/users/${viewer.id}/overrides`,
       json({ permission: "accounts.users.view", effect: "grant", reason: "test" }, ACCOUNTS, admin),
@@ -233,8 +233,13 @@ describe("disable / enable accounts", () => {
     });
 
     expect(
-      (await app.request(`/api/admin/users/${kidUser.id}/enable`, json({}, ACCOUNTS, admin), invite))
-        .status,
+      (
+        await app.request(
+          `/api/admin/users/${kidUser.id}/enable`,
+          json({}, ACCOUNTS, admin),
+          invite,
+        )
+      ).status,
     ).toBe(200);
     const again = await app.request(
       "/api/auth/sign-in/email",
@@ -271,7 +276,8 @@ describe("disable / enable accounts", () => {
       env,
     );
     expect(signUp.status).toBe(200);
-    const code = new URL((await signUp.json() as { url: string }).url).searchParams.get("code") ?? "";
+    const code =
+      new URL(((await signUp.json()) as { url: string }).url).searchParams.get("code") ?? "";
     const tok = await app.request(
       "/api/auth/oauth2/token",
       {
@@ -318,9 +324,9 @@ describe("disable / enable accounts", () => {
     const accessRows = (db.oauthAccessToken as { userId: string; revoked?: Date | null }[]).filter(
       (t) => t.userId === teacher.id,
     );
-    const refreshRows = (db.oauthRefreshToken as { userId: string; revoked?: Date | null }[]).filter(
-      (t) => t.userId === teacher.id,
-    );
+    const refreshRows = (
+      db.oauthRefreshToken as { userId: string; revoked?: Date | null }[]
+    ).filter((t) => t.userId === teacher.id);
     expect(accessRows.length).toBeGreaterThan(0);
     expect(refreshRows.length).toBeGreaterThan(0);
     expect(accessRows.every((t) => t.revoked)).toBe(true);

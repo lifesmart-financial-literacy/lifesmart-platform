@@ -9,18 +9,18 @@ Shared contract: the bot spec `analytics-api-v1.md` (Central key management).
 
 ## What was added (this PR)
 
-| Piece | Location |
-| --- | --- |
-| Registry tables | `apps/accounts/migrations/0008_api_keys.sql` (`api_keys`, `key_audit`) |
-| Permission | `api_keys.manage` (Admin only) + `apps/accounts/migrations/0009_api_keys_manage.sql` |
-| App registry | `keys/apps.json` (11 apps + dashboard push target) |
-| CLI | `npm run keys -- …` → `scripts/keys.mjs` |
-| Bootstrap | `npm run keys -- bootstrap --all [--dry-run] [--rotate]` |
-| KV namespaces (ops) | `npm run keys:kv` → `scripts/create-analytics-kv.mjs` |
-| Introspection | `POST /api/keys/introspect` on accounts |
-| Admin UI | Accounts `/admin` → **API keys** (gated by `api_keys.manage`) |
-| Accounts Analytics API | `/api/analytics/v1/*` (see [ANALYTICS-API.md](./ANALYTICS-API.md)) |
-| Dashboard source | Analytics **App APIs** (`ANALYTICS_APP_KEY_<ID>` secrets) |
+| Piece                  | Location                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------ |
+| Registry tables        | `apps/accounts/migrations/0008_api_keys.sql` (`api_keys`, `key_audit`)               |
+| Permission             | `api_keys.manage` (Admin only) + `apps/accounts/migrations/0009_api_keys_manage.sql` |
+| App registry           | `keys/apps.json` (11 apps + dashboard push target)                                   |
+| CLI                    | `npm run keys -- …` → `scripts/keys.mjs`                                             |
+| Bootstrap              | `npm run keys -- bootstrap --all [--dry-run] [--rotate]`                             |
+| KV namespaces (ops)    | `npm run keys:kv` → `scripts/create-analytics-kv.mjs`                                |
+| Introspection          | `POST /api/keys/introspect` on accounts                                              |
+| Admin UI               | Accounts `/admin` → **API keys** (gated by `api_keys.manage`)                        |
+| Accounts Analytics API | `/api/analytics/v1/*` (see [ANALYTICS-API.md](./ANALYTICS-API.md))                   |
+| Dashboard source       | Analytics **App APIs** (`ANALYTICS_APP_KEY_<ID>` secrets)                            |
 
 Do **not** run migrations, deploy, or set production secrets from the PR agent.
 
@@ -118,10 +118,10 @@ npm run keys:kv
 npm run keys:kv -- --preview
 ```
 
-| App | Pages project | Binding name | Suggested namespace title |
-| --- | --- | --- | --- |
+| App         | Pages project      | Binding name   | Suggested namespace title       |
+| ----------- | ------------------ | -------------- | ------------------------------- |
 | budget-tool | `lifesmart-budget` | `ANALYTICS_KV` | `lifesmart-budget-ANALYTICS_KV` |
-| Lifebalance | `lifebalance` | `ANALYTICS` | `lifebalance-ANALYTICS` |
+| Lifebalance | `lifebalance`      | `ANALYTICS`    | `lifebalance-ANALYTICS`         |
 
 After create, bind each namespace on the Pages project (script prints both options):
 
@@ -153,27 +153,27 @@ Then redeploy accounts so the Worker code and Admin catalogue are live. Admin’
 
 ### Accounts Worker (`lifesmart-accounts` / staging)
 
-| Secret | Purpose |
-| --- | --- |
-| `ANALYTICS_API_KEY` | Protects `/api/analytics/v1/*` (comma-separated for overlap) |
-| `KEYS_INTROSPECT_SECRET` | Protects `POST /api/keys/introspect` |
+| Secret                   | Purpose                                                      |
+| ------------------------ | ------------------------------------------------------------ |
+| `ANALYTICS_API_KEY`      | Protects `/api/analytics/v1/*` (comma-separated for overlap) |
+| `KEYS_INTROSPECT_SECRET` | Protects `POST /api/keys/introspect`                         |
 
 Placeholders are in `apps/accounts/.dev.vars.example`.
 
 ### Analytics dashboard (`lifesmart-analytics`)
 
-| Secret | Purpose |
-| --- | --- |
-| `ANALYTICS_APP_KEY_HOME` … `ANALYTICS_APP_KEY_MARKETING` | Per-app keys for the App APIs source |
-| Optional `ANALYTICS_APP_KEYS_JSON` | JSON map fallback `{"accounts":"…","fq":"…"}` |
+| Secret                                                   | Purpose                                       |
+| -------------------------------------------------------- | --------------------------------------------- |
+| `ANALYTICS_APP_KEY_HOME` … `ANALYTICS_APP_KEY_MARKETING` | Per-app keys for the App APIs source          |
+| Optional `ANALYTICS_APP_KEYS_JSON`                       | JSON map fallback `{"accounts":"…","fq":"…"}` |
 
 ### Each suite app
 
-| Secret | Purpose |
-| --- | --- |
-| `ANALYTICS_API_KEY` | Local verify of `/api/analytics/v1/*` (comma-separated during rotation) |
-| Optional `LIFESMART_KEYS_INTROSPECT_URL` | `https://accounts.lifesmartfinance.com/api/keys/introspect` |
-| Optional `LIFESMART_KEYS_APP_TOKEN` | Same value as accounts `KEYS_INTROSPECT_SECRET` |
+| Secret                                   | Purpose                                                                 |
+| ---------------------------------------- | ----------------------------------------------------------------------- |
+| `ANALYTICS_API_KEY`                      | Local verify of `/api/analytics/v1/*` (comma-separated during rotation) |
+| Optional `LIFESMART_KEYS_INTROSPECT_URL` | `https://accounts.lifesmartfinance.com/api/keys/introspect`             |
+| Optional `LIFESMART_KEYS_APP_TOKEN`      | Same value as accounts `KEYS_INTROSPECT_SECRET`                         |
 
 ## Introspection
 

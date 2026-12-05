@@ -51,7 +51,9 @@ export function resolveAccountsUrl(value: string | AccountsEnvironment | undefin
   return new URL(value).origin;
 }
 
-export function profileFromClaims(claims: Record<string, unknown> | null | undefined): LifeSmartProfile | null {
+export function profileFromClaims(
+  claims: Record<string, unknown> | null | undefined,
+): LifeSmartProfile | null {
   if (!claims) return null;
   const nested = claims[LIFESMART_PROFILE_CLAIM];
   if (nested && typeof nested === "object") {
@@ -64,7 +66,9 @@ export function profileFromClaims(claims: Record<string, unknown> | null | undef
       job_title: (p.job_title as string | null) ?? null,
       employee_type: (p.employee_type as string | null) ?? null,
       organisation: (p.organisation as string | null) ?? null,
-      timezone: (p.timezone as string | null) ?? (typeof claims.zoneinfo === "string" ? claims.zoneinfo : null),
+      timezone:
+        (p.timezone as string | null) ??
+        (typeof claims.zoneinfo === "string" ? claims.zoneinfo : null),
       theme: (p.theme as LifeSmartProfile["theme"]) || "system",
       notify_email: p.notify_email,
     };
@@ -102,9 +106,7 @@ export async function fetchProfile(
     return body.profile ?? null;
   }
 
-  const url =
-    source.userinfoUrl ||
-    `${ACCOUNTS_URLS.production}/api/auth/oauth2/userinfo`;
+  const url = source.userinfoUrl || `${ACCOUNTS_URLS.production}/api/auth/oauth2/userinfo`;
   const res = await fetchImpl(url, {
     method: "GET",
     headers: {

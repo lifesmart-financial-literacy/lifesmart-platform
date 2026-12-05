@@ -38,7 +38,12 @@ import {
 import { sendAndLogMail } from "../src/email.ts";
 import { parseEmployeeType, parseJobTitle } from "../src/staff.ts";
 import { neonAccessStore } from "../src/access.ts";
-import { parseRoleTokens, resolveRoleTokens, guardRoleAssignment, isProtectedAdminEmail } from "../src/rbac.ts";
+import {
+  parseRoleTokens,
+  resolveRoleTokens,
+  guardRoleAssignment,
+  isProtectedAdminEmail,
+} from "../src/rbac.ts";
 import { isPermissionKey, isAlwaysOwnerEmail } from "../../../packages/permissions/src/index.ts";
 
 export const ACCOUNTS_URLS = {
@@ -107,7 +112,6 @@ async function userByEmail(sql, email) {
   if (!rows[0]) throw new Error(`no account for ${email}`);
   return rows[0];
 }
-
 
 async function resolveRoles(access, args) {
   const tokens = parseRoleTokens(args.roles ?? args.role ?? "");
@@ -266,14 +270,18 @@ export const commands = {
     ]);
     await sql.query(`DELETE FROM session WHERE user_id = $1`, [user.id]);
     // Revoke OIDC tokens (including offline_access refresh tokens that survive session delete).
-    await sql.query(
-      `UPDATE oauth_access_token SET revoked = now() WHERE user_id = $1 AND revoked IS NULL`,
-      [user.id],
-    ).catch(() => {});
-    await sql.query(
-      `UPDATE oauth_refresh_token SET revoked = now() WHERE user_id = $1 AND revoked IS NULL`,
-      [user.id],
-    ).catch(() => {});
+    await sql
+      .query(
+        `UPDATE oauth_access_token SET revoked = now() WHERE user_id = $1 AND revoked IS NULL`,
+        [user.id],
+      )
+      .catch(() => {});
+    await sql
+      .query(
+        `UPDATE oauth_refresh_token SET revoked = now() WHERE user_id = $1 AND revoked IS NULL`,
+        [user.id],
+      )
+      .catch(() => {});
     // Deactivate API keys this person created (created_by is their email).
     const keys = await sql
       .query(
@@ -330,21 +338,25 @@ export const commands = {
     const email = emailArg(args);
     const staff = staffArgs(args);
     if (!staff.jobTitle && !staff.employeeType) throw new Error("pass --title and/or --type");
-    const users = await sql.query(`SELECT id, email, job_title, employee_type FROM "user" WHERE email = $1`, [email]);
+    const users = await sql.query(
+      `SELECT id, email, job_title, employee_type FROM "user" WHERE email = $1`,
+      [email],
+    );
     if (users[0]) {
       const u = users[0];
-      await sql.query(`UPDATE "user" SET job_title = COALESCE($2, job_title), employee_type = COALESCE($3, employee_type) WHERE id = $1`, [
-        u.id,
-        staff.jobTitle,
-        staff.employeeType,
-      ]);
+      await sql.query(
+        `UPDATE "user" SET job_title = COALESCE($2, job_title), employee_type = COALESCE($3, employee_type) WHERE id = $1`,
+        [u.id, staff.jobTitle, staff.employeeType],
+      );
       await audit("staff.updated", email, {
         userId: u.id,
         via: "cli",
         from: { jobTitle: u.job_title, employeeType: u.employee_type },
         to: staff,
       });
-      console.log(`Updated staff profile for ${email}: ${staff.jobTitle ?? u.job_title ?? "-"} (${staff.employeeType ?? u.employee_type ?? "-"}).`);
+      console.log(
+        `Updated staff profile for ${email}: ${staff.jobTitle ?? u.job_title ?? "-"} (${staff.employeeType ?? u.employee_type ?? "-"}).`,
+      );
       return;
     }
     const invites = await sql.query(
@@ -352,13 +364,14 @@ export const commands = {
       [email],
     );
     if (invites[0]) {
-      await sql.query(`UPDATE invite SET job_title = COALESCE($2, job_title), employee_type = COALESCE($3, employee_type) WHERE id = $1`, [
-        invites[0].id,
-        staff.jobTitle,
-        staff.employeeType,
-      ]);
+      await sql.query(
+        `UPDATE invite SET job_title = COALESCE($2, job_title), employee_type = COALESCE($3, employee_type) WHERE id = $1`,
+        [invites[0].id, staff.jobTitle, staff.employeeType],
+      );
       await audit("invite.staff-set", email, { inviteId: invites[0].id, via: "cli", ...staff });
-      console.log(`No account yet for ${email}. Set ${staff.jobTitle ?? "-"} (${staff.employeeType ?? "-"}) on their pending invite; it will apply when they accept.`);
+      console.log(
+        `No account yet for ${email}. Set ${staff.jobTitle ?? "-"} (${staff.employeeType ?? "-"}) on their pending invite; it will apply when they accept.`,
+      );
       return;
     }
     throw new Error(`no account or pending invite for ${email}`);
@@ -368,11 +381,16 @@ export const commands = {
     await access.ensureSystemRoles();
     const user = await userByEmail(sql, emailArg(args));
     const previous = await access.getUserRoleIds(user.id);
-    const next = args.revoke ? previous.filter((id) => id !== "admin") : [...new Set([...previous, "admin"])];
+    const next = args.revoke
+      ? previous.filter((id) => id !== "admin")
+      : [...new Set([...previous, "admin"])];
     const blocked = guardRoleAssignment({
       email: user.email,
       nextRoleIds: next,
-      previousRoleIds: user.role === "admin" || previous.includes("admin") || previous.includes("owner") ? [...new Set([...previous, "admin"])] : previous,
+      previousRoleIds:
+        user.role === "admin" || previous.includes("admin") || previous.includes("owner")
+          ? [...new Set([...previous, "admin"])]
+          : previous,
       adminCount: await access.countAdmins(),
       ownerCount: await access.countOwners(),
       actorIsAdmin: true,
@@ -392,7 +410,9 @@ export const commands = {
     const { access } = setup(args, { change: false });
     const roles = await access.listRoles();
     for (const r of roles) {
-      console.log(`${r.id}  ${r.name}${r.isSystem ? "  (default)" : ""}  ${r.permissions.length} permissions`);
+      console.log(
+        `${r.id}  ${r.name}${r.isSystem ? "  (default)" : ""}  ${r.permissions.length} permissions`,
+      );
     }
   },
   async "set-roles"(args) {
@@ -406,7 +426,10 @@ export const commands = {
       const blocked = guardRoleAssignment({
         email: u.email,
         nextRoleIds: roleIds,
-        previousRoleIds: u.role === "admin" || previous.includes("admin") || previous.includes("owner") ? [...new Set([...previous, "admin"])] : previous,
+        previousRoleIds:
+          u.role === "admin" || previous.includes("admin") || previous.includes("owner")
+            ? [...new Set([...previous, "admin"])]
+            : previous,
         adminCount: await access.countAdmins(),
         ownerCount: await access.countOwners(),
         actorIsAdmin: true,
@@ -415,7 +438,12 @@ export const commands = {
       });
       if (blocked) throw new Error(blocked.error);
       await access.setUserRoleIds(u.id, roleIds);
-      await audit("roles.updated", email, { userId: u.id, via: "cli", from: previous, to: roleIds });
+      await audit("roles.updated", email, {
+        userId: u.id,
+        via: "cli",
+        from: previous,
+        to: roleIds,
+      });
       console.log(`Set roles for ${email}: ${roleIds.join(", ") || "(none)"}.`);
       return;
     }
@@ -424,10 +452,15 @@ export const commands = {
       [email],
     );
     if (invites[0]) {
-      if (roleIds.includes("admin")) throw new Error("Only assign Admin on an existing account, or after a careful invite from an admin.");
+      if (roleIds.includes("admin"))
+        throw new Error(
+          "Only assign Admin on an existing account, or after a careful invite from an admin.",
+        );
       await access.setInviteRoleIds(invites[0].id, roleIds);
       await audit("invite.roles-set", email, { inviteId: invites[0].id, via: "cli", roleIds });
-      console.log(`No account yet for ${email}. Set roles ${roleIds.join(", ") || "(none)"} on their pending invite.`);
+      console.log(
+        `No account yet for ${email}. Set roles ${roleIds.join(", ") || "(none)"} on their pending invite.`,
+      );
       return;
     }
     throw new Error(`no account or pending invite for ${email}`);
@@ -452,7 +485,13 @@ export const commands = {
       return;
     }
     await access.setOverride(users[0].id, { permission, effect, reason });
-    await audit("override.set", email, { userId: users[0].id, via: "cli", permission, effect, reason });
+    await audit("override.set", email, {
+      userId: users[0].id,
+      via: "cli",
+      permission,
+      effect,
+      reason,
+    });
     console.log(`Set ${effect} ${permission} for ${email}.`);
   },
   async "seed-permissions"(args) {
@@ -472,12 +511,19 @@ export const commands = {
       { email: "farisalaun@gmail.com", roles: ["intern"] },
     ];
     for (const row of assignments) {
-      const users = await sql.query(`SELECT id, email, role FROM "user" WHERE lower(email) = $1`, [row.email]);
+      const users = await sql.query(`SELECT id, email, role FROM "user" WHERE lower(email) = $1`, [
+        row.email,
+      ]);
       if (users[0]) {
         const previous = await access.getUserRoleIds(users[0].id);
         const next = [...new Set([...previous, ...row.roles])];
         await access.setUserRoleIds(users[0].id, next);
-        await audit("roles.updated", users[0].email, { userId: users[0].id, via: "seed", from: previous, to: next });
+        await audit("roles.updated", users[0].email, {
+          userId: users[0].id,
+          via: "seed",
+          from: previous,
+          to: next,
+        });
         console.log(`Assigned ${next.join(", ")} to ${users[0].email}.`);
         continue;
       }
@@ -489,13 +535,19 @@ export const commands = {
         const previous = await access.getInviteRoleIds(invites[0].id);
         const next = [...new Set([...previous, ...row.roles])];
         await access.setInviteRoleIds(invites[0].id, next);
-        await audit("invite.roles-set", row.email, { inviteId: invites[0].id, via: "seed", roleIds: next });
+        await audit("invite.roles-set", row.email, {
+          inviteId: invites[0].id,
+          via: "seed",
+          roleIds: next,
+        });
         console.log(`No account for ${row.email}; set ${next.join(", ")} on their pending invite.`);
         continue;
       }
       console.log(`Skipped ${row.email}: no account or pending invite.`);
     }
-    const carlyn = await sql.query(`SELECT id, email FROM "user" WHERE lower(email) = 'carlynlowkee@gmail.com'`);
+    const carlyn = await sql.query(
+      `SELECT id, email FROM "user" WHERE lower(email) = 'carlynlowkee@gmail.com'`,
+    );
     if (carlyn[0]) {
       for (const permission of CARLYN_EXTRA_GRANTS) {
         await access.setOverride(carlyn[0].id, {

@@ -59,7 +59,10 @@ describe("GET /api/analytics/v1 auth", () => {
     // Override analytics via a fresh app with seeded query
     const seeded = makeApp();
     // rebuild with custom analytics - use deps by creating a mini Hono for unit of metrics builder
-    const metrics = await buildSummaryMetrics(analytics, parseRange("2026-11-01", "2026-12-01", now));
+    const metrics = await buildSummaryMetrics(
+      analytics,
+      parseRange("2026-11-01", "2026-12-01", now),
+    );
     expect(metrics.users_total).toBe(2);
     expect(metrics.users_created).toBe(2);
     expect(metrics.sessions_created).toBe(1);
@@ -83,11 +86,7 @@ describe("GET /api/analytics/v1 auth", () => {
     expect(typeof body.metrics.users_total).toBe("number");
     expect(body.sources[0]).toContain("neon");
 
-    const viaHeader = await seeded.app.request(
-      "/api/analytics/v1/health",
-      {},
-      env,
-    );
+    const viaHeader = await seeded.app.request("/api/analytics/v1/health", {}, env);
     expect(viaHeader.status).toBe(200);
 
     const viaX = await seeded.app.request(

@@ -29,7 +29,10 @@ describe("browser scripts served by accounts", () => {
       expect(() => new SourceTextModule(ANALYTICS_BOOT_JS)).not.toThrow();
     } else {
       // Module syntax only adds import/export; a classic parse still catches typos.
-      const body = ANALYTICS_BOOT_JS.replace(/^\s*import[^;]+;/gm, "").replace(/^\s*export\s+/gm, "");
+      const body = ANALYTICS_BOOT_JS.replace(/^\s*import[^;]+;/gm, "").replace(
+        /^\s*export\s+/gm,
+        "",
+      );
       expect(() => new Script(body)).not.toThrow();
     }
   });

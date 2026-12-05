@@ -13,7 +13,10 @@ import { afterInvitedSignup, sendTestWelcomeEmail } from "../src/onboarding-flow
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
 import { templateFromSubject } from "../src/email";
 
-const open = makeEnv({ RESEND_API_KEY: "re_test", EMAIL_FROM: "LifeSmart <accounts@lifesmartfinance.com>" });
+const open = makeEnv({
+  RESEND_API_KEY: "re_test",
+  EMAIL_FROM: "LifeSmart <accounts@lifesmartfinance.com>",
+});
 const inviteEnv = makeEnv({
   SIGNUP_MODE: undefined,
   RESEND_API_KEY: "re_test",
@@ -53,7 +56,7 @@ describe("welcome email rendering", () => {
     expect(mail.html).toContain("prefers-color-scheme: dark");
     expect(mail.text).toContain("Open your account:");
     expect(mail.text).toContain("Buzzer:");
-    expect(mail.html + mail.text).not.toMatch(/\u2014/);
+    expect(mail.html + mail.text).not.toMatch(/-/);
     expect(templateFromSubject(mail.subject)).toBe("welcome");
   });
 
@@ -75,9 +78,12 @@ describe("onboarding settings helpers", () => {
   it("clamps expiry days and parses resource links", () => {
     expect(clampInviteExpiryDays(0)).toBe(1);
     expect(clampInviteExpiryDays(120)).toBe(90);
-    expect(parseResourceLinks([{ label: "A", url: "https://example.com" }, { label: "", url: "x" }])).toEqual([
-      { label: "A", url: "https://example.com" },
-    ]);
+    expect(
+      parseResourceLinks([
+        { label: "A", url: "https://example.com" },
+        { label: "", url: "x" },
+      ]),
+    ).toEqual([{ label: "A", url: "https://example.com" }]);
     const patch = parseOnboardingPatch({
       welcomeEmail: false,
       inviteExpiryDays: 14,
@@ -90,18 +96,27 @@ describe("onboarding settings helpers", () => {
 
   it("maps permissions to the apps directory", () => {
     const apps = appsForPermissions(["fq.admin", "analytics.view"]);
-    expect(apps.map((a) => a.id)).toEqual(expect.arrayContaining(["home", "financial-quiz", "analytics"]));
+    expect(apps.map((a) => a.id)).toEqual(
+      expect.arrayContaining(["home", "financial-quiz", "analytics"]),
+    );
     expect(apps.map((a) => a.id)).not.toContain("buzzer");
   });
 
   it("gates reminder sweeps by cooldown", () => {
     const now = Date.now();
-    expect(shouldSweepReminders({ ...memoryDefaults(), inviteReminders: true, remindersLastSweepAt: null }, now)).toBe(
-      true,
-    );
     expect(
       shouldSweepReminders(
-        { ...memoryDefaults(), inviteReminders: true, remindersLastSweepAt: new Date(now - 60_000) },
+        { ...memoryDefaults(), inviteReminders: true, remindersLastSweepAt: null },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      shouldSweepReminders(
+        {
+          ...memoryDefaults(),
+          inviteReminders: true,
+          remindersLastSweepAt: new Date(now - 60_000),
+        },
         now,
       ),
     ).toBe(false);
@@ -138,7 +153,11 @@ describe("onboarding settings gating (admin API)", () => {
     const { app, db, access } = made;
     await app.request(
       "/api/auth/sign-up/email",
-      json({ email: "admin@lifesmartfinance.com", password: "correct horse battery", name: "Admin" }),
+      json({
+        email: "admin@lifesmartfinance.com",
+        password: "correct horse battery",
+        name: "Admin",
+      }),
       open,
     );
     for (const u of db.user as { email: string; role?: string; id: string }[]) {
@@ -160,7 +179,11 @@ describe("onboarding settings gating (admin API)", () => {
     const { app, db } = makeApp(box.fetchImpl);
     await app.request(
       "/api/auth/sign-up/email",
-      json({ email: "staffer@lifesmartfinance.com", password: "correct horse battery", name: "Staff" }),
+      json({
+        email: "staffer@lifesmartfinance.com",
+        password: "correct horse battery",
+        name: "Staff",
+      }),
       open,
     );
     // Leave as non-admin user.
@@ -211,7 +234,11 @@ describe("onboarding settings gating (admin API)", () => {
     const prior = box.sent.length;
     const test = await app.request(
       "/api/admin/onboarding/test-welcome",
-      { method: "POST", headers: { "content-type": "application/json", origin: ACCOUNTS, cookie }, body: "{}" },
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ACCOUNTS, cookie },
+        body: "{}",
+      },
       open,
     );
     expect(test.status).toBe(200);
@@ -248,7 +275,11 @@ describe("welcome email on invited sign-up", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json", origin: ACCOUNTS, cookie },
-        body: JSON.stringify({ email: "delivered@resend.dev", name: "New Hire", roleIds: ["staff"] }),
+        body: JSON.stringify({
+          email: "delivered@resend.dev",
+          name: "New Hire",
+          roleIds: ["staff"],
+        }),
       },
       inviteEnv,
     );
@@ -301,7 +332,10 @@ describe("afterInvitedSignup helper", () => {
   it("respects the welcomeEmail toggle", async () => {
     const box = mailbox();
     const access = memoryAccessStore();
-    await access.updateOnboardingSettings({ welcomeEmail: false, adminNotification: false }, "test");
+    await access.updateOnboardingSettings(
+      { welcomeEmail: false, adminNotification: false },
+      "test",
+    );
     access.userMeta.set("u1", { email: "delivered@resend.dev", legacyAdmin: false });
     await afterInvitedSignup(open, access, box.fetchImpl, {
       userId: "u1",

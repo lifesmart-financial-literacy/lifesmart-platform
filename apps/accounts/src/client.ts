@@ -317,6 +317,17 @@ export const ACCOUNT_JS = String.raw`"use strict";
     if (!form) return;
     var adminUserId = (root && root.getAttribute("data-user-id")) || form.getAttribute("data-user-id");
     var savePath = adminUserId ? ("/api/admin/users/" + adminUserId + "/profile") : "/api/profile/me";
+    function applyThemeChoice(value) {
+      if (value === "light" || value === "dark") document.documentElement.setAttribute("data-theme", value);
+      else document.documentElement.removeAttribute("data-theme");
+    }
+    if (!adminUserId) {
+      Array.prototype.forEach.call(form.querySelectorAll("[name=themePreference]"), function (el) {
+        el.addEventListener("change", function () {
+          if (el.checked) applyThemeChoice(el.value);
+        });
+      });
+    }
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       clearErrors(form);

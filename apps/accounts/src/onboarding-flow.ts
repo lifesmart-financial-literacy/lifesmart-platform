@@ -1,11 +1,5 @@
 import type { AccessStore, Invite } from "./access";
-import {
-  hashInviteToken,
-  inviteStatus,
-  inviteUrl,
-  newInviteToken,
-  normalizeEmail,
-} from "./access";
+import { hashInviteToken, inviteStatus, inviteUrl, newInviteToken, normalizeEmail } from "./access";
 import type { Env } from "./env";
 import { emailEnabled, sendAndLogMail, sendAndLogRenderedMail } from "./email";
 import {

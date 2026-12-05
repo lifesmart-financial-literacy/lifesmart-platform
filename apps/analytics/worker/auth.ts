@@ -193,10 +193,7 @@ export interface Claims {
   permissions?: unknown;
 }
 
-async function signSession(
-  env: Env,
-  payload: SessionPayload,
-): Promise<string> {
+async function signSession(env: Env, payload: SessionPayload): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -210,7 +207,7 @@ function publicSession(payload: SessionPayload, required: string): Session {
     email: payload.email,
     name: payload.name,
     permissions: payload.permissions,
-    // Always recompute from the stored claim — never trust a stale `allowed` boolean.
+    // Always recompute from the stored claim - never trust a stale `allowed` boolean.
     allowed: hasKey(payload.permissions, required),
   };
 }
@@ -371,12 +368,12 @@ export async function readSessionDetailed(
     let permissions = Array.isArray(p.permissions)
       ? p.permissions.filter((x): x is string => typeof x === "string")
       : [];
-    // Legacy cookies only stored `allowed` — treat true as a one-shot grant until refreshed.
+    // Legacy cookies only stored `allowed` - treat true as a one-shot grant until refreshed.
     if (!permissions.length && p.allowed === true) permissions = [required];
 
     let permCheckedAt =
       typeof p.permCheckedAt === "number" ? p.permCheckedAt : Math.floor(Date.now() / 1000);
-    let accessToken = typeof p.accessToken === "string" ? p.accessToken : undefined;
+    const accessToken = typeof p.accessToken === "string" ? p.accessToken : undefined;
     let setCookie: string | undefined;
     const age = Math.floor(Date.now() / 1000) - permCheckedAt;
     if (age > PERMISSIONS_CACHE_SECONDS && accessToken && ssoConfigured(env)) {

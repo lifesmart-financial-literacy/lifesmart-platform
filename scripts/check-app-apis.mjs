@@ -73,12 +73,7 @@ async function publicPass() {
                 ? "open without a key"
                 : summary.error || `http_${summary.status || "fail"}`;
     if (health.status !== 200) failed += 1;
-    line([
-      app.id,
-      health.status || health.error,
-      summary.status || summary.error,
-      note,
-    ]);
+    line([app.id, health.status || health.error, summary.status || summary.error, note]);
   }
   console.log("");
   return failed;
@@ -197,9 +192,7 @@ async function probe(token) {
     ]);
   }
   console.log("");
-  console.log(
-    "unauthorized: dashboard key does not match the app's ANALYTICS_API_KEY.",
-  );
+  console.log("unauthorized: dashboard key does not match the app's ANALYTICS_API_KEY.");
   console.log("missing_key: ANALYTICS_APP_KEY_* is not on the analytics worker.");
   console.log("disabled / analytics_api_disabled: the app has no ANALYTICS_API_KEY.");
   console.log("any other message: the app accepted the key, then the summary handler failed.");

@@ -5,6 +5,7 @@ favicon 16/32 PNG, apple-touch-icon, icon-192/512. There is deliberately no SVG
 favicon: the old one was a placeholder, not the LifeSmart mark.
 
 Generated here (same mark, cream background, LifeSmart type):
+
 - favicon.ico (16 and 32)
 - icon-192-maskable.png and icon-512-maskable.png (safe-zone padded, cream)
 - og-image.png (1200×630 Open Graph / Twitter card)

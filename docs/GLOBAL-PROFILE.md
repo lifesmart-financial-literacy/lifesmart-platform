@@ -13,16 +13,16 @@ Owner wildcard `*` via `hasKey`).
 
 ## What lives in accounts
 
-| Field | Storage | OIDC / API |
-| --- | --- | --- |
-| Display name | `user.name` | `name`, `lifesmart_profile.display_name` |
-| Photo / avatar | `user.image` (URL, optional R2 upload, or generated initials SVG) | `picture` |
-| Job title / role | `user.job_title` | `job_title`, claim |
-| Employee type | `user.employee_type` | `employee_type`, claim |
-| Organisation or school | `user.organisation` (free text) | claim |
-| Timezone | `user.timezone` | `zoneinfo`, claim |
-| Theme preference | `user.theme_preference` | claim |
-| Email notification opt-ins | `notify_email_product`, `notify_email_security` | claim |
+| Field                      | Storage                                                           | OIDC / API                               |
+| -------------------------- | ----------------------------------------------------------------- | ---------------------------------------- |
+| Display name               | `user.name`                                                       | `name`, `lifesmart_profile.display_name` |
+| Photo / avatar             | `user.image` (URL, optional R2 upload, or generated initials SVG) | `picture`                                |
+| Job title / role           | `user.job_title`                                                  | `job_title`, claim                       |
+| Employee type              | `user.employee_type`                                              | `employee_type`, claim                   |
+| Organisation or school     | `user.organisation` (free text)                                   | claim                                    |
+| Timezone                   | `user.timezone`                                                   | `zoneinfo`, claim                        |
+| Theme preference           | `user.theme_preference`                                           | claim                                    |
+| Email notification opt-ins | `notify_email_product`, `notify_email_security`                   | claim                                    |
 
 Migration: `apps/accounts/migrations/0013_global_staff_profile.sql`.
 
@@ -75,19 +75,19 @@ const profile = await fetchProfile({
 
 ### Apps on accounts SSO (OIDC)
 
-| App | Pattern | Recommended |
-| --- | --- | --- |
-| **Buzzer** | OIDC client on `lifesmart.live` | After token exchange, read `lifesmart_profile` from ID token or userinfo. Cache on the staff session. Use `profile-client` for the avatar chip in staff UI. |
-| **networth-tool** | Better Auth `genericOAuth` → accounts | Map claim into the local session / user row on login and refresh. Prefer claim over a second profile form. |
-| **dashboard / analytics** | Cookie or OIDC on `*.lifesmartfinance.com` | Cookie apps: `fetchProfile({ kind: "session" })`. OIDC apps: userinfo as above. |
+| App                       | Pattern                                    | Recommended                                                                                                                                                 |
+| ------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Buzzer**                | OIDC client on `lifesmart.live`            | After token exchange, read `lifesmart_profile` from ID token or userinfo. Cache on the staff session. Use `profile-client` for the avatar chip in staff UI. |
+| **networth-tool**         | Better Auth `genericOAuth` → accounts      | Map claim into the local session / user row on login and refresh. Prefer claim over a second profile form.                                                  |
+| **dashboard / analytics** | Cookie or OIDC on `*.lifesmartfinance.com` | Cookie apps: `fetchProfile({ kind: "session" })`. OIDC apps: userinfo as above.                                                                             |
 
 ### Apps with their own user stores
 
-| App | Store | Recommended sync |
-| --- | --- | --- |
-| **Home** | Firebase Auth + Firestore | Keep Firebase Auth for pupils / home users. For **staff** who also use accounts SSO (custom-token bridge), on bridge sign-in copy `name` / `picture` / `lifesmart_profile` into the staff Firestore doc (or a `lifesmartProfile` map). Do not overwrite pupil docs. |
-| **Financial Quiz (FQ)** | Firebase + access codes | Same as Home for staff admins who SSO. Leave access-code pupil accounts untouched. |
-| **SPZero** | Partner Neon + Better Auth | On LifeSmart SSO login, upsert `display_name`, `avatar_url`, `timezone` from the claim into the partner user row. Keep partner-only users local. |
+| App                     | Store                      | Recommended sync                                                                                                                                                                                                                                                    |
+| ----------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Home**                | Firebase Auth + Firestore  | Keep Firebase Auth for pupils / home users. For **staff** who also use accounts SSO (custom-token bridge), on bridge sign-in copy `name` / `picture` / `lifesmart_profile` into the staff Firestore doc (or a `lifesmartProfile` map). Do not overwrite pupil docs. |
+| **Financial Quiz (FQ)** | Firebase + access codes    | Same as Home for staff admins who SSO. Leave access-code pupil accounts untouched.                                                                                                                                                                                  |
+| **SPZero**              | Partner Neon + Better Auth | On LifeSmart SSO login, upsert `display_name`, `avatar_url`, `timezone` from the claim into the partner user row. Keep partner-only users local.                                                                                                                    |
 
 Suggested sync rule for every app with a local staff row:
 

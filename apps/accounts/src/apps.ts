@@ -16,7 +16,10 @@ const BY_CLIENT: [RegExp, string][] = [
 ];
 
 /** "Net Worth Tool" for a redirect URL or OIDC client id we know, else null. */
-export function appNameFor(redirect: string | null | undefined, clientId?: string | null): string | null {
+export function appNameFor(
+  redirect: string | null | undefined,
+  clientId?: string | null,
+): string | null {
   if (clientId) {
     for (const [re, name] of BY_CLIENT) if (re.test(clientId)) return name;
   }

@@ -24,7 +24,10 @@ const CLASHING_FAMILIES = ["blue", "green", "teal", "violet", "cyan", "pink"];
 
 function namespaceClashes(o: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(o).map(([k, v]) => [CLASHING_FAMILIES.includes(k.split("-")[0] ?? "") ? `ls-${k}` : k, v]),
+    Object.entries(o).map(([k, v]) => [
+      CLASHING_FAMILIES.includes(k.split("-")[0] ?? "") ? `ls-${k}` : k,
+      v,
+    ]),
   );
 }
 

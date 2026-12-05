@@ -171,8 +171,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm">
-                    Status:{" "}
-                    <span className="font-ui font-bold">{data.appApi.status}</span>
+                    Status: <span className="font-ui font-bold">{data.appApi.status}</span>
                     {data.appApi.message ? ` - ${data.appApi.message}` : ""}
                   </p>
                   {data.appApi.status === "ok" && data.appApi.metrics && (

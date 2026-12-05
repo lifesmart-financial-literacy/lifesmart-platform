@@ -17,7 +17,6 @@ import {
   isAlwaysOwnerEmail,
   isPermissionKey,
   isProtectedAdminEmail,
-  isSystemRoleId,
   primaryAccessLevel,
   type AccessLevelId,
   type PermissionEffect,
@@ -37,7 +36,12 @@ export type RoleRecord = {
 export type RbacError = { error: string };
 
 export function isRbacError(value: unknown): value is RbacError {
-  return Boolean(value && typeof value === "object" && "error" in value && typeof (value as RbacError).error === "string");
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    "error" in value &&
+    typeof (value as RbacError).error === "string",
+  );
 }
 
 export type EffectivePermissions = {
@@ -55,7 +59,13 @@ export type EffectivePermissions = {
 };
 
 export async function ensureSystemRoles(
-  upsert: (role: { id: string; name: string; description: string; permissions: string[]; isSystem: true }) => Promise<"created" | "exists">,
+  upsert: (role: {
+    id: string;
+    name: string;
+    description: string;
+    permissions: string[];
+    isSystem: true;
+  }) => Promise<"created" | "exists">,
   syncFullPermissions: (roleId: "owner" | "admin", keys: string[]) => Promise<void>,
 ): Promise<void> {
   for (const id of SYSTEM_ROLE_IDS) {
@@ -121,9 +131,7 @@ export function parseAccessLevel(value: unknown): AccessLevelId | null {
 /** CLI / forms accept "Admin, intern" or ["leadership"]. */
 export function parseRoleTokens(value: unknown): string[] {
   if (value == null || value === "") return [];
-  const parts = Array.isArray(value)
-    ? value.map((v) => String(v))
-    : String(value).split(/[,+\s]+/);
+  const parts = Array.isArray(value) ? value.map((v) => String(v)) : String(value).split(/[,+\s]+/);
   return parts.map((s) => s.trim()).filter(Boolean);
 }
 
@@ -153,10 +161,10 @@ export function actorIsOwner(actor: {
 }): boolean {
   return Boolean(
     actor.alwaysOwner ||
-      actor.protectedAdmin ||
-      actor.roleIds?.includes("owner") ||
-      actor.accessLevel === "owner" ||
-      actor.effective?.includes(WILDCARD_PERMISSION),
+    actor.protectedAdmin ||
+    actor.roleIds?.includes("owner") ||
+    actor.accessLevel === "owner" ||
+    actor.effective?.includes(WILDCARD_PERMISSION),
   );
 }
 
@@ -172,11 +180,11 @@ export function actorIsFullAdmin(actor: {
   if (actorIsOwner(actor)) return true;
   return Boolean(
     actor.legacyAdmin ||
-      actor.roleIds?.includes("admin") ||
-      actor.accessLevel === "admin" ||
-      (actor.effective &&
-        hasKey(actor.effective, "accounts.roles.manage") &&
-        actor.effective.filter((k) => k !== WILDCARD_PERMISSION).length >= PERMISSION_KEYS.length),
+    actor.roleIds?.includes("admin") ||
+    actor.accessLevel === "admin" ||
+    (actor.effective &&
+      hasKey(actor.effective, "accounts.roles.manage") &&
+      actor.effective.filter((k) => k !== WILDCARD_PERMISSION).length >= PERMISSION_KEYS.length),
   );
 }
 

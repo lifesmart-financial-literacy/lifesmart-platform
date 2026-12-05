@@ -15,7 +15,7 @@ Most apps have a dedicated staging site and a production site (see the
 - **Home** treats `home.lifesmartfinance.com` as production when
   `VITE_SUITE_ENV` is unset; every other host (localhost, `*.pages.dev`) is
   treated as staging for launcher URLs. `staging-home.lifesmartfinance.com`
-  is a live `*.lifesmartfinance.com` host, so the accounts cookie *can*
+  is a live `*.lifesmartfinance.com` host, so the accounts cookie _can_
   reach it. It is a **separate** Cloudflare Pages project
   (`lifesmart-home-staging`), not an alias of `lifesmart-home`. The live
   bundle is built with `VITE_ACCOUNTS_URL=staging` (and `VITE_SSO_ENABLED=true`).
@@ -62,17 +62,17 @@ need to be on the access list even when using SSO.
 
 ## Local run (short)
 
-| App | Command | Notes |
-| --- | ------- | ----- |
-| Accounts | `cd apps/accounts && npm ci && cp .dev.vars.example .dev.vars && npm run db:migrate && npm run dev` | http://localhost:8787. Empty `COOKIE_DOMAIN` locally |
-| Buzzer | `npm run setup` then `npm run dev` | Web 5173, API 8787, `/api` proxied. Dev DB only |
-| Financial Quiz | `npm run dev` (Vite) | Fill `.env` from `.env.example` |
-| Net Worth | `npm run dev` | Web + API together |
-| SPZero | `cd website && npm run dev` / `npm run dev:api` | See `docs/ENVIRONMENT_CONFIGURATION.md` |
-| Marketing | `npm run dev` | Next.js; `.dev.vars` for form email |
-| Home | `npm run dev` or `npm start` | Vite; `.env` from `.env.example` |
-| Life Balance | `npm start` | CRA dev server |
-| Calculator | `npm run dev` | Vite |
+| App            | Command                                                                                             | Notes                                                |
+| -------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Accounts       | `cd apps/accounts && npm ci && cp .dev.vars.example .dev.vars && npm run db:migrate && npm run dev` | http://localhost:8787. Empty `COOKIE_DOMAIN` locally |
+| Buzzer         | `npm run setup` then `npm run dev`                                                                  | Web 5173, API 8787, `/api` proxied. Dev DB only      |
+| Financial Quiz | `npm run dev` (Vite)                                                                                | Fill `.env` from `.env.example`                      |
+| Net Worth      | `npm run dev`                                                                                       | Web + API together                                   |
+| SPZero         | `cd website && npm run dev` / `npm run dev:api`                                                     | See `docs/ENVIRONMENT_CONFIGURATION.md`              |
+| Marketing      | `npm run dev`                                                                                       | Next.js; `.dev.vars` for form email                  |
+| Home           | `npm run dev` or `npm start`                                                                        | Vite; `.env` from `.env.example`                     |
+| Life Balance   | `npm start`                                                                                         | CRA dev server                                       |
+| Calculator     | `npm run dev`                                                                                       | Vite                                                 |
 
 Do not point local config at production databases. Do not run
 `db:clean-test-data` against Buzzer staging.

@@ -44,10 +44,10 @@ See that repo's developer docs and `.dev.vars.example`.
 Modelled on Net Worth Tool. Checkout and the portal are teacher-session
 routes under `/api/billing`; the webhook is public with a Stripe signature.
 
-| Environment | Billing flag | Host | Webhook |
-| --- | --- | --- | --- |
-| Production | `"false"` in `apps/api/wrangler.toml` `[env.production.vars]` | `https://lifesmart.live` (also `https://buzzer.lifesmartfinance.com`) | `https://lifesmart.live/api/webhooks/stripe` |
-| Staging | `"true"` (Stripe test mode) | `https://staging.lifesmart.live` | `https://staging.lifesmart.live/api/webhooks/stripe` |
+| Environment | Billing flag                                                  | Host                                                                  | Webhook                                              |
+| ----------- | ------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
+| Production  | `"false"` in `apps/api/wrangler.toml` `[env.production.vars]` | `https://lifesmart.live` (also `https://buzzer.lifesmartfinance.com`) | `https://lifesmart.live/api/webhooks/stripe`         |
+| Staging     | `"true"` (Stripe test mode)                                   | `https://staging.lifesmart.live`                                      | `https://staging.lifesmart.live/api/webhooks/stripe` |
 
 Other billing routes: `GET /api/billing/config`, `GET /api/billing/status`,
 `POST /api/billing/checkout`, `POST /api/billing/portal`.
@@ -66,10 +66,10 @@ Stripe secrets not configured, which is expected while live billing is off.
 Same flag and secret names. Production is the top-level wrangler config (no
 `[env.production]`).
 
-| Environment | Billing flag | Host | Webhook |
-| --- | --- | --- | --- |
-| Production | `"false"` in top-level `wrangler.toml` | `https://financial-quiz.lifesmartfinance.com` | `https://financial-quiz.lifesmartfinance.com/api/webhooks/stripe` |
-| Staging | `"true"` in `[env.staging.vars]` (Stripe test mode) | `https://staging.financial-quiz.lifesmartfinance.com` | `https://staging.financial-quiz.lifesmartfinance.com/api/webhooks/stripe` |
+| Environment | Billing flag                                        | Host                                                  | Webhook                                                                   |
+| ----------- | --------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| Production  | `"false"` in top-level `wrangler.toml`              | `https://financial-quiz.lifesmartfinance.com`         | `https://financial-quiz.lifesmartfinance.com/api/webhooks/stripe`         |
+| Staging     | `"true"` in `[env.staging.vars]` (Stripe test mode) | `https://staging.financial-quiz.lifesmartfinance.com` | `https://staging.financial-quiz.lifesmartfinance.com/api/webhooks/stripe` |
 
 Other billing routes: `GET /api/billing/config`, `GET /api/billing/status`,
 `POST /api/billing/checkout` (`{ productKey }`), `POST /api/billing/portal`.
@@ -98,4 +98,3 @@ Repo guide: `docs/STRIPE_BILLING.md` in Financial Quiz.
    health check shows keys, webhook secret and prices configured.
 5. Update this page with the live product names, price ids and the date
    billing was turned on.
-
