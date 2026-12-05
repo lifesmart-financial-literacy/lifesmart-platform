@@ -1,0 +1,25 @@
+---
+description: Never use the browser's alert, confirm, or prompt. Confirm and tell the person with an in-app modal.
+alwaysApply: true
+---
+
+# No browser dialogs
+
+`alert()`, `confirm()`, and `prompt()` are not allowed, including `window.alert`, `window.confirm`, and `window.prompt`.
+
+Use an in-app modal or sheet with a title, the question, Cancel, and the action. Destructive actions stay in that modal.
+
+```ts
+// Bad
+if (!window.confirm("Delete this invite?")) return;
+
+// Good
+askConfirm({
+  title: "Revoke invite",
+  body: "Their link will stop working.",
+  confirmLabel: "Revoke",
+  onConfirm: revokeInvite,
+});
+```
+
+Accounts HTML pages use the confirm sheet. The React UI uses the dialog in the account screen. Do not add a fallback that calls the browser dialog if the modal is missing.

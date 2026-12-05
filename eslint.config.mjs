@@ -27,6 +27,31 @@ export default tseslint.config(
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
       "@typescript-eslint/consistent-type-imports": "error",
+      "no-alert": "error",
+      "no-restricted-globals": [
+        "error",
+        { name: "alert", message: "Use an in-app modal. Never call alert()." },
+        { name: "confirm", message: "Use an in-app modal. Never call confirm()." },
+        { name: "prompt", message: "Use an in-app modal. Never call prompt()." },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "window",
+          property: "alert",
+          message: "Use an in-app modal. Never call window.alert().",
+        },
+        {
+          object: "window",
+          property: "confirm",
+          message: "Use an in-app modal. Never call window.confirm().",
+        },
+        {
+          object: "window",
+          property: "prompt",
+          message: "Use an in-app modal. Never call window.prompt().",
+        },
+      ],
     },
   },
   {

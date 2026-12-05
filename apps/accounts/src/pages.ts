@@ -655,6 +655,15 @@ function accountBody(opts: PageOptions): string {
     </form></details>
   </section>
   <p class="switch">${opts.isAdmin ? `<a href="/admin">Admin</a> · ` : ""}<a href="https://home.lifesmartfinance.com">LifeSmart Home</a> · <a href="/sign-out">Sign out</a></p>
+  <div id="account-confirm-backdrop" class="backdrop" hidden></div>
+  <div id="account-confirm" class="sheet" role="dialog" aria-modal="true" aria-labelledby="account-confirm-title" hidden>
+    <h2 id="account-confirm-title">Confirm</h2>
+    <p id="account-confirm-body"></p>
+    <form id="account-confirm-form" class="confirm-actions">
+      <button type="button" class="btn btn-secondary" id="account-confirm-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="account-confirm-submit">Confirm</button>
+    </form>
+  </div>
   <nav class="dock" aria-label="Account">
     <a class="rail-brand wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
     <a href="/" class="is-active">${ICONS.home}<span>Account</span></a>

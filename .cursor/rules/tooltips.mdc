@@ -1,0 +1,22 @@
+---
+description: Every interactive control has a tooltip that appears only after the pointer rests for about 1.5 seconds.
+alwaysApply: true
+---
+
+# Tooltips
+
+Every interactive control needs a tooltip: buttons, icon buttons, links, nav items, chips, switches, and inputs. Static paragraphs and headings do not.
+
+The tooltip waits. Show it only after the pointer has rested on the control for about 1.5 seconds (between 1 and 2). A quick pass of the mouse must not flash it. Hide it as soon as the pointer leaves. Keyboard focus may show the same text without that wait.
+
+Use the in-app tooltip. Do not use `title` for this, and do not use `alert`, `confirm`, or `prompt`.
+
+Keep the text to a short phrase that says what the control does. Do not repeat a long visible label word for word.
+
+```tsx
+<Tooltip content="Sign out of every device">
+  <Button>Sign out everywhere</Button>
+</Tooltip>
+```
+
+The tooltip component owns the delay. Do not add a separate timer on each control.

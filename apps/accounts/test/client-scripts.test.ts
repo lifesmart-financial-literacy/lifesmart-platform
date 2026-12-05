@@ -14,6 +14,13 @@ describe("browser scripts served by accounts", () => {
     expect(() => new Script(source)).not.toThrow();
   });
 
+  it("does not call the browser alert, confirm, or prompt", () => {
+    for (const source of [ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS]) {
+      expect(source).not.toMatch(/\bwindow\.(alert|confirm|prompt)\s*\(/);
+      expect(source).not.toMatch(/(?<![\w$.])(alert|confirm|prompt)\s*\(/);
+    }
+  });
+
   it("analytics-boot.js parses as a module", async () => {
     const { SourceTextModule } = (await import("node:vm")) as unknown as {
       SourceTextModule?: new (src: string) => unknown;

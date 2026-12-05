@@ -113,10 +113,25 @@ export function App() {
   const [sessions, setSessions] = useState<AuthSessionRow[]>([]);
   const [currentId, setCurrentId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    body: string;
+    confirmLabel: string;
+    run: () => void;
+  } | null>(null);
 
   useEffect(() => {
     applyTheme("system");
   }, []);
+
+  useEffect(() => {
+    if (!confirm) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setConfirm(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirm]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -161,10 +176,18 @@ export function App() {
     window.location.assign("/sign-in");
   }
 
-  async function signOutEverywhere() {
-    if (!window.confirm("Sign out of LifeSmart on every device, including this one?")) return;
-    await postJson("/api/auth/revoke-sessions");
-    window.location.assign("/sign-in");
+  function signOutEverywhere() {
+    setConfirm({
+      title: "Sign out everywhere",
+      body: "Sign out of LifeSmart on every device, including this one?",
+      confirmLabel: "Sign out",
+      run: () => {
+        setConfirm(null);
+        void postJson("/api/auth/revoke-sessions").finally(() => {
+          window.location.assign("/sign-in");
+        });
+      },
+    });
   }
 
   async function revoke(token: string) {
@@ -391,7 +414,7 @@ export function App() {
                       Where you're signed in
                     </CardTitle>
                     <AnimateIcon animateOnHover asChild>
-                      <Button variant="outline" size="sm" onClick={() => void signOutEverywhere()}>
+                      <Button variant="outline" size="sm" onClick={signOutEverywhere}>
                         <Power size={14} />
                         Sign out everywhere
                       </Button>
@@ -446,6 +469,31 @@ export function App() {
           </div>
         ) : null}
       </main>
+      {confirm ? (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-rail/45 p-4"
+          onClick={() => setConfirm(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            className="w-full max-w-md rounded-xl border bg-card p-5 text-card-foreground shadow-card"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="confirm-title" className="font-ui text-lg font-semibold tracking-tight">
+              {confirm.title}
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">{confirm.body}</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirm(null)}>
+                Cancel
+              </Button>
+              <Button onClick={confirm.run}>{confirm.confirmLabel}</Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

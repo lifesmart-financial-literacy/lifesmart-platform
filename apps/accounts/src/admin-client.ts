@@ -186,8 +186,7 @@ ${labelsRuntimeJs()}
     var reasonIn = $("confirm-reason");
     var submit = $("confirm-submit");
     if (!title || !bodyEl || !submit) {
-      if (window.confirm(opts.body || opts.title)) { if (opts.onConfirm) opts.onConfirm(""); }
-      else if (opts.onCancel) opts.onCancel();
+      if (opts.onCancel) opts.onCancel();
       return;
     }
     title.textContent = opts.title || "Confirm";
@@ -256,14 +255,29 @@ ${labelsRuntimeJs()}
     var actions = el("div", "item-actions");
     if ((i.status === "pending" || i.status === "expired") && can.invitesSend !== false) {
       actions.appendChild(btn("Resend", "btn btn-outline btn-small", "Resend invite to " + i.email, function (b) {
-        if (!window.confirm("Send a new invite to " + i.email + "? The existing link will stop working.")) { b.disabled = false; return; }
-        post("/api/admin/invites/" + i.id + "/resend").then(function (r) { b.disabled = false; if (r.res.ok) { say("New invite sent to " + i.email + "."); loadInvites(); loadAudit(); loadEmails(); } else fail(r); });
+        askConfirm({
+          title: "Send a new invite",
+          body: "Send a new invite to " + i.email + "? The existing link will stop working.",
+          confirmLabel: "Send invite",
+          onCancel: function () { b.disabled = false; },
+          onConfirm: function () {
+            post("/api/admin/invites/" + i.id + "/resend").then(function (r) { b.disabled = false; if (r.res.ok) { say("New invite sent to " + i.email + "."); loadInvites(); loadAudit(); loadEmails(); } else fail(r); });
+          }
+        });
       }));
     }
     if (i.status === "pending" && can.invitesRevoke !== false) {
       actions.appendChild(btn("Revoke", "btn btn-outline btn-small", "Revoke invite for " + i.email, function (b) {
-        if (!window.confirm("Revoke the invite for " + i.email + "? Their link will stop working.")) { b.disabled = false; return; }
-        post("/api/admin/invites/" + i.id + "/revoke").then(function (r) { if (r.res.ok) { say("Invite revoked."); loadInvites(); loadAudit(); } else { b.disabled = false; fail(r); } });
+        askConfirm({
+          title: "Revoke invite",
+          body: "Revoke the invite for " + i.email + "? Their link will stop working.",
+          confirmLabel: "Revoke",
+          danger: true,
+          onCancel: function () { b.disabled = false; },
+          onConfirm: function () {
+            post("/api/admin/invites/" + i.id + "/revoke").then(function (r) { if (r.res.ok) { say("Invite revoked."); loadInvites(); loadAudit(); } else { b.disabled = false; fail(r); } });
+          }
+        });
       }));
     }
     return actions.childNodes.length ? actions : null;
@@ -451,8 +465,16 @@ ${labelsRuntimeJs()}
         var li = document.createElement("li"); var s = document.createElement("span");
         s.textContent = "@" + x.domain + (x.note ? " · " + x.note : ""); li.appendChild(s);
         li.appendChild(btn("Remove", "btn btn-outline btn-small", "Remove " + x.domain, function (b) {
-          if (!window.confirm("Stop allowing sign-up for @" + x.domain + "?")) { b.disabled = false; return; }
-          post("/api/admin/domains/" + encodeURIComponent(x.domain) + "/remove").then(function (r) { if (r.res.ok) { say("Removed " + x.domain + "."); loadDomains(); loadAudit(); } else { b.disabled = false; fail(r); } });
+          askConfirm({
+            title: "Remove domain",
+            body: "Stop allowing sign-up for @" + x.domain + "?",
+            confirmLabel: "Remove",
+            danger: true,
+            onCancel: function () { b.disabled = false; },
+            onConfirm: function () {
+              post("/api/admin/domains/" + encodeURIComponent(x.domain) + "/remove").then(function (r) { if (r.res.ok) { say("Removed " + x.domain + "."); loadDomains(); loadAudit(); } else { b.disabled = false; fail(r); } });
+            }
+          });
         }));
         ul.appendChild(li);
       });
@@ -778,9 +800,16 @@ ${labelsRuntimeJs()}
         if (!r.isSystem) {
           var del = document.createElement("button"); del.type = "button"; del.className = "btn btn-outline btn-small"; del.textContent = "Delete";
           del.addEventListener("click", function () {
-            if (!window.confirm("Delete the role " + r.name + "? People keep their other roles.")) return;
-            post("/api/admin/roles/" + r.id + "/delete").then(function (res) {
-              if (res.res.ok) { say("Deleted " + r.name + "."); loadRoleData(); loadUsers(false); loadAudit(); } else fail(res);
+            askConfirm({
+              title: "Delete role",
+              body: "Delete the role " + r.name + "? People keep their other roles.",
+              confirmLabel: "Delete",
+              danger: true,
+              onConfirm: function () {
+                post("/api/admin/roles/" + r.id + "/delete").then(function (res) {
+                  if (res.res.ok) { say("Deleted " + r.name + "."); loadRoleData(); loadUsers(false); loadAudit(); } else fail(res);
+                });
+              }
             });
           });
           actions.appendChild(del);
@@ -905,13 +934,21 @@ ${labelsRuntimeJs()}
             });
           }));
           actions.appendChild(btn("Revoke", "btn btn-outline btn-small", null, function (b) {
-            if (!window.confirm("Revoke this key for " + k.app + "?")) { b.disabled = false; return; }
-            post("/api/admin/keys/" + k.id + "/revoke").then(function (r) {
-              b.disabled = false;
-              if (!r.res.ok) return fail(r);
-              say("Key revoked.");
-              loadKeys();
-              loadKeyAudit();
+            askConfirm({
+              title: "Revoke key",
+              body: "Revoke this key for " + k.app + "?",
+              confirmLabel: "Revoke",
+              danger: true,
+              onCancel: function () { b.disabled = false; },
+              onConfirm: function () {
+                post("/api/admin/keys/" + k.id + "/revoke").then(function (r) {
+                  b.disabled = false;
+                  if (!r.res.ok) return fail(r);
+                  say("Key revoked.");
+                  loadKeys();
+                  loadKeyAudit();
+                });
+              }
             });
           }));
         }

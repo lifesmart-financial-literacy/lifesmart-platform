@@ -612,9 +612,39 @@ export const ACCOUNT_JS = String.raw`"use strict";
       });
     }
     loadSessions();
+    var confirmGo = null;
+    function closeAccountConfirm() {
+      var dialog = $("account-confirm");
+      var backdrop = $("account-confirm-backdrop");
+      if (dialog) dialog.hidden = true;
+      if (backdrop) backdrop.hidden = true;
+      document.body.classList.remove("sheet-open");
+      confirmGo = null;
+    }
+    if ($("account-confirm-cancel")) $("account-confirm-cancel").addEventListener("click", closeAccountConfirm);
+    if ($("account-confirm-backdrop")) $("account-confirm-backdrop").addEventListener("click", closeAccountConfirm);
+    if ($("account-confirm-form")) {
+      $("account-confirm-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var go = confirmGo;
+        closeAccountConfirm();
+        if (go) go();
+      });
+    }
     $("sign-out-everywhere").addEventListener("click", function () {
-      if (!window.confirm("Sign out of LifeSmart on every device, including this one?")) return;
-      post("/api/auth/revoke-sessions").finally(function () { window.location.assign("/sign-in"); });
+      var dialog = $("account-confirm");
+      var backdrop = $("account-confirm-backdrop");
+      if (!dialog) return;
+      $("account-confirm-title").textContent = "Sign out everywhere";
+      $("account-confirm-body").textContent = "Sign out of LifeSmart on every device, including this one?";
+      $("account-confirm-submit").textContent = "Sign out";
+      confirmGo = function () {
+        post("/api/auth/revoke-sessions").finally(function () { window.location.assign("/sign-in"); });
+      };
+      if (backdrop) backdrop.hidden = false;
+      dialog.hidden = false;
+      document.body.classList.add("sheet-open");
+      $("account-confirm-submit").focus();
     });
 
     var del = $("delete-form");
