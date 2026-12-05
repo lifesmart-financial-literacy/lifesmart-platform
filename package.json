@@ -26,7 +26,7 @@
     "release:accounts": "npm run release --prefix apps/accounts",
     "release:analytics": "npm run release --prefix apps/analytics",
     "build": "node scripts/run-workspaces.mjs build",
-    "typecheck": "node scripts/run-workspaces.mjs typecheck",
+    "typecheck": "npm run build -w @lifesmart-financial-literacy/tokens && node scripts/run-workspaces.mjs typecheck",
     "lint": "eslint . && npm run lint:dashes",
     "lint:dashes": "node scripts/no-em-dash.mjs --check",
     "fix:dashes": "node scripts/no-em-dash.mjs --fix",
