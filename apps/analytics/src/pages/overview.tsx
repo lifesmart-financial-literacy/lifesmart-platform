@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { ChangePill } from "@/components/change-pill";
+import { ExportWizard } from "@/components/export-wizard";
 import { KpiCard } from "@/components/kpi-card";
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { NumberTicker } from "@/components/magicui/number-ticker";
@@ -8,6 +9,7 @@ import { Shell } from "@/components/shell";
 import { Sparkline } from "@/components/sparkline";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { TrendChart } from "@/components/trend-chart";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, type MeResponse, type OverviewResponse } from "@/lib/api";
 import type { Route } from "@/lib/router";
@@ -18,6 +20,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -79,6 +82,27 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
 
       {data && (
         <>
+          <BlurFade delay={0.02}>
+            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-ui text-base font-bold tracking-tight">Export for AI</p>
+                <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+                  Copy the numbers into Claude. Pick a period and which apps, then copy a brief that starts with instructions.
+                </p>
+              </div>
+              <Button type="button" size="lg" onClick={() => setExportOpen(true)}>
+                Export for AI
+              </Button>
+            </div>
+          </BlurFade>
+          {exportOpen && (
+            <ExportWizard
+              me={me}
+              apps={data.apps.map((app) => ({ id: app.id, name: app.name }))}
+              initialRange={route.range}
+              onClose={() => setExportOpen(false)}
+            />
+          )}
           <BlurFade delay={0.05}>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KpiCard
