@@ -1,6 +1,6 @@
 {
   "name": "@lifesmart-financial-literacy/analytics-app",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "analytics.lifesmartfinance.com: the internal all-apps analytics dashboard (GA4, Cloudflare Web Analytics, marketing enquiries) behind LifeSmart SSO",
   "license": "UNLICENSED",
