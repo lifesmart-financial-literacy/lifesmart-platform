@@ -6,3 +6,4 @@ Superseded (link the replacement) or Rejected.
 | ADR                              | Title                                           | Status   |
 | -------------------------------- | ----------------------------------------------- | -------- |
 | [0001](./0001-single-sign-on.md) | Single sign-on at accounts.lifesmartfinance.com | Proposed |
+| [0002](./0002-organisations.md) | Organisations beside the staff access ladder    | Proposed |

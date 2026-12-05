@@ -207,6 +207,28 @@ export function appsForPermissions(permissions: readonly string[]): DirectoryApp
   });
 }
 
+const TENANT_DIRECTORY: Record<string, string> = {
+  live: "buzzer",
+  "financial-quiz": "financial-quiz",
+  networth: "networth",
+  home: "home",
+};
+
+/** External people see Home and the other tools their organisation is entitled to. */
+export function appsForIdentity(
+  permissions: readonly string[],
+  principal: "employee" | "external" | null | undefined,
+  entitlements: readonly string[] = [],
+): DirectoryApp[] {
+  if (principal !== "external") return appsForPermissions(permissions);
+  const ids = new Set<string>(["home"]);
+  for (const id of entitlements) {
+    const directoryId = TENANT_DIRECTORY[id];
+    if (directoryId) ids.add(directoryId);
+  }
+  return DIRECTORY_APPS.filter((app) => ids.has(app.id));
+}
+
 export function accessLevelLabel(roleNames: string[]): string {
   if (!roleNames.length) return "Team member";
   if (roleNames.some((n) => /^admin$/i.test(n))) return "Admin";

@@ -16,7 +16,17 @@ import {
   PERMISSION_KEYS,
   SYSTEM_ROLE_IDS,
   SYSTEM_ROLES,
+  isAccessLevelId,
 } from "../../../packages/permissions/src/index";
+import {
+  applyAcceptedOrgInvites,
+  joinsCustomerByDomain,
+  memoryOrgStore,
+  provisionDomainOrganisation,
+  sqlOrgStore,
+  type OrgApi,
+  type OrgRole,
+} from "./orgs";
 
 // Who may create a LifeSmart account, invitations, allowed domains and the admin audit log.
 // Enforced inside Better Auth (databaseHooks.user.create.before in auth.ts), so every way of
@@ -47,6 +57,9 @@ export interface Invite {
   acceptedAt: Date | null;
   revokedAt: Date | null;
   lastRemindedAt: Date | null;
+  organisationId: string | null;
+  orgRole: OrgRole | null;
+  principal: "employee" | "external";
 }
 
 export interface AcceptedInviteSummary {
@@ -125,6 +138,9 @@ export interface AccessStore {
     jobTitle?: string | null;
     employeeType?: EmployeeType | null;
     roleIds?: string[];
+    organisationId?: string | null;
+    orgRole?: OrgRole | null;
+    principal?: "employee" | "external";
   }): Promise<Invite>;
   /** New link (token) and expiry for a pending/expired invite. */
   refreshInvite(id: string, tokenHash: string, expiresAt: Date): Promise<Invite | null>;
@@ -223,6 +239,16 @@ export interface AccessStore {
    * without invite roles get the domain default (Staff). Idempotent.
    */
   applyAccessDefaults(userId: string, email: string): Promise<void>;
+  /** Email stored for this account, when the store knows it. */
+  emailForUser(userId: string): Promise<string | null>;
+  /**
+   * When the email's domain belongs to an organisation with domain sign-up,
+   * make the new account external and a member. No-op for employees.
+   */
+  provisionDomainOrganisation(userId: string, email: string): Promise<void>;
+  /** Existing external accounts pick up a pending organisation invite on sign-in. */
+  acceptExternalInvites(userId: string): Promise<void>;
+  orgs: OrgApi;
 }
 
 export function normalizeEmail(email: string): string {
@@ -267,7 +293,11 @@ export async function inviteForToken(store: AccessStore, token: string): Promise
 }
 
 export type SignupDecision =
-  | { ok: true; reason: "open" | "invite" | "domain" | "legacy"; emailVerified?: boolean }
+  | {
+      ok: true;
+      reason: "open" | "invite" | "domain" | "legacy" | "org-domain";
+      emailVerified?: boolean;
+    }
   | { ok: false; code: "INVITE_REQUIRED" | "INVITE_INVALID" };
 
 /**
@@ -291,10 +321,17 @@ export async function signupDecision(
       return { ok: true, reason: "invite", emailVerified: true };
     if (signupMode(env) !== "open") return { ok: false, code: "INVITE_INVALID" };
   }
+  const org = await store.orgs.findSignupDomain(emailDomain(email));
+  if (org && org.status === "active" && org.signupPolicy === "domain") {
+    return { ok: true, reason: "org-domain" };
+  }
   if (signupMode(env) === "open") return { ok: true, reason: "open" };
   if (path.startsWith("/callback/") && (await store.findPendingInviteByEmail(email))) {
     return { ok: true, reason: "invite" };
   }
+  // A domain attached to an organisation is not a staff allowlist, even if it
+  // is still listed in allowed_domain.
+  if (org) return { ok: false, code: "INVITE_REQUIRED" };
   if (await store.isDomainAllowed(emailDomain(email))) return { ok: true, reason: "domain" };
   return { ok: false, code: "INVITE_REQUIRED" };
 }
@@ -362,6 +399,12 @@ function toInvite(r: Row): Invite {
     acceptedAt: d(r.accepted_at),
     revokedAt: d(r.revoked_at),
     lastRemindedAt: d(r.last_reminded_at),
+    organisationId: (r.organisation_id as string) ?? null,
+    orgRole:
+      r.org_role === "owner" || r.org_role === "admin" || r.org_role === "member"
+        ? r.org_role
+        : null,
+    principal: r.principal === "external" ? "external" : "employee",
   };
 }
 
@@ -447,14 +490,44 @@ async function loadRoles(
   }));
 }
 
+async function provisionOnStore(store: AccessStore, userId: string, email: string) {
+  const ids = await store.getUserRoleIds(userId);
+  const joined = await provisionDomainOrganisation(
+    store.orgs,
+    userId,
+    email,
+    ids.some((id) => isAccessLevelId(id)),
+  );
+  if (joined) await store.setUserRoleIds(userId, []);
+}
+
+async function finishInvites(
+  store: AccessStore,
+  userId: string,
+  email: string,
+  accepted: { organisationId: string | null; orgRole: string | null; principal: string }[],
+) {
+  const ids = await store.getUserRoleIds(userId);
+  await applyAcceptedOrgInvites(
+    store.orgs,
+    userId,
+    email,
+    accepted,
+    ids.some((id) => isAccessLevelId(id)),
+  );
+}
+
 export function neonAccessStore(env: Env): AccessStore {
   const sql = neon(env.DATABASE_URL);
+  const orgs = sqlOrgStore((q, p) => sql.query(q, p ?? []) as Promise<Record<string, unknown>[]>);
   const one = async (q: string, p: unknown[]) => {
     const rows = (await sql.query(q, p)) as Row[];
     return rows[0] ? toInvite(rows[0]) : null;
   };
   return {
+    orgs,
     async createInvite(i) {
+      if (i.principal === "external" && i.organisationId) await orgs.assertCapacity(i.organisationId);
       // One live invite per email: older pending ones stop working.
       await sql.query(
         `UPDATE invite SET revoked_at = now() WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL`,
@@ -462,8 +535,11 @@ export function neonAccessStore(env: Env): AccessStore {
       );
       const id = crypto.randomUUID();
       const invite = (await one(
-        `INSERT INTO invite (id, email, name, token_hash, invited_by, expires_at, job_title, employee_type)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+        `INSERT INTO invite (
+           id, email, name, token_hash, invited_by, expires_at, job_title, employee_type,
+           organisation_id, org_role, principal
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
         [
           id,
           i.email,
@@ -473,6 +549,9 @@ export function neonAccessStore(env: Env): AccessStore {
           i.expiresAt.toISOString(),
           i.jobTitle ?? null,
           i.employeeType ?? null,
+          i.organisationId ?? null,
+          i.orgRole ?? null,
+          i.principal ?? "employee",
         ],
       ))!;
       if (i.roleIds?.length) await this.setInviteRoleIds(id, i.roleIds);
@@ -501,7 +580,8 @@ export function neonAccessStore(env: Env): AccessStore {
       const accepted = (await sql.query(
         `UPDATE invite SET accepted_at = now(), accepted_user_id = $2
          WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL
-         RETURNING id, email, name, invited_by, job_title, employee_type, created_at`,
+         RETURNING id, email, name, invited_by, job_title, employee_type, created_at,
+                   organisation_id, org_role, principal`,
         [email, userId],
       )) as Row[];
       if (!accepted.length) return [];
@@ -538,13 +618,21 @@ export function neonAccessStore(env: Env): AccessStore {
         const current = await this.getUserRoleIds(userId);
         await this.setUserRoleIds(userId, [...new Set([...current, ...allRoleIds])]);
       }
-      return accepted.map((r) => ({
+      const summaries = accepted.map((r) => ({
         id: r.id as string,
         email: r.email as string,
         name: (r.name as string) ?? null,
         invitedBy: (r.invited_by as string) ?? null,
         roleIds: rolesByInvite.get(r.id as string) ?? [],
+        organisationId: (r.organisation_id as string) ?? null,
+        orgRole:
+          r.org_role === "owner" || r.org_role === "admin" || r.org_role === "member"
+            ? r.org_role
+            : null,
+        principal: r.principal === "external" ? ("external" as const) : ("employee" as const),
       }));
+      await finishInvites(this, userId, email, summaries);
+      return summaries;
     },
     async listInvites(limit = 200) {
       const rows = (await sql.query(`SELECT * FROM invite ORDER BY created_at DESC LIMIT $1`, [
@@ -1171,6 +1259,9 @@ export function neonAccessStore(env: Env): AccessStore {
         primaryAccessLevel,
         holdsAllPermissions,
       } = await import("../../../packages/permissions/src/index");
+      const { externalEffective, employeeIdentity } = await import("./rbac");
+      const resolution = await orgs.resolve(userId);
+      if (resolution.principal === "external") return externalEffective(resolution);
       const meta = (await sql.query(`SELECT email, role FROM "user" WHERE id = $1`, [
         userId,
       ])) as Row[];
@@ -1211,6 +1302,7 @@ export function neonAccessStore(env: Env): AccessStore {
         alwaysOwner,
         accessLevel,
         owner,
+        ...employeeIdentity(resolution),
       };
     },
     async countAdmins() {
@@ -1247,18 +1339,36 @@ export function neonAccessStore(env: Env): AccessStore {
       const { withAccessLevel } = await import("./rbac");
       await this.ensureSystemRoles();
       const current = await this.getUserRoleIds(userId);
+      if ((await orgs.getPrincipal(userId)) === "external") return;
       if (isAlwaysOwnerEmail(email)) {
         if (!current.includes("owner")) {
           await this.setUserRoleIds(userId, withAccessLevel(current, "owner"));
         }
+        await orgs.ensureEmployeeMembership(userId, await this.getUserRoleIds(userId));
         return;
       }
-      const hasLevel = current.some((id) =>
-        ["owner", "admin", "leadership", "staff", "intern", "viewer"].includes(id),
-      );
+      const hasLevel = current.some((id) => isAccessLevelId(id));
       if (!hasLevel && matchesDomainDefault(email)) {
         await this.setUserRoleIds(userId, withAccessLevel(current, domainDefaultAccessLevel()));
       }
+      if (!(await joinsCustomerByDomain(orgs, email))) {
+        await orgs.ensureEmployeeMembership(userId, await this.getUserRoleIds(userId));
+      }
+    },
+    async emailForUser(userId) {
+      const rows = (await sql.query(`SELECT email FROM "user" WHERE id = $1`, [userId])) as Row[];
+      return (rows[0]?.email as string) ?? null;
+    },
+    async provisionDomainOrganisation(userId, email) {
+      await provisionOnStore(this, userId, email);
+    },
+    async acceptExternalInvites(userId) {
+      if ((await orgs.getPrincipal(userId)) !== "external") return;
+      const email = await this.emailForUser(userId);
+      if (!email) return;
+      const pending = await this.findPendingInviteByEmail(email);
+      if (!pending || pending.principal !== "external" || !pending.organisationId) return;
+      await this.acceptInvites(email, userId);
     },
   };
 }
@@ -1285,6 +1395,27 @@ export function memoryAccessStore() {
   };
   const progress = new Map<string, OnboardingProgress>();
   const pending = (i: Invite) => inviteStatus(i) === "pending";
+  const orgs = memoryOrgStore({
+    pendingInvites(organisationId) {
+      return invites
+        .filter(
+          (invite) =>
+            invite.organisationId === organisationId &&
+            invite.principal === "external" &&
+            pending(invite),
+        )
+        .map((invite) => ({
+          id: invite.id,
+          email: invite.email,
+          name: invite.name,
+          role: invite.orgRole ?? "member",
+          expiresAt: invite.expiresAt,
+        }));
+    },
+    userEmail(userId) {
+      return userMeta.get(userId)?.email ?? null;
+    },
+  });
   const store: AccessStore & {
     invites: typeof invites;
     auditRows: typeof auditRows;
@@ -1299,7 +1430,9 @@ export function memoryAccessStore() {
     emails,
     staff,
     userMeta,
+    orgs,
     async createInvite(i) {
+      if (i.principal === "external" && i.organisationId) await orgs.assertCapacity(i.organisationId);
       for (const old of invites)
         if (old.email === i.email && pending(old)) old.revokedAt = new Date();
       const invite = {
@@ -1317,6 +1450,9 @@ export function memoryAccessStore() {
         revokedAt: null,
         lastRemindedAt: null,
         roleIds: i.roleIds ?? [],
+        organisationId: i.organisationId ?? null,
+        orgRole: i.orgRole ?? null,
+        principal: i.principal ?? ("employee" as const),
       };
       invites.push(invite);
       if (i.roleIds?.length) inviteRoles.set(invite.id, [...i.roleIds]);
@@ -1359,13 +1495,15 @@ export function memoryAccessStore() {
             };
           }
           const ids = inviteRoles.get(i.id) ?? i.roleIds ?? [];
-          for (const r of ids) if (!roleIds.includes(r)) roleIds.push(r);
+          if (i.principal !== "external") {
+            for (const r of ids) if (!roleIds.includes(r)) roleIds.push(r);
+          }
           accepted.push({
             id: i.id,
             email: i.email,
             name: i.name,
             invitedBy: i.invitedBy,
-            roleIds: [...ids],
+            roleIds: i.principal === "external" ? [] : [...ids],
           });
         }
       if (applied) {
@@ -1380,6 +1518,8 @@ export function memoryAccessStore() {
         const current = userRoles.get(userId) ?? [];
         userRoles.set(userId, [...new Set([...current, ...roleIds])]);
       }
+      const acceptedRows = invites.filter((invite) => accepted.some((row) => row.id === invite.id));
+      await finishInvites(this, userId, email, acceptedRows);
       return accepted;
     },
     async listInvites() {
@@ -1703,6 +1843,9 @@ export function memoryAccessStore() {
         primaryAccessLevel,
         holdsAllPermissions,
       } = await import("../../../packages/permissions/src/index");
+      const { externalEffective, employeeIdentity } = await import("./rbac");
+      const resolution = await orgs.resolve(userId);
+      if (resolution.principal === "external") return externalEffective(resolution);
       await this.ensureSystemRoles();
       const meta = userMeta.get(userId);
       const email = opts?.email ?? meta?.email ?? null;
@@ -1743,6 +1886,7 @@ export function memoryAccessStore() {
         alwaysOwner,
         accessLevel,
         owner,
+        ...employeeIdentity(resolution),
       };
     },
     async countAdmins() {
@@ -1774,20 +1918,42 @@ export function memoryAccessStore() {
         legacyAdmin: prevMeta?.legacyAdmin ?? false,
         banned: prevMeta?.banned,
       });
+      if ((await orgs.getPrincipal(userId)) === "external") return;
       const current = await this.getUserRoleIds(userId);
       if (isAlwaysOwnerEmail(normalized)) {
         if (!current.includes("owner")) {
           await this.setUserRoleIds(userId, withAccessLevel(current, "owner"));
         }
         userMeta.set(userId, { email: normalized, legacyAdmin: true, banned: prevMeta?.banned });
+        await orgs.ensureEmployeeMembership(userId, await this.getUserRoleIds(userId));
         return;
       }
-      const hasLevel = current.some((id) =>
-        ["owner", "admin", "leadership", "staff", "intern", "viewer"].includes(id),
-      );
+      const hasLevel = current.some((id) => isAccessLevelId(id));
       if (!hasLevel && matchesDomainDefault(normalized)) {
         await this.setUserRoleIds(userId, withAccessLevel(current, domainDefaultAccessLevel()));
       }
+      if (!(await joinsCustomerByDomain(orgs, normalized))) {
+        await orgs.ensureEmployeeMembership(userId, await this.getUserRoleIds(userId));
+      }
+    },
+    async emailForUser(userId) {
+      return userMeta.get(userId)?.email ?? null;
+    },
+    async provisionDomainOrganisation(userId, email) {
+      userMeta.set(userId, {
+        email: email.toLowerCase(),
+        legacyAdmin: userMeta.get(userId)?.legacyAdmin ?? false,
+        banned: userMeta.get(userId)?.banned,
+      });
+      await provisionOnStore(this, userId, email);
+    },
+    async acceptExternalInvites(userId) {
+      if ((await orgs.getPrincipal(userId)) !== "external") return;
+      const email = await this.emailForUser(userId);
+      if (!email) return;
+      const pendingInvite = await this.findPendingInviteByEmail(email);
+      if (!pendingInvite || pendingInvite.principal !== "external" || !pendingInvite.organisationId) return;
+      await this.acceptInvites(email, userId);
     },
   };
   const now = new Date();

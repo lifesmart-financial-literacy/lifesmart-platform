@@ -63,6 +63,9 @@ export interface PageOptions {
   notifyEmailSecurity?: boolean;
   roleNames?: string[];
   permissions?: string[];
+  /** External accounts with more than one organisation. */
+  organisations?: { id: string; name: string; role: string }[];
+  activeOrganisationId?: string;
   /** Profile page: admin editing someone else. */
   profileUserId?: string;
   profileEditingOther?: boolean;
@@ -324,6 +327,7 @@ function field(opts: {
   inputmode?: string;
   autocapitalize?: string;
   enterkeyhint?: string;
+  maxLength?: number;
 }) {
   const id = `f-${opts.name}`;
   const type = opts.type ?? "text";
@@ -335,7 +339,7 @@ function field(opts: {
   const enterkeyhint = opts.enterkeyhint ?? "next";
   return `<div class="field">
       <label for="${id}">${esc(opts.label)}</label>
-      ${slot(opts.name, `<input id="${id}" name="${opts.name}" type="${type}"${opts.autocomplete ? ` autocomplete="${opts.autocomplete}"` : ""}${inputmode ? ` inputmode="${inputmode}"` : ""}${autocapitalize ? ` autocapitalize="${autocapitalize}"` : ""}${enterkeyhint ? ` enterkeyhint="${enterkeyhint}"` : ""}${opts.value ? ` value="${esc(opts.value)}"` : ""}${opts.readonly ? " readonly" : ""}${opts.required === false ? "" : " required"} maxlength="254" aria-describedby="${id}-hint ${id}-err">`)}
+      ${slot(opts.name, `<input id="${id}" name="${opts.name}" type="${type}"${opts.autocomplete ? ` autocomplete="${opts.autocomplete}"` : ""}${inputmode ? ` inputmode="${inputmode}"` : ""}${autocapitalize ? ` autocapitalize="${autocapitalize}"` : ""}${enterkeyhint ? ` enterkeyhint="${enterkeyhint}"` : ""}${opts.value ? ` value="${esc(opts.value)}"` : ""}${opts.readonly ? " readonly" : ""}${opts.required === false ? "" : " required"} maxlength="${opts.maxLength ?? 254}" aria-describedby="${id}-hint ${id}-err">`)}
       <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
       <p class="field-error" id="${id}-err" hidden></p>
     </div>`;
@@ -399,6 +403,24 @@ function employeeTypeField(name: string, _required = false, value?: string | nul
     ],
     value ?? "",
   );
+}
+
+function photoUrlField(image: string | null | undefined) {
+  const stored = (image || "").trim();
+  const link = stored.startsWith("https://") || stored.startsWith("http://");
+  return field({
+    name: "image",
+    label: "Photo URL",
+    type: "text",
+    required: false,
+    maxLength: 2048,
+    value: link ? stored : "",
+    hint: link
+      ? "An HTTPS image address. Clear it and save to go back to initials."
+      : stored
+        ? "Your uploaded photo stays as it is. Paste an HTTPS address only to replace it."
+        : "Optional HTTPS image address. Leave blank to use initials.",
+  });
 }
 
 function themeField(value: ThemePreference) {
@@ -595,14 +617,7 @@ function profileBody(opts: PageOptions): string {
         value: opts.timezone ?? "",
         hint: "IANA name, e.g. Europe/London",
       })}
-      ${field({
-        name: "image",
-        label: "Photo URL",
-        type: "url",
-        required: false,
-        value: opts.image ?? "",
-        hint: "HTTPS image URL, or leave blank to use initials",
-      })}
+      ${photoUrlField(opts.image)}
       <fieldset class="field">
         <legend class="label">Email notifications</legend>
         <label class="check"><input type="checkbox" name="notifyEmailProduct"${opts.notifyEmailProduct !== false ? " checked" : ""}><span>Product updates and tips</span></label>
@@ -657,6 +672,17 @@ function accountBody(opts: PageOptions): string {
         : `<p class="hint" id="staff-profile">Add your job title, photo, and how you appear across LifeSmart.</p>`
     }
     <p class="identity-actions"><a class="btn btn-secondary" href="/profile">Edit profile</a></p>
+    ${
+      opts.organisations && opts.organisations.length > 1
+        ? `<label class="field" for="org-switch">Organisation
+        <select id="org-switch">${opts.organisations
+          .map(
+            (org) =>
+              `<option value="${esc(org.id)}"${org.id === opts.activeOrganisationId ? " selected" : ""}>${esc(org.name)}</option>`,
+          )
+          .join("")}</select></label>`
+        : ""
+    }
     ${opts.roleNames?.length ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>` : ""}
     ${
       opts.permissions?.length
@@ -863,7 +889,7 @@ function adminBody(): string {
   </section>
   <section id="domains" class="panel" aria-labelledby="h-domains">
     <div class="panel-head"><h2 id="h-domains">Allowed email domains</h2></div>
-    <p class="hint panel-hint">Anyone with an email at these domains can create an account without an invite.</p>
+    <p class="hint panel-hint">Anyone with an email at these domains can create a staff account without an invite. A domain attached to an organisation does not — it belongs to that organisation.</p>
     <form id="domain-form" class="grid-form" novalidate>
       ${field({ name: "domain", label: "Domain", autocomplete: "off", hint: "e.g. school.org.uk", autocapitalize: "off", enterkeyhint: "next" })}
       ${field({ name: "note", label: "Note (optional)", autocomplete: "off", required: false })}
@@ -908,6 +934,71 @@ function adminBody(): string {
       <p class="form-status" id="ob-status" role="status"></p>
     </form>
   </section>
+  <section id="orgs" class="panel" aria-labelledby="h-orgs" data-can="orgsView">
+    <div class="panel-head">
+      <h2 id="h-orgs">Organisations</h2>
+      <button type="button" class="btn btn-primary btn-small" id="org-new" data-can="orgsManage">New organisation</button>
+    </div>
+    <p class="hint panel-hint">Schools, businesses and partners. Their people only receive the tools you turn on for that organisation. A trust does not inherit a school's tools.</p>
+    <div id="org-list" class="card-list"></div>
+    <form id="org-create" class="grid-form" hidden novalidate>
+      ${field({ name: "orgName", label: "Name", autocomplete: "organization", autocapitalize: "words" })}
+      <div class="field">
+        <label for="org-kind">Kind</label>
+        <select id="org-kind" name="orgKind" required>
+          <option value="school">School</option>
+          <option value="trust">Trust</option>
+          <option value="business">Business</option>
+          <option value="charity">Charity</option>
+          <option value="partner">Partner</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="org-parent">Parent organisation (optional)</label>
+        <select id="org-parent" name="orgParent"><option value="">None</option></select>
+      </div>
+      ${field({ name: "orgCountry", label: "Country (optional)", required: false, autocomplete: "country-name" })}
+      <div class="field">
+        <label for="org-policy">Sign-up</label>
+        <select id="org-policy" name="orgPolicy">
+          <option value="invite">Invite only</option>
+          <option value="domain">Anyone on these domains</option>
+        </select>
+      </div>
+      ${field({ name: "orgDomains", label: "Email domains", required: false, autocomplete: "off", hint: "Comma-separated, e.g. school.org.uk" })}
+      <fieldset class="field">
+        <legend>Tools</legend>
+        <label class="check"><input type="checkbox" name="orgTool" value="live"> LifeSmart.live</label>
+        <label class="check"><input type="checkbox" name="orgTool" value="financial-quiz"> Financial Quiz</label>
+        <label class="check"><input type="checkbox" name="orgTool" value="networth"> Net Worth</label>
+        <label class="check"><input type="checkbox" name="orgTool" value="home"> LifeSmart Home</label>
+      </fieldset>
+      <div class="field">
+        <label for="org-tool-status">Tool status</label>
+        <select id="org-tool-status" name="orgToolStatus">
+          <option value="active">Active</option>
+          <option value="trial">Trial</option>
+        </select>
+      </div>
+      ${field({ name: "orgSeats", label: "Seat cap (optional)", type: "number", required: false, hint: "Blank means no cap. Counts members and pending invites." })}
+      ${field({ name: "orgEnds", label: "Tool end date (optional)", type: "date", required: false })}
+      ${field({ name: "orgFirstEmail", label: "First person email", type: "email", required: false })}
+      ${field({ name: "orgFirstName", label: "First person name", required: false, autocomplete: "name" })}
+      <div class="field">
+        <label for="org-first-role">Their organisation role</label>
+        <select id="org-first-role" name="orgFirstRole">
+          <option value="owner">Owner</option>
+          <option value="admin">Admin</option>
+          <option value="member">Member</option>
+        </select>
+      </div>
+      <div class="sheet-actions">
+        <button type="submit" class="btn btn-primary">Create organisation</button>
+        <button type="button" class="btn btn-secondary" id="org-create-cancel">Cancel</button>
+      </div>
+    </form>
+    <div id="org-detail" hidden></div>
+  </section>
   <section id="keys" class="panel" aria-labelledby="h-keys" data-can="apiKeysManage">
     <div class="panel-head">
       <h2 id="h-keys">API keys</h2>
@@ -929,6 +1020,7 @@ function adminBody(): string {
     <a class="rail-brand wordmark" href="/admin"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
     <a href="#home" class="is-active">${ICONS.home}<span>Home</span></a>
     <a href="#users" data-can="usersView">${ICONS.users}<span>Users</span></a>
+    <a href="#orgs" data-can="orgsView">${ICONS.globe}<span>Organisations</span></a>
     <a href="#invites" data-can="invitesView">${ICONS.invites}<span>Invites</span></a>
     <a href="#roles" data-can="rolesManage">${ICONS.roles}<span>Roles</span></a>
     <a href="#onboarding" class="rail-only" data-can="onboardingManage">${ICONS.spark}<span>Onboarding</span></a>
@@ -975,6 +1067,7 @@ function adminBody(): string {
     <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="h-more">More</h2>
     <nav class="list" aria-label="More admin sections">
+      <a href="#orgs" data-can="orgsView" class="item-card" data-close-sheet><span class="item-title">Organisations</span><span class="item-meta">Schools, businesses and their tools</span></a>
       <a href="#onboarding" data-can="onboardingManage" class="item-card" data-close-sheet><span class="item-title">Onboarding</span><span class="item-meta">Welcome email, checklist, invite reminders</span></a>
       <a href="#keys" data-can="apiKeysManage" class="item-card" data-close-sheet><span class="item-title">API keys</span><span class="item-meta">Analytics keys for every app</span></a>
       <a href="#overrides" data-can="usersRoles" class="item-card" data-close-sheet><span class="item-title">Overrides</span><span class="item-meta">Per-person grants and denials</span></a>

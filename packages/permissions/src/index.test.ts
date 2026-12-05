@@ -22,8 +22,10 @@ import {
   holdsAllPermissions,
   isAccessLevelId,
   isAlwaysOwnerEmail,
+  evaluateTenantAccess,
   isPermissionKey,
   isProtectedAdminEmail,
+  isTenantPermissionKey,
   isSystemRoleId,
   matchesDomainDefault,
   permissionsClaim,
@@ -58,6 +60,12 @@ describe("catalogue and access levels", () => {
     expect(LEADERSHIP_PERMISSIONS).toContain("accounts.users.disable");
     expect(LEADERSHIP_PERMISSIONS).not.toContain("accounts.roles.manage");
     expect(LEADERSHIP_PERMISSIONS).not.toContain("api_keys.manage");
+    expect(LEADERSHIP_PERMISSIONS).toContain("accounts.orgs.view");
+    expect(LEADERSHIP_PERMISSIONS).not.toContain("accounts.orgs.manage");
+    expect(STAFF_PERMISSIONS).not.toContain("accounts.orgs.view");
+    expect(PERMISSION_KEYS).not.toContain("live.sessions.host");
+    expect(isPermissionKey("live.sessions.host")).toBe(false);
+    expect(isTenantPermissionKey("live.sessions.host")).toBe(true);
   });
 
   it("keeps Intern and Staff off billing, exports, school linking and staff admin", () => {
@@ -242,5 +250,78 @@ describe("always-owner and assignment guards", () => {
     expect(SYSTEM_ROLES.admin.permissions).toContain("accounts.onboarding.manage");
     expect(SYSTEM_ROLES.leadership.permissions).not.toContain("accounts.onboarding.manage");
     expect(SYSTEM_ROLES.staff.permissions).not.toContain("accounts.onboarding.manage");
+  });
+});
+
+describe("tenant tool access", () => {
+  const live = { toolId: "live", status: "active" as const };
+
+  it("gives a member only the member keys for an entitled tool", () => {
+    const access = evaluateTenantAccess({
+      orgStatus: "active",
+      orgRole: "member",
+      entitlements: [live],
+    });
+    expect(access.entitlements).toEqual(["live"]);
+    expect(access.permissions).toEqual(["live.sessions.host"]);
+  });
+
+  it("gives an admin the admin keys plus organisation member management", () => {
+    const access = evaluateTenantAccess({
+      orgStatus: "active",
+      orgRole: "admin",
+      entitlements: [live],
+    });
+    expect(access.permissions).toEqual(
+      expect.arrayContaining([
+        "live.sessions.host",
+        "live.teachers.manage",
+        "live.results.view",
+        "org.members.invite",
+        "org.members.remove",
+        "org.members.roles",
+      ]),
+    );
+    expect(access.permissions).not.toContain("accounts.orgs.manage");
+    expect(access.permissions).not.toContain("buzzer.schools.manage");
+  });
+
+  it("still lets an owner manage people when no tool is entitled", () => {
+    const access = evaluateTenantAccess({
+      orgStatus: "active",
+      orgRole: "owner",
+      entitlements: [],
+    });
+    expect(access.entitlements).toEqual([]);
+    expect(access.permissions).toEqual([
+      "org.members.invite",
+      "org.members.remove",
+      "org.members.roles",
+    ]);
+  });
+
+  it("drops keys when the tool is paused, out of date, or the organisation is suspended", () => {
+    expect(
+      evaluateTenantAccess({
+        orgStatus: "active",
+        orgRole: "member",
+        entitlements: [{ toolId: "live", status: "paused" }],
+      }).permissions,
+    ).toEqual([]);
+    expect(
+      evaluateTenantAccess({
+        orgStatus: "active",
+        orgRole: "member",
+        entitlements: [{ toolId: "live", status: "active", endsAt: "2020-01-01T00:00:00.000Z" }],
+        now: new Date("2026-01-01T00:00:00.000Z"),
+      }).permissions,
+    ).toEqual([]);
+    expect(
+      evaluateTenantAccess({
+        orgStatus: "suspended",
+        orgRole: "admin",
+        entitlements: [live],
+      }),
+    ).toEqual({ entitlements: [], permissions: [] });
   });
 });

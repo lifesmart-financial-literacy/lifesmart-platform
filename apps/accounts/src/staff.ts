@@ -153,6 +153,10 @@ export interface LifeSmartProfileClaim {
     product: boolean;
     security: boolean;
   };
+  principal?: "employee" | "external";
+  org_id?: string | null;
+  org_role?: string | null;
+  entitlements?: string[];
 }
 
 export function toLifeSmartProfileClaim(input: {

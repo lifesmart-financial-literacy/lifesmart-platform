@@ -73,6 +73,38 @@ export type ProfilePatch = Partial<{
 
 export type ProfileParseError = { error: string; field?: string };
 
+const IMAGE_MAX = 500 * 1024;
+
+/**
+ * A photo address we are willing to store. Data URLs must be complete: a cut-off
+ * base64 string is how the profile form used to corrupt an uploaded picture.
+ * Returns null to clear the photo, undefined when the value must be rejected.
+ */
+export function profileImageValue(raw: string): string | null | undefined {
+  const v = raw.trim();
+  if (!v) return null;
+  if (v.length > IMAGE_MAX) return undefined;
+  if (v.startsWith("https://") || v.startsWith("http://")) {
+    try {
+      const url = new URL(v);
+      if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+      return v;
+    } catch {
+      return undefined;
+    }
+  }
+  if (/^data:image\/svg\+xml;utf8,/i.test(v)) {
+    return /%3c%2fsvg/i.test(v) || v.includes("</svg>") ? v : undefined;
+  }
+  const data = /^data:image\/(?:png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(v);
+  if (!data) return undefined;
+  const payload = (data[1] ?? "").replace(/\s/g, "");
+  // A real photo is far longer than this. The old form cut the address at 254
+  // characters, which still looked like base64 and then failed to draw.
+  if (payload.length < 1024 || payload.length % 4 === 1) return undefined;
+  return v;
+}
+
 /** Parse a JSON body into a profile patch. Returns an error object when invalid. */
 export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch | ProfileParseError {
   const patch: ProfilePatch = {};
@@ -90,14 +122,9 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
     } else if (typeof raw !== "string") {
       return { error: "INVALID_IMAGE", field: "image" };
     } else {
-      const v = raw.trim().slice(0, 2048);
-      if (
-        v &&
-        !(v.startsWith("https://") || v.startsWith("http://") || v.startsWith("data:image/"))
-      ) {
-        return { error: "INVALID_IMAGE", field: "image" };
-      }
-      patch.image = v || null;
+      const image = profileImageValue(raw);
+      if (image === undefined) return { error: "INVALID_IMAGE", field: "image" };
+      patch.image = image;
     }
   }
 
@@ -255,7 +282,16 @@ export async function loadPublicProfile(
   user: ProfileUser & { emailVerified?: boolean },
 ): Promise<PublicProfile> {
   const profile = await access.getStaffProfile(user.id);
-  return publicProfile(user, profile);
+  const pub = publicProfile(user, profile);
+  const effective = await access.effectivePermissions(user.id, { email: user.email });
+  if (effective.organisationName) pub.organisation = effective.organisationName;
+  pub.principal = effective.principal;
+  if (effective.principal === "external" && effective.org) {
+    pub.org_id = effective.org.id;
+    pub.org_role = effective.org.role;
+    pub.entitlements = effective.entitlements;
+  }
+  return pub;
 }
 
 /**

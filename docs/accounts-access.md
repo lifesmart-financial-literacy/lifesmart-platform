@@ -121,3 +121,33 @@ npm run sso:seed-permissions -- --env production --yes --database-url-file <file
 
 Migration `0005_permissions.sql` creates the tables. `ensureSystemRoles` (Worker
 startup / `sso:seed-permissions`) inserts the four default roles if missing.
+
+## Organisations
+
+Employees and customers are two different kinds of account. An employee
+(`principal = employee`) keeps the access ladder above. An external person
+(`principal = external`) never receives Owner, Admin, Leadership, Staff, Intern
+or Viewer. Their tools are whatever is turned on for the organisation they
+belong to, and only while that organisation is active and the tool is in date.
+
+Schools, trusts, businesses, charities and partners are organisations. A trust
+groups schools in the admin list; it does not inherit their tools. One login
+can belong to more than one organisation. Pupils still do not get accounts.
+
+Create one from **Admin → Organisations**, or from `apps/accounts`:
+
+```bash
+npm run orgs:create -- --env staging --name "North School" --kind school --domain north.school --signup invite --tool live --email head@north.school --org-role owner --database-url-file <file>
+npm run orgs:entitle -- --env staging --slug north-school --tool financial-quiz --status trial --database-url-file <file>
+npm run orgs:invite -- --env staging --slug north-school --email teacher@north.school --role member --database-url-file <file>
+```
+
+A domain attached to an organisation does not create a staff account, even if it
+is also on the employee allowlist. Someone who already has a staff account is
+not added as a customer; open a support session instead. Support does not use a
+seat and does not put the employee on the organisation's member list.
+
+Migration `0015_organisations.sql` adds the tables and seeds the internal
+LifeSmart organisation. Apply it with the other migrations before using this.
+Suite apps still enforce their own doors until each one is taught to read
+`principal`, `org_id` and `entitlements`. See `docs/adr/0002-organisations.md`.

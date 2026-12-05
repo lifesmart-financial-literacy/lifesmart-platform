@@ -22,6 +22,7 @@ import {
   type PermissionEffect,
   type PermissionOverride,
 } from "../../../packages/permissions/src/index";
+import type { OrgClaim, OrgMembershipClaim, OrgResolution } from "./orgs";
 
 export type RoleRecord = {
   id: string;
@@ -56,7 +57,49 @@ export type EffectivePermissions = {
   alwaysOwner: boolean;
   accessLevel: AccessLevelId | null;
   owner: boolean;
+  principal: "employee" | "external";
+  org: OrgClaim | null;
+  entitlements: string[];
+  memberships: OrgMembershipClaim[];
+  /** Active organisation name for the profile claim. Null keeps the legacy text label. */
+  organisationName: string | null;
 };
+
+/** External accounts never receive the staff ladder, including Owner `*`. */
+export function externalEffective(resolution: OrgResolution): EffectivePermissions {
+  return {
+    roleIds: [],
+    roles: [],
+    overrides: [],
+    permissions: resolution.permissions,
+    permissionsClaim: resolution.permissions,
+    legacyAdmin: false,
+    protectedAdmin: false,
+    alwaysOwner: false,
+    accessLevel: null,
+    owner: false,
+    principal: "external",
+    org: resolution.org,
+    entitlements: resolution.entitlements,
+    memberships: resolution.memberships,
+    organisationName: resolution.organisationName,
+  };
+}
+
+/** Staff permissions stay as they are. A support session adds an org object only. */
+export function employeeIdentity(resolution: OrgResolution): Pick<
+  EffectivePermissions,
+  "principal" | "org" | "entitlements" | "memberships" | "organisationName"
+> {
+  const support = Boolean(resolution.org?.support);
+  return {
+    principal: "employee",
+    org: support ? resolution.org : null,
+    entitlements: support ? resolution.entitlements : [],
+    memberships: [],
+    organisationName: support ? resolution.organisationName : null,
+  };
+}
 
 export async function ensureSystemRoles(
   upsert: (role: {
@@ -262,6 +305,29 @@ export function guardRoleAssignment(opts: {
   }
 
   return null;
+}
+
+export function identityClaims(effective: EffectivePermissions): Record<string, unknown> {
+  const claims: Record<string, unknown> = { principal: effective.principal };
+  if (effective.principal === "external") {
+    claims.access_level = null;
+    claims.entitlements = effective.entitlements;
+    if (effective.org) {
+      claims.org_id = effective.org.id;
+      claims.org_slug = effective.org.slug;
+      claims.org_name = effective.org.name;
+      claims.org_kind = effective.org.kind;
+      claims.org_role = effective.org.role;
+      claims.org = effective.org;
+    }
+    if (effective.memberships.length > 1) claims.organisations = effective.memberships;
+    return claims;
+  }
+  if (effective.org?.support) {
+    claims.org = effective.org;
+    claims.entitlements = effective.entitlements;
+  }
+  return claims;
 }
 
 export {

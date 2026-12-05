@@ -20,6 +20,7 @@ import { hashClientSecret } from "./oidc";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
 import { LIFESMART_PROFILE_CLAIM } from "./profile";
+import { identityClaims } from "./rbac";
 import { pictureForUser, toLifeSmartProfileClaim } from "./staff";
 import { schema } from "./schema";
 
@@ -94,6 +95,13 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       image: user.image,
       profile,
     });
+    if (effective.organisationName) lifesmart_profile.organisation = effective.organisationName;
+    lifesmart_profile.principal = effective.principal;
+    if (effective.principal === "external" && effective.org) {
+      lifesmart_profile.org_id = effective.org.id;
+      lifesmart_profile.org_role = effective.org.role;
+      lifesmart_profile.entitlements = effective.entitlements;
+    }
     return {
       ...(profile.jobTitle ? { job_title: profile.jobTitle } : {}),
       ...(profile.employeeType ? { employee_type: profile.employeeType } : {}),
@@ -101,9 +109,11 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       [LIFESMART_PROFILE_CLAIM]: lifesmart_profile,
       // Owners get `*` plus every current key so consumers that understand the
       // wildcard cover future permissions, and ones that only check concrete keys still work.
+      // External accounts receive tenant keys only (no `*`).
       permissions: effective.permissionsClaim ?? effective.permissions,
       roles: effective.roles.map((r) => r.id),
       ...(effective.accessLevel ? { access_level: effective.accessLevel } : {}),
+      ...identityClaims(effective),
     };
   };
 
@@ -209,6 +219,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             const accepted = await access.acceptInvites(normalizeEmail(user.email), user.id);
             await access.acceptInvites(normalizeEmail(user.email), user.id);
             await access.applyAccessDefaults(user.id, normalizeEmail(user.email));
+            await access.provisionDomainOrganisation(user.id, normalizeEmail(user.email));
             await access.audit({
               actorId: user.id,
               actorEmail: user.email,
@@ -233,7 +244,9 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       },
       session: {
         create: {
-          after: async (_session, ctx) => {
+          after: async (session, ctx) => {
+            const userId = (session as { userId?: string }).userId;
+            if (userId) await access.acceptExternalInvites(userId);
             const path = ctx?.path ?? "";
             // Opportunistic invite reminders on sign-in (not on the sign-up session).
             if (!path.includes("sign-up")) {

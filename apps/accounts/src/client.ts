@@ -317,16 +317,15 @@ export const ACCOUNT_JS = String.raw`"use strict";
     if (!form) return;
     var adminUserId = (root && root.getAttribute("data-user-id")) || form.getAttribute("data-user-id");
     var savePath = adminUserId ? ("/api/admin/users/" + adminUserId + "/profile") : "/api/profile/me";
+    var imageInput = form.querySelector("[name=image]");
+    var imageAtLoad = imageInput ? String(imageInput.value || "").trim() : "";
+    var themeSelect = form.querySelector("[name=themePreference]");
     function applyThemeChoice(value) {
       if (value === "light" || value === "dark") document.documentElement.setAttribute("data-theme", value);
       else document.documentElement.removeAttribute("data-theme");
     }
-    if (!adminUserId) {
-      Array.prototype.forEach.call(form.querySelectorAll("[name=themePreference]"), function (el) {
-        el.addEventListener("change", function () {
-          if (el.checked) applyThemeChoice(el.value);
-        });
-      });
+    if (themeSelect && !adminUserId) {
+      themeSelect.addEventListener("change", function () { applyThemeChoice(themeSelect.value); });
     }
     form.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -340,15 +339,17 @@ export const ACCOUNT_JS = String.raw`"use strict";
         employeeType: String(fd.get("employeeType") || "") || null,
         organisation: String(fd.get("organisation") || "").trim() || null,
         timezone: String(fd.get("timezone") || "").trim() || null,
-        image: String(fd.get("image") || "").trim() || null,
         themePreference: String(fd.get("themePreference") || "") || "system",
         notifyEmailProduct: !!form.querySelector("[name=notifyEmailProduct]").checked,
         notifyEmailSecurity: !!form.querySelector("[name=notifyEmailSecurity]").checked,
       };
+      var imageNow = imageInput ? String(imageInput.value || "").trim() : "";
+      if (imageNow !== imageAtLoad) payload.image = imageNow || null;
       patch(savePath, payload).then(function (res) {
         return readJson(res).then(function (data) {
           if (res.ok) {
             status(form, "Profile saved.");
+            if (!adminUserId && themeSelect) applyThemeChoice(themeSelect.value);
             if (!adminUserId) post("/api/me/onboarding", { profileDone: true }).catch(function () {});
             var avatar = document.querySelector(".profile-avatar");
             if (avatar && data && data.profile && data.profile.picture) avatar.setAttribute("src", data.profile.picture);
@@ -391,6 +392,13 @@ export const ACCOUNT_JS = String.raw`"use strict";
   }
 
   function account() {
+    var orgSwitch = $("org-switch");
+    if (orgSwitch) orgSwitch.addEventListener("change", function () {
+      post("/api/me/active-org", { organisationId: orgSwitch.value }).then(function (res) {
+        if (res.ok) window.location.reload();
+        else showError("Couldn't switch organisation.");
+      }).catch(function () { showError(NETWORK); });
+    });
     var nameForm = $("name-form");
     if (nameForm) nameForm.addEventListener("submit", function (e) {
       e.preventDefault(); clearErrors(nameForm);

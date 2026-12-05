@@ -145,6 +145,7 @@ ${labelsRuntimeJs()}
   var SECTIONS = [
     { id: "home", can: true, title: "Home" },
     { id: "users", can: "usersView", title: "Users" },
+    { id: "orgs", can: "orgsView", title: "Organisations" },
     { id: "invites", can: "invitesView", title: "Invites" },
     { id: "roles", can: "rolesManage", title: "Roles" },
     { id: "onboarding", can: "onboardingManage", title: "Onboarding" },
@@ -171,6 +172,7 @@ ${labelsRuntimeJs()}
     var meta = SECTIONS.filter(function (s) { return s.id === id; })[0];
     if ($("admin-title") && meta) $("admin-title").textContent = meta.title;
     if ($("desk-title") && meta) $("desk-title").textContent = meta.title;
+    if (id === "orgs" && can.orgsView !== false) loadOrgs();
     if ($("fab-invite") && can.invitesSend !== false) {
       $("fab-invite").classList.toggle("hidden-section", ["home","users","invites"].indexOf(id) < 0);
     }
@@ -465,7 +467,7 @@ ${labelsRuntimeJs()}
       if (!d.domains.length) { var li = el("li", "muted", "None. Sign-up is invite-only."); ul.appendChild(li); return; }
       d.domains.forEach(function (x) {
         var li = document.createElement("li"); var s = document.createElement("span");
-        s.textContent = "@" + x.domain + (x.note ? " · " + x.note : ""); li.appendChild(s);
+        s.textContent = "@" + x.domain + (x.note ? " · " + x.note : "") + (x.organisation ? " · attached to " + x.organisation + " (not a staff sign-up)" : ""); li.appendChild(s);
         li.appendChild(btn("Remove", "btn btn-outline btn-small", "Remove " + x.domain, function (b) {
           askConfirm({
             title: "Remove domain",
@@ -888,7 +890,7 @@ ${labelsRuntimeJs()}
       var key = a.getAttribute("data-can");
       if (key && can[key] === false) a.classList.add("hidden-section");
     });
-    [["invites", "invitesView"], ["users", "usersView"], ["roles", "rolesManage"], ["emails", "emailsView"], ["domains", "domains"], ["audit", "audit"], ["overrides", "usersRoles"], ["keys", "apiKeysManage"], ["onboarding", "onboardingManage"]].forEach(function (pair) {
+    [["invites", "invitesView"], ["users", "usersView"], ["orgs", "orgsView"], ["roles", "rolesManage"], ["emails", "emailsView"], ["domains", "domains"], ["audit", "audit"], ["overrides", "usersRoles"], ["keys", "apiKeysManage"], ["onboarding", "onboardingManage"]].forEach(function (pair) {
       var node = $(pair[0]);
       if (node && can[pair[1]] === false) node.classList.add("hidden-section");
     });
@@ -1109,6 +1111,292 @@ ${labelsRuntimeJs()}
       fillOnboarding(d.settings || {});
     }, function () { say("Could not load onboarding settings."); });
   }
+
+  var selectedOrgId = "";
+  var ORG_TOOL_NAMES = { live: "LifeSmart.live", "financial-quiz": "Financial Quiz", networth: "Net Worth", home: "LifeSmart Home" };
+  function orgToolName(id) { return ORG_TOOL_NAMES[id] || id; }
+  function fillOrgParents(orgs) {
+    var sel = $("org-parent");
+    if (!sel) return;
+    var current = sel.value;
+    sel.textContent = "";
+    sel.appendChild(el("option", "", "None")).value = "";
+    orgs.forEach(function (org) {
+      var opt = el("option", "", org.name);
+      opt.value = org.id;
+      sel.appendChild(opt);
+    });
+    sel.value = current;
+  }
+  function loadOrgs() {
+    var root = $("org-list");
+    if (!root) return;
+    get("/api/admin/orgs").then(function (d) {
+      var orgs = d.organisations || [];
+      fillOrgParents(orgs);
+      if (selectedOrgId) return;
+      root.hidden = false;
+      root.textContent = "";
+      if (!orgs.length) return emptyState(root, "No organisations yet", "Create a school or business, then turn on the tools they should have.");
+      orgs.forEach(function (org) {
+        var card = compactRow("button", org.name, org.kind + " · " + org.status + " · " + (org.memberCount || 0) + " people");
+        card.addEventListener("click", function () { openOrg(org.id); });
+        root.appendChild(card);
+      });
+    }, function () {});
+  }
+  function openOrg(id) {
+    selectedOrgId = id;
+    get("/api/admin/orgs/" + encodeURIComponent(id)).then(function (d) { renderOrg(d); }, function () { say("Couldn't open that organisation."); });
+  }
+  function renderOrg(d) {
+    var org = d.organisation;
+    var root = $("org-detail");
+    var list = $("org-list");
+    var form = $("org-create");
+    if (!root || !org) return;
+    if (list) list.hidden = true;
+    if (form) form.hidden = true;
+    root.hidden = false;
+    root.textContent = "";
+    var head = el("div", "panel-head");
+    head.appendChild(btn("All organisations", "btn btn-secondary btn-small", "Back to organisations", function (b) {
+      b.disabled = false;
+      selectedOrgId = "";
+      root.hidden = true;
+      root.textContent = "";
+      if (list) list.hidden = false;
+      loadOrgs();
+    }));
+    head.appendChild(el("h3", "", org.name));
+    root.appendChild(head);
+    root.appendChild(el("p", "hint", org.kind + " · " + org.slug + " · " + org.status + (org.country ? " · " + org.country : "") + " · sign-up " + org.signupPolicy));
+    if (can.orgsManage !== false) {
+      var statusRow = el("div", "sheet-actions");
+      statusRow.appendChild(btn(org.status === "suspended" ? "Activate" : "Suspend", org.status === "suspended" ? "btn btn-primary btn-small" : "btn btn-outline btn-small", org.status === "suspended" ? "Activate organisation" : "Suspend organisation", function (b) {
+        var path = "/api/admin/orgs/" + encodeURIComponent(org.id) + (org.status === "suspended" ? "/activate" : "/suspend");
+        post(path, {}).then(function (r) {
+          b.disabled = false;
+          if (!r.res.ok) return fail(r);
+          say(org.status === "suspended" ? "Organisation active." : "Organisation suspended. Their tools drop on the next sign-in.");
+          openOrg(org.id);
+        });
+      }));
+      root.appendChild(statusRow);
+    }
+    root.appendChild(el("h3", "", "People"));
+    var people = el("div", "card-list");
+    (org.members || []).forEach(function (m) {
+      var card = compactRow("article", m.email || m.userId, m.role);
+      if (can.orgsMembers !== false) {
+        var actions = el("div", "item-actions");
+        ["owner", "admin", "member"].forEach(function (role) {
+          if (role === m.role) return;
+          actions.appendChild(btn(role, "btn btn-outline btn-small", "Make " + role, function (b) {
+            post("/api/admin/orgs/" + encodeURIComponent(org.id) + "/members/" + encodeURIComponent(m.userId), { role: role }).then(function (r) {
+              b.disabled = false;
+              if (!r.res.ok) return fail(r);
+              say("Role updated.");
+              openOrg(org.id);
+            });
+          }));
+        });
+        actions.appendChild(btn("Remove", "btn btn-outline btn-small", "Remove from organisation", function (b) {
+          post("/api/admin/orgs/" + encodeURIComponent(org.id) + "/members/" + encodeURIComponent(m.userId), { remove: true }).then(function (r) {
+            b.disabled = false;
+            if (!r.res.ok) return fail(r);
+            say("Removed from this organisation. Their login stays if they belong somewhere else.");
+            openOrg(org.id);
+          });
+        }));
+        card.appendChild(actions);
+      }
+      people.appendChild(card);
+    });
+    if (!(org.members || []).length) people.appendChild(el("p", "muted", "No members yet."));
+    root.appendChild(people);
+    root.appendChild(el("h3", "", "Pending invites"));
+    var invites = el("div", "card-list");
+    (org.invites || []).forEach(function (invite) {
+      var card = compactRow("article", invite.email, invite.role + (invite.expiresAt ? " · expires " + day(invite.expiresAt) : ""));
+      invites.appendChild(card);
+    });
+    if (!(org.invites || []).length) invites.appendChild(el("p", "muted", org.pendingInvites ? "Pending invites exist." : "No pending invites."));
+    root.appendChild(invites);
+    if (can.orgsMembers !== false) {
+      var inviteForm = el("form", "grid-form");
+      inviteForm.appendChild(el("h3", "", "Invite someone"));
+      var emailIn = el("input", "");
+      emailIn.type = "email";
+      emailIn.placeholder = "Email";
+      emailIn.required = true;
+      var nameIn = el("input", "");
+      nameIn.type = "text";
+      nameIn.placeholder = "Name (optional)";
+      var roleIn = el("select", "");
+      ["member", "admin", "owner"].forEach(function (role) {
+        var opt = el("option", "", role);
+        opt.value = role;
+        roleIn.appendChild(opt);
+      });
+      inviteForm.appendChild(emailIn);
+      inviteForm.appendChild(nameIn);
+      inviteForm.appendChild(roleIn);
+      var sendBtn = el("button", "btn btn-secondary", "Send invite");
+      sendBtn.type = "submit";
+      inviteForm.appendChild(sendBtn);
+      inviteForm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        post("/api/admin/orgs/" + encodeURIComponent(org.id) + "/invites", { email: emailIn.value, name: nameIn.value, role: roleIn.value }).then(function (r) {
+          if (!r.res.ok) return fail(r);
+          say(r.data.emailed === false ? "Invite saved. Email isn't configured, so share the link from Invites." : "Invite sent.");
+          openOrg(org.id);
+        });
+      });
+      root.appendChild(inviteForm);
+    }
+    root.appendChild(el("h3", "", "Tools"));
+    var tools = el("div", "card-list");
+    (org.entitlements || []).forEach(function (tool) {
+      var card = compactRow("article", orgToolName(tool.toolId), tool.status + (tool.seats == null ? "" : " · " + tool.seats + " seats") + (tool.endsAt ? " · until " + day(tool.endsAt) : ""));
+      if (can.orgsEntitlements !== false) {
+        var actions = el("div", "item-actions");
+        var next = tool.status === "paused" ? "active" : "paused";
+        actions.appendChild(btn(next === "paused" ? "Pause" : "Resume", "btn btn-outline btn-small", next + " " + tool.toolId, function (b) {
+          post("/api/admin/orgs/" + encodeURIComponent(org.id) + "/entitlements", { toolId: tool.toolId, status: next, seats: tool.seats, endsAt: tool.endsAt }).then(function (r) {
+            b.disabled = false;
+            if (!r.res.ok) return fail(r);
+            say(next === "paused" ? "Tool paused." : "Tool resumed.");
+            openOrg(org.id);
+          });
+        }));
+        card.appendChild(actions);
+      }
+      tools.appendChild(card);
+    });
+    if (!(org.entitlements || []).length) tools.appendChild(el("p", "muted", "No tools turned on."));
+    root.appendChild(tools);
+    root.appendChild(el("h3", "", "Domains"));
+    var domains = el("ul", "list");
+    (org.domains || []).forEach(function (domain) {
+      var li = el("li", "", domain.domain);
+      if (can.orgsManage !== false) {
+        li.appendChild(btn("Remove", "btn btn-outline btn-small", "Remove " + domain.domain, function (b) {
+          post("/api/admin/orgs/" + encodeURIComponent(org.id) + "/domains/" + encodeURIComponent(domain.domain) + "/remove", {}).then(function (r) {
+            b.disabled = false;
+            if (!r.res.ok) return fail(r);
+            say("Domain removed.");
+            openOrg(org.id);
+          });
+        }));
+      }
+      domains.appendChild(li);
+    });
+    if (!(org.domains || []).length) domains.appendChild(el("li", "muted", "No domains."));
+    root.appendChild(domains);
+    if (can.orgsManage !== false) {
+      var domainForm = el("form", "grid-form");
+      var domainIn = el("input", "");
+      domainIn.type = "text";
+      domainIn.placeholder = "school.org.uk";
+      domainIn.required = true;
+      var addDomain = el("button", "btn btn-secondary", "Add domain");
+      addDomain.type = "submit";
+      domainForm.appendChild(domainIn);
+      domainForm.appendChild(addDomain);
+      domainForm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        post("/api/admin/orgs/" + encodeURIComponent(org.id) + "/domains", { domain: domainIn.value }).then(function (r) {
+          if (!r.res.ok) return fail(r);
+          say("Domain attached. It no longer creates a staff account.");
+          openOrg(org.id);
+        });
+      });
+      root.appendChild(domainForm);
+    }
+    root.appendChild(el("h3", "", "Child organisations"));
+    var children = el("div", "card-list");
+    (org.children || []).forEach(function (child) {
+      var card = compactRow("button", child.name, child.kind + " · " + child.status);
+      card.addEventListener("click", function () { openOrg(child.id); });
+      children.appendChild(card);
+    });
+    if (!(org.children || []).length) children.appendChild(el("p", "muted", "None. A parent only groups organisations; it does not share tools."));
+    root.appendChild(children);
+    if (can.orgsSupport !== false && org.kind !== "internal") {
+      root.appendChild(el("h3", "", "Support"));
+      var support = el("div", "sheet-actions");
+      support.appendChild(btn("Open support session", "btn btn-secondary btn-small", "Open a support session", function (b) {
+        post("/api/admin/orgs/" + encodeURIComponent(org.id) + "/support", { reason: "Accounts admin" }).then(function (r) {
+          b.disabled = false;
+          if (!r.res.ok) return fail(r);
+          say("Support session open for 8 hours. Your staff permissions stay; this organisation is added beside them.");
+        });
+      }));
+      support.appendChild(btn("Close support session", "btn btn-outline btn-small", "Close support session", function (b) {
+        post("/api/admin/orgs/support/close", {}).then(function (r) {
+          b.disabled = false;
+          if (!r.res.ok) return fail(r);
+          say("Support session closed.");
+        });
+      }));
+      root.appendChild(support);
+    }
+    root.appendChild(el("h3", "", "Recent changes"));
+    var audit = el("div", "card-list");
+    (d.audit || []).slice(0, 12).forEach(function (entry) {
+      audit.appendChild(logRow(entry.action, entry.actorEmail || "", null, entry.createdAt));
+    });
+    if (!(d.audit || []).length) audit.appendChild(el("p", "muted", "Nothing recorded for this organisation yet."));
+    root.appendChild(audit);
+  }
+  var orgNew = $("org-new");
+  if (orgNew) orgNew.addEventListener("click", function () {
+    var form = $("org-create");
+    var detail = $("org-detail");
+    selectedOrgId = "";
+    if (detail) { detail.hidden = true; detail.textContent = ""; }
+    if ($("org-list")) $("org-list").hidden = true;
+    if (form) form.hidden = false;
+  });
+  var orgCancel = $("org-create-cancel");
+  if (orgCancel) orgCancel.addEventListener("click", function () {
+    var form = $("org-create");
+    if (form) form.hidden = true;
+    if ($("org-list")) $("org-list").hidden = false;
+    loadOrgs();
+  });
+  var orgCreate = $("org-create");
+  if (orgCreate) orgCreate.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var f = ev.target;
+    var tools = [];
+    f.querySelectorAll("input[name='orgTool']:checked").forEach(function (box) { tools.push(box.value); });
+    var seats = f.orgSeats.value.trim();
+    var ends = f.orgEnds.value;
+    var entitlements = tools.map(function (toolId) {
+      return { toolId: toolId, status: f.orgToolStatus.value, seats: seats === "" ? null : Number(seats), endsAt: ends ? ends : null };
+    });
+    var body = {
+      name: f.orgName.value,
+      kind: f.orgKind.value,
+      parentId: f.orgParent.value || null,
+      country: f.orgCountry.value,
+      signupPolicy: f.orgPolicy.value,
+      domains: f.orgDomains.value,
+      entitlements: entitlements,
+      firstUser: f.orgFirstEmail.value.trim() ? { email: f.orgFirstEmail.value, name: f.orgFirstName.value, role: f.orgFirstRole.value } : null
+    };
+    post("/api/admin/orgs", body).then(function (r) {
+      if (!r.res.ok) return fail(r);
+      f.reset();
+      f.hidden = true;
+      say("Organisation created.");
+      var id = r.data.organisation && r.data.organisation.id;
+      if (id) openOrg(id);
+      else { selectedOrgId = ""; loadOrgs(); }
+    });
+  });
 
   get("/api/admin/me").then(function (d) {
     accessLevelCache = d.accessLevels || [];

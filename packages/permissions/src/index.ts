@@ -163,6 +163,42 @@ export const PERMISSIONS: PermissionDef[] = [
   {
     group: "accounts",
     groupLabel: "Accounts",
+    key: "accounts.orgs.view",
+    label: "View organisations",
+    description: "See schools, businesses and other organisations in the accounts admin.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.orgs.manage",
+    label: "Manage organisations",
+    description: "Create organisations, edit their profile, and suspend or reactivate them.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.orgs.members",
+    label: "Manage organisation members",
+    description: "Invite people into an organisation and change or remove their organisation role.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.orgs.entitlements",
+    label: "Manage organisation tools",
+    description: "Turn tools on or off for an organisation, including seats and dates.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.orgs.support",
+    label: "Open an organisation support session",
+    description:
+      "View an organisation's tools as a LifeSmart employee without becoming a member.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
     key: "api_keys.manage",
     label: "Manage API keys",
     description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app.",
@@ -392,6 +428,10 @@ export const ADMIN_ONLY_PERMISSIONS = [
   "accounts.roles.manage",
   "accounts.onboarding.manage",
   "api_keys.manage",
+  "accounts.orgs.manage",
+  "accounts.orgs.members",
+  "accounts.orgs.entitlements",
+  "accounts.orgs.support",
 ] as const;
 
 /** Own (non-inherited) grants per level. Higher levels also inherit everything below. */
@@ -766,6 +806,136 @@ export function permissionsFromClaims(
   const raw = claims?.[PERMISSIONS_CLAIM];
   if (!Array.isArray(raw)) return null;
   return raw.filter((k): k is string => typeof k === "string");
+}
+
+/**
+ * Tools an organisation can be granted. These keys are not part of PERMISSIONS,
+ * so Owner and Admin `*` do not become "every school". A tenant key is only
+ * meaningful together with an org_id.
+ */
+export const TENANT_TOOL_IDS = ["live", "financial-quiz", "networth", "home"] as const;
+export type TenantToolId = (typeof TENANT_TOOL_IDS)[number];
+
+export type TenantToolDef = {
+  id: TenantToolId;
+  name: string;
+  /** Id in the accounts app directory (DIRECTORY_APPS). */
+  directoryAppId: string;
+  /** Keys for an organisation member while this tool is entitled. */
+  member: string[];
+  /** Keys for an organisation admin or owner while this tool is entitled. */
+  admin: string[];
+};
+
+export const TENANT_TOOLS: readonly TenantToolDef[] = [
+  {
+    id: "live",
+    name: "LifeSmart.live",
+    directoryAppId: "buzzer",
+    member: ["live.sessions.host"],
+    admin: ["live.sessions.host", "live.teachers.manage", "live.results.view"],
+  },
+  {
+    id: "financial-quiz",
+    name: "Financial Quiz",
+    directoryAppId: "financial-quiz",
+    member: ["financial-quiz.content.use"],
+    admin: [
+      "financial-quiz.content.use",
+      "financial-quiz.people.manage",
+      "financial-quiz.content.manage",
+    ],
+  },
+  {
+    id: "networth",
+    name: "Net Worth Tool",
+    directoryAppId: "networth",
+    member: ["networth.workshop.use"],
+    admin: ["networth.workshop.use", "networth.cohort.manage"],
+  },
+  {
+    id: "home",
+    name: "LifeSmart Home",
+    directoryAppId: "home",
+    member: ["home.launcher.open"],
+    admin: ["home.launcher.open"],
+  },
+] as const;
+
+/** People management inside one organisation. Not a staff permission. */
+export const ORG_DIRECTORY_PERMISSIONS = [
+  "org.members.invite",
+  "org.members.remove",
+  "org.members.roles",
+] as const;
+
+export const TENANT_PERMISSION_KEYS: string[] = [
+  ...new Set(TENANT_TOOLS.flatMap((t) => [...t.member, ...t.admin])),
+  ...ORG_DIRECTORY_PERMISSIONS,
+];
+
+export type OrgMemberRole = "owner" | "admin" | "member";
+export type EntitlementStatus = "active" | "trial" | "paused";
+
+export type TenantEntitlement = {
+  toolId: string;
+  status: EntitlementStatus | string;
+  startsAt?: Date | string | null;
+  endsAt?: Date | string | null;
+};
+
+export function isTenantToolId(value: string): value is TenantToolId {
+  return (TENANT_TOOL_IDS as readonly string[]).includes(value);
+}
+
+export function isTenantPermissionKey(value: string): boolean {
+  return TENANT_PERMISSION_KEYS.includes(value);
+}
+
+export function tenantTool(id: string): TenantToolDef | null {
+  return TENANT_TOOLS.find((t) => t.id === id) ?? null;
+}
+
+/** True when the entitlement should grant access at `now`. */
+export function isEntitlementActive(entitlement: TenantEntitlement, now = new Date()): boolean {
+  if (entitlement.status !== "active" && entitlement.status !== "trial") return false;
+  const start = entitlement.startsAt ? new Date(entitlement.startsAt) : null;
+  const end = entitlement.endsAt ? new Date(entitlement.endsAt) : null;
+  if (start && !Number.isNaN(start.getTime()) && start.getTime() > now.getTime()) return false;
+  if (end && !Number.isNaN(end.getTime()) && end.getTime() <= now.getTime()) return false;
+  return true;
+}
+
+/**
+ * Tenant permissions for one organisation membership.
+ * A suspended organisation, a missing role, or a tool that is paused or out of
+ * date yields no keys. Staff catalogue keys are never returned.
+ */
+export function evaluateTenantAccess(input: {
+  orgStatus: "active" | "suspended" | string;
+  orgRole: OrgMemberRole | null;
+  entitlements: readonly TenantEntitlement[];
+  now?: Date;
+}): { entitlements: string[]; permissions: string[] } {
+  if (input.orgStatus !== "active" || !input.orgRole) return { entitlements: [], permissions: [] };
+  const now = input.now ?? new Date();
+  const toolIds: string[] = [];
+  const keys = new Set<string>();
+  for (const entitlement of input.entitlements) {
+    if (!isTenantToolId(entitlement.toolId) || !isEntitlementActive(entitlement, now)) continue;
+    const tool = tenantTool(entitlement.toolId);
+    if (!tool) continue;
+    toolIds.push(tool.id);
+    const bundle = input.orgRole === "member" ? tool.member : tool.admin;
+    for (const key of bundle) keys.add(key);
+  }
+  if (input.orgRole === "owner" || input.orgRole === "admin") {
+    for (const key of ORG_DIRECTORY_PERMISSIONS) keys.add(key);
+  }
+  return {
+    entitlements: toolIds,
+    permissions: TENANT_PERMISSION_KEYS.filter((key) => keys.has(key)),
+  };
 }
 
 export const LAST_ADMIN_MESSAGE = "The last admin can't be removed.";

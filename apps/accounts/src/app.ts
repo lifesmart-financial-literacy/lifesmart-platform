@@ -28,7 +28,8 @@ import { isTrustedOrigin, safeRedirect } from "./origins";
 import type { AccessStore } from "./access";
 import { inviteForToken, neonAccessStore, signupMode } from "./access";
 import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
-import { canOpenAccountsAdmin, hasKey } from "./rbac";
+import { canOpenAccountsAdmin, hasKey, identityClaims } from "./rbac";
+import { isOrgRuleError } from "./orgs";
 import {
   loadPublicProfile,
   markOnboardingProfileDone,
@@ -106,6 +107,10 @@ export interface SessionResponse {
   /** Effective SSO permissions; present when authenticated. */
   permissions?: string[];
   roles?: { id: string; name: string }[];
+  principal?: "employee" | "external";
+  org?: Record<string, unknown> | null;
+  entitlements?: string[];
+  organisations?: { id: string; name: string; slug: string; role: string }[];
 }
 
 export function createApp(overrides: Partial<Deps> = {}) {
@@ -226,6 +231,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       expiresAt: new Date(session.session.expiresAt).toISOString(),
       permissions: effective.permissionsClaim ?? effective.permissions,
       roles: effective.roles,
+      ...identityClaims(effective),
     });
   });
 
@@ -279,6 +285,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const claims = {
       lifesmart_user_id: user.id,
       permissions: effective.permissionsClaim ?? effective.permissions,
+      ...identityClaims(effective),
     };
     try {
       await setCustomUserClaims(sa, uid, claims, deps.fetch);
@@ -486,7 +493,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       email: user.email,
       legacyAdmin: user.role === "admin",
     });
-    const { appsForPermissions } = await import("./onboarding");
+    const { appsForIdentity } = await import("./onboarding");
     const progress = settings.checklist ? await access.getOnboardingProgress(user.id) : null;
     return c.json({
       checklist: settings.checklist,
@@ -501,12 +508,14 @@ export function createApp(overrides: Partial<Deps> = {}) {
           }
         : null,
       apps: settings.appsDirectory
-        ? appsForPermissions(effective.permissions).map((a) => ({
-            id: a.id,
-            name: a.name,
-            url: a.url,
-            blurb: a.blurb,
-          }))
+        ? appsForIdentity(effective.permissions, effective.principal, effective.entitlements).map(
+            (a) => ({
+              id: a.id,
+              name: a.name,
+              url: a.url,
+              blurb: a.blurb,
+            }),
+          )
         : [],
       accessLevel: effective.roles.map((r) => r.name),
     });
@@ -543,6 +552,28 @@ export function createApp(overrides: Partial<Deps> = {}) {
         dismissed: Boolean(progress.dismissedAt),
       },
     });
+  });
+
+  app.post("/api/me/active-org", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const session = await deps.auth(c.env).api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
+    if (!session) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const body = await readJson<{ organisationId?: unknown }>(c);
+    const organisationId = typeof body.organisationId === "string" ? body.organisationId.trim() : "";
+    if (!organisationId) return c.json({ error: "INVALID_ORG", message: "Choose an organisation." }, 400);
+    try {
+      await deps.access(c.env).orgs.setActive(session.user.id, organisationId, session.session.id);
+    } catch (error) {
+      if (isOrgRuleError(error)) {
+        return c.json({ error: error.code, message: error.message }, 400);
+      }
+      throw error;
+    }
+    return c.json({ ok: true });
   });
 
   // Pages. `redirect` is validated against the same origin policy as CORS.
@@ -668,7 +699,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
       image: user.image ?? null,
       jobTitle: staff.jobTitle ?? undefined,
       employeeType: staff.employeeType ?? undefined,
-      organisation: staff.organisation,
+      organisation: effective.organisationName ?? staff.organisation,
+      organisations: effective.memberships.length > 1 ? effective.memberships : undefined,
+      activeOrganisationId: effective.org?.id,
       timezone: staff.timezone,
       themePreference: staff.themePreference,
       notifyEmailProduct: staff.notifyEmailProduct,
@@ -718,7 +751,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       isAdmin: canOpenAccountsAdmin(actorEffective.permissions, isAdmin(actor)),
       jobTitle: staff.jobTitle ?? undefined,
       employeeType: staff.employeeType ?? undefined,
-      organisation: staff.organisation,
+      organisation: effective.organisationName ?? staff.organisation,
       timezone: staff.timezone,
       themePreference: staff.themePreference,
       notifyEmailProduct: staff.notifyEmailProduct,

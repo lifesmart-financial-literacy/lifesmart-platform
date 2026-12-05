@@ -35,6 +35,31 @@ describe("profileFromClaims", () => {
     expect(profile?.job_title).toBe("Engineer");
   });
 
+  it("copies organisation identity when the claim includes it", () => {
+    const profile = profileFromClaims({
+      lifesmart_profile: {
+        display_name: "Ms Teacher",
+        picture: "",
+        job_title: null,
+        employee_type: null,
+        organisation: "North School",
+        timezone: null,
+        theme: "system",
+        principal: "external",
+        org_id: "org_north",
+        org_role: "member",
+        entitlements: ["live"],
+      },
+    });
+    expect(profile).toMatchObject({
+      principal: "external",
+      org_id: "org_north",
+      org_role: "member",
+      entitlements: ["live"],
+      organisation: "North School",
+    });
+  });
+
   it("falls back to standard claims", () => {
     const profile = profileFromClaims({
       name: "Ms Teacher",

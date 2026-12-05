@@ -43,6 +43,23 @@ describe("getSession", () => {
       expect.objectContaining({ credentials: "include" }),
     );
   });
+  it("includes organisation fields only when the session has them", async () => {
+    const fetch = mockFetch(200, {
+      authenticated: true,
+      user,
+      expiresAt: "2026-12-28T00:00:00.000Z",
+      principal: "external",
+      org: { id: "org_north", slug: "north", name: "North", role: "member", support: false },
+      entitlements: ["live"],
+      organisations: [{ id: "org_north", name: "North", slug: "north", role: "member" }],
+    });
+    const client = createAccountsClient({ accountsUrl: "staging", fetch });
+    await expect(client.getSession()).resolves.toMatchObject({
+      principal: "external",
+      entitlements: ["live"],
+      org: { id: "org_north", support: false },
+    });
+  });
   it("returns null when signed out", async () => {
     const client = createAccountsClient({
       fetch: mockFetch(401, { authenticated: false, user: null }),

@@ -22,10 +22,28 @@ export interface AccountUser {
   emailVerified: boolean;
 }
 
+export interface AccountOrganisation {
+  id: string;
+  slug: string;
+  name: string;
+  kind?: string;
+  role: string | null;
+  support?: boolean;
+  entitlements?: string[];
+}
+
 export interface AccountSession {
   user: AccountUser;
   /** ISO timestamp. */
   expiresAt: string;
+  /** `employee` keeps the staff ladder. `external` is limited to one organisation's tools. */
+  principal?: "employee" | "external";
+  /** Present for an external membership, or for a staff support session. */
+  org?: AccountOrganisation | null;
+  /** Tool ids the active organisation (or support session) currently grants. */
+  entitlements?: string[];
+  /** Set when an external person belongs to more than one organisation. */
+  organisations?: { id: string; name: string; slug: string; role: string }[];
 }
 
 export interface FirebaseBridgeToken {
@@ -98,9 +116,20 @@ export function createAccountsClient(options: AccountsClientOptions = {}): Accou
         authenticated?: boolean;
         user?: AccountUser | null;
         expiresAt?: string | null;
+        principal?: "employee" | "external";
+        org?: AccountOrganisation | null;
+        entitlements?: string[];
+        organisations?: AccountSession["organisations"];
       };
       if (!body.authenticated || !body.user || !body.expiresAt) return null;
-      return { user: body.user, expiresAt: body.expiresAt };
+      return {
+        user: body.user,
+        expiresAt: body.expiresAt,
+        ...(body.principal ? { principal: body.principal } : {}),
+        ...(body.org ? { org: body.org } : {}),
+        ...(body.entitlements ? { entitlements: body.entitlements } : {}),
+        ...(body.organisations ? { organisations: body.organisations } : {}),
+      };
     },
 
     signInUrl: (returnTo) => pageUrl("/sign-in", returnTo),
