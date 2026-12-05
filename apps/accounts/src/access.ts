@@ -203,19 +203,10 @@ export interface AccessStore {
   getInviteRoleIds(inviteId: string): Promise<string[]>;
   getInvitesRoleIds(inviteIds: string[]): Promise<Map<string, string[]>>;
   setInviteRoleIds(inviteId: string, roleIds: string[]): Promise<void>;
-  listOverrides(
-    userId: string,
-  ): Promise<
-    (PermissionOverride & { id: string })[]
-  >;
+  listOverrides(userId: string): Promise<(PermissionOverride & { id: string })[]>;
   listOverridesForUsers(
     userIds: string[],
-  ): Promise<
-    Map<
-      string,
-      (PermissionOverride & { id: string })[]
-    >
-  >;
+  ): Promise<Map<string, (PermissionOverride & { id: string })[]>>;
   setOverride(
     userId: string,
     input: { permission: string; effect: "grant" | "deny"; reason: string | null },

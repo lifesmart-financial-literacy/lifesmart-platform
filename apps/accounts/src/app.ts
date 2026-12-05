@@ -750,7 +750,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
       );
     }
     const staff = await deps.access(c.env).getStaffProfile(user.id);
-    return render(c, "admin", { ...common(c, ""), google: false, themePreference: staff.themePreference });
+    return render(c, "admin", {
+      ...common(c, ""),
+      google: false,
+      themePreference: staff.themePreference,
+    });
   });
   const script = (body: string) => (c: Context<AppEnv>) => {
     c.header("content-type", "text/javascript; charset=utf-8");
