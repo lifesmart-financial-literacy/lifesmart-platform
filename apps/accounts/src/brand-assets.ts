@@ -44,8 +44,8 @@ export function webManifest(origin: string): string {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#faf7f3",
-    theme_color: "#faf7f3",
+    background_color: "#e7f1ea",
+    theme_color: "#e7f1ea",
     lang: "en-GB",
     icons: [
       { src: base + "/brand/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

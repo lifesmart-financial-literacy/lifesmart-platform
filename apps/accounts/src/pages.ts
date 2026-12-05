@@ -136,6 +136,10 @@ const ICONS = {
   plus: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
   close: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
   profile: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-3.4 3.2-6 6.5-6s5.9 2.6 6.5 6"/></svg>`,
+  mail: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v10H4z"/><path d="m4 8 8 5 8-5"/></svg>`,
+  globe: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.2 2.4 3.3 5.1 3.3 8S14.2 17.6 12 20c-2.2-2.4-3.3-5.1-3.3-8S9.8 6.4 12 4z"/></svg>`,
+  list: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 7h11M9 12h11M9 17h11"/><path d="M5 7h.01M5 12h.01M5 17h.01"/></svg>`,
+  spark: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 13.6 9 19 10.5 13.6 12 12 17.5 10.4 12 5 10.5 10.4 9z"/></svg>`,
 };
 
 const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
@@ -155,8 +159,8 @@ function siteHead(kind: Kind, opts: PageOptions, title: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="${esc(description)}">
 <meta name="robots" content="${robots}">
-<meta name="theme-color" content="#faf7f3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#06081a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e7f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1612" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="LifeSmart Accounts">
@@ -296,7 +300,7 @@ function body(kind: Kind, opts: PageOptions): string {
   const redirectQs = opts.redirect ? `?redirect=${encodeURIComponent(opts.redirect)}` : "";
   switch (kind) {
     case "sign-in":
-      return `${opts.appName ? continueTo(opts) : `<p class="lead">One account for every LifeSmart tool.</p>`}
+      return `${opts.appName ? continueTo(opts) : `<p class="lead lead-generic">One account for every LifeSmart tool.</p>`}
       ${opts.notice ? `<p class="notice" role="status">${esc(opts.notice)}</p>` : ""}
       ${opts.google ? `${googleButton("Continue with Google")}${divider}` : ""}
       <form id="auth-form" method="post" data-mode="sign-in" novalidate>
@@ -419,7 +423,7 @@ function profileBody(opts: PageOptions): string {
       <p class="form-status" role="status"></p>
     </form>`;
   return `${adminNote}
-  <section aria-labelledby="h-profile-edit" class="card-section">
+  <section aria-labelledby="h-profile-edit" class="card-section profile-stage">
     <div class="profile-hero motion-safe-enter">
       <h2 id="h-profile-edit">How you appear</h2>
       <div class="profile-avatar-row">
@@ -489,6 +493,7 @@ function profileBody(opts: PageOptions): string {
   </section>
   <p class="switch"><a href="/">Back to account</a>${opts.isAdmin ? ` · <a href="/admin">Admin</a>` : ""}</p>
   <nav class="dock" aria-label="Account">
+    <a class="rail-brand wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
     <a href="/">${ICONS.home}<span>Account</span></a>
     <a href="/profile" class="is-active">${ICONS.profile}<span>Profile</span></a>
     ${opts.isAdmin ? `<a href="/admin">${ICONS.roles}<span>Admin</span></a>` : ""}
@@ -499,6 +504,11 @@ function profileBody(opts: PageOptions): string {
 function accountBody(opts: PageOptions): string {
   const staff = staffFromOpts(opts);
   const summary = staffSummary(staff);
+  const picture = pictureForUser({
+    image: opts.image,
+    name: opts.name,
+    email: opts.email,
+  });
   const verify = opts.emailVerified
     ? `<span class="badge ok">Confirmed</span>`
     : `<span class="badge warn">Not confirmed</span>`;
@@ -513,20 +523,18 @@ function accountBody(opts: PageOptions): string {
     <ul id="checklist-items" class="checklist"></ul>
     <div id="checklist-resources" class="resource-links" hidden></div>
   </section>
-  <section id="apps-directory" class="card-section onboarding-card" hidden aria-labelledby="h-apps-dir">
-    <h2 id="h-apps-dir">Apps you can access</h2>
-    <p class="hint" id="apps-dir-level"></p>
-    <ul id="apps-dir-list" class="app-dir-list"></ul>
-  </section>
-  <section aria-labelledby="h-profile" class="card-section">
-    <h2 id="h-profile">Profile</h2>
-    <p><strong>${esc(opts.name ?? "")}</strong></p>
+  <div class="account-layout">
+  <div class="account-side">
+  <section aria-labelledby="h-profile" class="card-section identity">
+    <img class="profile-avatar identity-photo" src="${esc(picture)}" width="88" height="88" alt="">
+    <h2 id="h-profile" class="identity-name">${esc(opts.name ?? "Your account")}</h2>
+    <p class="identity-email"><strong id="account-email-side">${esc(opts.email ?? "")}</strong> ${verify}</p>
     ${
       summary
         ? `<p class="hint" id="staff-profile">${esc(summary)}</p>`
         : `<p class="hint" id="staff-profile">Add your job title, photo, and how you appear across LifeSmart.</p>`
     }
-    <p><a class="btn btn-secondary" href="/profile">Edit profile</a></p>
+    <p class="identity-actions"><a class="btn btn-secondary" href="/profile">Edit profile</a></p>
     ${opts.roleNames?.length ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>` : ""}
     ${
       opts.permissions?.length
@@ -534,7 +542,27 @@ function accountBody(opts: PageOptions): string {
         : ""
     }
   </section>
-  <section aria-labelledby="h-email" class="card-section">
+  </div>
+  <div class="account-work">
+  <section id="apps-directory" class="card-section onboarding-card plate" hidden aria-labelledby="h-apps-dir">
+    <h2 id="h-apps-dir">Apps you can access</h2>
+    <p class="hint" id="apps-dir-level"></p>
+    <ul id="apps-dir-list" class="app-dir-list"></ul>
+  </section>
+  <section aria-labelledby="h-apps" class="card-section plate">
+    <h2 id="h-apps">LifeSmart apps you use</h2>
+    <ul id="apps" class="list"><li class="muted">Loading…</li></ul>
+  </section>
+  <section aria-labelledby="h-sessions" class="card-section plate">
+    <h2 id="h-sessions">Where you're signed in</h2>
+    <ul id="sessions" class="list"><li class="muted">Loading…</li></ul>
+    <button id="sign-out-everywhere" type="button" class="btn btn-outline">Sign out everywhere</button>
+    <p class="form-status" role="status"></p>
+  </section>
+  </div>
+  </div>
+  <div class="account-security">
+  <section aria-labelledby="h-email" class="card-section plate">
     <h2 id="h-email">Email</h2>
     <p><strong id="account-email" data-email="${esc(opts.email ?? "")}">${esc(opts.email ?? "")}</strong> ${verify}</p>
     ${!opts.emailVerified && opts.mail ? `<p id="verify"><button id="resend-verification" type="button" class="btn btn-outline btn-small">Send confirmation email</button></p><p id="verify-sent" class="notice" role="status" hidden>Check your inbox for the confirmation link.</p>` : ""}
@@ -549,7 +577,7 @@ function accountBody(opts: PageOptions): string {
         : ""
     }
   </section>
-  <section aria-labelledby="h-password" class="card-section">
+  <section aria-labelledby="h-password" class="card-section plate">
     <h2 id="h-password">Password</h2>
     <div id="password-change" hidden>
       <details><summary>Change password</summary>
@@ -567,23 +595,14 @@ function accountBody(opts: PageOptions): string {
   </section>
   ${
     opts.google
-      ? `<section aria-labelledby="h-connected" class="card-section">
+      ? `<section aria-labelledby="h-connected" class="card-section plate">
     <h2 id="h-connected">Connected accounts</h2>
     <div class="row"><span>Google</span><span id="google-status" class="muted">Checking…</span><button id="google-link" type="button" class="btn btn-outline btn-small" hidden>Connect</button><button id="google-unlink" type="button" class="btn btn-outline btn-small" hidden>Disconnect</button></div>
     <p class="form-status" id="google-msg" role="status"></p>
   </section>`
       : ""
   }
-  <section aria-labelledby="h-apps" class="card-section">
-    <h2 id="h-apps">LifeSmart apps you use</h2>
-    <ul id="apps" class="list"><li class="muted">Loading…</li></ul>
-  </section>
-  <section aria-labelledby="h-sessions" class="card-section">
-    <h2 id="h-sessions">Where you're signed in</h2>
-    <ul id="sessions" class="list"><li class="muted">Loading…</li></ul>
-    <button id="sign-out-everywhere" type="button" class="btn btn-outline">Sign out everywhere</button>
-    <p class="form-status" role="status"></p>
-  </section>
+  </div>
   <section aria-labelledby="h-delete" class="card-section danger">
     <h2 id="h-delete">Delete account</h2>
     <details><summary>Delete my LifeSmart account</summary>
@@ -597,6 +616,7 @@ function accountBody(opts: PageOptions): string {
   </section>
   <p class="switch">${opts.isAdmin ? `<a href="/admin">Admin</a> · ` : ""}<a href="https://home.lifesmartfinance.com">LifeSmart Home</a> · <a href="/sign-out">Sign out</a></p>
   <nav class="dock" aria-label="Account">
+    <a class="rail-brand wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
     <a href="/" class="is-active">${ICONS.home}<span>Account</span></a>
     <a href="/profile">${ICONS.profile}<span>Profile</span></a>
     ${opts.isAdmin ? `<a href="/admin">${ICONS.roles}<span>Admin</span></a>` : ""}
@@ -768,10 +788,18 @@ function adminBody(): string {
   </section>
   <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>
   <nav class="dock" aria-label="Admin">
-    <a href="#home">${ICONS.home}<span>Home</span></a>
+    <a class="rail-brand wordmark" href="/admin"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
+    <a href="#home" class="is-active">${ICONS.home}<span>Home</span></a>
     <a href="#users" data-can="usersView">${ICONS.users}<span>Users</span></a>
     <a href="#invites" data-can="invitesView">${ICONS.invites}<span>Invites</span></a>
     <a href="#roles" data-can="rolesManage">${ICONS.roles}<span>Roles</span></a>
+    <a href="#onboarding" class="rail-only" data-can="onboardingManage">${ICONS.spark}<span>Onboarding</span></a>
+    <a href="#keys" class="rail-only" data-can="apiKeysManage">${ICONS.keys}<span>API keys</span></a>
+    <a href="#overrides" class="rail-only" data-can="usersRoles">${ICONS.roles}<span>Overrides</span></a>
+    <a href="#domains" class="rail-only" data-can="domains">${ICONS.globe}<span>Domains</span></a>
+    <a href="#emails" class="rail-only" data-can="emailsView">${ICONS.mail}<span>Email log</span></a>
+    <a href="#audit" class="rail-only" data-can="audit">${ICONS.list}<span>Audit log</span></a>
+    <a href="/" class="rail-only">${ICONS.profile}<span>My account</span></a>
     <button type="button" id="dock-more">${ICONS.more}<span>More</span></button>
   </nav>
   <div id="sheet-backdrop" class="backdrop" hidden></div>
@@ -890,6 +918,21 @@ ${siteHead(kind, opts, title)}
 </head>
 <body class="${shell}">
 <a class="skip" href="#content">Skip to content</a>
+${
+  shell === "auth"
+    ? `<aside class="auth-panel">
+  <a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="28" height="28" alt="">LifeSmart<span>Accounts</span></a>
+  <div class="auth-copy">
+    <p class="auth-panel-title">One account for every LifeSmart tool.</p>
+    <ul class="auth-points">
+      <li>Profile, photo and job</li>
+      <li>Password and Google</li>
+      <li>Apps and signed-in devices</li>
+    </ul>
+  </div>
+</aside>`
+    : ""
+}
 ${appBar}
 <main id="content" class="${width}" data-redirect="${esc(opts.redirect)}" data-page="${kind}"${userIdAttr}>
   <h1${kind === "admin" || kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${esc(title)}</h1>

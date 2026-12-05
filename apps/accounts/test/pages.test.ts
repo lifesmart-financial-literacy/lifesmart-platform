@@ -112,7 +112,7 @@ describe("pages", () => {
     };
     expect(manifest.name).toBe("LifeSmart Accounts");
     expect(manifest.display).toBe("standalone");
-    expect(manifest.theme_color).toBe("#faf7f3");
+    expect(manifest.theme_color).toBe("#e7f1ea");
     const sizes = manifest.icons.map((i) => i.sizes + ":" + i.purpose).sort();
     expect(sizes).toContain("192x192:any");
     expect(sizes).toContain("512x512:maskable");
