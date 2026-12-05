@@ -105,7 +105,7 @@ export function ExportWizard({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-black/40 p-0 sm:place-items-center sm:p-4">
+    <div className="fixed inset-0 z-50 grid place-items-end bg-black/50 p-0 sm:place-items-center sm:p-4 dark:bg-black/70">
       <div
         role="dialog"
         aria-modal="true"
@@ -213,7 +213,7 @@ export function ExportWizard({
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
-            <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap px-5 py-4 font-mono text-xs leading-relaxed">
+            <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap bg-muted/50 px-5 py-4 font-mono text-xs leading-relaxed text-foreground">
               {brief}
             </pre>
             {error && (

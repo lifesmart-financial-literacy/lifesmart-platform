@@ -54,7 +54,7 @@ export function TrendChart({ data, showCf = true }: { data: TrendPoint[]; showCf
             labelFormatter={(label) => formatDay(String(label))}
             formatter={(value, name) => [formatNumber(Number(value ?? 0)), String(name)]}
           />
-          <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+          <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8, color: "var(--foreground)" }} />
           <Area
             type="monotone"
             dataKey="visitors"
