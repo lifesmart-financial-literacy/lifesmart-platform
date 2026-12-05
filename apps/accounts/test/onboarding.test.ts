@@ -56,7 +56,7 @@ describe("welcome email rendering", () => {
     expect(mail.html).toContain("prefers-color-scheme: dark");
     expect(mail.text).toContain("Open your account:");
     expect(mail.text).toContain("Buzzer:");
-    expect(mail.html + mail.text).not.toMatch(/\u2014/);
+    expect(mail.html + mail.text).not.toContain(String.fromCharCode(0x2014));
     expect(templateFromSubject(mail.subject)).toBe("welcome");
   });
 
