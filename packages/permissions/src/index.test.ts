@@ -224,17 +224,18 @@ describe("always-owner and assignment guards", () => {
     expect(keys).not.toContain("accounts.roles.manage");
     expect(keys).not.toContain("buzzer.schools.link");
   });
-  it("gives analytics.view to Admin and Leadership but not Staff or Intern", () => {
+  it("gives suite analytics.view to Viewer and every level that inherits it", () => {
     expect(isPermissionKey("analytics.view")).toBe(true);
-    expect(SYSTEM_ROLES.admin.permissions).toContain("analytics.view");
+    expect(SYSTEM_ROLES.viewer.permissions).toContain("analytics.view");
+    expect(SYSTEM_ROLES.intern.permissions).toContain("analytics.view");
+    expect(SYSTEM_ROLES.staff.permissions).toContain("analytics.view");
     expect(SYSTEM_ROLES.leadership.permissions).toContain("analytics.view");
-    expect(SYSTEM_ROLES.staff.permissions).not.toContain("analytics.view");
-    expect(SYSTEM_ROLES.intern.permissions).not.toContain("analytics.view");
+    expect(SYSTEM_ROLES.admin.permissions).toContain("analytics.view");
     const staff = evaluateEffectivePermissions({
       roleIds: ["staff"],
       permissionsByRole: { staff: STAFF_PERMISSIONS },
     });
-    expect(staff).not.toContain("analytics.view");
+    expect(staff).toContain("analytics.view");
   });
 
   it("keeps onboarding.manage Admin-only (not Leadership)", () => {
