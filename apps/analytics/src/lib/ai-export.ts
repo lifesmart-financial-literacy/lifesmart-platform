@@ -151,6 +151,24 @@ function detailSection(detail: AppDetailResponse): string {
     "",
     trendTable(detail.trend),
   ];
+  if (detail.breakdowns) {
+    const groups = [
+      { title: "Country", rows: detail.breakdowns.country },
+      { title: "Device", rows: detail.breakdowns.device },
+      { title: "Channel", rows: detail.breakdowns.channel },
+    ].filter((group) => group.rows.length);
+    if (groups.length) {
+      parts.push(
+        "",
+        "### Where people came from",
+        "",
+        ...groups.map(
+          (group) =>
+            `${group.title}: ${group.rows.map((row) => `${row.label} ${n(row.value)}`).join(", ")}`,
+        ),
+      );
+    }
+  }
   if (detail.topPages.length) {
     parts.push(
       "",

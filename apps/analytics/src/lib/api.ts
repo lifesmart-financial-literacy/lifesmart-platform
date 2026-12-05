@@ -1,6 +1,12 @@
-import type { AppDetailResponse, MeResponse, OverviewResponse, Sources } from "../../worker/types";
+import type {
+  AppDetailResponse,
+  FocusResponse,
+  MeResponse,
+  OverviewResponse,
+  Sources,
+} from "../../worker/types";
 
-export type { AppDetailResponse, MeResponse, OverviewResponse, Sources };
+export type { AppDetailResponse, FocusResponse, MeResponse, OverviewResponse, Sources };
 
 export class ApiError extends Error {
   constructor(
@@ -39,6 +45,11 @@ export const api = {
   app: (id: string, range: number, refresh = false, signal?: AbortSignal) =>
     get<AppDetailResponse>(
       `/api/data/apps/${encodeURIComponent(id)}?range=${range}${refresh ? "&refresh=1" : ""}`,
+      signal,
+    ),
+  focus: (id: string, range: number, kind: "page" | "event", key: string, signal?: AbortSignal) =>
+    get<FocusResponse>(
+      `/api/data/apps/${encodeURIComponent(id)}/focus?range=${range}&kind=${kind}&key=${encodeURIComponent(key)}`,
       signal,
     ),
 };

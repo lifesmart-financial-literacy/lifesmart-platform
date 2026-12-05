@@ -2,16 +2,19 @@ import { useEffect, useState } from "react";
 
 import { ChangePill } from "@/components/change-pill";
 import { ExportWizard } from "@/components/export-wizard";
+import { InsightsStrip } from "@/components/insights-strip";
 import { KpiCard } from "@/components/kpi-card";
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { NumberTicker } from "@/components/magicui/number-ticker";
 import { Shell } from "@/components/shell";
+import { Tour, markTourSeen, tourSeen } from "@/components/tour";
 import { Sparkline } from "@/components/sparkline";
 import { SpotlightCard } from "@/components/spotlight-card";
 import { TrendChart } from "@/components/trend-chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, type MeResponse, type OverviewResponse } from "@/lib/api";
+import { selectInsights } from "@/lib/insights";
 import type { Route } from "@/lib/router";
 import { href, navigate } from "@/lib/router";
 import { change, formatDay, formatNumber } from "@/lib/utils";
@@ -21,6 +24,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -35,6 +39,15 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
       });
     return () => ac.abort();
   }, [route.range]);
+
+  useEffect(() => {
+    if (data && !tourSeen()) setTourOpen(true);
+  }, [data]);
+
+  function closeTour() {
+    markTourSeen();
+    setTourOpen(false);
+  }
 
   async function refresh() {
     setRefreshing(true);
@@ -62,7 +75,9 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
       generatedAt={data?.generatedAt}
       onRefresh={refresh}
       refreshing={refreshing}
+      onShowTour={() => setTourOpen(true)}
     >
+      {tourOpen && <Tour onClose={closeTour} />}
       {error && (
         <p
           className="rounded-md border border-warn/30 bg-warn-bg px-3 py-2 text-sm text-warn"
@@ -83,7 +98,10 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
       {data && (
         <>
           <BlurFade delay={0.02}>
-            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+            <div
+              data-tour="export"
+              className="flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
+            >
               <div>
                 <p className="font-ui text-base font-bold tracking-tight">Export for AI</p>
                 <p className="mt-1 max-w-xl text-sm text-muted-foreground">
@@ -104,6 +122,10 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
               onClose={() => setExportOpen(false)}
             />
           )}
+          <BlurFade delay={0.04}>
+            <InsightsStrip insights={selectInsights(data)} route={route} />
+          </BlurFade>
+
           <BlurFade delay={0.05}>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KpiCard
@@ -235,7 +257,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
 
           <section aria-labelledby="apps-heading">
             <BlurFade delay={0.14}>
-              <div className="mb-3 flex items-end justify-between gap-3">
+              <div data-tour="apps" className="mb-3 flex items-end justify-between gap-3">
                 <h2 id="apps-heading" className="font-ui text-lg font-bold tracking-tight">
                   Apps
                 </h2>

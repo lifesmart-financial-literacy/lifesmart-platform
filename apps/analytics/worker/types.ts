@@ -80,6 +80,29 @@ export interface PageRow {
   visitors: number;
 }
 
+export interface BreakdownRow {
+  label: string;
+  value: number;
+}
+
+/** Country, device, and channel. Country is never finer than a country. */
+export interface Breakdowns {
+  country: BreakdownRow[];
+  device: BreakdownRow[];
+  channel: BreakdownRow[];
+}
+
+export interface FocusResponse {
+  kind: "page" | "event";
+  key: string;
+  from: string;
+  to: string;
+  total: number;
+  trend: { date: string; count: number }[];
+  /** Events on a page, or pages for an event. Paths are redacted. */
+  related: { name: string; count: number }[];
+}
+
 export interface EventRow {
   name: string;
   count: number;
@@ -98,6 +121,8 @@ export interface AppDetailResponse {
   trend: TrendPoint[];
   topPages: PageRow[];
   cfTopPaths: PageRow[];
+  /** Null when this app has no GA4 stream. */
+  breakdowns: Breakdowns | null;
   events: EventRow[];
   conversions: { event: string; label: string; count: number; previous: number }[];
   enquiries: EnquiryCounts | null;

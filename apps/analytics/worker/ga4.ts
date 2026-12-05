@@ -68,7 +68,7 @@ export async function accessToken(
 export interface FilterExpression {
   filter?: {
     fieldName: string;
-    stringFilter?: { value: string; matchType?: "EXACT" };
+    stringFilter?: { value: string; matchType?: "EXACT" | "FULL_REGEXP" };
     inListFilter?: { values: string[] };
   };
   andGroup?: { expressions: FilterExpression[] };

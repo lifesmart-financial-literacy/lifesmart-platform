@@ -62,6 +62,7 @@ const detail: AppDetailResponse = {
   trend: overview.trend,
   topPages: [{ path: "/schools", views: 40, visitors: 30 }],
   cfTopPaths: [],
+  breakdowns: null,
   events: [{ name: "cta_clicked", count: 12, previous: 8 }],
   conversions: [{ event: "generate_lead", label: "Lead", count: 2, previous: 1 }],
   enquiries: {

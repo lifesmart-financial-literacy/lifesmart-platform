@@ -4,7 +4,7 @@
  * response that uses them says so in `sources`, and the UI shows a "Demo data" badge.
  */
 import type { AppConfig } from "./config";
-import type { EnquiryCounts, PageRow, Totals, TrendPoint } from "./types";
+import type { Breakdowns, EnquiryCounts, PageRow, Totals, TrendPoint } from "./types";
 
 function hash(s: string): number {
   let h = 2166136261;
@@ -187,6 +187,37 @@ export function demoEvents(
       };
     })
     .sort((a, b) => b.count - a.count);
+}
+
+const COUNTRIES = ["United Kingdom", "Ireland", "United States", "United Arab Emirates", "Canada"];
+const DEVICES = ["Desktop", "Mobile", "Tablet"];
+const CHANNELS = ["Direct", "Organic Search", "Referral", "Organic Social", "Email"];
+
+function splitTotal(
+  seed: string,
+  labels: string[],
+  total: number,
+): { label: string; value: number }[] {
+  const weights = labels.map((label) => 0.15 + rand(`${seed}:${label}`));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  let left = Math.max(0, total);
+  return labels
+    .map((label, i) => {
+      const value =
+        i === labels.length - 1 ? left : Math.max(0, Math.round((total * weights[i]!) / sum));
+      left -= value;
+      return { label, value };
+    })
+    .filter((row) => row.value > 0)
+    .sort((a, b) => b.value - a.value);
+}
+
+export function demoBreakdowns(app: AppConfig, visitors: number, sessions: number): Breakdowns {
+  return {
+    country: splitTotal(`country:${app.id}`, COUNTRIES, visitors),
+    device: splitTotal(`device:${app.id}`, DEVICES, visitors),
+    channel: splitTotal(`channel:${app.id}`, CHANNELS, sessions),
+  };
 }
 
 export function demoEnquiries(days: string[], prevDays: string[]): EnquiryCounts {

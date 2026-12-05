@@ -22,6 +22,7 @@ export function Shell({
   children,
   showRange = true,
   backHref,
+  onShowTour,
 }: {
   me: MeResponse;
   route: Route;
@@ -34,6 +35,7 @@ export function Shell({
   children: ReactNode;
   showRange?: boolean;
   backHref?: string;
+  onShowTour?: () => void;
 }) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 pb-[calc(28px+var(--safe-bottom))] pt-[calc(12px+var(--safe-top))] sm:px-6">
@@ -94,7 +96,16 @@ export function Shell({
             {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {showRange && <RangeToggle route={route} />}
+            {showRange && (
+              <div data-tour="range">
+                <RangeToggle route={route} />
+              </div>
+            )}
+            {onShowTour && (
+              <Button type="button" variant="ghost" size="sm" onClick={onShowTour}>
+                Tour
+              </Button>
+            )}
             {onRefresh && (
               <Button
                 type="button"
@@ -111,7 +122,7 @@ export function Shell({
           </div>
         </div>
         {(sources || generatedAt) && (
-          <div className="flex flex-wrap items-center gap-3">
+          <div data-tour="sources" className="flex flex-wrap items-center gap-3">
             {sources && <SourceBadges sources={sources} />}
             {generatedAt && (
               <span className="text-xs text-muted-foreground">

@@ -4,7 +4,14 @@ import { cached } from "./cache";
 import { rumQuery } from "./cloudflare";
 import type { AppConfig, RangeDays } from "./config";
 import { gaDate, windowFor, type Window } from "./dates";
-import { demoEnquiries, demoEvents, demoPages, demoTotals, demoTrend } from "./demo";
+import {
+  demoBreakdowns,
+  demoEnquiries,
+  demoEvents,
+  demoPages,
+  demoTotals,
+  demoTrend,
+} from "./demo";
 import { enquiryCounts } from "./enquiries";
 import type { Env } from "./env";
 import {
@@ -12,14 +19,19 @@ import {
   parseServiceAccount,
   rowsOf,
   streamHostFilter,
+  type FilterExpression,
   type RunReportRequest,
+  type RunReportResponse,
   type ServiceAccount,
 } from "./ga4";
 import type {
   AppApiRow,
   AppDetailResponse,
   AppSummary,
+  BreakdownRow,
+  Breakdowns,
   EnquiryCounts,
+  FocusResponse,
   OverviewResponse,
   PageRow,
   SourceState,
@@ -90,6 +102,86 @@ export function redactPath(input: string): string {
     )
     .join("/")
     .slice(0, 120);
+}
+
+/** A path the UI already shows. Identifier segments are the literal `:id`. */
+export function isSafePageKey(path: string): boolean {
+  if (!path.startsWith("/") || path.length > 120 || path.includes("?") || path.includes("#"))
+    return false;
+  return path
+    .split("/")
+    .every((seg) => seg === "" || seg === ":id" || /^[A-Za-z0-9._~+-]+$/.test(seg));
+}
+
+export function isSafeEventKey(name: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(name);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+}
+
+/**
+ * Match the redacted path in GA4. Exact when every segment is public.
+ * `:id` becomes a single path segment so the identifier itself is never queried.
+ */
+export function pagePathFilter(path: string): FilterExpression {
+  if (!isSafePageKey(path)) throw new FocusInputError();
+  if (!path.split("/").includes(":id")) {
+    return {
+      filter: { fieldName: "pagePath", stringFilter: { value: path, matchType: "EXACT" } },
+    };
+  }
+  const pattern = path
+    .split("/")
+    .map((seg) => (seg === ":id" ? "[^/]+" : escapeRegExp(seg)))
+    .join("/");
+  return {
+    filter: {
+      fieldName: "pagePath",
+      stringFilter: { value: `^${pattern}$`, matchType: "FULL_REGEXP" },
+    },
+  };
+}
+
+export class FocusInputError extends Error {
+  constructor() {
+    super("bad_focus");
+  }
+}
+
+function combineFilters(base: FilterExpression, extra: FilterExpression): FilterExpression {
+  return {
+    andGroup: {
+      expressions: [
+        ...(base.andGroup?.expressions ?? [base]),
+        ...(extra.andGroup?.expressions ?? [extra]),
+      ],
+    },
+  };
+}
+
+function dimensionLabel(dimension: string, value: string): string {
+  if (!value || value === "(not set)") return "Not set";
+  if (dimension === "deviceCategory") return value.charAt(0).toUpperCase() + value.slice(1);
+  return value;
+}
+
+function breakdownRows(
+  report: RunReportResponse | undefined,
+  dimension: string,
+  metric: string,
+): BreakdownRow[] {
+  const merged = new Map<string, number>();
+  for (const row of rowsOf(report ?? {})) {
+    const label = dimensionLabel(dimension, String(row[dimension] ?? ""));
+    merged.set(label, (merged.get(label) ?? 0) + Number(row[metric] ?? 0));
+  }
+  return [...merged]
+    .map(([label, value]) => ({ label, value }))
+    .filter((row) => row.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 8);
 }
 
 // --- GA4 ------------------------------------------------------------------------------------
@@ -435,6 +527,7 @@ interface GaDetail {
   trend: [string, { visitors: number; sessions: number }][];
   pages: PageRow[];
   events: { name: string; count: number; previous: number }[];
+  breakdowns: Breakdowns;
 }
 
 async function gaDetail(
@@ -449,52 +542,92 @@ async function gaDetail(
     { startDate: win.prevFrom, endDate: win.prevTo, name: "previous" },
   ];
   const cur = [{ startDate: win.from, endDate: win.to }];
-  const [totals, trend, pages, events] = await batchRunReports(
-    sa,
-    app.ga4!.propertyId,
-    [
-      {
-        dateRanges: both,
-        metrics: [
-          { name: "activeUsers" },
-          { name: "sessions" },
-          { name: "screenPageViews" },
-          { name: "engagementRate" },
-          { name: "averageSessionDuration" },
-        ],
-        dimensionFilter: filter,
-      },
-      {
-        dateRanges: cur,
-        dimensions: [{ name: "date" }],
-        metrics: [{ name: "activeUsers" }, { name: "sessions" }],
-        dimensionFilter: filter,
-        limit: 400,
-      },
-      {
-        dateRanges: cur,
-        dimensions: [{ name: "pagePath" }],
-        metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
-        dimensionFilter: filter,
-        orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
-        limit: 25,
-      },
-      {
-        dateRanges: both,
-        dimensions: [{ name: "eventName" }],
-        metrics: [{ name: "eventCount" }],
-        dimensionFilter: filter,
-        limit: 100,
-      },
-    ],
-    deps.fetchImpl,
-  );
+  const [core, cuts] = await Promise.all([
+    batchRunReports(
+      sa,
+      app.ga4!.propertyId,
+      [
+        {
+          dateRanges: both,
+          metrics: [
+            { name: "activeUsers" },
+            { name: "sessions" },
+            { name: "screenPageViews" },
+            { name: "engagementRate" },
+            { name: "averageSessionDuration" },
+          ],
+          dimensionFilter: filter,
+        },
+        {
+          dateRanges: cur,
+          dimensions: [{ name: "date" }],
+          metrics: [{ name: "activeUsers" }, { name: "sessions" }],
+          dimensionFilter: filter,
+          limit: 400,
+        },
+        {
+          dateRanges: cur,
+          dimensions: [{ name: "pagePath" }],
+          metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
+          dimensionFilter: filter,
+          orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+          limit: 25,
+        },
+        {
+          dateRanges: both,
+          dimensions: [{ name: "eventName" }],
+          metrics: [{ name: "eventCount" }],
+          dimensionFilter: filter,
+          limit: 100,
+        },
+      ],
+      deps.fetchImpl,
+    ),
+    batchRunReports(
+      sa,
+      app.ga4!.propertyId,
+      [
+        {
+          dateRanges: cur,
+          dimensions: [{ name: "country" }],
+          metrics: [{ name: "activeUsers" }],
+          dimensionFilter: filter,
+          orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+          limit: 8,
+        },
+        {
+          dateRanges: cur,
+          dimensions: [{ name: "deviceCategory" }],
+          metrics: [{ name: "activeUsers" }],
+          dimensionFilter: filter,
+          orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+          limit: 8,
+        },
+        {
+          dateRanges: cur,
+          dimensions: [{ name: "sessionDefaultChannelGroup" }],
+          metrics: [{ name: "sessions" }],
+          dimensionFilter: filter,
+          orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+          limit: 8,
+        },
+      ],
+      deps.fetchImpl,
+    ),
+  ]);
+  const [totals, trend, pages, events] = core;
+  const [country, device, channel] = cuts;
   const out: GaDetail = {
     current: { ...zero(), engagementRate: 0, avgSessionSeconds: 0 },
     previous: zero(),
     trend: [],
     pages: [],
     events: [],
+    breakdowns: {
+      country: breakdownRows(country, "country", "activeUsers"),
+      device: breakdownRows(device, "deviceCategory", "activeUsers"),
+      channel: breakdownRows(channel, "sessionDefaultChannelGroup", "sessions"),
+    },
   };
   for (const r of rowsOf(totals!)) {
     const t = r.dateRange === "previous" ? out.previous : out.current;
@@ -627,6 +760,7 @@ export async function appDetail(
   const demoPrev = demoTotals(app, prevDays);
   let topPages: PageRow[] = [];
   let events: AppDetailResponse["events"] = [];
+  let breakdowns: Breakdowns | null = app.ga4 ? { country: [], device: [], channel: [] } : null;
   const gaTrend = new Map<string, { visitors: number; sessions: number }>();
   const cfTrend = new Map<string, number>();
 
@@ -638,12 +772,14 @@ export async function appDetail(
     Object.assign(previous, pick(demoPrev, ["visitors", "sessions", "pageViews"]));
     topPages = demoPages(app, demoCur.pageViews);
     events = demoEvents(app, win.days, prevDays);
+    breakdowns = demoBreakdowns(app, demoCur.visitors, demoCur.sessions);
     for (const t of demoTrend(app, win.days)) gaTrend.set(t.date, t);
   } else if (ga.value) {
     Object.assign(current, ga.value.current);
     Object.assign(previous, ga.value.previous);
     topPages = ga.value.pages;
     events = ga.value.events;
+    breakdowns = ga.value.breakdowns;
     for (const [d, v] of ga.value.trend) gaTrend.set(d, v);
   }
   let cfTopPaths: PageRow[] = [];
@@ -704,9 +840,155 @@ export async function appDetail(
     trend,
     topPages,
     cfTopPaths,
+    breakdowns,
     events: events.slice(0, 15),
     conversions,
     enquiries,
     appApi,
   };
+}
+
+function spreadCounts(
+  days: string[],
+  total: number,
+  weight: (date: string) => number,
+): { date: string; count: number }[] {
+  const weights = days.map(weight);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  let left = total;
+  return days.map((date, i) => {
+    const count =
+      i === days.length - 1 || sum === 0
+        ? left
+        : Math.max(0, Math.round((total * weights[i]!) / sum));
+    left -= count;
+    return { date, count };
+  });
+}
+
+/** Daily series plus the other cut for one redacted page or one event name. */
+export async function appFocus(
+  app: AppConfig,
+  range: RangeDays,
+  kind: "page" | "event",
+  key: string,
+  deps: DataDeps,
+): Promise<FocusResponse> {
+  if (kind === "page") pagePathFilter(key);
+  else if (!isSafeEventKey(key)) throw new FocusInputError();
+  if (!app.ga4) throw new FocusInputError();
+
+  const win = windowFor(range, deps.now);
+  const modes = sourceModes(deps.env, deps.apps);
+  const base: Omit<FocusResponse, "total" | "trend" | "related"> = {
+    kind,
+    key,
+    from: win.from,
+    to: win.to,
+  };
+
+  if (modes.ga4 === "off") {
+    return { ...base, total: 0, trend: win.days.map((date) => ({ date, count: 0 })), related: [] };
+  }
+
+  if (modes.ga4 !== "live") {
+    const pages = demoPages(app, demoTotals(app, win.days).pageViews);
+    const events = demoEvents(app, win.days, win.days);
+    const pageViews = pages.reduce((sum, row) => sum + row.views, 0) || 1;
+    if (kind === "page") {
+      const views = pages.find((row) => row.path === key)?.views ?? 0;
+      const share = views / pageViews;
+      const trend = spreadCounts(win.days, views, (date) => demoTotals(app, [date]).pageViews);
+      return {
+        ...base,
+        total: views,
+        trend,
+        related: events
+          .filter((row) => row.name !== "page_view")
+          .map((row) => ({ name: row.name, count: Math.round(row.count * share) }))
+          .filter((row) => row.count > 0)
+          .slice(0, 8),
+      };
+    }
+    const count = events.find((row) => row.name === key)?.count ?? 0;
+    const share = count / pageViews;
+    return {
+      ...base,
+      total: count,
+      trend: spreadCounts(win.days, count, (date) => demoTotals(app, [date]).pageViews),
+      related: pages
+        .map((row) => ({ name: row.path, count: Math.round(row.views * share) }))
+        .filter((row) => row.count > 0)
+        .slice(0, 8),
+    };
+  }
+
+  const sa = parseServiceAccount(deps.env.GA_SERVICE_ACCOUNT_JSON);
+  if (!sa) throw new Error("GA4 is not configured");
+  const metric = kind === "page" ? "screenPageViews" : "eventCount";
+  const relatedMetric = "eventCount";
+  const extra: FilterExpression =
+    kind === "page"
+      ? pagePathFilter(key)
+      : {
+          filter: { fieldName: "eventName", stringFilter: { value: key, matchType: "EXACT" } },
+        };
+  const filter = combineFilters(streamHostFilter([app.ga4.streamId], app.hosts), extra);
+  const cur = [{ startDate: win.from, endDate: win.to }];
+
+  return cached(
+    `ga4:focus:v3:${app.id}:${range}:${win.to}:${kind}:${key}`,
+    {
+      ttlSeconds: TTL.ga4,
+      ctx: deps.ctx,
+      refresh: deps.refresh,
+    },
+    async () => {
+      const [trendReport, relatedReport] = await batchRunReports(
+        sa,
+        app.ga4!.propertyId,
+        [
+          {
+            dateRanges: cur,
+            dimensions: [{ name: "date" }],
+            metrics: [{ name: metric }],
+            dimensionFilter: filter,
+            limit: 400,
+          },
+          {
+            dateRanges: cur,
+            dimensions: [{ name: "pagePath" }, { name: "eventName" }],
+            metrics: [{ name: relatedMetric }],
+            dimensionFilter: filter,
+            limit: 2000,
+          },
+        ],
+        deps.fetchImpl,
+      );
+      const byDate = new Map<string, number>();
+      for (const row of rowsOf(trendReport ?? {})) {
+        const date = gaDate(String(row.date));
+        byDate.set(date, (byDate.get(date) ?? 0) + Number(row[metric] ?? 0));
+      }
+      const trend = win.days.map((date) => ({ date, count: byDate.get(date) ?? 0 }));
+      const related = new Map<string, number>();
+      for (const row of rowsOf(relatedReport ?? {})) {
+        const path = redactPath(String(row.pagePath ?? "/"));
+        const eventName = String(row.eventName ?? "");
+        if (kind === "page" ? path !== key : eventName !== key) continue;
+        const name = kind === "page" ? eventName : path;
+        related.set(name, (related.get(name) ?? 0) + Number(row[relatedMetric] ?? 0));
+      }
+      return {
+        ...base,
+        total: trend.reduce((sum, point) => sum + point.count, 0),
+        trend,
+        related: [...related]
+          .map(([name, count]) => ({ name, count }))
+          .filter((row) => row.count > 0)
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 8),
+      };
+    },
+  );
 }

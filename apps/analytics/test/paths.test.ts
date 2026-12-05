@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { redactPath } from "../worker/data";
+import { isSafePageKey, pagePathFilter, redactPath } from "../worker/data";
 import { safePath } from "../worker/enquiries";
 import { streamHostFilter } from "../worker/ga4";
 
@@ -9,6 +9,23 @@ describe("redactPath", () => {
     expect(redactPath("/lessons/abc123def4567890?x=1")).toBe("/lessons/:id");
     expect(redactPath("software/schools")).toBe("/software/schools");
     expect(redactPath("/users/user@example.com")).toBe("/users/:id");
+  });
+});
+
+describe("pagePathFilter", () => {
+  it("matches a public path exactly and a redacted segment with a regex", () => {
+    expect(pagePathFilter("/schools")).toEqual({
+      filter: { fieldName: "pagePath", stringFilter: { value: "/schools", matchType: "EXACT" } },
+    });
+    expect(pagePathFilter("/lessons/:id")).toEqual({
+      filter: {
+        fieldName: "pagePath",
+        stringFilter: { value: "^/lessons/[^/]+$", matchType: "FULL_REGEXP" },
+      },
+    });
+    expect(isSafePageKey("/users/:id")).toBe(true);
+    expect(isSafePageKey("/users/user@example.com")).toBe(false);
+    expect(isSafePageKey("https://lifesmartfinance.com/enquire")).toBe(false);
   });
 });
 

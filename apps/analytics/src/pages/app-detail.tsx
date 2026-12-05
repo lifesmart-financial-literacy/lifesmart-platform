@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ChangePill } from "@/components/change-pill";
+import { FocusDialog } from "@/components/focus-dialog";
 import { KpiCard } from "@/components/kpi-card";
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { NumberTicker } from "@/components/magicui/number-ticker";
@@ -10,6 +11,7 @@ import { TrendChart } from "@/components/trend-chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, type AppDetailResponse, type MeResponse } from "@/lib/api";
+import type { Breakdowns } from "../../worker/types";
 import type { Route } from "@/lib/router";
 import { href } from "@/lib/router";
 import { change, eventLabel, formatDay, formatNumber } from "@/lib/utils";
@@ -19,6 +21,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
   const [data, setData] = useState<AppDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [focus, setFocus] = useState<{ kind: "page" | "event"; key: string } | null>(null);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -160,6 +163,8 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
             </Card>
           </BlurFade>
 
+          {data.breakdowns && <BreakdownsCard breakdowns={data.breakdowns} />}
+
           {data.appApi && (
             <BlurFade delay={0.11}>
               <Card>
@@ -225,7 +230,15 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                   <CardDescription>Paths after identifier redaction</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <PathTable rows={data.topPages} empty="No GA4 page data in this range." />
+                  <PathTable
+                    rows={data.topPages}
+                    empty="No GA4 page data in this range."
+                    onOpen={
+                      data.app.hasGa4 && data.sources.ga4 !== "error" && data.sources.ga4 !== "off"
+                        ? (path) => setFocus({ kind: "page", key: path })
+                        : undefined
+                    }
+                  />
                 </CardContent>
               </Card>
             </BlurFade>
@@ -264,7 +277,21 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                     <tbody>
                       {data.events.slice(0, 12).map((ev) => (
                         <tr key={ev.name} className="border-b border-border/70 last:border-0">
-                          <td className="py-2.5 pr-3">{eventLabel(ev.name)}</td>
+                          <td className="py-2.5 pr-3">
+                            {data.app.hasGa4 &&
+                            data.sources.ga4 !== "error" &&
+                            data.sources.ga4 !== "off" ? (
+                              <button
+                                type="button"
+                                className="text-left font-ui font-bold text-link hover:underline"
+                                onClick={() => setFocus({ kind: "event", key: ev.name })}
+                              >
+                                {eventLabel(ev.name)}
+                              </button>
+                            ) : (
+                              eventLabel(ev.name)
+                            )}
+                          </td>
                           <td className="py-2.5 text-right tabular-nums font-ui font-bold">
                             {formatNumber(ev.count)}
                           </td>
@@ -360,7 +387,60 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
           )}
         </>
       )}
+      {focus && (
+        <FocusDialog
+          appId={appId}
+          range={route.range}
+          kind={focus.kind}
+          focusKey={focus.key}
+          onClose={() => setFocus(null)}
+        />
+      )}
     </Shell>
+  );
+}
+
+function BreakdownsCard({ breakdowns }: { breakdowns: Breakdowns }) {
+  const groups = [
+    { title: "Country", hint: "Visitors", rows: breakdowns.country },
+    { title: "Device", hint: "Visitors", rows: breakdowns.device },
+    { title: "Where they came from", hint: "Sessions", rows: breakdowns.channel },
+  ].filter((group) => group.rows.length);
+  if (!groups.length) return null;
+  return (
+    <BlurFade delay={0.11}>
+      <div className="grid gap-3 lg:grid-cols-3">
+        {groups.map((group) => {
+          const max = Math.max(...group.rows.map((row) => row.value), 1);
+          return (
+            <Card key={group.title}>
+              <CardHeader>
+                <CardTitle>{group.title}</CardTitle>
+                <CardDescription>{group.hint}</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-2.5">
+                {group.rows.map((row) => (
+                  <div key={row.label}>
+                    <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
+                      <span className="truncate">{row.label}</span>
+                      <span className="tabular-nums font-ui font-bold">
+                        {formatNumber(row.value)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${Math.max(4, (row.value / max) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+    </BlurFade>
   );
 }
 
@@ -384,10 +464,12 @@ function PathTable({
   rows,
   empty = "Nothing to show.",
   valueLabel = "Views",
+  onOpen,
 }: {
   rows: { path: string; views: number; visitors: number }[];
   empty?: string;
   valueLabel?: string;
+  onOpen?: (path: string) => void;
 }) {
   if (!rows.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
@@ -402,7 +484,17 @@ function PathTable({
         {rows.slice(0, 10).map((r) => (
           <tr key={r.path} className="border-b border-border/70 last:border-0">
             <td className="max-w-[14rem] truncate py-2 pr-3 font-mono text-xs sm:max-w-none sm:text-sm">
-              {r.path}
+              {onOpen ? (
+                <button
+                  type="button"
+                  className="max-w-full truncate text-left text-link hover:underline"
+                  onClick={() => onOpen(r.path)}
+                >
+                  {r.path}
+                </button>
+              ) : (
+                r.path
+              )}
             </td>
             <td className="py-2 text-right tabular-nums font-ui font-bold">
               {formatNumber(r.views)}

@@ -15,7 +15,7 @@ import {
 } from "./auth";
 import { probeAppConnections } from "./app-apis";
 import { APPS, appById, parseRange, resolveApps } from "./config";
-import { appDetail, overview, sourceModes } from "./data";
+import { appDetail, appFocus, FocusInputError, overview, sourceModes } from "./data";
 import type { Env } from "./env";
 import type { MeResponse } from "./types";
 
@@ -143,6 +143,31 @@ app.get("/api/data/overview", async (c) => {
     refresh: c.req.query("refresh") === "1",
   });
   return c.json(body);
+});
+
+app.get("/api/data/apps/:id/focus", async (c) => {
+  const kind = c.req.query("kind");
+  const key = c.req.query("key") ?? "";
+  if (kind !== "page" && kind !== "event") return c.json({ error: "bad_focus" }, 400);
+  const apps = resolveApps(c.env.GA4_PROPERTY_OVERRIDES);
+  const base = appById(c.req.param("id"));
+  const cfg = base && apps.find((a) => a.id === base.id);
+  if (!cfg) return c.json({ error: "unknown_app" }, 404);
+  if (!cfg.ga4) return c.json({ error: "no_ga4" }, 404);
+  const range = parseRange(c.req.query("range"));
+  try {
+    return c.json(
+      await appFocus(cfg, range, kind, key, {
+        env: c.env,
+        apps,
+        ctx: c.executionCtx,
+        refresh: c.req.query("refresh") === "1",
+      }),
+    );
+  } catch (err) {
+    if (err instanceof FocusInputError) return c.json({ error: "bad_focus" }, 400);
+    throw err;
+  }
 });
 
 app.get("/api/data/apps/:id", async (c) => {
