@@ -12,7 +12,9 @@
     "release": "node scripts/release.mjs",
     "embed-analytics": "node scripts/embed-analytics.mjs",
     "dev": "node scripts/write-app-version.mjs && wrangler dev",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev:ui": "vite",
+    "build:ui": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "vitest run",
     "build": "node scripts/write-app-version.mjs && wrangler deploy --dry-run --outdir dist",
     "deploy:staging": "node scripts/write-app-version.mjs && wrangler deploy --env staging",
@@ -41,13 +43,25 @@
     "@better-auth/oauth-provider": "^1.7.29",
     "@neondatabase/serverless": "^1.0.2",
     "better-auth": "^1.7.29",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",
-    "jose": "^6.1.0"
+    "jose": "^6.1.0",
+    "lucide-react": "^0.555.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261127.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.8.0",
+    "vite": "^7.3.8",
     "vitest": "^3.2.0",
     "wrangler": "^4.50.0"
   }

@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/assets/fonts/hanken-grotesk-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/assets/fonts/schibsted-grotesk-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  color-scheme: light dark;
+  --background: #e7f1ea;
+  --foreground: #13261c;
+  --card: #f7fbf8;
+  --card-foreground: #13261c;
+  --muted: #d7e6dc;
+  --muted-foreground: #3d5c4c;
+  --border: #c5d9cc;
+  --input: #c5d9cc;
+  --primary: #0d6a45;
+  --primary-foreground: #f7fbf8;
+  --secondary: #f7fbf8;
+  --secondary-foreground: #13261c;
+  --accent: #dceee3;
+  --accent-foreground: #13261c;
+  --rail: #0c3d2c;
+  --rail-foreground: #e7f6ee;
+  --rail-muted: #9dccb4;
+  --ring: #0d6a45;
+  --warn: #9b2c2c;
+  --radius: 0.625rem;
+  --shadow-card: 0 1px 2px rgb(19 38 28 / 0.06);
+  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
+  --font-ui: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0c1c16;
+    --foreground: #e7f6ee;
+    --card: #12261d;
+    --card-foreground: #e7f6ee;
+    --muted: #1a3328;
+    --muted-foreground: #9dccb4;
+    --border: #234536;
+    --input: #234536;
+    --primary: #3dbe86;
+    --primary-foreground: #062117;
+    --secondary: #163026;
+    --secondary-foreground: #e7f6ee;
+    --accent: #1a3328;
+    --accent-foreground: #e7f6ee;
+    --rail: #071910;
+    --rail-foreground: #e7f6ee;
+    --rail-muted: #7eae96;
+    --ring: #3dbe86;
+    --warn: #f0a8a8;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-rail: var(--rail);
+  --color-rail-foreground: var(--rail-foreground);
+  --color-rail-muted: var(--rail-muted);
+  --color-ring: var(--ring);
+  --color-warn: var(--warn);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --font-sans: var(--font-sans);
+  --font-ui: var(--font-ui);
+  --shadow-card: var(--shadow-card);
+}
+
+@utility font-ui {
+  font-family: var(--font-ui);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    min-height: 100dvh;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
