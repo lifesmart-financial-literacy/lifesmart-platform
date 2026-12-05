@@ -13,6 +13,7 @@ import {
   startLogin,
   type Session,
 } from "./auth";
+import { probeAppConnections } from "./app-apis";
 import { APPS, appById, parseRange, resolveApps } from "./config";
 import { appDetail, overview, sourceModes } from "./data";
 import type { Env } from "./env";
@@ -62,6 +63,48 @@ app.get("/api/auth/callback/lifesmart", async (c) => {
   return finishLogin(c.env, c.req.raw);
 });
 app.post("/api/auth/logout", (c) => logout(new URL(c.req.url)));
+
+// Local/preview only. Production does not set APP_API_CHECK_TOKEN, so this
+// is the same 404 as any other unknown /api route. `npm run check:app-apis`
+// passes a one-time token into `wrangler dev --remote` and sends it as a header.
+app.get("/api/ops/app-api-check", async (c) => {
+  const expected = c.env.APP_API_CHECK_TOKEN?.trim() ?? "";
+  const presented = c.req.header("x-app-api-check")?.trim() ?? "";
+  if (!expected || !tokenMatches(expected, presented)) {
+    return c.json({ error: "not_found" }, 404);
+  }
+  const apps = resolveApps(c.env.GA4_PROPERTY_OVERRIDES);
+  const rows = await probeAppConnections(c.env, apps);
+  return c.json(
+    {
+      service: "analytics",
+      env: c.env.APP_ENV || "production",
+      apps: rows.map((row) => ({
+        app: row.app,
+        name: row.name,
+        keyPresent: row.keyPresent,
+        secretName: row.secretName,
+        healthStatus: row.healthStatus,
+        ...(row.healthError ? { healthError: row.healthError } : {}),
+        summaryStatus: row.summary.status,
+        ...(row.summary.statusCode !== undefined ? { summaryHttp: row.summary.statusCode } : {}),
+        ...(row.summary.message ? { message: row.summary.message } : {}),
+        metricNames: row.summary.metrics ? Object.keys(row.summary.metrics) : [],
+      })),
+    },
+    200,
+    { "cache-control": "no-store" },
+  );
+});
+
+function tokenMatches(expected: string, presented: string): boolean {
+  const a = new TextEncoder().encode(expected);
+  const b = new TextEncoder().encode(presented);
+  const len = Math.max(a.length, b.length);
+  let diff = a.length === b.length ? 0 : 1;
+  for (let i = 0; i < len; i += 1) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
 
 // Everything below needs an allowed session. Access is recomputed from the
 // permissions claim on every request; the claim itself refreshes within 5 minutes.

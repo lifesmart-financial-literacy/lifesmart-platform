@@ -44,6 +44,12 @@ npm run build
 From the monorepo root: `npm run setup` (installs this app and copies `.dev.vars`),
 `npm run dev:analytics`, `npm run release:analytics`.
 
+Check every app's Analytics API (health, then the dashboard's own keys, no secret values printed):
+
+```sh
+npm run check:app-apis
+```
+
 ## Deploy / staging (not done by this branch)
 
 1. Register the OIDC client against Accounts staging:

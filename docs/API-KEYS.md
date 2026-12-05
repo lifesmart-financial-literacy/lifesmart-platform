@@ -78,6 +78,23 @@ Registry app ids: `home`, `fq`, `spzero`, `lifebalance`, `budget`, `networth`, `
 
 Dashboard config uses `quiz`/`buzzer` for GA4; secret lookup uses `fq`/`live` via `keyAppId`.
 
+### Check every app against the dashboard
+
+From the repo root, with Wrangler logged into the LifeSmart Cloudflare account:
+
+```sh
+npm run check:app-apis
+```
+
+This prints two tables and never prints key values.
+
+1. Public reachability: `/health` and `/summary` with no key.
+2. The same calls the App APIs card makes, using the `ANALYTICS_APP_KEY_*` secrets already on `lifesmart-analytics`. That pass starts `wrangler dev --remote` (a preview, not a deploy) and throws the session away when the table is printed.
+
+`--public-only` skips the second pass. Exit code 1 means at least one dashboard-key summary was not `ok`.
+
+How to read a row: `unauthorized` means the dashboard key does not match that app's `ANALYTICS_API_KEY`. `missing_key` means the dashboard secret is unset. `analytics_api_disabled` means the app secret is unset. Any other message means the key was accepted and the summary handler then failed.
+
 ### Bootstrap behaviour
 
 - Requires `--all`.

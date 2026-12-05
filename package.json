@@ -20,6 +20,7 @@
     "dev:analytics": "npm run dev --prefix apps/analytics",
     "setup": "node scripts/setup.mjs",
     "keys": "node scripts/keys.mjs",
+    "check:app-apis": "node scripts/check-app-apis.mjs",
     "keys:kv": "node scripts/create-analytics-kv.mjs",
     "access": "npm run access --prefix apps/accounts --",
     "release:accounts": "npm run release --prefix apps/accounts",

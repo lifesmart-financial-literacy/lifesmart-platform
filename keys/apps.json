@@ -70,7 +70,7 @@
       "platform": "cloudflare-worker",
       "workerName": "networth-tool-api-production",
       "stagingWorkerName": "networth-tool-api-staging",
-      "note": "Confirm worker name in the networth-tool repo before a live push.",
+      "note": "Dashboard calls https://networth-tool-api-production.lifesmart.workers.dev (apiUrl in analytics config). The branded host answers browsers, but Worker subrequests get Cloudflare 522 because the web /* route and the API /api/* route share it.",
       "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
     },
     {

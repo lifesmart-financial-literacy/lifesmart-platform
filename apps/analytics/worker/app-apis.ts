@@ -55,10 +55,13 @@ export function appApisMode(env: Env, apps: AppConfig[]): "live" | "off" {
   return any ? "live" : "off";
 }
 
+function apiBase(app: AppConfig): string {
+  return (app.apiUrl || app.url).replace(/\/$/, "");
+}
+
 function summaryUrl(app: AppConfig, from: string, to: string): string {
-  const base = app.url.replace(/\/$/, "");
   const path = app.analyticsPath ?? "/api/analytics/v1";
-  return `${base}${path}/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+  return `${apiBase(app)}${path}/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
 }
 
 async function fetchOne(
@@ -83,13 +86,26 @@ async function fetchOne(
       },
     });
     if (res.status === 503) {
-      return { app: app.id, status: "disabled", statusCode: 503, message: "analytics_api_disabled" };
+      const code = await errorCode(res);
+      return {
+        app: app.id,
+        status: "disabled",
+        statusCode: 503,
+        message: code ?? "analytics_api_disabled",
+      };
     }
     if (res.status === 401 || res.status === 403) {
-      return { app: app.id, status: "error", statusCode: res.status, message: "unauthorized" };
+      const code = await errorCode(res);
+      return { app: app.id, status: "error", statusCode: res.status, message: code ?? "unauthorized" };
     }
     if (!res.ok) {
-      return { app: app.id, status: "error", statusCode: res.status, message: `http_${res.status}` };
+      const code = await errorCode(res);
+      return {
+        app: app.id,
+        status: "error",
+        statusCode: res.status,
+        message: code ?? `http_${res.status}`,
+      };
     }
     const body = (await res.json()) as {
       app?: string;
@@ -112,6 +128,78 @@ async function fetchOne(
       message: err instanceof Error ? err.message : "fetch_failed",
     };
   }
+}
+
+export type AppApiProbeRow = {
+  app: string;
+  name: string;
+  /** True when the dashboard has a key for this app. The key itself is never returned. */
+  keyPresent: boolean;
+  secretName: string;
+  healthStatus: number | null;
+  healthError?: string;
+  summary: AppApiSummary;
+};
+
+function healthUrl(app: AppConfig): string {
+  const path = app.analyticsPath ?? "/api/analytics/v1";
+  return `${apiBase(app)}${path}/health`;
+}
+
+async function errorCode(res: Response): Promise<string | undefined> {
+  const text = await res.text();
+  if (!text || text.trimStart().startsWith("<")) return undefined;
+  try {
+    const body = JSON.parse(text) as { error?: unknown; detail?: unknown };
+    if (typeof body.detail === "string" && body.detail.trim()) return body.detail.slice(0, 180);
+    return typeof body.error === "string" ? body.error.slice(0, 80) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Same calls the App APIs card makes, plus an unauthenticated /health.
+ * Safe to print: statuses and error names only.
+ */
+export async function probeAppConnections(
+  env: Env,
+  apps: AppConfig[],
+  opts?: { fetchImpl?: typeof fetch; now?: Date },
+): Promise<AppApiProbeRow[]> {
+  const fetchImpl = opts?.fetchImpl ?? fetch;
+  const win = windowFor(7, opts?.now);
+  return Promise.all(
+    apps.map(async (app) => {
+      const key = readAppApiKey(env, app);
+      const secretName = appApiSecretName(keyRegistryId(app));
+      let healthStatus: number | null = null;
+      let healthError: string | undefined;
+      try {
+        const health = await fetchImpl(healthUrl(app), { headers: { accept: "application/json" } });
+        healthStatus = health.status;
+        if (!health.ok) healthError = (await errorCode(health)) ?? `http_${health.status}`;
+      } catch (err) {
+        healthError = err instanceof Error ? err.message : "fetch_failed";
+      }
+      const summary = await fetchOne(app, key, win.from, win.to, fetchImpl);
+      return {
+        app: app.id,
+        name: app.name,
+        keyPresent: Boolean(key),
+        secretName,
+        healthStatus,
+        ...(healthError ? { healthError } : {}),
+        summary: {
+          app: summary.app,
+          status: summary.status,
+          ...(summary.statusCode !== undefined ? { statusCode: summary.statusCode } : {}),
+          ...(summary.message ? { message: summary.message } : {}),
+          ...(summary.metrics ? { metrics: summary.metrics } : {}),
+        },
+      };
+    }),
+  );
 }
 
 export async function fetchAppApis(

@@ -73,5 +73,40 @@ describe("fetchAppApis", () => {
     expect(accounts.status).toBe("ok");
     expect(accounts.metrics?.users_total).toBe(12);
     expect(marketing.status).toBe("error");
+    expect(marketing.message).toBe("unauthorized");
+  });
+});
+
+describe("probeAppConnections", () => {
+  it("reports health and summary without echoing the key", async () => {
+    const { probeAppConnections } = await import("../worker/app-apis");
+    const secret = "do-not-print-this-key";
+    const e = env({ ANALYTICS_APP_KEY_FQ: secret, ANALYTICS_APP_KEY_NETWORTH: secret });
+    const apps = APPS.filter((a) => a.id === "quiz" || a.id === "networth");
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/health")) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (url.includes("financial-quiz")) {
+        return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+      }
+      return new Response(
+        JSON.stringify({ app: "networth", metrics: { snapshots_recorded: 3 } }),
+        { status: 200 },
+      );
+    };
+    const rows = await probeAppConnections(e, apps, { fetchImpl });
+    const encoded = JSON.stringify(rows);
+    expect(encoded).not.toContain(secret);
+    const quiz = rows.find((r) => r.app === "quiz")!;
+    const networth = rows.find((r) => r.app === "networth")!;
+    expect(quiz.keyPresent).toBe(true);
+    expect(quiz.secretName).toBe("ANALYTICS_APP_KEY_FQ");
+    expect(quiz.healthStatus).toBe(200);
+    expect(quiz.summary.status).toBe("error");
+    expect(quiz.summary.message).toBe("unauthorized");
+    expect(networth.summary.status).toBe("ok");
+    expect(networth.summary.metrics?.snapshots_recorded).toBe(3);
   });
 });

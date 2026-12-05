@@ -34,6 +34,12 @@ export interface AppConfig {
   name: string;
   tagline: string;
   url: string;
+  /**
+   * Host the dashboard calls for /api/analytics/v1. Defaults to `url`.
+   * Net Worth's branded host answers browsers, but Worker subrequests get
+   * Cloudflare 522 because the web `/*` route and the API `/api/*` route share it.
+   */
+  apiUrl?: string;
   /** Production hostnames. Used for both GA4 (hostName) and Cloudflare Web Analytics (requestHost). */
   hosts: string[];
   /** GA4 stream this app reports into, or null when it has none. */
@@ -121,6 +127,7 @@ export const APPS: AppConfig[] = [
     name: "Net Worth Tool",
     tagline: "Track what you own and owe",
     url: "https://networthtool.lifesmartfinance.com",
+    apiUrl: "https://networth-tool-api-production.lifesmart.workers.dev",
     hosts: ["networthtool.lifesmartfinance.com"],
     ga4: { propertyId: PROPERTY_HOME, streamId: "16437093912", measurementId: "G-7YGYJDJPC7" },
     conversions: [

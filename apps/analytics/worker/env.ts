@@ -58,4 +58,10 @@ export interface Env {
   ANALYTICS_APP_KEY_CALCULATOR?: string;
   ANALYTICS_APP_KEY_ACCOUNTS?: string;
   ANALYTICS_APP_KEY_MARKETING?: string;
+
+  /**
+   * One-shot token for `npm run check:app-apis`. Not set in production.
+   * The check script passes it only to a `wrangler dev --remote` preview.
+   */
+  APP_API_CHECK_TOKEN?: string;
 }
