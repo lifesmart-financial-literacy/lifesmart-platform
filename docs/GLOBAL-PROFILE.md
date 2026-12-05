@@ -17,7 +17,6 @@ Owner wildcard `*` via `hasKey`).
 | --- | --- | --- |
 | Display name | `user.name` | `name`, `lifesmart_profile.display_name` |
 | Photo / avatar | `user.image` (URL, optional R2 upload, or generated initials SVG) | `picture` |
-| Pronouns | `user.pronouns` | `lifesmart_profile.pronouns` |
 | Job title / role | `user.job_title` | `job_title`, claim |
 | Employee type | `user.employee_type` | `employee_type`, claim |
 | Organisation or school | `user.organisation` (free text) | claim |

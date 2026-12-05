@@ -56,7 +56,6 @@ export interface PageOptions {
   image?: string | null;
   jobTitle?: string;
   employeeType?: EmployeeType;
-  pronouns?: string | null;
   organisation?: string | null;
   timezone?: string | null;
   themePreference?: ThemePreference;
@@ -143,6 +142,55 @@ const ICONS = {
 };
 
 const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
+
+function authAside(kind: Kind): string {
+  const scenes: Partial<Record<Kind, { title: string; points: string[] }>> = {
+    "sign-in": {
+      title: "One account for every LifeSmart tool.",
+      points: ["Profile, photo and job", "Password and Google", "Apps and signed-in devices"],
+    },
+    "sign-up": {
+      title: "Create the account your tools share.",
+      points: ["Invitation or a work email", "Confirm the address we send", "Then open any LifeSmart tool"],
+    },
+    invite: {
+      title: "Your invitation is ready.",
+      points: ["The email address is already set", "Choose a password", "Or finish with Google"],
+    },
+    "forgot-password": {
+      title: "Reset the password, not the account.",
+      points: ["We email a link", "It works for one hour", "Sign in again when you have saved it"],
+    },
+    "reset-password": {
+      title: "Choose a new password.",
+      points: ["Eight characters or more", "Other devices are signed out", "Then sign in with the new one"],
+    },
+    "check-email": {
+      title: "The link is in your inbox.",
+      points: ["It can take a minute", "Check spam if it is quiet", "You can continue and confirm later"],
+    },
+    consent: {
+      title: "An app wants to use your account.",
+      points: ["It can see your name and email", "It cannot see your password", "Cancel if you do not recognise it"],
+    },
+    error: {
+      title: "Sign-in did not finish.",
+      points: ["The note on the right says why", "You can try again", "Or contact LifeSmart"],
+    },
+    "sign-out": {
+      title: "Signing you out.",
+      points: ["This browser leaves every LifeSmart tool", "Your account stays", "Sign in again whenever you need"],
+    },
+  };
+  const scene = scenes[kind] ?? scenes["sign-in"]!;
+  return `<aside class="auth-panel">
+  <a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="28" height="28" alt="">LifeSmart<span>Accounts</span></a>
+  <div class="auth-copy">
+    <p class="auth-panel-title">${esc(scene.title)}</p>
+    <ul class="auth-points">${scene.points.map((point) => `<li>${esc(point)}</li>`).join("")}</ul>
+  </div>
+</aside>`;
+}
 
 function siteHead(kind: Kind, opts: PageOptions, title: string): string {
   const origin = (opts.siteUrl || "https://accounts.lifesmartfinance.com").replace(/\/$/, "");
@@ -388,7 +436,6 @@ function staffFromOpts(opts: PageOptions) {
   return {
     jobTitle: opts.jobTitle ?? null,
     employeeType: opts.employeeType ?? null,
-    pronouns: opts.pronouns ?? null,
     organisation: opts.organisation ?? null,
     timezone: opts.timezone ?? null,
     themePreference: opts.themePreference ?? "system",
@@ -433,14 +480,6 @@ function profileBody(opts: PageOptions): string {
     </div>
     <form id="profile-form" class="grid-form" novalidate${opts.profileUserId ? ` data-user-id="${esc(opts.profileUserId)}"` : ""}>
       ${field({ name: "name", label: "Display name", autocomplete: "name", value: opts.name })}
-      ${field({
-        name: "pronouns",
-        label: "Pronouns",
-        autocomplete: "off",
-        required: false,
-        value: opts.pronouns ?? "",
-        hint: "Optional. e.g. she/her, they/them",
-      })}
       ${field({
         name: "jobTitle",
         label: "Job title",
@@ -579,6 +618,7 @@ function accountBody(opts: PageOptions): string {
   </section>
   <section aria-labelledby="h-password" class="card-section plate">
     <h2 id="h-password">Password</h2>
+    <p class="hint">Change it here. If you only use Google, you can add a password from this card.</p>
     <div id="password-change" hidden>
       <details><summary>Change password</summary>
       <form id="password-form" method="post" class="inline-form" novalidate>
@@ -668,6 +708,7 @@ function adminBody(): string {
         <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
       </div>
     </form>
+    <div class="colhead" aria-hidden="true"><span></span><span>Person</span><span>Status</span></div>
     <div id="user-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
@@ -685,6 +726,7 @@ function adminBody(): string {
       <button type="button" class="chip" data-filter="expired" aria-pressed="false">Expired</button>
       <button type="button" class="chip" data-filter="revoked" aria-pressed="false">Revoked</button>
     </div>
+    <div class="colhead" aria-hidden="true"><span></span><span>Invitation</span><span>Status</span></div>
     <div id="invite-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
@@ -702,6 +744,7 @@ function adminBody(): string {
   <section id="overrides" class="panel" aria-labelledby="h-overrides">
     <div class="panel-head"><h2 id="h-overrides">Overrides</h2></div>
     <p class="hint panel-hint">Per-person grants and denials. Deny wins over a role. Tap a person to edit.</p>
+    <div class="colhead" aria-hidden="true"><span></span><span>Person</span><span>Effect</span></div>
     <div id="override-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
@@ -721,6 +764,7 @@ function adminBody(): string {
       <button type="button" class="chip" data-filter="bounced" aria-pressed="false">Bounced</button>
       <button type="button" class="chip" data-filter="failed" aria-pressed="false">Failed</button>
     </div>
+    <div class="colhead colhead-log" aria-hidden="true"><span>Message</span><span>When</span></div>
     <div id="email-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
@@ -741,6 +785,7 @@ function adminBody(): string {
       <button type="button" id="refresh-audit" class="btn btn-secondary btn-small">Refresh</button>
     </div>
     <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
+    <div class="colhead colhead-log" aria-hidden="true"><span>Action</span><span>When</span></div>
     <div id="audit-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
@@ -778,6 +823,7 @@ function adminBody(): string {
     </div>
     <p class="hint panel-hint">Central Analytics API keys for every LifeSmart app. Hashes only are stored. Create and rotate show the secret once - copy it, then push with <code>npm run keys -- push</code>.</p>
     <div class="chips" id="key-app-filters" role="toolbar" aria-label="Filter by app"></div>
+    <div class="colhead" aria-hidden="true"><span></span><span>Key</span><span>State</span></div>
     <div id="key-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
@@ -918,25 +964,14 @@ ${siteHead(kind, opts, title)}
 </head>
 <body class="${shell}">
 <a class="skip" href="#content">Skip to content</a>
-${
-  shell === "auth"
-    ? `<aside class="auth-panel">
-  <a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="28" height="28" alt="">LifeSmart<span>Accounts</span></a>
-  <div class="auth-copy">
-    <p class="auth-panel-title">One account for every LifeSmart tool.</p>
-    <ul class="auth-points">
-      <li>Profile, photo and job</li>
-      <li>Password and Google</li>
-      <li>Apps and signed-in devices</li>
-    </ul>
-  </div>
-</aside>`
-    : ""
-}
+${shell === "auth" ? authAside(kind) : ""}
 ${appBar}
 <main id="content" class="${width}" data-redirect="${esc(opts.redirect)}" data-page="${kind}"${userIdAttr}>
-  <h1${kind === "admin" || kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${esc(title)}</h1>
-  ${body(kind, opts)}
+  ${
+    shell === "auth"
+      ? `<div class="auth-card"><h1>${esc(title)}</h1>${body(kind, opts)}</div>`
+      : `<h1${kind === "admin" ? ' class="page-title" id="desk-title"' : kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${kind === "admin" ? "Home" : esc(title)}</h1>${body(kind, opts)}`
+  }
 </main>
 <footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>
 ${analyticsScripts}

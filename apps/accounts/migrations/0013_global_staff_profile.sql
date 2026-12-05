@@ -13,7 +13,6 @@
 -- Do NOT apply from this PR; Humza runs it after merge (after 0010/0011/0012 as needed).
 -- Staff accounts only: pupils and guests are not LifeSmart accounts users.
 
-ALTER TABLE "user" ADD COLUMN IF NOT EXISTS "pronouns" text;
 ALTER TABLE "user" ADD COLUMN IF NOT EXISTS "organisation" text;
 ALTER TABLE "user" ADD COLUMN IF NOT EXISTS "timezone" text;
 ALTER TABLE "user" ADD COLUMN IF NOT EXISTS "theme_preference" text;

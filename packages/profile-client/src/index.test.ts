@@ -23,7 +23,6 @@ describe("profileFromClaims", () => {
       lifesmart_profile: {
         display_name: "Ada Lovelace",
         picture: "https://example.com/a.png",
-        pronouns: "she/her",
         job_title: "Engineer",
         employee_type: "full-time",
         organisation: "LifeSmart",
@@ -61,7 +60,6 @@ describe("fetchProfile", () => {
         lifesmart_profile: {
           display_name: "Ada",
           picture: "https://example.com/a.png",
-          pronouns: null,
           job_title: null,
           employee_type: null,
           organisation: null,
@@ -89,7 +87,6 @@ describe("fetchProfile", () => {
         profile: {
           display_name: "Ada",
           picture: "data:image/svg+xml;utf8,x",
-          pronouns: null,
           job_title: "Lead",
           employee_type: null,
           organisation: null,
@@ -114,7 +111,6 @@ describe("render helpers", () => {
       {
         display_name: "Ada Lovelace",
         picture: "",
-        pronouns: null,
         job_title: "Engineer",
         employee_type: null,
         organisation: null,

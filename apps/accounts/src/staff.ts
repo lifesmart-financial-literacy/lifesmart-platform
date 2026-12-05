@@ -24,7 +24,6 @@ export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 export interface StaffProfile {
   jobTitle: string | null;
   employeeType: EmployeeType | null;
-  pronouns: string | null;
   organisation: string | null;
   timezone: string | null;
   themePreference: ThemePreference;
@@ -35,7 +34,6 @@ export interface StaffProfile {
 export const EMPTY_STAFF_PROFILE: StaffProfile = {
   jobTitle: null,
   employeeType: null,
-  pronouns: null,
   organisation: null,
   timezone: null,
   themePreference: "system",
@@ -58,13 +56,6 @@ export function parseJobTitle(value: unknown): string | null | undefined {
   if (value == null) return null;
   if (typeof value !== "string") return undefined;
   const v = value.trim().slice(0, 120);
-  return v || null;
-}
-
-export function parsePronouns(value: unknown): string | null | undefined {
-  if (value == null) return null;
-  if (typeof value !== "string") return undefined;
-  const v = value.trim().slice(0, 40);
   return v || null;
 }
 
@@ -150,7 +141,6 @@ export function pictureForUser(opts: {
 export interface LifeSmartProfileClaim {
   display_name: string;
   picture: string;
-  pronouns: string | null;
   job_title: string | null;
   employee_type: EmployeeType | null;
   organisation: string | null;
@@ -172,7 +162,6 @@ export function toLifeSmartProfileClaim(input: {
   return {
     display_name: input.name,
     picture: pictureForUser({ image: input.image, name: input.name, email: input.email }),
-    pronouns: p.pronouns,
     job_title: p.jobTitle,
     employee_type: p.employeeType,
     organisation: p.organisation,
@@ -192,7 +181,6 @@ export function mergeStaffProfile(
   return {
     jobTitle: patch.jobTitle !== undefined ? patch.jobTitle : current.jobTitle,
     employeeType: patch.employeeType !== undefined ? patch.employeeType : current.employeeType,
-    pronouns: patch.pronouns !== undefined ? patch.pronouns : current.pronouns,
     organisation: patch.organisation !== undefined ? patch.organisation : current.organisation,
     timezone: patch.timezone !== undefined ? patch.timezone : current.timezone,
     themePreference:

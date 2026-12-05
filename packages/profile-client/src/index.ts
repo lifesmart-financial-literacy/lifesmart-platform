@@ -20,7 +20,6 @@ export const LIFESMART_PROFILE_CLAIM = "lifesmart_profile";
 export interface LifeSmartProfile {
   display_name: string;
   picture: string;
-  pronouns: string | null;
   job_title: string | null;
   employee_type: string | null;
   organisation: string | null;
@@ -62,7 +61,6 @@ export function profileFromClaims(claims: Record<string, unknown> | null | undef
     return {
       display_name: name,
       picture: String(p.picture || claims.picture || ""),
-      pronouns: (p.pronouns as string | null) ?? null,
       job_title: (p.job_title as string | null) ?? null,
       employee_type: (p.employee_type as string | null) ?? null,
       organisation: (p.organisation as string | null) ?? null,
@@ -76,7 +74,6 @@ export function profileFromClaims(claims: Record<string, unknown> | null | undef
   return {
     display_name: name,
     picture: String(claims.picture || ""),
-    pronouns: null,
     job_title: typeof claims.job_title === "string" ? claims.job_title : null,
     employee_type: typeof claims.employee_type === "string" ? claims.employee_type : null,
     organisation: null,

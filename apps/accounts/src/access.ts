@@ -319,7 +319,6 @@ function rowToStaffProfile(r: Row): StaffProfile {
   return {
     jobTitle: (r.job_title as string) ?? null,
     employeeType: typ === undefined ? null : typ,
-    pronouns: (r.pronouns as string) ?? null,
     organisation: (r.organisation as string) ?? null,
     timezone: (r.timezone as string) ?? null,
     themePreference: theme,
@@ -825,7 +824,7 @@ export function neonAccessStore(env: Env): AccessStore {
       if (!userIds.length) return out;
       const placeholders = userIds.map((_, i) => `$${i + 1}`).join(", ");
       const rows = (await sql.query(
-        `SELECT id, job_title, employee_type, pronouns, organisation, timezone,
+        `SELECT id, job_title, employee_type, organisation, timezone,
                 theme_preference, notify_email_product, notify_email_security
            FROM "user" WHERE id IN (${placeholders})`,
         userIds,
@@ -841,19 +840,17 @@ export function neonAccessStore(env: Env): AccessStore {
         `UPDATE "user" SET
            job_title = $2,
            employee_type = $3,
-           pronouns = $4,
-           organisation = $5,
-           timezone = $6,
-           theme_preference = $7,
-           notify_email_product = $8,
-           notify_email_security = $9,
+           organisation = $4,
+           timezone = $5,
+           theme_preference = $6,
+           notify_email_product = $7,
+           notify_email_security = $8,
            updated_at = now()
          WHERE id = $1`,
         [
           userId,
           profile.jobTitle,
           profile.employeeType,
-          profile.pronouns,
           profile.organisation,
           profile.timezone,
           profile.themePreference,

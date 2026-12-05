@@ -325,7 +325,6 @@ export const ACCOUNT_JS = String.raw`"use strict";
       if (!name) { fieldError(form, "name", "Enter your display name.").focus(); return; }
       var payload = {
         name: name,
-        pronouns: String(fd.get("pronouns") || "").trim() || null,
         jobTitle: String(fd.get("jobTitle") || "").trim() || null,
         employeeType: String(fd.get("employeeType") || "") || null,
         organisation: String(fd.get("organisation") || "").trim() || null,

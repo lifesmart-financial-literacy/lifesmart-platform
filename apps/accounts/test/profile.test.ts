@@ -36,7 +36,6 @@ describe("staff profile helpers", () => {
       profile: {
         ...EMPTY_STAFF_PROFILE,
         jobTitle: "Engineer",
-        pronouns: "she/her",
         organisation: "LifeSmart",
         timezone: "Europe/London",
         themePreference: "dark",
@@ -52,7 +51,6 @@ describe("staff profile helpers", () => {
   it("parses and merges patches", () => {
     const parsed = parseProfilePatch({
       name: "Ada",
-      pronouns: "she/her",
       organisation: "LifeSmart Academy",
       timezone: "Europe/London",
       theme: "light",
@@ -94,7 +92,6 @@ describe("GET/PATCH /api/profile/me", () => {
         },
         body: JSON.stringify({
           name: "Staff Person",
-          pronouns: "they/them",
           jobTitle: "Product",
           organisation: "LifeSmart",
           timezone: "Europe/London",
@@ -107,7 +104,6 @@ describe("GET/PATCH /api/profile/me", () => {
     expect(patch.status).toBe(200);
     const after = (await patch.json()) as {
       profile: {
-        pronouns: string;
         job_title: string;
         organisation: string;
         timezone: string;
@@ -116,7 +112,6 @@ describe("GET/PATCH /api/profile/me", () => {
       };
     };
     expect(after.profile).toMatchObject({
-      pronouns: "they/them",
       job_title: "Product",
       organisation: "LifeSmart",
       timezone: "Europe/London",

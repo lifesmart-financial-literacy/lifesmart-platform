@@ -381,7 +381,7 @@ export async function readSessionDetailed(
     const age = Math.floor(Date.now() / 1000) - permCheckedAt;
     if (age > PERMISSIONS_CACHE_SECONDS && accessToken && ssoConfigured(env)) {
       const info = await fetchUserinfo(env, accessToken, fetchImpl);
-      if (info && info.sub === p.sub) {
+      if (info && info.sub === p.sub && Array.isArray(info.permissions)) {
         permissions = permissionsFromClaims(info);
         permCheckedAt = Math.floor(Date.now() / 1000);
         const next: SessionPayload = {
@@ -397,9 +397,8 @@ export async function readSessionDetailed(
         setCookie = cookie(SESSION_COOKIE, jwt, SESSION_HOURS * 3600, url.protocol === "https:");
         return { session: publicSession(next, required), setCookie };
       }
-      // Token dead or userinfo failed: drop cached allow so a stale denial/grant can't stick.
-      // Keep identity; force a re-login for a fresh claim by clearing access.
-      permissions = [];
+      // Userinfo failed or omitted the claim. Keep the permissions already in the
+      // session so a profile lookup error cannot turn an owner into "no access".
     }
 
     const sessionPayload: SessionPayload = {

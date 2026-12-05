@@ -168,6 +168,7 @@ ${labelsRuntimeJs()}
     });
     var meta = SECTIONS.filter(function (s) { return s.id === id; })[0];
     if ($("admin-title") && meta) $("admin-title").textContent = meta.title;
+    if ($("desk-title") && meta) $("desk-title").textContent = meta.title;
     if ($("fab-invite") && can.invitesSend !== false) {
       $("fab-invite").classList.toggle("hidden-section", ["home","users","invites"].indexOf(id) < 0);
     }

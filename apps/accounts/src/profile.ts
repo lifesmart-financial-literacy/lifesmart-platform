@@ -16,7 +16,6 @@ import {
   parseJobTitle,
   parseNotifyFlag,
   parseOrganisation,
-  parsePronouns,
   parseThemePreference,
   parseTimezone,
   toLifeSmartProfileClaim,
@@ -65,7 +64,6 @@ export type ProfilePatch = Partial<{
   image: string | null;
   jobTitle: string | null;
   employeeType: StaffProfile["employeeType"];
-  pronouns: string | null;
   organisation: string | null;
   timezone: string | null;
   themePreference: ThemePreference;
@@ -110,12 +108,6 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
     const employeeType = parseEmployeeType(body.employeeType ?? body.employee_type ?? body.type);
     if (employeeType === undefined) return { error: "INVALID_EMPLOYEE_TYPE", field: "employeeType" };
     patch.employeeType = employeeType;
-  }
-
-  if ("pronouns" in body) {
-    const pronouns = parsePronouns(body.pronouns);
-    if (pronouns === undefined) return { error: "INVALID_PRONOUNS", field: "pronouns" };
-    patch.pronouns = pronouns;
   }
 
   if ("organisation" in body || "organization" in body || "school" in body) {
@@ -163,7 +155,6 @@ export function applyProfilePatch(current: StaffProfile, patch: ProfilePatch): S
   return mergeStaffProfile(current, {
     jobTitle: patch.jobTitle,
     employeeType: patch.employeeType,
-    pronouns: patch.pronouns,
     organisation: patch.organisation,
     timezone: patch.timezone,
     themePreference: patch.themePreference,
