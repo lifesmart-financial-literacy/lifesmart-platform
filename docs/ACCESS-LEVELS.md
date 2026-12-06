@@ -80,7 +80,14 @@ npm run access -- set --env production --email colleague@lifesmartfinance.com --
    - `0010_users_disable.sql`
    - `0011_access_levels.sql`
    - `0012_onboarding.sql` (staff onboarding settings; after access levels)
+   - later additive keys such as `0016_cafe_sessions_host.sql` (Intern and above
+     get `cafe.sessions.host`)
 2. Deploy the accounts Worker, then the analytics Worker (session recompute).
-3. Do not merge or run production migrations from the PR itself - Humza runs them.
+   `ensureSystemRoles` now re-syncs every system level (not only Admin/Owner) to
+   the catalogue on sign-in / seed, so new Intern keys land without a one-off
+   migration once the Worker is live.
+3. Do not merge or run production migrations from the PR itself - Humza runs them
+   (agents may apply an additive `role_permission` upsert when Humza asks for a
+   live grant).
 
 See also `docs/accounts-access.md` and `packages/permissions/README.md`.

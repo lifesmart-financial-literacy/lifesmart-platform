@@ -1027,19 +1027,22 @@ export function neonAccessStore(env: Env): AccessStore {
           }
           continue;
         }
-        if (id !== "admin" && id !== "owner") continue;
-        // Admin and Owner always hold every current catalogue key, and nothing else.
-        const wanted = new Set<string>(PERMISSION_KEYS);
+        // Admin and Owner always hold every current catalogue key. Other system
+        // levels stay pinned to SYSTEM_ROLES (so new keys like cafe.sessions.host
+        // land on Intern/Staff/Leadership without a one-off migration).
+        const wantedList =
+          id === "admin" || id === "owner" ? [...PERMISSION_KEYS] : [...def.permissions];
+        const wanted = new Set<string>(wantedList);
         const inSync =
           current.perms.size === wanted.size && [...wanted].every((key) => current.perms.has(key));
         if (!inSync) {
           await sql.query(
             `DELETE FROM role_permission WHERE role_id = $1 AND NOT (permission = ANY($2::text[]))`,
-            [id, [...wanted]],
+            [id, wantedList],
           );
           await sql.query(
             `INSERT INTO role_permission (role_id, permission) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
-            [id, [...wanted]],
+            [id, wantedList],
           );
         }
         if (current.name !== def.name || current.description !== (def.description ?? "")) {
@@ -1686,9 +1689,10 @@ export function memoryAccessStore() {
             createdAt: now,
             updatedAt: now,
           });
-        } else if (id === "admin" || id === "owner") {
+        } else {
           const row = roles.get(id)!;
-          row.permissions = [...PERMISSION_KEYS];
+          row.permissions =
+            id === "admin" || id === "owner" ? [...PERMISSION_KEYS] : [...def.permissions];
           row.name = def.name;
           row.description = def.description;
           row.updatedAt = now;

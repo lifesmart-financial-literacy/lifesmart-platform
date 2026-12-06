@@ -109,7 +109,7 @@ export async function ensureSystemRoles(
     permissions: string[];
     isSystem: true;
   }) => Promise<"created" | "exists">,
-  syncFullPermissions: (roleId: "owner" | "admin", keys: string[]) => Promise<void>,
+  syncFullPermissions: (roleId: AccessLevelId, keys: string[]) => Promise<void>,
 ): Promise<void> {
   for (const id of SYSTEM_ROLE_IDS) {
     const def = SYSTEM_ROLES[id];
@@ -120,8 +120,9 @@ export async function ensureSystemRoles(
       permissions: def.permissions,
       isSystem: true,
     });
-    if ((result === "exists" || result === "created") && (id === "admin" || id === "owner")) {
-      await syncFullPermissions(id, PERMISSION_KEYS);
+    if (result === "exists" || result === "created") {
+      const keys = id === "admin" || id === "owner" ? PERMISSION_KEYS : def.permissions;
+      await syncFullPermissions(id, keys);
     }
   }
 }
