@@ -5,10 +5,14 @@ Team domain: `summer-unit-a6c6.cloudflareaccess.com`.
 
 ## Who gets in
 
-Login method: **one-time PIN** (emailed code). Policy `LifeSmart registered users (allow)`:
+Login method: **one-time PIN** (emailed code). Policy `LifeSmart staging founders (allow)` matches only these emails:
 
-- any email ending in `@lifesmartfinance.com`, or
-- members of the Access group `lifesmart-registered-staff` (registered staff/admins on other domains).
+- `humzab1711@hotmail.com`
+- `ali@lifesmartfinance.com`
+- `paras@celestify.com`
+- `carlynlowkee@gmail.com`
+
+The old domain rule (`@lifesmartfinance.com`) and the `lifesmart-registered-staff` group no longer grant access. Add or remove a person by editing that reusable policy; it is attached to every staging application.
 
 Automation (CI, Lighthouse, agents) uses the service token **`lifesmart-staging-automation`** with the
 `non_identity` policy `lifesmart-staging-automation (service auth)`. Send its credentials as headers:
@@ -24,7 +28,7 @@ Rotate the token (expires after one year) in Zero Trust > Access > Service Auth.
 ## Applications
 
 One Access application per site, each covering its custom domain, `*.workers.dev` / `*.pages.dev` URLs and
-preview aliases: Accounts, SPZero, Marketing, Buzzer/Live, Financial Quiz and Net Worth (staging), Budget and
+preview aliases: Accounts, SPZero, Marketing, Buzzer/Live, Keep the Cafe Open, Financial Quiz and Net Worth (staging), Budget and
 Home (staging, including `*.…-staging.pages.dev`), plus Pages preview wildcards (`*.<project>.pages.dev`) for
 the production Pages projects budget, home, financial-quiz, lifebalance and balinca. Production custom
 domains and the bare `<project>.pages.dev` production URLs are unprotected.
