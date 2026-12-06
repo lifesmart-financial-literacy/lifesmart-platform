@@ -1,8 +1,13 @@
-# Manual staging deploy for apps/accounts. Production is intentionally not wired up:
-# see docs/adr/0001-single-sign-on.md (rollout step 4).
+# Staging deploys after CI is green on main, when that commit touches apps/accounts.
+# A manual run from the Actions tab still deploys the current main tip.
+# Production is intentionally not wired up: see docs/adr/0001-single-sign-on.md.
 name: Accounts staging deploy
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       migrate:
@@ -18,8 +23,43 @@ permissions:
   contents: read
 
 jobs:
+  gate:
+    name: Accounts changed
+    runs-on: ubuntu-24.04
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+      - id: scope
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^ HEAD || git show --pretty=format: --name-only HEAD)
+          printf '%s\n' "$files"
+          if printf '%s\n' "$files" | grep -Eq '^(apps/accounts/|\.github/workflows/accounts-deploy-staging\.yml)'; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
     name: Deploy accounts (staging)
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -30,6 +70,8 @@ jobs:
         working-directory: apps/accounts
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -54,7 +96,7 @@ jobs:
       - run: npm ci
 
       - name: Migrate staging database
-        if: inputs.migrate
+        if: github.event_name == 'workflow_run' || inputs.migrate
         env:
           DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
         run: npm run db:migrate
