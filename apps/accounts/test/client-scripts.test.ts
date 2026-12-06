@@ -2,6 +2,7 @@ import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { ADMIN_JS } from "../src/admin-client";
 import { ACCOUNT_JS, ANALYTICS_BOOT_JS } from "../src/client";
+import { page } from "../src/pages";
 
 // The browser scripts are plain strings (String.raw templates) with no build step, so a
 // typo only shows up in the browser. A syntax error there stops every form on the page,
@@ -12,6 +13,15 @@ describe("browser scripts served by accounts", () => {
     ["admin.js", ADMIN_JS],
   ])("%s parses as a classic script", (_name, source) => {
     expect(() => new Script(source)).not.toThrow();
+  });
+
+  it("opens a role in a sheet instead of an inline form", () => {
+    const html = page("admin", { redirect: "/", google: false });
+    expect(html).toContain('id="role-sheet"');
+    expect(html).toContain('id="open-role-create"');
+    expect(html).not.toContain('id="role-form"');
+    expect(ADMIN_JS).toContain("function openRole");
+    expect(ADMIN_JS).toContain('openSheet("role-sheet")');
   });
 
   it("saves a photo address only after that field changes", () => {

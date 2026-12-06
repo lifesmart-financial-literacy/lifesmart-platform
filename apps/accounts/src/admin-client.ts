@@ -610,14 +610,14 @@ ${labelsRuntimeJs()}
     });
     if (!allRoles.length) root.textContent = "No roles yet.";
   }
-  function permissionChecks(container, selected, readOnly) {
+  function permissionChecks(container, selected, readOnly, collapsed) {
     container.textContent = "";
     container.className = "perm-groups";
     var selectedSet = {};
     (selected || []).forEach(function (k) { selectedSet[k] = true; });
     catalogue.forEach(function (group) {
-      var box = document.createElement("details"); box.className = "perm-group"; box.open = group === catalogue[0];
-      var h = document.createElement("summary"); h.textContent = group.label; box.appendChild(h);
+      var box = document.createElement("details"); box.className = "perm-group"; box.open = !collapsed && group === catalogue[0];
+      var h = document.createElement("summary"); box.appendChild(h);
       var rows = document.createElement("div"); rows.className = "perm-rows";
       group.permissions.forEach(function (p) {
         var lab = document.createElement("label"); lab.className = "perm-switch";
@@ -630,6 +630,12 @@ ${labelsRuntimeJs()}
         lab.appendChild(span); lab.appendChild(cb);
         rows.appendChild(lab);
       });
+      function paint() {
+        var on = rows.querySelectorAll("input:checked").length;
+        h.textContent = group.label + " · " + on + " of " + group.permissions.length;
+      }
+      rows.addEventListener("change", paint);
+      paint();
       box.appendChild(rows);
       container.appendChild(box);
     });
@@ -772,57 +778,118 @@ ${labelsRuntimeJs()}
     return wrap;
   }
 
+  function roleInitials(name) {
+    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
+    return String(name || "?").slice(0, 2).toUpperCase();
+  }
+  function roleCountLabel(r) {
+    if (r.id === "admin" || r.id === "owner") return "Every permission";
+    var n = (r.permissions || []).length;
+    return n === 1 ? "1 permission" : n + " permissions";
+  }
   function renderRoleCards() {
     var root = $("role-cards");
     if (!root) return;
     root.textContent = "";
+    if (!allRoles.length) { root.appendChild(el("p", "muted", "No roles yet.")); return; }
     allRoles.forEach(function (r) {
-      var card = document.createElement("article"); card.className = "role-card";
-      var head = document.createElement("header");
-      var title = document.createElement("h3"); title.textContent = r.name + (r.isSystem ? " (default)" : "");
-      head.appendChild(title);
-      card.appendChild(head);
-      if (r.description) { var d = document.createElement("p"); d.className = "hint"; d.textContent = r.description; card.appendChild(d); }
-      var nameIn = document.createElement("input"); nameIn.type = "text"; nameIn.value = r.name; nameIn.maxLength = 60; nameIn.setAttribute("aria-label", "Name for " + r.name);
-      var nameField = el("div", "field"); nameField.appendChild(el("label", "", "Name")); nameField.appendChild(nameIn); card.appendChild(nameField);
-      var descIn = document.createElement("input"); descIn.type = "text"; descIn.value = r.description || ""; descIn.maxLength = 240; descIn.setAttribute("aria-label", "Description for " + r.name);
-      var descField = el("div", "field"); descField.appendChild(el("label", "", "Description")); descField.appendChild(descIn); card.appendChild(descField);
-      var perms = document.createElement("div");
-      permissionChecks(perms, r.permissions || [], r.id === "admin" || r.id === "owner" || !can.rolesManage);
-      card.appendChild(perms);
-      if (can.rolesManage) {
-        var actions = document.createElement("p"); actions.className = "item-actions";
-        var save = document.createElement("button"); save.type = "button"; save.className = "btn btn-secondary btn-small"; save.textContent = "Save role";
-        save.addEventListener("click", function () {
-          var keys = [];
-          Array.prototype.forEach.call(perms.querySelectorAll("input:checked"), function (box) { keys.push(box.value); });
-          post("/api/admin/roles/" + r.id, { name: nameIn.value.trim(), description: descIn.value.trim(), permissions: (r.id === "admin" || r.id === "owner") ? undefined : keys }).then(function (res) {
-            if (res.res.ok) { say("Saved " + res.data.role.name + "."); loadRoleData(); loadAudit(); } else fail(res);
-          });
-        });
-        actions.appendChild(save);
-        if (!r.isSystem) {
-          var del = document.createElement("button"); del.type = "button"; del.className = "btn btn-outline btn-small"; del.textContent = "Delete";
-          del.addEventListener("click", function () {
-            askConfirm({
-              title: "Delete role",
-              body: "Delete the role " + r.name + "? People keep their other roles.",
-              confirmLabel: "Delete",
-              danger: true,
-              onConfirm: function () {
-                post("/api/admin/roles/" + r.id + "/delete").then(function (res) {
-                  if (res.res.ok) { say("Deleted " + r.name + "."); loadRoleData(); loadUsers(false); loadAudit(); } else fail(res);
-                });
-              }
-            });
-          });
-          actions.appendChild(del);
-        }
-        card.appendChild(actions);
-      }
+      var card = el("button", "role-card");
+      card.type = "button";
+      card.setAttribute("aria-haspopup", "dialog");
+      card.setAttribute("aria-label", (can.rolesManage ? "Edit " : "View ") + r.name);
+      var mark = el("span", "role-mark", roleInitials(r.name));
+      mark.setAttribute("aria-hidden", "true");
+      var main = el("span", "role-main");
+      main.appendChild(el("span", "role-name", r.name));
+      if (r.description) main.appendChild(el("span", "role-desc", r.description));
+      var meta = el("span", "role-meta");
+      meta.appendChild(badge(r.isSystem ? "Default" : "Custom", r.isSystem ? "owner" : "sent"));
+      meta.appendChild(el("span", "role-count", roleCountLabel(r)));
+      main.appendChild(meta);
+      var chev = el("span", "role-chevron");
+      chev.setAttribute("aria-hidden", "true");
+      card.appendChild(mark);
+      card.appendChild(main);
+      card.appendChild(chev);
+      card.addEventListener("click", function () { openRole(r); });
       root.appendChild(card);
     });
   }
+  function openRole(r) {
+    var title = $("role-sheet-title");
+    var body = $("role-sheet-body");
+    if (!title || !body) return;
+    var creating = !r;
+    var locked = !creating && (r.id === "admin" || r.id === "owner");
+    var readOnly = !can.rolesManage;
+    title.textContent = creating ? "New role" : r.name;
+    body.textContent = "";
+    if (locked) body.appendChild(el("p", "hint", "This default role always has every permission. You can still change its name and description."));
+    var nameIn = document.createElement("input");
+    nameIn.type = "text"; nameIn.maxLength = 60; nameIn.id = "role-edit-name"; nameIn.autocomplete = "off";
+    nameIn.value = creating ? "" : r.name;
+    if (readOnly) nameIn.readOnly = true;
+    var nameLab = el("label", "", "Name"); nameLab.setAttribute("for", "role-edit-name");
+    var nameField = el("div", "field"); nameField.appendChild(nameLab); nameField.appendChild(nameIn);
+    var descIn = document.createElement("textarea");
+    descIn.maxLength = 240; descIn.rows = 3; descIn.id = "role-edit-desc";
+    descIn.value = creating ? "" : (r.description || "");
+    if (readOnly) descIn.readOnly = true;
+    var descLab = el("label", "", "Description"); descLab.setAttribute("for", "role-edit-desc");
+    var descField = el("div", "field"); descField.appendChild(descLab); descField.appendChild(descIn);
+    body.appendChild(nameField);
+    body.appendChild(descField);
+    var perms = document.createElement("div");
+    permissionChecks(perms, creating ? [] : (r.permissions || []), readOnly || locked, true);
+    body.appendChild(perms);
+    if (!readOnly) {
+      var actions = el("div", "sheet-actions confirm-actions");
+      var save = el("button", "btn btn-primary");
+      save.type = "button";
+      save.textContent = creating ? "Create role" : "Save role";
+      save.addEventListener("click", function () {
+        var name = nameIn.value.trim();
+        if (!name) { say("Enter a role name."); nameIn.focus(); return; }
+        var keys = [];
+        Array.prototype.forEach.call(perms.querySelectorAll("input:checked"), function (box) { keys.push(box.value); });
+        save.disabled = true;
+        var req = creating
+          ? post("/api/admin/roles", { name: name, description: descIn.value.trim(), permissions: keys })
+          : post("/api/admin/roles/" + r.id, { name: name, description: descIn.value.trim(), permissions: locked ? undefined : keys });
+        req.then(function (res) {
+          save.disabled = false;
+          if (!res.res.ok) return fail(res);
+          say((creating ? "Created " : "Saved ") + res.data.role.name + ".");
+          closeSheets();
+          loadRoleData();
+          loadAudit();
+        });
+      });
+      actions.appendChild(save);
+      if (!creating && !r.isSystem) {
+        actions.appendChild(btn("Delete", "btn btn-outline", "Delete " + r.name, function (b) {
+          askConfirm({
+            title: "Delete role",
+            body: "Delete the role " + r.name + "? People keep their other roles.",
+            confirmLabel: "Delete",
+            danger: true,
+            onCancel: function () { b.disabled = false; openRole(r); },
+            onConfirm: function () {
+              post("/api/admin/roles/" + r.id + "/delete").then(function (res) {
+                b.disabled = false;
+                if (res.res.ok) { say("Deleted " + r.name + "."); loadRoleData(); loadUsers(false); loadAudit(); }
+                else { fail(res); openRole(r); }
+              });
+            }
+          });
+        }));
+      }
+      body.appendChild(actions);
+    }
+    openSheet("role-sheet");
+  }
+  if ($("open-role-create")) $("open-role-create").addEventListener("click", function () { openRole(null); });
 
   function loadRoleData() {
     return Promise.all([get("/api/admin/roles"), get("/api/admin/catalogue")]).then(function (r) {
@@ -833,13 +900,6 @@ ${labelsRuntimeJs()}
     }, function () {});
   }
 
-  if ($("role-form")) $("role-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var f = e.target;
-    post("/api/admin/roles", { name: f.roleName.value.trim(), description: f.roleDescription.value.trim(), permissions: [] }).then(function (r) {
-      if (r.res.ok) { f.reset(); say("Created " + r.data.role.name + ". Tick its permissions and save."); loadRoleData(); loadAudit(); } else fail(r);
-    });
-  });
 
 
   function renderHome() {

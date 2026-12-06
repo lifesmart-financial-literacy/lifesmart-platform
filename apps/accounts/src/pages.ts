@@ -850,13 +850,11 @@ function adminBody(): string {
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
   </section>
   <section id="roles" class="panel" aria-labelledby="h-roles">
-    <div class="panel-head"><h2 id="h-roles">Roles and permissions</h2></div>
+    <div class="panel-head">
+      <h2 id="h-roles">Roles and permissions</h2>
+      <button type="button" class="btn btn-primary btn-small" id="open-role-create" data-can="rolesManage">New role</button>
+    </div>
     <p class="hint panel-hint">A person can have more than one role. Per-person grants and denials (deny wins) are edited on each user. The Admin role always has every permission.</p>
-    <form id="role-form" class="grid-form" novalidate>
-      ${field({ name: "roleName", label: "New role name", autocomplete: "off" })}
-      ${field({ name: "roleDescription", label: "Description (optional)", autocomplete: "off", required: false })}
-      <button type="submit" class="btn btn-secondary">Create role</button>
-    </form>
     <div id="role-cards"><p class="muted">Loading…</p></div>
   </section>
   <section id="overrides" class="panel" aria-labelledby="h-overrides">
@@ -1061,6 +1059,12 @@ function adminBody(): string {
     <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="user-sheet-title">User</h2>
     <div id="user-sheet-body"></div>
+  </div>
+  <div id="role-sheet" class="sheet" role="dialog" aria-labelledby="role-sheet-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <h2 id="role-sheet-title">Role</h2>
+    <div id="role-sheet-body"></div>
   </div>
   <div id="more-sheet" class="sheet" role="dialog" aria-labelledby="h-more" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
