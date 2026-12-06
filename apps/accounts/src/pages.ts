@@ -939,62 +939,6 @@ function adminBody(): string {
     </div>
     <p class="hint panel-hint">Schools, businesses and partners. Their people only receive the tools you turn on for that organisation. A trust does not inherit a school's tools.</p>
     <div id="org-list" class="card-list"></div>
-    <form id="org-create" class="grid-form" hidden novalidate>
-      ${field({ name: "orgName", label: "Name", autocomplete: "organization", autocapitalize: "words" })}
-      <div class="field">
-        <label for="org-kind">Kind</label>
-        <select id="org-kind" name="orgKind" required>
-          <option value="school">School</option>
-          <option value="trust">Trust</option>
-          <option value="business">Business</option>
-          <option value="charity">Charity</option>
-          <option value="partner">Partner</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="org-parent">Parent organisation (optional)</label>
-        <select id="org-parent" name="orgParent"><option value="">None</option></select>
-      </div>
-      ${field({ name: "orgCountry", label: "Country (optional)", required: false, autocomplete: "country-name" })}
-      <div class="field">
-        <label for="org-policy">Sign-up</label>
-        <select id="org-policy" name="orgPolicy">
-          <option value="invite">Invite only</option>
-          <option value="domain">Anyone on these domains</option>
-        </select>
-      </div>
-      ${field({ name: "orgDomains", label: "Email domains", required: false, autocomplete: "off", hint: "Comma-separated, e.g. school.org.uk" })}
-      <fieldset class="field">
-        <legend>Tools</legend>
-        <label class="check"><input type="checkbox" name="orgTool" value="live"> LifeSmart.live</label>
-        <label class="check"><input type="checkbox" name="orgTool" value="financial-quiz"> Financial Quiz</label>
-        <label class="check"><input type="checkbox" name="orgTool" value="networth"> Net Worth</label>
-        <label class="check"><input type="checkbox" name="orgTool" value="home"> LifeSmart Home</label>
-      </fieldset>
-      <div class="field">
-        <label for="org-tool-status">Tool status</label>
-        <select id="org-tool-status" name="orgToolStatus">
-          <option value="active">Active</option>
-          <option value="trial">Trial</option>
-        </select>
-      </div>
-      ${field({ name: "orgSeats", label: "Seat cap (optional)", type: "number", required: false, hint: "Blank means no cap. Counts members and pending invites." })}
-      ${field({ name: "orgEnds", label: "Tool end date (optional)", type: "date", required: false })}
-      ${field({ name: "orgFirstEmail", label: "First person email", type: "email", required: false })}
-      ${field({ name: "orgFirstName", label: "First person name", required: false, autocomplete: "name" })}
-      <div class="field">
-        <label for="org-first-role">Their organisation role</label>
-        <select id="org-first-role" name="orgFirstRole">
-          <option value="owner">Owner</option>
-          <option value="admin">Admin</option>
-          <option value="member">Member</option>
-        </select>
-      </div>
-      <div class="sheet-actions">
-        <button type="submit" class="btn btn-primary">Create organisation</button>
-        <button type="button" class="btn btn-secondary" id="org-create-cancel">Cancel</button>
-      </div>
-    </form>
     <div id="org-detail" hidden></div>
   </section>
   <section id="keys" class="panel" aria-labelledby="h-keys" data-can="apiKeysManage">
@@ -1059,6 +1003,83 @@ function adminBody(): string {
     <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
     <h2 id="user-sheet-title">User</h2>
     <div id="user-sheet-body"></div>
+  </div>
+  <div id="org-sheet" class="sheet" role="dialog" aria-labelledby="org-sheet-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <h2 id="org-sheet-title">New organisation</h2>
+    <form id="org-create" class="org-form" novalidate>
+      <section class="form-block">
+        <h3>Organisation</h3>
+        ${field({ name: "orgName", label: "Name", autocomplete: "organization", autocapitalize: "words" })}
+        <div class="field">
+          <label for="org-kind">Kind</label>
+          <select id="org-kind" name="orgKind" required>
+            <option value="school">School</option>
+            <option value="trust">Trust</option>
+            <option value="business">Business</option>
+            <option value="charity">Charity</option>
+            <option value="partner">Partner</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="org-parent">Parent organisation</label>
+          <select id="org-parent" name="orgParent"><option value="">None</option></select>
+          <p class="hint">A parent only groups organisations. It does not share tools.</p>
+        </div>
+        ${field({ name: "orgCountry", label: "Country", required: false, autocomplete: "country-name" })}
+      </section>
+      <section class="form-block">
+        <h3>Who can join</h3>
+        <div class="field span-all">
+          <label for="org-policy">Sign-up</label>
+          <select id="org-policy" name="orgPolicy">
+            <option value="invite">Invite only</option>
+            <option value="domain">Anyone with an email at the domains below</option>
+          </select>
+        </div>
+        <div class="span-all">${field({ name: "orgDomains", label: "Email domains", required: false, autocomplete: "off", hint: "Comma-separated, e.g. school.org.uk" })}</div>
+      </section>
+      <section class="form-block">
+        <h3>Tools</h3>
+        <fieldset class="field span-all choice-set">
+          <legend>Turn on the tools this organisation should have</legend>
+          <div class="choices">
+            <label class="choice"><input type="checkbox" name="orgTool" value="live"><span class="choice-face">LifeSmart.live</span></label>
+            <label class="choice"><input type="checkbox" name="orgTool" value="financial-quiz"><span class="choice-face">Financial Quiz</span></label>
+            <label class="choice"><input type="checkbox" name="orgTool" value="networth"><span class="choice-face">Net Worth</span></label>
+            <label class="choice"><input type="checkbox" name="orgTool" value="home"><span class="choice-face">LifeSmart Home</span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="org-tool-status">Status</label>
+          <select id="org-tool-status" name="orgToolStatus">
+            <option value="active">Active</option>
+            <option value="trial">Trial</option>
+          </select>
+        </div>
+        ${field({ name: "orgSeats", label: "Seat cap", type: "number", required: false, hint: "Leave blank for no cap. Counts members and pending invites." })}
+        <div class="span-all">${field({ name: "orgEnds", label: "End date", type: "date", required: false })}</div>
+      </section>
+      <section class="form-block">
+        <h3>First person</h3>
+        <p class="hint">Optional. If they don't have an account yet, they get an invite.</p>
+        ${field({ name: "orgFirstEmail", label: "Email", type: "email", required: false })}
+        ${field({ name: "orgFirstName", label: "Name", required: false, autocomplete: "name" })}
+        <div class="field">
+          <label for="org-first-role">Their role</label>
+          <select id="org-first-role" name="orgFirstRole">
+            <option value="owner">Owner</option>
+            <option value="admin">Admin</option>
+            <option value="member">Member</option>
+          </select>
+        </div>
+      </section>
+      <div class="sheet-actions confirm-actions">
+        <button type="submit" class="btn btn-primary">Create organisation</button>
+        <button type="button" class="btn btn-secondary" id="org-create-cancel" data-close-sheet>Cancel</button>
+      </div>
+    </form>
   </div>
   <div id="role-sheet" class="sheet" role="dialog" aria-labelledby="role-sheet-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>

@@ -981,7 +981,7 @@ ${labelsRuntimeJs()}
       root.textContent = "";
       root.removeAttribute("aria-busy");
       keyCache.forEach(function (k) {
-        var row = el("div", "item-card");
+        var row = el("div", "item-card key-row");
         var title = el("div", "item-title", k.app + " · " + (k.label || "key"));
         var meta = el("div", "item-meta", k.keyPrefix + "… · " + k.status + (k.expiresAt ? " · expires " + day(k.expiresAt) : ""));
         var actions = el("div", "item-actions");
@@ -1213,10 +1213,9 @@ ${labelsRuntimeJs()}
     var org = d.organisation;
     var root = $("org-detail");
     var list = $("org-list");
-    var form = $("org-create");
     if (!root || !org) return;
     if (list) list.hidden = true;
-    if (form) form.hidden = true;
+    closeSheets();
     root.hidden = false;
     root.textContent = "";
     var head = el("div", "panel-head");
@@ -1412,20 +1411,14 @@ ${labelsRuntimeJs()}
   }
   var orgNew = $("org-new");
   if (orgNew) orgNew.addEventListener("click", function () {
-    var form = $("org-create");
     var detail = $("org-detail");
     selectedOrgId = "";
     if (detail) { detail.hidden = true; detail.textContent = ""; }
-    if ($("org-list")) $("org-list").hidden = true;
-    if (form) form.hidden = false;
+    if ($("org-list")) $("org-list").hidden = false;
+    openSheet("org-sheet");
   });
   var orgCancel = $("org-create-cancel");
-  if (orgCancel) orgCancel.addEventListener("click", function () {
-    var form = $("org-create");
-    if (form) form.hidden = true;
-    if ($("org-list")) $("org-list").hidden = false;
-    loadOrgs();
-  });
+  if (orgCancel) orgCancel.addEventListener("click", function () { closeSheets(); });
   var orgCreate = $("org-create");
   if (orgCreate) orgCreate.addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -1450,7 +1443,7 @@ ${labelsRuntimeJs()}
     post("/api/admin/orgs", body).then(function (r) {
       if (!r.res.ok) return fail(r);
       f.reset();
-      f.hidden = true;
+      closeSheets();
       say("Organisation created.");
       var id = r.data.organisation && r.data.organisation.id;
       if (id) openOrg(id);
