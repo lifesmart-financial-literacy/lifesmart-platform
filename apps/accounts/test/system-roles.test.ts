@@ -103,6 +103,23 @@ describe("neonAccessStore.ensureSystemRoles", () => {
     expect(db.queries.length).toBeLessThanOrEqual(5);
   });
 
+  it("adds catalogue keys that Intern lags behind (cafe.sessions.host)", async () => {
+    await store().ensureSystemRoles();
+    expect(SYSTEM_ROLES.intern.permissions).toContain("cafe.sessions.host");
+    db.perms.delete(key("intern", "cafe.sessions.host"));
+    db.perms.delete(key("staff", "cafe.sessions.host"));
+    db.perms.delete(key("leadership", "cafe.sessions.host"));
+    db.queries.length = 0;
+    await store().ensureSystemRoles();
+    for (const id of ["intern", "staff", "leadership"] as const) {
+      expect(db.perms.has(key(id, "cafe.sessions.host"))).toBe(true);
+      const held = [...db.perms]
+        .filter((k) => k.startsWith(`${id}\u0000`))
+        .map((k) => k.split("\u0000")[1]);
+      expect(held.sort()).toEqual([...SYSTEM_ROLES[id].permissions].sort());
+    }
+  });
+
   it("stays far below the Worker subrequest limit even from scratch", async () => {
     await store().ensureSystemRoles();
     expect(db.queries.length).toBeLessThan(20);
