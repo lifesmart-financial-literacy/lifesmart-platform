@@ -1,0 +1,118 @@
+# Production ships only when someone runs this workflow from the Actions tab
+# and types deploy. The secrets come from the production environment, not staging.
+name: Accounts production deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type deploy to ship accounts.lifesmartfinance.com
+        required: true
+        type: string
+      migrate:
+        description: Apply migrations/*.sql to the production database first
+        type: boolean
+        default: true
+
+concurrency:
+  group: accounts-deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy accounts (production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://accounts.lifesmartfinance.com
+    defaults:
+      run:
+        working-directory: apps/accounts
+    steps:
+      - name: Require the word deploy
+        working-directory: .
+        env:
+          CONFIRM: ${{ github.event.inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "deploy" ]; then
+            echo "::error::Type deploy in the confirmation box to ship production."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/accounts/package-lock.json
+
+      - name: Preflight (names only, never values)
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACCOUNTS_DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
+          ACCOUNTS_BETTER_AUTH_SECRET: ${{ secrets.ACCOUNTS_BETTER_AUTH_SECRET }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ACCOUNTS_DATABASE_URL ACCOUNTS_BETTER_AUTH_SECRET; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing secret $name in the production environment"; missing=1; fi
+          done
+          exit $missing
+
+      - run: npm ci
+
+      - name: Migrate production database
+        if: inputs.migrate
+        env:
+          DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
+        run: npm run db:migrate
+
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy:production
+
+      - name: Push Worker secrets
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.ACCOUNTS_BETTER_AUTH_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.ACCOUNTS_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.ACCOUNTS_GOOGLE_CLIENT_SECRET }}
+          FIREBASE_SERVICE_ACCOUNTS: ${{ secrets.ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS }}
+        run: |
+          set -euo pipefail
+          json=$(node -e '
+            const names = ["DATABASE_URL","BETTER_AUTH_SECRET","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","FIREBASE_SERVICE_ACCOUNTS"];
+            const out = {};
+            for (const n of names) if (process.env[n]) out[n] = process.env[n];
+            process.stdout.write(JSON.stringify(out));
+          ')
+          printf '%s' "$json" | npx wrangler secret bulk --env=""
+
+      - name: Health check
+        shell: bash
+        run: |
+          url="https://accounts.lifesmartfinance.com/api/health"
+          code=000
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || echo 000)
+            echo "Attempt $i: HTTP $code"
+            [[ "$code" == "200" ]] && exit 0
+            if [[ "$code" == "403" ]]; then
+              echo "::notice::$url answered 403 (Cloudflare challenge); treating as reachable"
+              exit 0
+            fi
+            sleep $((i * 5))
+          done
+          echo "::error::$url did not answer (last HTTP $code)"
+          exit 1
