@@ -66,6 +66,12 @@ describe("catalogue and access levels", () => {
     expect(PERMISSION_KEYS).not.toContain("live.sessions.host");
     expect(isPermissionKey("live.sessions.host")).toBe(false);
     expect(isTenantPermissionKey("live.sessions.host")).toBe(true);
+    expect(PERMISSION_KEYS).toContain("cafe.sessions.host");
+    expect(INTERN_PERMISSIONS).toContain("cafe.sessions.host");
+    expect(STAFF_PERMISSIONS).toContain("cafe.sessions.host");
+    expect(isPermissionKey("cafe.room.host")).toBe(false);
+    expect(isTenantPermissionKey("cafe.room.host")).toBe(true);
+    expect(isTenantPermissionKey("cafe.results.view")).toBe(true);
   });
 
   it("keeps Intern and Staff off billing, exports, school linking and staff admin", () => {

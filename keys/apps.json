@@ -44,6 +44,16 @@
       "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
     },
     {
+      "id": "cafe",
+      "name": "Keep the Cafe Open",
+      "baseUrl": "https://cafe.lifesmartfinance.com",
+      "analyticsPath": "/api/analytics/v1",
+      "platform": "cloudflare-worker",
+      "workerName": "lifesmart-cafe",
+      "stagingWorkerName": "lifesmart-cafe-staging",
+      "push": { "method": "wrangler-secret", "secretName": "ANALYTICS_API_KEY" }
+    },
+    {
       "id": "lifebalance",
       "name": "Life Balance",
       "baseUrl": "https://lifebalance.lifesmartfinance.com",

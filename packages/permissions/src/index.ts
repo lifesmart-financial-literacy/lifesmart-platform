@@ -213,6 +213,13 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Host or run a live classroom session.",
   },
   {
+    group: "cafe",
+    groupLabel: "Keep the Cafe Open",
+    key: "cafe.sessions.host",
+    label: "Host a cafe session",
+    description: "Open a Keep the Cafe Open room for a Lady Fatemah Trust capacity-building session.",
+  },
+  {
     group: "buzzer",
     groupLabel: "Buzzer",
     key: "buzzer.staff.view",
@@ -439,6 +446,7 @@ export const VIEWER_OWN_PERMISSIONS: string[] = ["analytics.view"];
 
 export const INTERN_OWN_PERMISSIONS: string[] = [
   "buzzer.sessions.run",
+  "cafe.sessions.host",
   "buzzer.staff.view",
   "buzzer.league.view",
 ];
@@ -813,7 +821,7 @@ export function permissionsFromClaims(
  * so Owner and Admin `*` do not become "every school". A tenant key is only
  * meaningful together with an org_id.
  */
-export const TENANT_TOOL_IDS = ["live", "financial-quiz", "networth", "home"] as const;
+export const TENANT_TOOL_IDS = ["live", "financial-quiz", "networth", "home", "cafe"] as const;
 export type TenantToolId = (typeof TENANT_TOOL_IDS)[number];
 
 export type TenantToolDef = {
@@ -859,6 +867,13 @@ export const TENANT_TOOLS: readonly TenantToolDef[] = [
     directoryAppId: "home",
     member: ["home.launcher.open"],
     admin: ["home.launcher.open"],
+  },
+  {
+    id: "cafe",
+    name: "Keep the Cafe Open",
+    directoryAppId: "cafe",
+    member: ["cafe.room.host"],
+    admin: ["cafe.room.host", "cafe.results.view"],
   },
 ] as const;
 

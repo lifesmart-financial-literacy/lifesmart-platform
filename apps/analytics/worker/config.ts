@@ -19,6 +19,7 @@ export type AppId =
   | "budget"
   | "lifebalance"
   | "spzero"
+  | "cafe"
   | "balinca"
   | "accounts"
   | "calculator";
@@ -172,6 +173,18 @@ export const APPS: AppConfig[] = [
     conversions: [{ event: "tool_completed", label: "Challenges completed" }],
     note: "Runs as a pupil surface, so GA4 stays off. Visitors come from Cloudflare Web Analytics.",
     color: "#3d7bd9",
+  },
+  {
+    id: "cafe",
+    name: "Keep the Cafe Open",
+    tagline: "Lady Fatemah Trust session",
+    url: "https://cafe.lifesmartfinance.com",
+    hosts: ["cafe.lifesmartfinance.com"],
+    ga4: null,
+    keyAppId: "cafe",
+    conversions: [],
+    note: "Pupil phones never load GA4. The summary API returns session counts only, with no names.",
+    color: "#097734",
   },
   {
     id: "balinca",

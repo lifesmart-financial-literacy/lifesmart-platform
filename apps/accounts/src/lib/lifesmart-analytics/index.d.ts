@@ -220,6 +220,7 @@ export declare const APP_IDS: readonly [
   "networth",
   "quiz",
   "spzero",
+  "cafe",
 ];
 export type AppId = (typeof APP_IDS)[number];
 /**

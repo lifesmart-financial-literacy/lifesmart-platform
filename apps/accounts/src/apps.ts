@@ -5,6 +5,7 @@ const BY_HOST: [RegExp, string][] = [
   [/^(staging\.)?financial-quiz\.lifesmartfinance\.com$/, "Financial Quiz"],
   [/^networthtool(-staging)?\.lifesmartfinance\.com$/, "Net Worth Tool"],
   [/^spzero(-staging)?\.lifesmartfinance\.com$/, "SPZero"],
+  [/^cafe(-staging)?\.lifesmartfinance\.com$/, "Keep the Cafe Open"],
   [/^(www\.|staging\.)?lifesmart\.live$/, "Buzzer"],
   [/^buzzer\.lifesmartfinance\.com$/, "Buzzer"],
 ];

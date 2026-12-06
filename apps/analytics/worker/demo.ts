@@ -28,6 +28,7 @@ const BASE: Record<string, number> = {
   budget: 32,
   lifebalance: 26,
   spzero: 44,
+  cafe: 12,
   balinca: 18,
   accounts: 22,
 };
@@ -107,6 +108,7 @@ const PAGES: Record<string, string[]> = {
   budget: ["/", "/plan", "/summary"],
   lifebalance: ["/", "/wheel", "/results"],
   spzero: ["/", "/challenge", "/results"],
+  cafe: ["/", "/solo"],
   balinca: ["/", "/play", "/portfolio"],
   accounts: ["/sign-in", "/", "/admin", "/consent"],
 };

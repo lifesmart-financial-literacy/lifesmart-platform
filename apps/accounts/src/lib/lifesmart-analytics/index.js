@@ -75,6 +75,7 @@ export const APP_IDS = [
   "networth",
   "quiz",
   "spzero",
+  "cafe",
 ];
 // ---------------------------------------------------------------------------------------------
 // Privacy helpers (exported so apps and tests can reuse them)

@@ -183,6 +183,13 @@ export const DIRECTORY_APPS: DirectoryApp[] = [
     permissionPrefixes: ["spzero."],
   },
   {
+    id: "cafe",
+    name: "Keep the Cafe Open",
+    url: "https://cafe.lifesmartfinance.com",
+    blurb: "Lady Fatemah Trust capacity-building session. Phones join a room by QR.",
+    permissionPrefixes: ["cafe."],
+  },
+  {
     id: "analytics",
     name: "Analytics",
     url: "https://analytics.lifesmartfinance.com",
@@ -212,6 +219,7 @@ const TENANT_DIRECTORY: Record<string, string> = {
   "financial-quiz": "financial-quiz",
   networth: "networth",
   home: "home",
+  cafe: "cafe",
 };
 
 /** External people see Home and the other tools their organisation is entitled to. */
