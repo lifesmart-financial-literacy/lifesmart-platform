@@ -14,6 +14,11 @@ describe("browser scripts served by accounts", () => {
     expect(() => new Script(source)).not.toThrow();
   });
 
+  it("saves a photo address only after that field changes", () => {
+    expect(ACCOUNT_JS).toContain("imageAtLoad");
+    expect(ACCOUNT_JS).toContain("if (imageNow !== imageAtLoad) payload.image = imageNow || null");
+  });
+
   it("does not call the browser alert, confirm, or prompt", () => {
     for (const source of [ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS]) {
       expect(source).not.toMatch(/\bwindow\.(alert|confirm|prompt)\s*\(/);

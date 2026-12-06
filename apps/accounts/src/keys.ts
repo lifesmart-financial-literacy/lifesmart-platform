@@ -17,6 +17,7 @@ export const APP_IDS = [
   "calculator",
   "accounts",
   "marketing",
+  "cafe",
 ] as const;
 
 export type AppId = (typeof APP_IDS)[number];

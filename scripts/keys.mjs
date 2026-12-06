@@ -41,7 +41,7 @@ function usage(code = 1) {
   npm run keys -- audit   [--app <id>] [--env ...] [--database-url-file <f>]
   npm run keys -- bootstrap --all [--dry-run] [--rotate] [--env ...] [--database-url-file <f>] [--yes]
 
-Apps: home fq spzero lifebalance budget networth live balinca calculator accounts marketing
+Apps: home fq spzero lifebalance budget networth live balinca calculator accounts marketing cafe
 `);
   process.exit(code);
 }

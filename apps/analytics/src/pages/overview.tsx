@@ -214,6 +214,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
                       row.metrics?.users_total ??
                       row.metrics?.users_created ??
                       row.metrics?.sessions_created ??
+                      row.metrics?.sessions ??
                       row.metrics?.page_views;
                     return (
                       <div

@@ -27,16 +27,16 @@ export const CSS = `
   --safe-left:env(safe-area-inset-left,0px);
   --safe-right:env(safe-area-inset-right,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0e1418;--surface:#172026;--ink:#e7eef2;--muted:#9eb0bc;--line:#2a3a44;
+  --bg:#0c1612;--surface:#13211a;--ink:#e8f6ee;--muted:#a8c4b4;--line:#24382c;
   --primary:#3dcea0;--primary-ink:#062116;--link:#8ee0bc;--focus:#3dcea0;
   --rail:#0a1216;--rail-ink:#e7eef2;--rail-muted:#8fa3b0;--paper:#172026;
   --ok:#8ee0bc;--ok-bg:#123226;--warn:#ffb199;--warn-bg:#3a1c14;--error:#ffb199;--note-bg:#123226;--amber:#f5c56a;--amber-bg:#3a2a10;
   --shadow:0 18px 40px -24px rgb(0 0 0 / .8);
   --shadow-sheet:0 -16px 48px rgb(0 0 0 / .55)}}
 :root[data-theme="dark"]{color-scheme:dark;
-  --bg:#0e1418;--surface:#172026;--ink:#e7eef2;--muted:#9eb0bc;--line:#2a3a44;
+  --bg:#0c1612;--surface:#13211a;--ink:#e8f6ee;--muted:#a8c4b4;--line:#24382c;
   --primary:#3dcea0;--primary-ink:#062116;--link:#8ee0bc;--focus:#3dcea0;
-  --rail:#0a1216;--rail-ink:#e7eef2;--rail-muted:#8fa3b0;--paper:#172026;
+  --rail:#071910;--rail-ink:#e8f6ee;--rail-muted:#8fbfa8;--paper:#13211a;
   --ok:#8ee0bc;--ok-bg:#123226;--warn:#ffb199;--warn-bg:#3a1c14;--error:#ffb199;--note-bg:#123226;--amber:#f5c56a;--amber-bg:#3a2a10;
   --shadow:0 18px 40px -24px rgb(0 0 0 / .8);
   --shadow-sheet:0 -16px 48px rgb(0 0 0 / .55)}
@@ -364,7 +364,7 @@ body.admin .panel-hint{margin:0 0 8px}
   .profile-hero{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px 18px;align-items:center}
   .profile-stage .profile-avatar{width:112px;height:112px;border-radius:28px;grid-row:1 / span 2}
   #profile-form{grid-template-columns:1fr 1fr}
-  #profile-form fieldset.field,#profile-form .btn-primary,#profile-form .form-status{grid-column:1 / -1}
+  #profile-form .appearance,#profile-form fieldset.field,#profile-form .btn-primary,#profile-form .form-status{grid-column:1 / -1}
   #profile-form .btn-primary{justify-self:start}
   body.admin main > #home.is-current{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px 20px;align-items:start}
   body.admin #home .stat-grid,body.admin #home > .panel-title{grid-column:1 / -1}

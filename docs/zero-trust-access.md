@@ -36,6 +36,11 @@ domains and the bare `<project>.pages.dev` production URLs are unprotected.
 Known exceptions: `networth-tool-api-staging.lifesmart.workers.dev` is left open because the staging web app
 calls it cross-origin from the browser (it has its own auth and CORS allow-list); `lifesmart-previews` is not covered.
 
+The ops dashboard is also behind the same two policies, including its production hostname, because it is not a public product:
+
+- `servers.lifesmartfinance.com`
+- `servers-staging.lifesmartfinance.com`
+
 ## Disable / re-enable from accounts
 
 When a LifeSmart account is disabled in the accounts admin (or admin API), the Worker can also cut

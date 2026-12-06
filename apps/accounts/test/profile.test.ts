@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
-import { applyProfilePatch, parseProfilePatch } from "../src/profile";
+import { applyProfilePatch, parseProfilePatch, profileImageValue } from "../src/profile";
+import { page } from "../src/pages";
 import {
   EMPTY_STAFF_PROFILE,
   initialsFromName,
@@ -66,6 +67,21 @@ describe("staff profile helpers", () => {
       error: "INVALID_TIMEZONE",
     });
   });
+
+  it("keeps a real photo address and refuses a cut-off one", () => {
+    const photo = "data:image/png;base64," + "A".repeat(1200);
+    expect(profileImageValue("https://cdn.example/face.png?size=large")).toBe(
+      "https://cdn.example/face.png?size=large",
+    );
+    expect(profileImageValue(photo)).toBe(photo);
+    expect(profileImageValue("")).toBeNull();
+    expect(profileImageValue("data:image/png;base64," + "A".repeat(200))).toBeUndefined();
+    expect(profileImageValue("notaurl")).toBeUndefined();
+    expect(parseProfilePatch({ image: "data:image/png;base64," + "AA" })).toMatchObject({
+      error: "INVALID_IMAGE",
+      field: "image",
+    });
+  });
 });
 
 describe("GET/PATCH /api/profile/me", () => {
@@ -125,6 +141,45 @@ describe("GET/PATCH /api/profile/me", () => {
     expect(stored?.jobTitle).toBe("Product");
     expect(stored?.timezone).toBe("Europe/London");
   });
+
+  it("leaves an existing photo in place when a cut-off image is sent", async () => {
+    const { app } = makeApp();
+    const cookie = await signUp(app, "photo@example.com");
+    const headers = {
+      cookie,
+      origin: ACCOUNTS,
+      "content-type": "application/json",
+    };
+    const set = await app.request(
+      "/api/profile/me",
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ image: "https://cdn.example/face.png" }),
+      },
+      env,
+    );
+    expect(set.status).toBe(200);
+
+    const bad = await app.request(
+      "/api/profile/me",
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          name: "Photo Person",
+          image: "data:image/png;base64," + "A".repeat(200),
+        }),
+      },
+      env,
+    );
+    expect(bad.status).toBe(400);
+
+    const get = await app.request("/api/profile/me", { headers: { cookie } }, env);
+    const body = (await get.json()) as { profile: { picture: string; display_name: string } };
+    expect(body.profile.picture).toBe("https://cdn.example/face.png");
+    expect(body.profile.display_name).toBe("Staff Person");
+  });
 });
 
 describe("/profile page", () => {
@@ -145,6 +200,29 @@ describe("/profile page", () => {
     expect(html).toContain("profile-form");
     expect(html).toContain("How you appear");
     expect(html.includes(String.fromCharCode(0x2014))).toBe(false);
+  });
+
+  it("does not put an uploaded photo into the URL field", () => {
+    const photo = "data:image/png;base64," + "A".repeat(1200);
+    const html = page("profile", {
+      redirect: "/",
+      google: false,
+      name: "Ada",
+      email: "ada@example.com",
+      image: photo,
+    });
+    const input = html.match(/id="f-image"[^>]*>/)?.[0] ?? "";
+    expect(input).not.toContain("data:image");
+    expect(html).toContain(photo);
+    expect(html).toContain("uploaded photo stays");
+    const linked = page("profile", {
+      redirect: "/",
+      google: false,
+      name: "Ada",
+      email: "ada@example.com",
+      image: "https://cdn.example/face.png",
+    });
+    expect(linked).toContain('value="https://cdn.example/face.png"');
   });
 });
 
