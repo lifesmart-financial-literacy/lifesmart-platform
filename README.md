@@ -44,3 +44,11 @@ npm run changeset  # when a published package changes
 ## Design and motion
 
 The suite design and motion standard lives in [docs/design](docs/design/README.md).
+
+## Repository docs
+
+- [Contributing](CONTRIBUTING.md)
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Licence](LICENSE)

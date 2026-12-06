@@ -32,3 +32,15 @@ The short agent rule is in `.cursor/rules/lifesmart-ui.mdc`. In particular:
 respect `prefers-reduced-motion`, animate only `transform` and `opacity`,
 use token durations and easings, prefer skeletons to spinners, and add page
 transitions plus button/card micro-interactions.
+
+## Security
+
+Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
+
+## Conduct
+
+See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Changelog
+
+Published packages record releases in their own changelog. See [CHANGELOG.md](CHANGELOG.md).
