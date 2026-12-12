@@ -28,13 +28,13 @@ GitHub Issues are the shared task list for every agent working on this repo. Hum
 
 ### Agents and lanes
 
-| Label | Agent | Lane |
-|---|---|---|
-| `agent:grok` | Grok (Mudkip) | Infrastructure, deploys, CI, Cloudflare, Neon, auth and email, plus orchestration and triage |
-| `agent:muse` | Muse (Turtwig) | App and game features, gameplay and UI |
-| `agent:dot` | Dot (Codex) | Self-contained features and bug fixes with clear acceptance criteria, and tests |
-| `agent:claude` | Claude | Larger refactors, code review of other agents' PRs, and docs |
-| `agent:antigravity` | Antigravity | Bgr8Dev work, and in-editor work Humza drives himself |
+| Label               | Agent          | Lane                                                                                         |
+| ------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `agent:grok`        | Grok (Mudkip)  | Infrastructure, deploys, CI, Cloudflare, Neon, auth and email, plus orchestration and triage |
+| `agent:muse`        | Muse (Turtwig) | App and game features, gameplay and UI                                                       |
+| `agent:dot`         | Dot (Codex)    | Self-contained features and bug fixes with clear acceptance criteria, and tests              |
+| `agent:claude`      | Claude         | Larger refactors, code review of other agents' PRs, and docs                                 |
+| `agent:antigravity` | Antigravity    | Bgr8Dev work, and in-editor work Humza drives himself                                        |
 
 ### Grok Bots
 
