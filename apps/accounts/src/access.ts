@@ -527,7 +527,8 @@ export function neonAccessStore(env: Env): AccessStore {
   return {
     orgs,
     async createInvite(i) {
-      if (i.principal === "external" && i.organisationId) await orgs.assertCapacity(i.organisationId);
+      if (i.principal === "external" && i.organisationId)
+        await orgs.assertCapacity(i.organisationId);
       // One live invite per email: older pending ones stop working.
       await sql.query(
         `UPDATE invite SET revoked_at = now() WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL`,
@@ -1435,7 +1436,8 @@ export function memoryAccessStore() {
     userMeta,
     orgs,
     async createInvite(i) {
-      if (i.principal === "external" && i.organisationId) await orgs.assertCapacity(i.organisationId);
+      if (i.principal === "external" && i.organisationId)
+        await orgs.assertCapacity(i.organisationId);
       for (const old of invites)
         if (old.email === i.email && pending(old)) old.revokedAt = new Date();
       const invite = {
@@ -1956,7 +1958,8 @@ export function memoryAccessStore() {
       const email = await this.emailForUser(userId);
       if (!email) return;
       const pendingInvite = await this.findPendingInviteByEmail(email);
-      if (!pendingInvite || pendingInvite.principal !== "external" || !pendingInvite.organisationId) return;
+      if (!pendingInvite || pendingInvite.principal !== "external" || !pendingInvite.organisationId)
+        return;
       await this.acceptInvites(email, userId);
     },
   };

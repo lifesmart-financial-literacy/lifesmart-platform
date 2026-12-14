@@ -70,10 +70,14 @@ export function profileFromClaims(
       job_title: (p.job_title as string | null) ?? null,
       employee_type: (p.employee_type as string | null) ?? null,
       organisation: (p.organisation as string | null) ?? null,
-      ...(p.principal === "employee" || p.principal === "external" ? { principal: p.principal } : {}),
+      ...(p.principal === "employee" || p.principal === "external"
+        ? { principal: p.principal }
+        : {}),
       ...(typeof p.org_id === "string" ? { org_id: p.org_id } : {}),
       ...(p.org_role === null || typeof p.org_role === "string" ? { org_role: p.org_role } : {}),
-      ...(Array.isArray(p.entitlements) ? { entitlements: p.entitlements.filter((k) => typeof k === "string") } : {}),
+      ...(Array.isArray(p.entitlements)
+        ? { entitlements: p.entitlements.filter((k) => typeof k === "string") }
+        : {}),
       timezone:
         (p.timezone as string | null) ??
         (typeof claims.zoneinfo === "string" ? claims.zoneinfo : null),

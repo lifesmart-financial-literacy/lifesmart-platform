@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALWAYS_OWNER_EMAILS, STAFF_PERMISSIONS } from "../../../packages/permissions/src/index";
-import {
-  hashInviteToken,
-  INVITE_HEADER,
-  memoryAccessStore,
-} from "../src/access";
+import { hashInviteToken, INVITE_HEADER, memoryAccessStore } from "../src/access";
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
 
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
@@ -77,7 +73,9 @@ describe("organisation access", () => {
     expect((await access.effectivePermissions("teacher")).permissions).toEqual([]);
 
     await access.orgs.upsertEntitlement(org.id, { toolId: "live", status: "active", seats: null });
-    expect((await access.effectivePermissions("teacher")).permissions).toEqual(["live.sessions.host"]);
+    expect((await access.effectivePermissions("teacher")).permissions).toEqual([
+      "live.sessions.host",
+    ]);
     await access.orgs.setStatus(org.id, "suspended");
     expect((await access.effectivePermissions("teacher")).permissions).toEqual([]);
 
@@ -173,9 +171,9 @@ describe("organisation access", () => {
     expect(effective.permissions).not.toContain("live.sessions.host");
     expect(effective.org).toMatchObject({ support: true, id: org.id });
     expect(effective.entitlements).toEqual(["live"]);
-    expect((await access.orgs.listMembers(org.id)).some((member) => member.userId === "helper")).toBe(
-      false,
-    );
+    expect(
+      (await access.orgs.listMembers(org.id)).some((member) => member.userId === "helper"),
+    ).toBe(false);
   });
 
   it("does not turn an employee into a school member when they are invited", async () => {

@@ -38,7 +38,8 @@ function parseArgs(argv) {
       continue;
     }
     const value = argv[i + 1];
-    if (value === undefined || value.startsWith("--")) throw new Error(`missing value for --${key}`);
+    if (value === undefined || value.startsWith("--"))
+      throw new Error(`missing value for --${key}`);
     out[key] = value;
     i++;
   }
@@ -54,7 +55,8 @@ function setup(args) {
   const url = args["database-url-file"]
     ? readFileSync(args["database-url-file"], "utf8").trim()
     : process.env.DATABASE_URL?.trim();
-  if (!url) throw new Error("set DATABASE_URL or pass --database-url-file (the accounts DB for --env)");
+  if (!url)
+    throw new Error("set DATABASE_URL or pass --database-url-file (the accounts DB for --env)");
   const sql = neon(url);
   const access = neonAccessStore({ DATABASE_URL: url, ACCOUNTS_URL: accountsUrl });
   const actor = `cli:${userInfo().username}`;
@@ -74,7 +76,9 @@ function splitList(value) {
 }
 
 async function orgBySlug(sql, slug) {
-  const rows = await sql.query(`SELECT id, slug, name, kind FROM organisation WHERE slug = $1`, [slug]);
+  const rows = await sql.query(`SELECT id, slug, name, kind FROM organisation WHERE slug = $1`, [
+    slug,
+  ]);
   if (!rows[0]) throw new Error(`no organisation with slug ${slug}`);
   return rows[0];
 }
@@ -107,7 +111,12 @@ async function invitePerson(ctx, org, email, name, role) {
   }
   if (existing) {
     await ctx.access.orgs.addMember(org.id, existing.id, role, null);
-    await ctx.audit("org.member.added", email, { organisationId: org.id, userId: existing.id, role, via: "cli" });
+    await ctx.audit("org.member.added", email, {
+      organisationId: org.id,
+      userId: existing.id,
+      role,
+      via: "cli",
+    });
     console.log(`${email} is already an external account. Added to ${org.name} as ${role}.`);
     return;
   }
@@ -122,7 +131,12 @@ async function invitePerson(ctx, org, email, name, role) {
     orgRole: role,
     principal: "external",
   });
-  await ctx.audit("org.invite.created", email, { organisationId: org.id, inviteId: invite.id, role, via: "cli" });
+  await ctx.audit("org.invite.created", email, {
+    organisationId: org.id,
+    inviteId: invite.id,
+    role,
+    via: "cli",
+  });
   const { resendKey, env } = mailEnv(ctx.args, ctx.accountsUrl);
   const url = inviteUrl(env, token);
   if (resendKey) {
@@ -216,7 +230,9 @@ const commands = { create, entitle, invite };
 const [command, ...rest] = process.argv.slice(2);
 const run = commands[command];
 if (!run) {
-  console.error("usage: node scripts/orgs.mjs <create|entitle|invite> --env staging|production ...");
+  console.error(
+    "usage: node scripts/orgs.mjs <create|entitle|invite> --env staging|production ...",
+  );
   process.exit(1);
 }
 run(parseArgs(rest)).catch((error) => {
