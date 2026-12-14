@@ -2,4 +2,6 @@
 export const APP_VERSION = "1.0.0";
 export const APP_GIT_SHA = "4eb849a";
 export const APP_VERSION_LABEL = `v${APP_VERSION}`;
-export const APP_VERSION_TITLE = APP_GIT_SHA ? `${APP_VERSION_LABEL} (${APP_GIT_SHA})` : APP_VERSION_LABEL;
+export const APP_VERSION_TITLE = APP_GIT_SHA
+  ? `${APP_VERSION_LABEL} (${APP_GIT_SHA})`
+  : APP_VERSION_LABEL;

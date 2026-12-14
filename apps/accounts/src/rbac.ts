@@ -87,7 +87,9 @@ export function externalEffective(resolution: OrgResolution): EffectivePermissio
 }
 
 /** Staff permissions stay as they are. A support session adds an org object only. */
-export function employeeIdentity(resolution: OrgResolution): Pick<
+export function employeeIdentity(
+  resolution: OrgResolution,
+): Pick<
   EffectivePermissions,
   "principal" | "org" | "entitlements" | "memberships" | "organisationName"
 > {

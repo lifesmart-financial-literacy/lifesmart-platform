@@ -887,7 +887,7 @@ function adminBody(): string {
   </section>
   <section id="domains" class="panel" aria-labelledby="h-domains">
     <div class="panel-head"><h2 id="h-domains">Allowed email domains</h2></div>
-    <p class="hint panel-hint">Anyone with an email at these domains can create a staff account without an invite. A domain attached to an organisation does not — it belongs to that organisation.</p>
+    <p class="hint panel-hint">Anyone with an email at these domains can create a staff account without an invite. A domain attached to an organisation does not: it belongs to that organisation.</p>
     <form id="domain-form" class="grid-form" novalidate>
       ${field({ name: "domain", label: "Domain", autocomplete: "off", hint: "e.g. school.org.uk", autocapitalize: "off", enterkeyhint: "next" })}
       ${field({ name: "note", label: "Note (optional)", autocomplete: "off", required: false })}

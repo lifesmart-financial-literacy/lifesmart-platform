@@ -563,8 +563,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
     });
     if (!session) return c.json({ error: "UNAUTHENTICATED" }, 401);
     const body = await readJson<{ organisationId?: unknown }>(c);
-    const organisationId = typeof body.organisationId === "string" ? body.organisationId.trim() : "";
-    if (!organisationId) return c.json({ error: "INVALID_ORG", message: "Choose an organisation." }, 400);
+    const organisationId =
+      typeof body.organisationId === "string" ? body.organisationId.trim() : "";
+    if (!organisationId)
+      return c.json({ error: "INVALID_ORG", message: "Choose an organisation." }, 400);
     try {
       await deps.access(c.env).orgs.setActive(session.user.id, organisationId, session.session.id);
     } catch (error) {

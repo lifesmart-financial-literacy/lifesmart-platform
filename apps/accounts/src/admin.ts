@@ -1362,7 +1362,9 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
           g,
           org.id,
           email,
-          String(firstUser.name ?? "").trim().slice(0, 100) || null,
+          String(firstUser.name ?? "")
+            .trim()
+            .slice(0, 100) || null,
           role,
         );
         if ("error" in invited && invited.error) return invited.error;
@@ -1381,7 +1383,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const org = await g.access.orgs.get(c.req.param("id"));
     if (!org) return c.json({ error: "NOT_FOUND" }, 404);
     const audit = (await g.access.listAudit(100)).filter(
-      (entry) => entry.target === org.id || entry.target === org.slug || entry.detail?.organisationId === org.id,
+      (entry) =>
+        entry.target === org.id ||
+        entry.target === org.slug ||
+        entry.detail?.organisationId === org.id,
     );
     return c.json({
       organisation: publicOrg(org),
@@ -1611,7 +1616,9 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         g,
         org.id,
         email,
-        String(b.name ?? "").trim().slice(0, 100) || null,
+        String(b.name ?? "")
+          .trim()
+          .slice(0, 100) || null,
         role,
       );
       if ("error" in invited && invited.error) return invited.error;

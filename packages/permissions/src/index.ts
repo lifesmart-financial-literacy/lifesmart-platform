@@ -193,8 +193,7 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Accounts",
     key: "accounts.orgs.support",
     label: "Open an organisation support session",
-    description:
-      "View an organisation's tools as a LifeSmart employee without becoming a member.",
+    description: "View an organisation's tools as a LifeSmart employee without becoming a member.",
   },
   {
     group: "accounts",
@@ -217,7 +216,8 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Keep the Cafe Open",
     key: "cafe.sessions.host",
     label: "Host a cafe session",
-    description: "Open a Keep the Cafe Open room for a Lady Fatemah Trust capacity-building session.",
+    description:
+      "Open a Keep the Cafe Open room for a Lady Fatemah Trust capacity-building session.",
   },
   {
     group: "buzzer",
