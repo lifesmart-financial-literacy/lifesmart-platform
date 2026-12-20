@@ -90,6 +90,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var
 .check .field-error{grid-column:2}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;padding:8px 16px;margin-top:6px;font:600 .875rem var(--ui);border-radius:var(--radius-md);border:1px solid transparent;cursor:pointer;text-decoration:none;transition:background-color 160ms var(--ease-quick),border-color 160ms var(--ease-quick),color 160ms var(--ease-quick),box-shadow 160ms var(--ease-quick)}
 .btn:active{transform:scale(.98)}
+.consent-actions{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.consent-actions .btn{margin-top:0}
+.mail-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.mail-shortcuts .btn{flex:1 1 130px;margin-top:0}
 .btn-primary{background:var(--primary);color:var(--primary-ink);min-height:48px}
 .btn-primary:hover{background:color-mix(in srgb, var(--primary) 88%, #000)}
 .btn-secondary{background:var(--bg);color:var(--ink);border-color:transparent}

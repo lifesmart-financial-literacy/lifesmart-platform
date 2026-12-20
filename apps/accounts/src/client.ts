@@ -293,15 +293,69 @@ export const ACCOUNT_JS = String.raw`"use strict";
       var holder = $("check-email") || $("account-email");
       var email = holder && holder.getAttribute("data-email");
       if (!email) return;
+      var baseLabel = resend.textContent || "Send the email again";
       resend.disabled = true;
       post("/api/auth/send-verification-email", { email: email, callbackURL: "/?verified=1" })
         .then(function (res) {
-          if (res.status === 429) { showError("Too many emails. Wait a minute and try again."); resend.disabled = false; return; }
+          if (res.status === 429) {
+            showError("Too many emails. Wait a minute and try again.");
+            resend.disabled = false;
+            return;
+          }
           $("verify-sent").hidden = false;
-          setTimeout(function () { resend.disabled = false; }, 30000);
+          var left = 30;
+          resend.textContent = "Send again in " + left + "s";
+          var timer = setInterval(function () {
+            left -= 1;
+            if (left <= 0) {
+              clearInterval(timer);
+              resend.textContent = baseLabel;
+              resend.disabled = false;
+            } else {
+              resend.textContent = "Send again in " + left + "s";
+            }
+          }, 1000);
         })
-        .catch(function () { resend.disabled = false; showError(NETWORK); });
+        .catch(function () {
+          resend.disabled = false;
+          resend.textContent = baseLabel;
+          showError(NETWORK);
+        });
     });
+  }
+
+  var authBlurForm = $("auth-form");
+  if (authBlurForm) {
+    authBlurForm.addEventListener(
+      "blur",
+      function (ev) {
+        var t = ev.target;
+        if (!t || !t.name) return;
+        var v = String(t.value || "").trim();
+        var err = authBlurForm.querySelector("#" + t.id + "-err");
+        if (!err) return;
+        if (!v) {
+          err.textContent = "";
+          err.hidden = true;
+          t.removeAttribute("aria-invalid");
+          return;
+        }
+        if (t.name === "email" && !EMAIL.test(v)) {
+          err.textContent = "Enter a valid email address.";
+          err.hidden = false;
+          t.setAttribute("aria-invalid", "true");
+        } else if (t.name === "password" && authBlurForm.getAttribute("data-mode") !== "sign-in" && v.length < 8) {
+          err.textContent = "Use 8 or more characters.";
+          err.hidden = false;
+          t.setAttribute("aria-invalid", "true");
+        } else {
+          err.textContent = "";
+          err.hidden = true;
+          t.removeAttribute("aria-invalid");
+        }
+      },
+      true,
+    );
   }
 
   if ($("sign-out")) {
