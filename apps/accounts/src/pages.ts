@@ -489,7 +489,7 @@ function body(kind: Kind, opts: PageOptions): string {
       <p class="hint small">Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
     case "sign-up":
       return `${continueTo(opts)}
-      ${opts.inviteOnly ? `<p class="notice" role="note"><strong>Have an invite link?</strong> Open it from your email. Some schools and organisations can also sign up below with their work email.</p>` : ""}
+      ${opts.inviteOnly ? `<p class="notice" role="note"><strong>LifeSmart accounts are by invitation.</strong> Have an invite link? Open it from your email.</p>` : ""}
       ${opts.google ? `${googleButton("Sign up with Google")}${divider}` : ""}
       <form id="auth-form" method="post" data-mode="sign-up" novalidate>
         ${field({ name: "name", label: "Full name", autocomplete: "name" })}
