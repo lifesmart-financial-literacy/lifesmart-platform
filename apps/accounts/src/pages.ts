@@ -817,20 +817,31 @@ function adminBody(): string {
     <form id="user-search" class="filters" role="search">
       <div class="search-inline">
         <label for="f-q" class="sr">Search users</label>
-        <input id="f-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search" maxlength="254">
+        <input id="f-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search name or email" maxlength="254">
+        <button type="button" id="f-q-clear" class="icon-btn search-clear" aria-label="Clear search" hidden>&times;</button>
         <button type="submit" class="icon-btn" aria-label="Search">${ICONS.search}</button>
       </div>
-      <div class="chips" id="user-filters" role="toolbar" aria-label="Filter users">
-        <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
-        <button type="button" class="chip" data-filter="active" aria-pressed="false">Active</button>
-        <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
+      <div class="user-toolbar">
+        <div class="chips" id="user-filters" role="toolbar" aria-label="Filter users">
+          <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="chip" data-filter="active" aria-pressed="false">Active</button>
+          <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
+          <button type="button" class="chip" data-filter="unconfirmed" aria-pressed="false">Unconfirmed</button>
+        </div>
+        <label for="f-sort" class="sr">Sort users</label>
+        <select id="f-sort" class="sort-select" aria-label="Sort users">
+          <option value="newest">Newest</option>
+          <option value="name">Name</option>
+        </select>
       </div>
     </form>
+    <p id="user-count" class="hint user-count" aria-live="polite" hidden></p>
     <div class="colhead" aria-hidden="true"><span></span><span>Person</span><span>Status</span></div>
     <div id="user-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-    <p><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button></p>
+    <div id="users-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
+    <p class="users-foot"><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button><button type="button" id="users-top" class="btn btn-secondary btn-small" hidden>Back to top</button></p>
   </section>
   <section id="invites" class="panel" aria-labelledby="h-invites-list">
     <div class="panel-head">

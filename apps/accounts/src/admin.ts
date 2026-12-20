@@ -407,12 +407,34 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     try {
       const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
       const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
-      const directory = await g.access.listDirectoryUsers?.({ q, offset, limit: 50 });
+      const rawStatus = (c.req.query("status") ?? "all").trim().toLowerCase();
+      const status: "all" | "active" | "disabled" =
+        rawStatus === "active" || rawStatus === "disabled" ? rawStatus : "all";
+      const roleFilter = (c.req.query("role") ?? "").trim().slice(0, 64) || undefined;
+      const orgFilter = (c.req.query("organisation") ?? "").trim().slice(0, 120) || undefined;
+      const employeeTypeFilter =
+        (c.req.query("employeeType") ?? "").trim().slice(0, 40) || undefined;
+      const unconfirmed =
+        c.req.query("unconfirmed") === "1" || c.req.query("unconfirmed") === "true";
+      const rawSort = (c.req.query("sort") ?? "newest").trim().toLowerCase();
+      const sort: "newest" | "name" = rawSort === "name" ? "name" : "newest";
+      const directory = await g.access.listDirectoryUsers?.({
+        q,
+        offset,
+        limit: 50,
+        status,
+        role: roleFilter,
+        organisation: orgFilter,
+        employeeType: employeeTypeFilter,
+        unconfirmed,
+        sort,
+      });
       let raw: (SessionUser & {
         emailVerified: boolean;
         createdAt: Date;
         jobTitle?: string | null;
         employeeType?: string | null;
+        organisation?: string | null;
       })[];
       let total: number;
       if (directory) {
@@ -427,6 +449,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
           createdAt: u.createdAt,
           jobTitle: u.jobTitle,
           employeeType: u.employeeType,
+          organisation: u.organisation ?? null,
         })) as typeof raw;
       } else {
         const result = await g.auth.api.listUsers({
@@ -434,35 +457,47 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
           query: {
             limit: 50,
             offset,
-            sortBy: "createdAt",
-            sortDirection: "desc",
+            sortBy: sort === "name" ? "name" : "createdAt",
+            sortDirection: sort === "name" ? "asc" : "desc",
             ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
           },
         });
         raw = (result?.users ?? []) as typeof raw;
+        if (status === "active") raw = raw.filter((u) => !u.banned);
+        else if (status === "disabled") raw = raw.filter((u) => Boolean(u.banned));
+        if (unconfirmed) raw = raw.filter((u) => !u.emailVerified);
         total = (result as { total?: number }).total ?? raw.length;
       }
       const ids = raw.map((u) => u.id);
-      const profiles = directory
-        ? new Map(
-            raw.map((u) => [
-              u.id,
-              {
-                jobTitle: u.jobTitle ?? null,
-                employeeType: (u.employeeType as EmployeeType | null) ?? null,
-              },
-            ]),
-          )
-        : await g.access.getStaffProfiles(ids);
-      const roleMap = await g.access.getUsersRoleIds(ids);
-      const roleRecords = await g.access.listRoles({ sync: false });
-      const overridesByUser = await g.access.listOverridesForUsers(ids);
+      const [profiles, roleMap, roleRecords, overridesByUser] = await Promise.all([
+        directory
+          ? Promise.resolve(
+              new Map(
+                raw.map((u) => [
+                  u.id,
+                  {
+                    jobTitle: u.jobTitle ?? null,
+                    employeeType: (u.employeeType as EmployeeType | null) ?? null,
+                    organisation: u.organisation ?? null,
+                  },
+                ]),
+              ),
+            )
+          : g.access.getStaffProfiles(ids),
+        g.access.getUsersRoleIds(ids),
+        g.access.listRoles({ sync: false }),
+        g.access.listOverridesForUsers(ids),
+      ]);
       const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
       const permissionsByRole: Record<string, string[]> = {};
       for (const r of roleRecords) permissionsByRole[r.id] = r.permissions;
       const users = [];
       for (const u of raw) {
-        const staff = profiles.get(u.id) ?? { jobTitle: null, employeeType: null };
+        const staff = profiles.get(u.id) ?? {
+          jobTitle: null,
+          employeeType: null,
+          organisation: null,
+        };
         const roleIds = roleMap.get(u.id) ?? [];
         const overrides = overridesByUser.get(u.id) ?? [];
         const legacyAdmin = u.role === "admin";
@@ -494,6 +529,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
           role: u.role ?? "user",
           jobTitle: staff.jobTitle,
           employeeType: staff.employeeType,
+          organisation:
+            (staff as { organisation?: string | null }).organisation ?? u.organisation ?? null,
           roleIds,
           roles: roleIds.map((id) => ({ id, name: roleName.get(id) ?? id })),
           accessLevel,
