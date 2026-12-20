@@ -479,7 +479,7 @@ function body(kind: Kind, opts: PageOptions): string {
       ${opts.notice ? `<p class="notice" role="status">${esc(opts.notice)}</p>` : ""}
       ${opts.google ? `${googleButton("Continue with Google")}${divider}` : ""}
       <form id="auth-form" method="post" data-mode="sign-in" novalidate>
-        ${field({ name: "email", label: "Email", type: "email", autocomplete: "email" })}
+        ${field({ name: "email", label: "Email", type: "email", autocomplete: "username webauthn" })}
         ${passwordField({ name: "password", label: "Password", autocomplete: "current-password" })}
         ${opts.mail ? `<p class="aside"><a href="/forgot-password${esc(redirectQs)}">Forgot your password?</a></p>` : ""}
         <button type="submit" class="btn btn-primary">Sign in</button>
@@ -489,7 +489,7 @@ function body(kind: Kind, opts: PageOptions): string {
       <p class="hint small">Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
     case "sign-up":
       return `${continueTo(opts)}
-      ${opts.inviteOnly ? `<p class="notice" role="note"><strong>LifeSmart accounts are by invitation.</strong> If you were invited, use the link in your invitation email. Some schools and organisations can sign up directly with their work email.</p>` : ""}
+      ${opts.inviteOnly ? `<p class="notice" role="note"><strong>Have an invite link?</strong> Open it from your email. Some schools and organisations can also sign up below with their work email.</p>` : ""}
       ${opts.google ? `${googleButton("Sign up with Google")}${divider}` : ""}
       <form id="auth-form" method="post" data-mode="sign-up" novalidate>
         ${field({ name: "name", label: "Full name", autocomplete: "name" })}
@@ -515,15 +515,17 @@ function body(kind: Kind, opts: PageOptions): string {
     case "check-email":
       return `<p class="lead">We sent a confirmation link to <strong id="check-email" data-email="${esc(opts.email ?? "")}">${esc(opts.email ?? "your email")}</strong>. Open it on this device to confirm your address.</p>
       <ul class="tips"><li>It can take a minute to arrive.</li><li>Check your spam or junk folder.</li><li>The link works for 24 hours.</li></ul>
-      <button id="resend-verification" type="button" class="btn btn-outline">Send the email again</button>
+      <div class="mail-shortcuts"><a class="btn btn-outline btn-small" href="https://mail.google.com" target="_blank" rel="noopener noreferrer">Open Gmail</a><a class="btn btn-outline btn-small" href="https://outlook.office.com/mail" target="_blank" rel="noopener noreferrer">Open Outlook</a></div>
+      <button id="resend-verification" type="button" class="btn btn-primary">Send the email again</button>
       <p id="verify-sent" class="notice" role="status" hidden>Sent. Check your inbox.</p>
       <p id="error" class="form-error" role="alert" hidden></p>
-      <a class="btn btn-primary" href="${esc(opts.redirect)}">${opts.appName ? `Continue to ${esc(opts.appName)}` : "Continue"}</a>
+      <a class="btn btn-outline" href="${esc(opts.redirect)}">${opts.appName ? `Continue to ${esc(opts.appName)}` : "Continue"}</a>
+      <p class="switch">Wrong address? <a href="/sign-up${esc(redirectQs)}">Start again</a></p>
       <p class="hint small">You can keep going and confirm later, but some tools only work once your email is confirmed.</p>`;
     case "forgot-password":
       return `<form id="forgot-form" novalidate>
         <p class="lead">Enter the email for your LifeSmart account and we'll send you a link to choose a new password.</p>
-        ${field({ name: "email", label: "Email", type: "email", autocomplete: "email" })}
+        ${field({ name: "email", label: "Email", type: "email", autocomplete: "username webauthn" })}
         <button type="submit" class="btn btn-primary">Email me a reset link</button>
         <p id="error" class="form-error" role="alert" hidden></p>
       </form>
@@ -539,11 +541,24 @@ function body(kind: Kind, opts: PageOptions): string {
       <p id="done" class="notice" role="status" hidden>Password changed and other devices signed out. <a href="/sign-in">Sign in</a> with your new password.</p>`
         : `<p class="lead">That reset link has expired or was already used.</p>
       <a class="btn btn-primary" href="/forgot-password">Send a new link</a>`;
-    case "consent":
-      return `<p>The app <strong>${esc(opts.client ?? "")}</strong> wants to sign you in with your LifeSmart account and see your name and email.</p>
-      <button id="consent-allow" type="button" class="btn btn-primary">Allow</button>
-      <button id="consent-deny" type="button" class="btn btn-outline">Cancel</button>
+    case "consent": {
+      const displayApp = opts.appName || opts.client || "An app";
+      const unknownWarn = opts.appName
+        ? ""
+        : `<p class="notice" role="note">We don't recognise this app name. Only continue if you started this sign-in yourself.</p>`;
+      const who = opts.email
+        ? `<p class="hint">Signing in as <strong>${esc(opts.email)}</strong>. <a href="/sign-out">Not you?</a></p>`
+        : "";
+      return `<p class="lead"><strong>${esc(displayApp)}</strong> wants to sign you in with your LifeSmart account.</p>
+      ${unknownWarn}
+      ${who}
+      <ul class="tips"><li><strong>Your name</strong>, so the app knows who you are.</li><li><strong>Your email address</strong>, to match your account.</li></ul>
+      <div class="consent-actions">
+        <button id="consent-allow" type="button" class="btn btn-primary">Allow</button>
+        <button id="consent-deny" type="button" class="btn btn-secondary">Cancel</button>
+      </div>
       <p id="error" class="form-error" role="alert" hidden></p>`;
+    }
     case "sign-out":
       return `<p id="sign-out" data-mode="sign-out" role="status">Signing you out of every LifeSmart tool…</p>`;
     case "error":
@@ -1319,8 +1334,8 @@ export function errorCopy(code: string): {
   if (c === "invite_invalid" || c === "invite_expired")
     return {
       title: "This invitation has expired",
-      body: "The link is too old, was replaced by a newer invite, or was already used. Ask whoever invited you to send it again.",
-      action: { label: "Sign in", href: "/sign-in" },
+      body: "The link is too old, was replaced by a newer invite, or was already used. Ask whoever invited you to send a fresh invitation.",
+      action: { label: "Ask for a new invite", href: "https://lifesmartfinance.com/contact" },
     };
   if (c === "banned_user" || c === "banned")
     return {
