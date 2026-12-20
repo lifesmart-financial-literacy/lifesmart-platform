@@ -183,7 +183,17 @@ export interface AccessStore {
     status: string,
     extra?: { messageId?: string | null; error?: string | null },
   ): Promise<EmailLog | null>;
-  listDirectoryUsers?(opts: { q: string; offset: number; limit: number }): Promise<{
+  listDirectoryUsers?(opts: {
+    q: string;
+    offset: number;
+    limit: number;
+    status?: "all" | "active" | "disabled";
+    role?: string;
+    organisation?: string;
+    employeeType?: string;
+    unconfirmed?: boolean;
+    sort?: "newest" | "name";
+  }): Promise<{
     users: {
       id: string;
       email: string;
@@ -193,6 +203,7 @@ export interface AccessStore {
       emailVerified: boolean;
       jobTitle: string | null;
       employeeType: string | null;
+      organisation?: string | null;
       createdAt: Date;
     }[];
     total: number;
@@ -908,24 +919,75 @@ export function neonAccessStore(env: Env): AccessStore {
       )) as Row[];
       return rows[0] ? toEmailLog(rows[0]) : null;
     },
-    async listDirectoryUsers({ q, offset, limit }) {
+    async listDirectoryUsers({
+      q,
+      offset,
+      limit,
+      status = "all",
+      role,
+      organisation,
+      employeeType,
+      unconfirmed,
+      sort = "newest",
+    }) {
       const query = (q || "").trim().toLowerCase();
-      const like = query ? "%" + query.replace(/[%_\\]/g, "\\$&") + "%" : "";
-      const params = query ? [like, limit, offset] : [limit, offset];
-      const where = query ? `WHERE lower(email) LIKE $1 OR lower(coalesce(name, '')) LIKE $1` : "";
-      const lim = query ? "$2" : "$1";
-      const off = query ? "$3" : "$2";
-      const rows = (await sql.query(
-        `SELECT id, email, name, role, banned, email_verified, job_title, employee_type, created_at
-         FROM "user" ${where}
-         ORDER BY created_at DESC
-         LIMIT ${lim} OFFSET ${off}`,
-        params,
-      )) as Row[];
-      const countRows = (await sql.query(
-        `SELECT COUNT(*)::int AS n FROM "user" ${where}`,
-        query ? [like] : [],
-      )) as Row[];
+      const conditions: string[] = [];
+      const whereParams: unknown[] = [];
+      const addParam = (val: unknown) => {
+        whereParams.push(val);
+        return `$${whereParams.length}`;
+      };
+      if (query) {
+        const like = "%" + query.replace(/[%_\\]/g, "\\$&") + "%";
+        const p = addParam(like);
+        conditions.push(`(lower(email) LIKE ${p} OR lower(coalesce(name, '')) LIKE ${p})`);
+      }
+      if (status === "active") {
+        conditions.push(`COALESCE(banned, false) = false`);
+      } else if (status === "disabled") {
+        conditions.push(`COALESCE(banned, false) = true`);
+      }
+      if (unconfirmed) {
+        conditions.push(`COALESCE(email_verified, false) = false`);
+      }
+      if (role) {
+        const p = addParam(role);
+        conditions.push(
+          `EXISTS (SELECT 1 FROM user_role ur WHERE ur.user_id = "user".id AND ur.role_id = ${p})`,
+        );
+      }
+      if (employeeType) {
+        const p = addParam(employeeType);
+        conditions.push(`employee_type = ${p}`);
+      }
+      if (organisation) {
+        const likeOrg =
+          "%" +
+          organisation
+            .trim()
+            .toLowerCase()
+            .replace(/[%_\\]/g, "\\$&") +
+          "%";
+        const p = addParam(likeOrg);
+        conditions.push(`lower(coalesce(organisation, '')) LIKE ${p}`);
+      }
+      const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+      const orderBy =
+        sort === "name"
+          ? `ORDER BY lower(coalesce(nullif(name, ''), email)) ASC, created_at DESC`
+          : `ORDER BY created_at DESC`;
+      const lim = `$${whereParams.length + 1}`;
+      const off = `$${whereParams.length + 2}`;
+      const [rows, countRows] = (await Promise.all([
+        sql.query(
+          `SELECT id, email, name, role, banned, email_verified, job_title, employee_type, organisation, created_at
+           FROM "user" ${where}
+           ${orderBy}
+           LIMIT ${lim} OFFSET ${off}`,
+          [...whereParams, limit, offset],
+        ),
+        sql.query(`SELECT COUNT(*)::int AS n FROM "user" ${where}`, whereParams),
+      ])) as [Row[], Row[]];
       return {
         total: (countRows[0]?.n as number) ?? rows.length,
         users: rows.map((r) => ({
@@ -937,6 +999,7 @@ export function neonAccessStore(env: Env): AccessStore {
           emailVerified: Boolean(r.email_verified),
           jobTitle: (r.job_title as string) ?? null,
           employeeType: (r.employee_type as string) ?? null,
+          organisation: (r.organisation as string) ?? null,
           createdAt: new Date(r.created_at as string),
         })),
       };

@@ -339,54 +339,121 @@ ${labelsRuntimeJs()}
     });
   });
 
+  var userSort = "newest";
+  var userInFlight = false;
+  var userSearchTimer = null;
+  function updateUserCount() {
+    var countEl = $("user-count");
+    if (!countEl) return;
+    if (!usersReady) { countEl.hidden = true; return; }
+    var shown = userCache.length;
+    var total = userTotal || shown;
+    countEl.textContent = shown < total ? ("Showing " + shown + " of " + total) : (total + (total === 1 ? " person" : " people"));
+    countEl.hidden = false;
+    var topBtn = $("users-top");
+    if (topBtn) topBtn.hidden = shown < 20;
+  }
   function loadUsers(append) {
+    if (append && userInFlight) return;
     if (!append) { userOffset = 0; userCache = []; }
     if (!append && $("user-rows") && !$("user-rows").querySelector(".item-card")) showSkeleton($("user-rows"), 6);
     var qEl = $("f-q"); var q = qEl ? qEl.value.trim() : "";
-    get("/api/admin/users?q=" + encodeURIComponent(q) + "&offset=" + userOffset).then(function (d) {
+    var params = ["q=" + encodeURIComponent(q), "offset=" + userOffset, "sort=" + encodeURIComponent(userSort)];
+    if (userFilter === "active" || userFilter === "disabled") params.push("status=" + encodeURIComponent(userFilter));
+    if (userFilter === "unconfirmed") params.push("unconfirmed=1");
+    userInFlight = true;
+    get("/api/admin/users?" + params.join("&")).then(function (d) {
+      userInFlight = false;
       var incoming = d.users || [];
-      userTotal = d.total || incoming.length;
+      userTotal = d.total != null ? d.total : incoming.length;
       if (append) userCache = userCache.concat(incoming); else userCache = incoming;
       userOffset = userCache.length;
       usersReady = true;
       renderUsers();
-      renderOverrides();
-      renderAudit();
-      renderEmails(emailCache);
       var more = $("users-more");
       if (more) more.hidden = userCache.length >= userTotal;
-    }, denied);
+      updateUserCount();
+      var active = document.querySelector("body.admin .panel.is-current");
+      var activeId = active ? active.id : "";
+      if (activeId === "home") renderHome();
+      else if (activeId === "overrides") renderOverrides();
+      else if (activeId === "audit") renderAudit();
+      else if (activeId === "emails") renderEmails(emailCache);
+    }, function (e) {
+      userInFlight = false;
+      denied(e);
+    });
   }
   function renderUsers() {
     var root = $("user-rows"); root.textContent = "";
-    var list = userCache.filter(function (u) {
-      if (userFilter === "disabled") return !!u.disabled;
-      if (userFilter === "active") return !u.disabled;
-      return true;
-    });
     root.removeAttribute("aria-busy");
-    if (!list.length) return emptyState(root, userCache.length ? "No users in this filter" : "No people to show", userCache.length ? "Try a different search or filter." : "When someone accepts an invite, they'll appear here.");
-    list.forEach(function (u) {
-      var card = compactRow("button", u.name || u.email, u.email + (u.emailVerified ? "" : " (unconfirmed)"));
+    if (!userCache.length) return emptyState(root, "No people to show", "Try a different search or filter.");
+    userCache.forEach(function (u) {
+      var subtitle = u.email + (u.organisation ? " · " + u.organisation : "");
+      var card = compactRow("button", u.name || u.email, subtitle);
       var chips = chipWrap();
       chips.appendChild(badge(u.disabled ? "Disabled" : "Active", u.disabled ? "disabled" : "active"));
-      var roles = roleLabel(u);
+      if (!u.emailVerified) chips.appendChild(badge("Unconfirmed", "warn"));
+      var roleList = Array.isArray(u.roles) ? u.roles : [];
       if (u.owner || u.accessLevel === "owner" || (u.roleIds && u.roleIds.indexOf("owner") !== -1)) {
         chips.appendChild(badge("Owner", "owner"));
-      } else if (roles) {
-        chips.appendChild(badge(roles, "sent"));
+        var extraOwnerRoles = Math.max(0, roleList.length - 1);
+        if (extraOwnerRoles > 0) chips.appendChild(badge("+" + extraOwnerRoles, "sent"));
+      } else if (roleList.length > 0) {
+        chips.appendChild(badge(roleList[0].name || roleList[0].id, "sent"));
+        if (roleList.length > 1) chips.appendChild(badge("+" + (roleList.length - 1), "sent"));
+      } else {
+        var roles = roleLabel(u);
+        if (roles) chips.appendChild(badge(roles, "sent"));
       }
-      var typ = typeLabel(u.employeeType);
-      if (typ && roles.toLowerCase().indexOf(typ.toLowerCase()) === -1) chips.appendChild(badge(typ, "pending"));
       card.appendChild(chips);
       card.addEventListener("click", function () { openUser(u); });
       root.appendChild(card);
     });
-    renderHome();
   }
-  bindChips("user-filters", function (f) { userFilter = f; renderUsers(); renderHome(); });
-  $("user-search").addEventListener("submit", function (e) { e.preventDefault(); loadUsers(false); });
+  bindChips("user-filters", function (f) { userFilter = f; loadUsers(false); });
+  var qInput = $("f-q");
+  var qClear = $("f-q-clear");
+  function syncClearBtn() {
+    if (qClear && qInput) qClear.hidden = !qInput.value.length;
+  }
+  if (qInput) {
+    qInput.addEventListener("input", function () {
+      syncClearBtn();
+      if (userSearchTimer) clearTimeout(userSearchTimer);
+      userSearchTimer = setTimeout(function () { loadUsers(false); }, 250);
+    });
+  }
+  if (qClear && qInput) {
+    qClear.addEventListener("click", function () {
+      qInput.value = "";
+      syncClearBtn();
+      if (userSearchTimer) clearTimeout(userSearchTimer);
+      loadUsers(false);
+      qInput.focus();
+    });
+  }
+  if ($("f-sort")) {
+    $("f-sort").addEventListener("change", function () {
+      userSort = $("f-sort").value === "name" ? "name" : "newest";
+      loadUsers(false);
+    });
+  }
+  $("user-search").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (userSearchTimer) clearTimeout(userSearchTimer);
+    loadUsers(false);
+  });
   if ($("users-more")) $("users-more").addEventListener("click", function () { loadUsers(true); });
+  if ($("users-top")) $("users-top").addEventListener("click", function () { window.scrollTo({ top: 0, behavior: "smooth" }); });
+  if (typeof IntersectionObserver !== "undefined" && $("users-sentinel")) {
+    var userObserver = new IntersectionObserver(function (entries) {
+      if (entries.some(function (en) { return en.isIntersecting; }) && usersReady && !userInFlight && userCache.length < userTotal) {
+        loadUsers(true);
+      }
+    }, { rootMargin: "200px" });
+    userObserver.observe($("users-sentinel"));
+  }
 
   function openUser(u) {
     $("user-sheet-title").textContent = u.name || u.email;
