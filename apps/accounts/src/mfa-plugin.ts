@@ -92,6 +92,20 @@ export function mfaPlugin(deps: {
             // security step on its own.
             if (action === "mfa.totp.enabled" || action === "mfa.passkey.added") {
               await deps.access.setOnboardingProgress(actor.id, { securityDone: true });
+              // Older sessions were created without the new factor: end them so every other
+              // browser has to sign in again. The session making this change stays.
+              const keep = (fresh ?? session)?.session?.id;
+              const others = await ctx.context.adapter.findMany<{ id: string }>({
+                model: "session",
+                where: [{ field: "userId", value: actor.id }],
+              });
+              for (const old of others) {
+                if (old.id === keep) continue;
+                await ctx.context.adapter.delete({
+                  model: "session",
+                  where: [{ field: "id", value: old.id }],
+                });
+              }
             }
             await deps.access.audit({
               actorId: actor.id,

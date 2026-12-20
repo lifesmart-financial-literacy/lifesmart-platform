@@ -94,6 +94,16 @@ access is withheld everywhere (admin API returns 403 `MFA_REQUIRED`, `/admin` re
 permissions are removed from `/api/session`, OIDC and Firebase claims). Adding a factor restores
 access immediately. A required person cannot remove their last factor (400 `MFA_REQUIRED_FOR_ROLE`).
 
+**Intended behaviour: Google sign-in.** Signing in with Google skips the two-step challenge on
+purpose (Google does its own). It is recorded as amr `["fed"]` and is not counted as a strong
+factor. Admin enforcement still applies: a required person with no factor of their own is blocked
+from admin access however they signed in.
+
+**Enrolling ends other sessions.** When someone adds an authenticator app or a passkey, all their
+other sessions are deleted, so every other browser must sign in again (and now meets the challenge).
+The session that made the change stays. `/api/session` reads the database, not the cookie cache, so
+apps see this at once.
+
 **Token claims.** ID token and userinfo carry `lifesmart_auth: { amr, acr, mfa }`
 (`urn:lifesmart:acr:mfa` or `urn:lifesmart:acr:basic`). The provider reserves top-level `acr`/`amr`.
 `/api/session` returns `auth` and `mfa`.

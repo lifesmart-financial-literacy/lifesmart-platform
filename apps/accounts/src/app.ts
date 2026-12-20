@@ -240,7 +240,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
 
   app.get("/api/session", async (c) => {
     c.header("cache-control", "no-store");
-    const session = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
+    // Always the database, never the cookie cache: apps rely on this to learn a session was
+    // ended (for example after the person enrols a second step).
+    const session = await deps.auth(c.env).api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
     if (!session) {
       return c.json<SessionResponse>({ authenticated: false, user: null, expiresAt: null }, 401);
     }

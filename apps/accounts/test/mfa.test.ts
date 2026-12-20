@@ -445,6 +445,26 @@ describe("enforcement for admin roles", () => {
     expect((await api(made, "/api/admin/users", cookie)).status).toBe(200);
   });
 
+  it("signs out the person's other sessions when they enrol an authenticator app", async () => {
+    const { made, cookie } = await admin();
+    const other = cookieFrom(await signIn(made, "boss@example.com"));
+    expect((await session(made, other)).status).toBe(200);
+    const enrolled = await enrolTotp(made, cookie);
+    expect((await session(made, enrolled.cookie)).status).toBe(200);
+    expect((await session(made, cookie)).status).toBe(401);
+    expect((await session(made, other)).status).toBe(401);
+  });
+
+  it("signs out the person's other sessions when they add a passkey", async () => {
+    const { made, cookie } = await admin();
+    const other = cookieFrom(await signIn(made, "boss@example.com"));
+    expect((await session(made, other)).status).toBe(200);
+    const { res } = await enrolPasskey(made, cookie);
+    expect(res.status).toBe(200);
+    expect((await session(made, cookie)).status).toBe(200);
+    expect((await session(made, other)).status).toBe(401);
+  });
+
   it("ticks the welcome checklist's security step by itself", async () => {
     const { made, cookie, user } = await admin();
     expect((await made.access.getOnboardingProgress(user.id)).securityDone).toBe(false);
