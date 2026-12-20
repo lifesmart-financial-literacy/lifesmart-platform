@@ -13,6 +13,8 @@
 //   npm run sso:disable-user -- --env production --email x@y.com --yes --database-url-file <f>
 //   npm run sso:enable-user -- --env production --email x@y.com --yes --database-url-file <f>
 //   npm run sso:make-admin -- --env production --email you@lifesmartfinance.com [--revoke] --yes --database-url-file <f>
+//   npm run sso:mfa-reset -- --env production --email x@y.com --reason "Lost phone, ticket SUP-1" --yes --database-url-file <f> [--resend-key-file <f>]
+//   npm run sso:mfa-status -- --env production --database-url-file <f>
 //
 // Production changes need --yes. Every change is written to the audit log (actor "cli:<user>").
 // sso:invite sends the branded email when RESEND_API_KEY (or --resend-key-file) is given;
@@ -405,6 +407,90 @@ export const commands = {
       roleIds: next,
     });
     console.log(`${user.email} is now ${next.includes("admin") ? "an admin" : "a normal user"}.`);
+  },
+  // Break-glass twin of POST /api/admin/users/:id/mfa-reset, for when no admin can sign in
+  // (for example the only owner lost their phone after the grace period). Same effect, same
+  // audit entry and the same email to the person. Never prints codes or secrets.
+  async "mfa-reset"(args) {
+    const { sql, audit, access, accountsUrl } = setup(args, { change: true });
+    const reason = String(args.reason ?? "")
+      .trim()
+      .slice(0, 300);
+    if (reason.length < 5)
+      throw new Error("--reason is required (say why, for example the ticket)");
+    const user = await userByEmail(sql, emailArg(args));
+    const had = await sql.query(`SELECT 1 FROM two_factor WHERE user_id = $1`, [user.id]);
+    const keys = await sql.query(`SELECT 1 FROM passkey WHERE user_id = $1`, [user.id]);
+    await sql.query(`DELETE FROM two_factor WHERE user_id = $1`, [user.id]);
+    await sql.query(`DELETE FROM passkey WHERE user_id = $1`, [user.id]);
+    await sql.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [user.id]);
+    await sql.query(`DELETE FROM session WHERE user_id = $1`, [user.id]);
+    await audit("mfa.reset", user.email, {
+      userId: user.id,
+      reason,
+      hadTotp: had.length > 0,
+      passkeysRemoved: keys.length,
+      via: "cli",
+    });
+    const resendKey = args["resend-key-file"]
+      ? readFileSync(args["resend-key-file"], "utf8").trim()
+      : process.env.RESEND_API_KEY?.trim();
+    if (resendKey) {
+      await sendAndLogMail(
+        {
+          ACCOUNTS_URL: accountsUrl,
+          RESEND_API_KEY: resendKey,
+          EMAIL_FROM: process.env.EMAIL_FROM || "LifeSmart <accounts@lifesmartfinance.com>",
+        },
+        {
+          to: user.email,
+          subject: "Your LifeSmart two-step sign-in was reset",
+          heading: "Two-step sign-in was reset",
+          body: "A LifeSmart administrator removed the authenticator app and passkeys on your account and signed you out everywhere, after a support request. Sign in again and set them up on the Security page. If you did not ask for this, contact LifeSmart straight away.",
+          action: { label: "Open Security", url: `${accountsUrl}/security` },
+          template: "other",
+        },
+        fetch,
+        access,
+        { userId: user.id, via: "cli_mfa_reset" },
+      );
+      console.log(`Emailed ${user.email}.`);
+    } else {
+      console.log(
+        "No RESEND_API_KEY or --resend-key-file: tell the person yourself, no email was sent.",
+      );
+    }
+    console.log(
+      `Reset two-step sign-in for ${user.email}: ${had.length ? "authenticator app" : "no authenticator app"}, ${keys.length} passkey(s) removed, signed out everywhere.`,
+    );
+  },
+  async "mfa-status"(args) {
+    const { sql } = setup(args, { change: false });
+    const rows = await sql.query(
+      `SELECT u.email, u.role, coalesce(u.two_factor_enabled, false) AS totp,
+              (SELECT count(*) FROM passkey p WHERE p.user_id = u.id)::int AS passkeys,
+              g.started_at
+       FROM "user" u LEFT JOIN mfa_grace g ON g.user_id = u.id
+       WHERE coalesce(u.banned, false) = false
+         AND (u.role = 'admin' OR g.user_id IS NOT NULL
+              OR coalesce(u.two_factor_enabled, false)
+              OR EXISTS (SELECT 1 FROM passkey p WHERE p.user_id = u.id))
+       ORDER BY u.email`,
+    );
+    for (const r of rows) {
+      const factors = [
+        r.totp ? "authenticator app" : null,
+        r.passkeys ? `${r.passkeys} passkey(s)` : null,
+      ]
+        .filter(Boolean)
+        .join(" + ");
+      console.log(
+        `${r.email}  ${factors || "no second step"}${r.started_at ? `  grace started ${day(r.started_at)}` : ""}`,
+      );
+    }
+    console.log(
+      "Who is required comes from roles and permissions: see /admin (Two-step sign-in compliance).",
+    );
   },
   async roles(args) {
     const { access } = setup(args, { change: false });

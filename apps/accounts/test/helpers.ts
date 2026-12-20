@@ -9,6 +9,7 @@ import { memoryAccessStore } from "../src/access";
 import { memoryAnalyticsQuery } from "../src/analytics-api";
 import { memoryKeyStore } from "../src/keys";
 import { memoryAnalyticsStore } from "../src/first-party-analytics";
+import { memoryMfaStore } from "../src/mfa";
 
 export const ACCOUNTS = "https://accounts.lifesmartfinance.com";
 export const HOME = "https://home.lifesmartfinance.com";
@@ -37,13 +38,21 @@ export function makeEnv(overrides: Partial<Env> = {}): Env {
 
 /** App wired to in-memory Better Auth + link store; one instance per test. */
 export function makeApp(fetchImpl?: typeof fetch) {
-  const db: Record<string, unknown[]> = { user: [], session: [], account: [], verification: [] };
+  const db: Record<string, unknown[]> = {
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+    twoFactor: [],
+    passkey: [],
+  };
   const database = memoryAdapter(db);
   const links = memoryLinkStore();
   const access = memoryAccessStore();
   const keys = memoryKeyStore();
   const analytics = memoryAnalyticsStore();
   const analyticsQuery = memoryAnalyticsQuery();
+  const mfa = memoryMfaStore();
   const deps: Partial<Deps> = {
     auth: (env) =>
       createAuth(env, {
@@ -51,6 +60,7 @@ export function makeApp(fetchImpl?: typeof fetch) {
         links,
         access,
         analytics,
+        mfa,
         rateLimit: false,
         ...(fetchImpl ? { fetch: fetchImpl } : {}),
       }),
@@ -59,9 +69,10 @@ export function makeApp(fetchImpl?: typeof fetch) {
     keys: () => keys,
     analytics: () => analytics,
     analyticsQuery: () => analyticsQuery,
+    mfa: () => mfa,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   };
-  return { app: createApp(deps), db, links, access, keys, analytics, analyticsQuery };
+  return { app: createApp(deps), db, links, access, keys, analytics, analyticsQuery, mfa };
 }
 
 /** Joins Set-Cookie headers into a Cookie header value. */

@@ -32,6 +32,8 @@
     "sso:disable-user": "node scripts/sso-admin.mjs disable-user",
     "sso:enable-user": "node scripts/sso-admin.mjs enable-user",
     "sso:make-admin": "node scripts/sso-admin.mjs make-admin",
+    "sso:mfa-reset": "node scripts/sso-admin.mjs mfa-reset",
+    "sso:mfa-status": "node scripts/sso-admin.mjs mfa-status",
     "sso:emails": "node scripts/sso-admin.mjs emails",
     "sso:set-staff": "node scripts/sso-admin.mjs set-staff",
     "sso:roles": "node scripts/sso-admin.mjs roles",
@@ -46,6 +48,7 @@
   "dependencies": {
     "@animate-ui/react": "^2.4.6",
     "@better-auth/oauth-provider": "^1.7.29",
+    "@better-auth/passkey": "^1.7.31",
     "@neondatabase/serverless": "^1.0.2",
     "better-auth": "^1.7.29",
     "class-variance-authority": "^0.7.1",
@@ -55,6 +58,7 @@
     "jose": "^6.1.0",
     "lucide-react": "^0.555.0",
     "motion": "^14.14.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3"

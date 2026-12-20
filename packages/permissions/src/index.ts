@@ -100,6 +100,14 @@ export const PERMISSIONS: PermissionDef[] = [
   {
     group: "accounts",
     groupLabel: "Accounts",
+    key: "accounts.users.mfa_reset",
+    label: "Reset two-step sign-in",
+    description:
+      "Support-assisted recovery: remove someone's authenticator app and passkeys, sign them out everywhere and email them. Audited.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
     key: "accounts.invites.view",
     label: "View invites",
     description: "See pending and accepted invites.",
@@ -417,6 +425,7 @@ export function permissionGroups(): { id: string; label: string; permissions: Pe
 /** Areas Intern (and similar limited roles) must not receive by default. */
 export const SENSITIVE_PERMISSIONS = [
   "accounts.users.roles",
+  "accounts.users.mfa_reset",
   "accounts.roles.manage",
   "api_keys.manage",
   "accounts.domains.manage",

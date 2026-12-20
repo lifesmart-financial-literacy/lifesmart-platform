@@ -185,6 +185,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
       req.then(function (res) {
         return readJson(res).then(function (data) {
           if (!res.ok) { showError(messageFor(res, data)); button.disabled = false; return; }
+          if (mode === "sign-in" && data && data.twoFactorRedirect) { showMfaStep(); button.disabled = false; return; }
           if (mode === "sign-in") trackEvent("login", { method: "password" });
           else trackEvent("sign_up", { method: "password" });
           var next = continuation(data);
@@ -232,6 +233,152 @@ export const ACCOUNT_JS = String.raw`"use strict";
       });
     }
   } catch (e) {}
+
+  // ---------- WebAuthn (passkeys). Plain browser APIs: the CSP allows no third-party script.
+  function b64urlToBuf(value) {
+    var b64 = String(value).replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var bin = atob(b64), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  function bufToB64url(buf) {
+    var bytes = new Uint8Array(buf), bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  var passkeysSupported = !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+  function creationOptions(o) {
+    o.challenge = b64urlToBuf(o.challenge);
+    o.user.id = b64urlToBuf(o.user.id);
+    (o.excludeCredentials || []).forEach(function (c) { c.id = b64urlToBuf(c.id); });
+    return o;
+  }
+  function requestOptions(o) {
+    o.challenge = b64urlToBuf(o.challenge);
+    (o.allowCredentials || []).forEach(function (c) { c.id = b64urlToBuf(c.id); });
+    return o;
+  }
+  function attestationJson(cred) {
+    var r = cred.response;
+    return {
+      id: cred.id,
+      rawId: bufToB64url(cred.rawId),
+      type: cred.type,
+      authenticatorAttachment: cred.authenticatorAttachment || undefined,
+      clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+      response: {
+        clientDataJSON: bufToB64url(r.clientDataJSON),
+        attestationObject: bufToB64url(r.attestationObject),
+        transports: r.getTransports ? r.getTransports() : [],
+      },
+    };
+  }
+  function assertionJson(cred) {
+    var r = cred.response;
+    return {
+      id: cred.id,
+      rawId: bufToB64url(cred.rawId),
+      type: cred.type,
+      authenticatorAttachment: cred.authenticatorAttachment || undefined,
+      clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+      response: {
+        authenticatorData: bufToB64url(r.authenticatorData),
+        clientDataJSON: bufToB64url(r.clientDataJSON),
+        signature: bufToB64url(r.signature),
+        userHandle: r.userHandle ? bufToB64url(r.userHandle) : undefined,
+      },
+    };
+  }
+
+  // ---------- sign in with a passkey (button, and autofill on the email field)
+  var passkeyBtn = $("passkey-signin");
+  var conditionalAbort = null;
+  function passkeySignIn(conditional) {
+    if (conditionalAbort) { try { conditionalAbort.abort(); } catch (e) {} conditionalAbort = null; }
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    if (conditional) conditionalAbort = controller;
+    return fetch("/api/auth/passkey/generate-authenticate-options", { credentials: "include" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("options")); })
+      .then(function (options) {
+        var req = { publicKey: requestOptions(options) };
+        if (conditional) req.mediation = "conditional";
+        if (controller) req.signal = controller.signal;
+        return navigator.credentials.get(req);
+      })
+      .then(function (cred) {
+        if (!cred) return Promise.reject(new Error("none"));
+        return post("/api/auth/passkey/verify-authentication", withOAuth({ response: assertionJson(cred) }));
+      })
+      .then(function (res) {
+        return readJson(res).then(function (data) {
+          if (!res.ok) { showError("That passkey didn't work. Try again or sign in with your password."); return; }
+          trackEvent("login", { method: "password" });
+          window.location.assign(continuation(data));
+        });
+      });
+  }
+  if (passkeyBtn && passkeysSupported) {
+    passkeyBtn.hidden = false;
+    passkeyBtn.addEventListener("click", function () {
+      passkeyBtn.disabled = true;
+      passkeySignIn(false).catch(function (e) {
+        if (!e || e.name !== "NotAllowedError") showError("Passkey sign-in isn't available right now. Use your password instead.");
+      }).then(function () { passkeyBtn.disabled = false; });
+    });
+    if (window.PublicKeyCredential.isConditionalMediationAvailable) {
+      window.PublicKeyCredential.isConditionalMediationAvailable().then(function (ok) {
+        if (ok) passkeySignIn(true).catch(function () { /* the person typed instead */ });
+      }).catch(function () {});
+    }
+  }
+
+  // ---------- second step at sign-in (authenticator app code or a backup code)
+  var mfaForm = $("mfa-form");
+  var mfaBackup = false;
+  function showMfaStep() {
+    if (!mfaForm) return;
+    if (conditionalAbort) { try { conditionalAbort.abort(); } catch (e) {} }
+    form.hidden = true;
+    if (passkeyBtn) passkeyBtn.hidden = true;
+    if (google) google.hidden = true;
+    var divs = document.querySelectorAll(".or");
+    Array.prototype.forEach.call(divs, function (d) { d.hidden = true; });
+    mfaForm.hidden = false;
+    var code = mfaForm.querySelector("[name=code]");
+    if (code) code.focus();
+  }
+  if (mfaForm) {
+    $("mfa-backup-toggle").addEventListener("click", function () {
+      mfaBackup = !mfaBackup;
+      $("mfa-lead").textContent = mfaBackup ? "Enter one of your backup codes. Each works once." : "Enter the 6 digit code from your authenticator app.";
+      $("mfa-backup-toggle").textContent = mfaBackup ? "Use my authenticator app instead" : "Use a backup code instead";
+      var input = mfaForm.querySelector("[name=code]");
+      input.value = ""; input.setAttribute("autocomplete", mfaBackup ? "off" : "one-time-code"); input.focus();
+    });
+    mfaForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      clearErrors(mfaForm);
+      var input = mfaForm.querySelector("[name=code]");
+      var value = String(input.value || "").replace(/\s+/g, "");
+      if (!value) { fieldError(mfaForm, "code", "Enter the code."); input.focus(); return; }
+      var btn = mfaForm.querySelector("button[type=submit]");
+      btn.disabled = true;
+      var path = mfaBackup ? "/api/auth/two-factor/verify-backup-code" : "/api/auth/two-factor/verify-totp";
+      post(path, withOAuth({ code: value })).then(function (res) {
+        return readJson(res).then(function (data) {
+          if (!res.ok) {
+            var msg = res.status === 429 ? "Too many wrong codes. Wait a few minutes and try again."
+              : res.status === 401 && data && data.code === "INVALID_TWO_FACTOR_COOKIE" ? "That took too long. Go back and sign in again."
+              : "That code didn't work. Check it and try again.";
+            var e = $("mfa-error"); e.textContent = msg; e.hidden = false; btn.disabled = false; return;
+          }
+          trackEvent("login", { method: "password" });
+          window.location.assign(continuation(data));
+        });
+      }).catch(function () { var e = $("mfa-error"); e.textContent = NETWORK; e.hidden = false; btn.disabled = false; });
+    });
+  }
 
   // ---------- consent (OIDC)
   function consent(accept) {
@@ -622,7 +769,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
           window.location.assign("/security#connected");
         });
       });
-      row(!!d.progress.securityDone, "Add a second sign-in method", "Connect Google or review your sign-in options on Security.", [securityBtn]);
+      row(!!d.progress.securityDone, "Add a second sign-in method", "Add a passkey or an authenticator app on Security. Admins need one.", [securityBtn]);
 
       var appsBtn = document.createElement("button");
       appsBtn.type = "button"; appsBtn.className = "btn btn-outline btn-small"; appsBtn.textContent = "Explore apps";
@@ -855,6 +1002,184 @@ export const ACCOUNT_JS = String.raw`"use strict";
       document.body.classList.add("sheet-open");
       $("account-confirm-submit").focus();
     });
+
+    // ---------- two-step sign-in and passkeys (Security page)
+    if ($("h-2fa")) (function () {
+      var summary = $("mfa-summary");
+      function say(el, message) { if (el) el.textContent = message; }
+      function formStatus(f) { return f.querySelector(".form-status"); }
+      function apiMessage(data, fallback) { return (data && data.message) || fallback; }
+      function askConfirm(title, body, label, go) {
+        var dialog = $("account-confirm"), backdrop = $("account-confirm-backdrop");
+        if (!dialog) { go(); return; }
+        $("account-confirm-title").textContent = title;
+        $("account-confirm-body").textContent = body;
+        $("account-confirm-submit").textContent = label;
+        confirmGo = go;
+        if (backdrop) backdrop.hidden = false;
+        dialog.hidden = false;
+        document.body.classList.add("sheet-open");
+        $("account-confirm-submit").focus();
+      }
+      function showCodes(codes) {
+        var box = $("backup-codes"), list = $("backup-list");
+        list.textContent = "";
+        codes.forEach(function (c) { var li = document.createElement("li"); li.textContent = c; list.appendChild(li); });
+        box.hidden = false;
+        box.scrollIntoView({ block: "nearest" });
+      }
+      $("backup-copy").addEventListener("click", function () {
+        var text = Array.prototype.map.call($("backup-list").children, function (li) { return li.textContent; }).join("\n");
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { $("backup-copy").textContent = "Copied"; });
+      });
+
+      function refresh() {
+        return Promise.all([getJson("/api/session"), getJson("/api/auth/passkey/list-user-passkeys")]).then(function (r) {
+          var s = r[0] || {}, keys = r[1] || [], m = s.mfa || {};
+          renderPasskeys(keys);
+          $("totp-off").hidden = !!m.totp || !$("totp-setup").hidden;
+          $("totp-on").hidden = !m.totp;
+          var parts = [];
+          if (m.passkeys) parts.push(m.passkeys === 1 ? "1 passkey" : m.passkeys + " passkeys");
+          if (m.totp) parts.push("an authenticator app");
+          var text = parts.length ? "You sign in with " + parts.join(" and ") + " as well as your password." : "You only have your password. Add a passkey or an authenticator app to protect your account.";
+          if (m.required) text += m.state === "compliant" ? " Your role requires this, and you're covered." : " Your role requires this.";
+          say(summary, text);
+        });
+      }
+      function renderPasskeys(keys) {
+        var ul = $("passkeys"); ul.textContent = "";
+        if (!keys.length) { var none = document.createElement("li"); none.className = "muted"; none.textContent = "No passkeys yet."; ul.appendChild(none); }
+        keys.forEach(function (k) {
+          var li = document.createElement("li");
+          var label = document.createElement("span");
+          var added = k.createdAt ? " · added " + new Date(k.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+          label.textContent = (k.name || "Passkey") + added + (k.backedUp ? " · synced" : "");
+          li.appendChild(label);
+          var actions = document.createElement("span"); actions.className = "row";
+          var rename = document.createElement("button"); rename.type = "button"; rename.className = "btn btn-outline btn-small"; rename.textContent = "Rename";
+          rename.setAttribute("aria-label", "Rename " + (k.name || "passkey"));
+          rename.addEventListener("click", function () {
+            var input = document.createElement("input"); input.type = "text"; input.value = k.name || ""; input.maxLength = 60; input.setAttribute("aria-label", "Passkey name");
+            var save = document.createElement("button"); save.type = "button"; save.className = "btn btn-primary btn-small"; save.textContent = "Save";
+            li.textContent = ""; li.appendChild(input); li.appendChild(save); input.focus();
+            save.addEventListener("click", function () {
+              var name = input.value.trim().slice(0, 60);
+              if (!name) { refresh(); return; }
+              post("/api/auth/passkey/update-passkey", { id: k.id, name: name }).then(refresh);
+            });
+          });
+          var remove = document.createElement("button"); remove.type = "button"; remove.className = "btn btn-outline btn-small"; remove.textContent = "Remove";
+          remove.setAttribute("aria-label", "Remove " + (k.name || "passkey"));
+          remove.addEventListener("click", function () {
+            askConfirm("Remove passkey", "Remove " + (k.name || "this passkey") + "? You won't be able to sign in with it any more.", "Remove", function () {
+              post("/api/auth/passkey/delete-passkey", { id: k.id }).then(readJson).then(function (d) {
+                if (d && d.code === "MFA_REQUIRED_FOR_ROLE") say($("passkey-msg"), apiMessage(d, "Add another passkey or an authenticator app first."));
+                refresh();
+              });
+            });
+          });
+          actions.appendChild(rename); actions.appendChild(remove); li.appendChild(actions);
+          ul.appendChild(li);
+        });
+      }
+
+      var pkForm = $("passkey-form");
+      if (passkeysSupported) pkForm.hidden = false; else $("passkey-unsupported").hidden = false;
+      pkForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var msg = $("passkey-msg"), btn = pkForm.querySelector("button[type=submit]");
+        var name = String(new FormData(pkForm).get("passkeyName") || "").trim().slice(0, 60);
+        btn.disabled = true; say(msg, "");
+        fetch("/api/auth/passkey/generate-register-options" + (name ? "?name=" + encodeURIComponent(name) : ""), { credentials: "include" })
+          .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("options")); })
+          .then(function (options) { return navigator.credentials.create({ publicKey: creationOptions(options) }); })
+          .then(function (cred) {
+            if (!cred) return Promise.reject(new Error("none"));
+            return post("/api/auth/passkey/verify-registration", { response: attestationJson(cred), name: name || undefined });
+          })
+          .then(readJson).then(function (d) {
+            if (d && d.credentialID) { say(msg, "Passkey added."); pkForm.reset(); return refresh().then(function () { if ($("mfa-banner")) window.location.reload(); }); }
+            say(msg, apiMessage(d, "That passkey couldn't be added. Try again."));
+          })
+          .catch(function (e) {
+            say(msg, e && e.name === "NotAllowedError" ? "Cancelled. Nothing was added." : e && e.name === "InvalidStateError" ? "This device already has a passkey for your account." : "That passkey couldn't be added. Try again.");
+          })
+          .then(function () { btn.disabled = false; });
+      });
+
+      var startForm = $("totp-start-form");
+      startForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        clearErrors(startForm);
+        var password = String(new FormData(startForm).get("totpPassword") || "");
+        if (!password) { fieldError(startForm, "totpPassword", "Enter your password."); return; }
+        var st = formStatus(startForm); say(st, "");
+        post("/api/auth/two-factor/enable", { password: password }).then(function (res) {
+          return readJson(res).then(function (d) {
+            if (!res.ok || !d || !d.totpURI) { say(st, res.status === 400 || res.status === 401 ? "That password isn't right." : apiMessage(d, "Couldn't start setup. Try again.")); return; }
+            pendingCodes = d.backupCodes || [];
+            startForm.reset();
+            var secret = ""; try { secret = new URL(d.totpURI).searchParams.get("secret") || ""; } catch (e) {}
+            $("totp-secret").textContent = secret;
+            $("totp-open").setAttribute("href", d.totpURI);
+            $("totp-qr").textContent = "";
+            post("/api/security/totp-qr", { uri: d.totpURI }).then(readJson).then(function (q) { if (q && q.svg) $("totp-qr").innerHTML = q.svg; });
+            $("totp-off").hidden = true; $("totp-setup").hidden = false;
+            var c = $("totp-setup").querySelector("[name=totpCode]"); if (c) c.focus();
+          });
+        }).catch(function () { say(st, NETWORK); });
+      });
+      var pendingCodes = [];
+      var verifyForm = $("totp-verify-form");
+      verifyForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        clearErrors(verifyForm);
+        var code = String(new FormData(verifyForm).get("totpCode") || "").replace(/\s+/g, "");
+        if (!code) { fieldError(verifyForm, "totpCode", "Enter the code from your app."); return; }
+        var st = formStatus(verifyForm); say(st, "");
+        post("/api/auth/two-factor/verify-totp", { code: code }).then(function (res) {
+          return readJson(res).then(function (d) {
+            if (!res.ok) { say(st, "That code didn't match. Check the time on your phone and try again."); return; }
+            verifyForm.reset(); $("totp-setup").hidden = true;
+            showCodes(pendingCodes); pendingCodes = [];
+            return refresh();
+          });
+        }).catch(function () { say(st, NETWORK); });
+      });
+
+      var manage = $("totp-manage-form");
+      function managePassword() {
+        clearErrors(manage);
+        var pw = String(new FormData(manage).get("totpManagePassword") || "");
+        if (!pw) fieldError(manage, "totpManagePassword", "Enter your password.");
+        return pw;
+      }
+      $("backup-regenerate").addEventListener("click", function () {
+        var pw = managePassword(); if (!pw) return;
+        var st = formStatus(manage); say(st, "");
+        post("/api/auth/two-factor/generate-backup-codes", { password: pw }).then(function (res) {
+          return readJson(res).then(function (d) {
+            if (!res.ok || !d || !d.backupCodes) { say(st, "That password isn't right."); return; }
+            manage.reset(); showCodes(d.backupCodes); say(st, "New codes made. The old ones no longer work.");
+          });
+        }).catch(function () { say(st, NETWORK); });
+      });
+      $("totp-disable").addEventListener("click", function () {
+        var pw = managePassword(); if (!pw) return;
+        var st = formStatus(manage); say(st, "");
+        askConfirm("Turn off two-step sign-in", "You'll only need your password to sign in. Your backup codes stop working.", "Turn off", function () {
+          post("/api/auth/two-factor/disable", { password: pw }).then(function (res) {
+            return readJson(res).then(function (d) {
+              if (!res.ok) { say(st, d && d.code === "MFA_REQUIRED_FOR_ROLE" ? apiMessage(d, "Your role requires it.") : "That password isn't right."); return; }
+              manage.reset(); $("backup-codes").hidden = true; say(st, "Two-step sign-in is off.");
+              return refresh();
+            });
+          }).catch(function () { say(st, NETWORK); });
+        });
+      });
+      refresh();
+    })();
 
     var del = $("delete-form");
     if (del) del.addEventListener("submit", function (e) {

@@ -34,6 +34,8 @@ export type Kind =
   | "admin"
   | "profile";
 
+import type { MfaStatus } from "./mfa";
+
 export interface PageOptions {
   redirect: string;
   google: boolean;
@@ -54,6 +56,8 @@ export interface PageOptions {
   inviteOnly?: boolean;
   privacyUrl?: string;
   termsUrl?: string;
+  /** Strong sign-in policy for the signed-in person (banner on the account pages). */
+  mfa?: MfaStatus;
   /** Account page. */
   isAdmin?: boolean;
   image?: string | null;
@@ -486,6 +490,14 @@ function body(kind: Kind, opts: PageOptions): string {
         <button type="submit" class="btn btn-primary">Sign in</button>
         <p id="error" class="form-error" role="alert" hidden></p>
       </form>
+      <button type="button" id="passkey-signin" class="btn btn-outline" hidden>Sign in with a passkey</button>
+      <form id="mfa-form" method="post" novalidate hidden>
+        <p class="lead" id="mfa-lead">Enter the 6 digit code from your authenticator app.</p>
+        ${field({ name: "code", label: "Code", autocomplete: "one-time-code", hint: "The code changes every 30 seconds." })}
+        <button type="submit" class="btn btn-primary">Verify and sign in</button>
+        <p class="aside"><button type="button" id="mfa-backup-toggle" class="link">Use a backup code instead</button></p>
+        <p id="mfa-error" class="form-error" role="alert" hidden></p>
+      </form>
       <p class="switch">New to LifeSmart? <a href="/sign-up${esc(redirectQs)}">Create an account</a></p>
       <p class="hint small">Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
     case "sign-up":
@@ -697,6 +709,25 @@ function plainEnglishCapabilities(opts: PageOptions): string[] {
   return items;
 }
 
+/** Requirement banner for people whose role needs two-step sign-in or a passkey. */
+function mfaBanner(opts: PageOptions): string {
+  const m = opts.mfa;
+  if (!m || (m.state !== "grace" && m.state !== "blocked")) return "";
+  if (m.state === "blocked") {
+    return `<p class="notice notice-warn" role="alert" id="mfa-banner"><strong>Your admin access is blocked.</strong> Your role requires two-step sign-in or a passkey and the 14 day grace period has ended. <a href="/security#2fa">Set one up now</a> to get access back.</p>`;
+  }
+  const days = m.daysLeft ?? 0;
+  const deadline = m.deadline
+    ? new Date(m.deadline).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+  return `<p class="notice notice-warn" role="status" id="mfa-banner"><strong>Two-step sign-in is required for your role.</strong> Add a passkey or an authenticator app within ${days} ${days === 1 ? "day" : "days"}${deadline ? ` (by ${esc(deadline)})` : ""} or your admin access will be blocked. <a href="/security#2fa">Set it up</a></p>`;
+}
+
 function accountBody(opts: PageOptions): string {
   const staff = staffFromOpts(opts);
   const summary = staffSummary(staff);
@@ -829,7 +860,49 @@ function securityBody(opts: PageOptions): string {
   </section>
   <section id="2fa" aria-labelledby="h-2fa" class="card-section plate">
     <h2 id="h-2fa">Two-step sign-in and passkeys</h2>
-    <p class="hint">Authenticator app (TOTP) and passkey sign-in are coming soon. Connect Google below for a second way in today.</p>
+    <p class="hint" id="mfa-summary" role="status">Checking your sign-in options…</p>
+    <h3 class="sub">Passkeys</h3>
+    <p class="hint">Sign in with Face ID, a fingerprint or your screen lock. No password to type or steal.</p>
+    <ul id="passkeys" class="list"></ul>
+    <form id="passkey-form" class="inline-form" novalidate hidden>
+      ${field({ name: "passkeyName", label: "Name this passkey (optional)", autocomplete: "off", hint: "For example: Work iPhone." })}
+      <button type="submit" class="btn btn-secondary">Add a passkey</button>
+      <p class="form-status" id="passkey-msg" role="status"></p>
+    </form>
+    <p class="hint" id="passkey-unsupported" hidden>This browser can't make passkeys. Try your phone, or use an authenticator app below.</p>
+    <h3 class="sub">Authenticator app</h3>
+    <div id="totp-off" hidden>
+      <p class="hint">Use an app like Google Authenticator, 1Password or Authy to make a 6 digit code each time you sign in.</p>
+      <form id="totp-start-form" class="inline-form" novalidate>
+        ${passwordField({ name: "totpPassword", label: "Your password", autocomplete: "current-password" })}
+        <button type="submit" class="btn btn-secondary">Turn on two-step sign-in</button>
+        <p class="form-status" role="status"></p>
+      </form>
+    </div>
+    <div id="totp-setup" hidden>
+      <p><strong>1. Scan this with your authenticator app</strong></p>
+      <div id="totp-qr" class="qr" aria-live="polite"></div>
+      <p class="hint">On this phone? <a id="totp-open" href="#">Open it in your authenticator app</a>, or type this key in: <code id="totp-secret"></code></p>
+      <form id="totp-verify-form" class="inline-form" novalidate>
+        ${field({ name: "totpCode", label: "2. Enter the 6 digit code it shows", autocomplete: "one-time-code" })}
+        <button type="submit" class="btn btn-primary">Turn on</button>
+        <p class="form-status" role="status"></p>
+      </form>
+    </div>
+    <div id="totp-on" hidden>
+      <p>Two-step sign-in is <strong>on</strong>. You'll be asked for a code each time you sign in with your password.</p>
+      <form id="totp-manage-form" class="inline-form" novalidate>
+        ${passwordField({ name: "totpManagePassword", label: "Your password", autocomplete: "current-password", hint: "Needed to make new backup codes or turn this off." })}
+        <button type="button" id="backup-regenerate" class="btn btn-outline btn-small">Make new backup codes</button>
+        <button type="button" id="totp-disable" class="btn btn-outline btn-small">Turn off</button>
+        <p class="form-status" role="status"></p>
+      </form>
+    </div>
+    <div id="backup-codes" class="notice" hidden>
+      <p><strong>Your backup codes.</strong> Keep them somewhere safe. Each one works once if you lose your phone. They won't be shown again.</p>
+      <ol id="backup-list" class="codes"></ol>
+      <button type="button" id="backup-copy" class="btn btn-outline btn-small">Copy codes</button>
+    </div>
   </section>
   ${
     opts.google
@@ -1309,7 +1382,7 @@ ${appBar}
   ${
     shell === "auth"
       ? `<div class="auth-card"><h1>${esc(title)}</h1>${body(kind, opts)}</div>`
-      : `<h1${kind === "admin" ? ' class="page-title" id="desk-title"' : kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${kind === "admin" ? "Home" : esc(title)}</h1>${body(kind, opts)}`
+      : `<h1${kind === "admin" ? ' class="page-title" id="desk-title"' : kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${kind === "admin" ? "Home" : esc(title)}</h1>${isAccountShell ? mfaBanner(opts) : ""}${body(kind, opts)}`
   }
 </main>
 <footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>

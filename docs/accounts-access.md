@@ -78,6 +78,63 @@ npm run sso:make-admin    -- --env production --email colleague@lifesmartfinance
 Get the URL from the Neon console (project `lifesmart-accounts` or `lifesmart-accounts-staging`,
 **Connect**). Delete the file when you're done. Needs Node 22.18 or newer.
 
+## Two-step sign-in and passkeys (ENG-35)
+
+Staff can add a passkey (Face ID, Touch ID, Windows Hello, a security key) and/or an authenticator
+app (TOTP, with 10 one-time backup codes) on **Security**. There is no "remember this device": a
+code or passkey is asked for at every password sign-in.
+
+**Who must have one.** Employees who are owner, admin or leadership level, hold the legacy admin
+flag, or hold any `accounts.users.*` or `api_keys.*` permission. Pupils and ordinary staff may opt in.
+
+**Grace and enforcement.** The first time the server sees a required person with no factor it starts a
+14 day grace period (table `mfa_grace`, never restarted). During grace they see a banner on every
+account page. After it they are _blocked_: they can still sign in and reach Security, but admin
+access is withheld everywhere (admin API returns 403 `MFA_REQUIRED`, `/admin` redirects, roles and
+permissions are removed from `/api/session`, OIDC and Firebase claims). Adding a factor restores
+access immediately. A required person cannot remove their last factor (400 `MFA_REQUIRED_FOR_ROLE`).
+
+**Intended behaviour: Google sign-in.** Signing in with Google skips the two-step challenge on
+purpose (Google does its own). It is recorded as amr `["fed"]` and is not counted as a strong
+factor. Admin enforcement still applies: a required person with no factor of their own is blocked
+from admin access however they signed in.
+
+**Enrolling ends other sessions.** When someone adds an authenticator app or a passkey, all their
+other sessions are deleted, so every other browser must sign in again (and now meets the challenge).
+The session that made the change stays. `/api/session` reads the database, not the cookie cache, so
+apps see this at once.
+
+**Token claims.** ID token and userinfo carry `lifesmart_auth: { amr, acr, mfa }`
+(`urn:lifesmart:acr:mfa` or `urn:lifesmart:acr:basic`). The provider reserves top-level `acr`/`amr`.
+`/api/session` returns `auth` and `mfa`.
+
+**Compliance.** `GET /api/admin/mfa` (needs `accounts.users.view`) lists who is compliant, in grace
+or blocked. Terminal: `npm run sso:mfa-status -- --env production --database-url-file <f>`.
+
+### Recovery (lost phone, lost passkey, no backup codes)
+
+1. The person tries a backup code first (single use, audited as `mfa.backup_code.used`).
+2. Otherwise a support-assisted reset. Verify identity out of band first. An admin or owner with
+   `accounts.users.mfa_reset` calls `POST /api/admin/users/:id/mfa-reset` with a `reason` (min 5
+   characters). It removes the authenticator app and all passkeys, signs the person out everywhere,
+   audits `mfa.reset` and emails them. Self-reset is refused, and only an owner can reset an owner.
+3. Break-glass when no admin can sign in (for example the only owner):
+
+```bash
+npm run sso:mfa-reset -- --env production --email person@example.com \
+  --reason "Lost phone, ticket SUP-1" --yes --database-url-file <f> [--resend-key-file <f>]
+```
+
+The person then signs in with their password and adds a new factor on Security (inside the grace
+window if it has not run out, otherwise they are blocked from admin until they do).
+
+### Deploy notes
+
+Migration `0017_two_factor_passkeys.sql` (idempotent) must be applied before the new Worker serves
+traffic: the staging deploy workflow runs `db:migrate` by default, and production runs it when
+`migrate` is true on the manual dispatch. WebAuthn is bound to the `ACCOUNTS_URL` hostname, so a
+passkey made on staging does not work on production.
+
 ## Set-up checklist (already done for staging and production)
 
 1. Apply `migrations/*.sql` (`DATABASE_URL=… npm run db:migrate`, idempotent; includes

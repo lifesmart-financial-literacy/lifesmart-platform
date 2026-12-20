@@ -12,6 +12,8 @@ import {
   normalizeEmail,
 } from "./access";
 import type { Auth } from "./auth";
+import { evaluateMfa, factorsFor, mfaRequired, resetFactors, resolveMfa } from "./mfa";
+import type { MfaStore } from "./mfa";
 import {
   emailEnabled,
   fetchResendEmail,
@@ -97,6 +99,8 @@ export interface AdminDeps {
   auth: (env: Env) => Auth;
   access: (env: Env) => AccessStore;
   keys?: (env: Env) => KeyStore;
+  /** Strong sign-in policy state. */
+  mfa: (env: Env) => MfaStore;
   fetch: typeof fetch;
   /** First-party analytics when a signed-in user is refused an admin action. */
   onPermissionDenied?: (env: Env, resource: string) => void;
@@ -179,6 +183,26 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       email: user.email,
       legacyAdmin: user.role === "admin",
     });
+    // Strong sign-in policy: a required account past its grace period with no second step
+    // keeps its sign-in but loses the whole admin API until it enrols (see mfa.ts).
+    const mfaStatus = await resolveMfa(
+      { ctx: await auth.$context, mfa: deps.mfa(c.env) },
+      user.id,
+      effective,
+    );
+    if (mfaStatus.state === "blocked") {
+      deps.onPermissionDenied?.(c.env, "mfa");
+      return {
+        error: c.json(
+          {
+            error: "MFA_REQUIRED",
+            message:
+              "Your role requires two-step sign-in or a passkey. Set one up under Security to use the admin area.",
+          },
+          403,
+        ),
+      };
+    }
     const open = canOpenAccountsAdmin(effective.permissions, effective.legacyAdmin);
     if (!open) {
       deps.onPermissionDenied?.(c.env, "admin");
@@ -645,6 +669,121 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       return c.json({ ok: true });
     });
   }
+
+  // ---- two-step sign-in: compliance for owners, and support-assisted reset (ENG-35)
+  app.get("/api/admin/mfa", async (c) => {
+    const g = await guard(c, false, "accounts.users.view");
+    if ("error" in g) return g.error;
+    const ctx = await g.auth.$context;
+    const mfa = deps.mfa(c.env);
+    const rows = await ctx.adapter.findMany<{
+      id: string;
+      email: string;
+      name: string;
+      role?: string | null;
+      banned?: boolean | null;
+    }>({ model: "user", limit: 1000 });
+    const people = [];
+    for (const u of rows) {
+      if (u.banned) continue;
+      const effective = await g.access.effectivePermissions(u.id, {
+        email: u.email,
+        legacyAdmin: u.role === "admin",
+      });
+      const required = mfaRequired(effective);
+      const factors = await factorsFor(ctx, u.id);
+      const status = evaluateMfa({
+        required,
+        ...factors,
+        graceStartedAt: required ? await mfa.getGraceStart(u.id) : null,
+      });
+      people.push({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        required: status.required,
+        state: status.state,
+        totp: status.totp,
+        passkeys: status.passkeys,
+        deadline: status.deadline,
+        daysLeft: status.daysLeft,
+      });
+    }
+    const required = people.filter((p) => p.required);
+    return c.json({
+      summary: {
+        required: required.length,
+        compliant: required.filter((p) => p.state === "compliant").length,
+        grace: required.filter((p) => p.state === "grace").length,
+        blocked: required.filter((p) => p.state === "blocked").length,
+      },
+      people: required,
+    });
+  });
+
+  app.post("/api/admin/users/:id/mfa-reset", async (c) => {
+    const g = await guard(c, true, "accounts.users.mfa_reset");
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    if (userId === g.user.id) {
+      return c.json(
+        { error: "SELF", message: "Change your own two-step sign-in on the Security page." },
+        400,
+      );
+    }
+    const b = await body(c);
+    const reason = typeof b.reason === "string" ? b.reason.trim().slice(0, 300) : "";
+    if (reason.length < 5) {
+      return c.json(
+        {
+          error: "REASON_REQUIRED",
+          message: "Say why (for example the support ticket) so the reset can be audited.",
+        },
+        400,
+      );
+    }
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const targetEff = await g.access.effectivePermissions(userId, {
+      email: target.email,
+      legacyAdmin: (target as { role?: string }).role === "admin",
+    });
+    const targetIsOwner = targetEff.owner || targetEff.alwaysOwner;
+    if (targetIsOwner && !(g.effective.owner || g.effective.alwaysOwner)) {
+      return c.json(
+        { error: "OWNER_ONLY", message: "Only an owner can reset another owner." },
+        403,
+      );
+    }
+    const removed = await resetFactors(ctx, userId);
+    await log(c, g.access, g.user, "mfa.reset", target.email, {
+      userId,
+      reason,
+      hadTotp: removed.totp,
+      passkeysRemoved: removed.passkeys,
+    });
+    if (emailEnabled(c.env)) {
+      await sendAndLogMail(
+        c.env,
+        {
+          to: target.email,
+          subject: "Your LifeSmart two-step sign-in was reset",
+          heading: "Two-step sign-in was reset",
+          body: "A LifeSmart administrator removed the authenticator app and passkeys on your account and signed you out everywhere, after a support request. Sign in again and set them up on the Security page. If you did not ask for this, contact LifeSmart straight away.",
+          action: {
+            label: "Open Security",
+            url: new URL("/security", c.env.ACCOUNTS_URL).toString(),
+          },
+          template: "other",
+        },
+        deps.fetch,
+        g.access,
+        { userId, via: "mfa_reset" },
+      );
+    }
+    return c.json({ ok: true, removed });
+  });
 
   // ---- allowed domains
   app.get("/api/admin/domains", async (c) => {

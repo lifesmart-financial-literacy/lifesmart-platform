@@ -54,6 +54,15 @@ import type { Kind, PageOptions } from "./pages";
 import { errorCopy, page } from "./pages";
 import { neonAnalyticsQuery, registerAnalyticsApi, type AnalyticsQuery } from "./analytics-api";
 import { introspectKey, neonKeyStore, verifyIntrospectCaller, type KeyStore } from "./keys";
+import {
+  authContextClaims,
+  neonMfaStore,
+  resolveMfa,
+  withholdWhenBlocked,
+  type MfaStatus,
+  type MfaStore,
+} from "./mfa";
+import { isTotpUri, totpQrSvg } from "./qr";
 
 export interface Deps {
   auth: (env: Env) => Auth;
@@ -64,16 +73,19 @@ export interface Deps {
   /** Aggregate Analytics API v1 query surface. */
   analyticsQuery: (env: Env) => AnalyticsQuery;
   keys: (env: Env) => KeyStore;
+  /** Strong sign-in policy state (grace start, how each session signed in). */
+  mfa: (env: Env) => MfaStore;
   fetch: typeof fetch;
 }
 
 const defaultDeps: Deps = {
-  auth: (env) => createAuth(env, { analytics: neonAnalyticsStore(env) }),
+  auth: (env) => createAuth(env, { analytics: neonAnalyticsStore(env), mfa: neonMfaStore(env) }),
   links: (env) => neonLinkStore(env),
   access: (env) => neonAccessStore(env),
   analytics: (env) => neonAnalyticsStore(env),
   analyticsQuery: (env) => neonAnalyticsQuery(env),
   keys: (env) => neonKeyStore(env),
+  mfa: (env) => neonMfaStore(env),
   fetch: (...args) => fetch(...args),
 };
 
@@ -110,12 +122,30 @@ export interface SessionResponse {
   principal?: "employee" | "external";
   org?: Record<string, unknown> | null;
   entitlements?: string[];
+  /** Strong sign-in policy for this person (ENG-35). */
+  mfa?: MfaStatus;
+  /** How this session signed in: amr values, an acr and whether it was multi-factor. */
+  auth?: { amr: string[]; acr: string; mfa: boolean };
   organisations?: { id: string; name: string; slug: string; role: string }[];
 }
 
 export function createApp(overrides: Partial<Deps> = {}) {
   const deps: Deps = { ...defaultDeps, ...overrides };
   const app = new Hono<AppEnv>();
+
+  /**
+   * Permissions for the signed-in person, with the strong sign-in policy applied: a required
+   * account past its grace period with no second step gets no roles or permissions here.
+   */
+  async function selfAccess(env: Env, user: { id: string; email: string; role?: string | null }) {
+    const raw = await deps.access(env).effectivePermissions(user.id, {
+      email: user.email,
+      legacyAdmin: user.role === "admin",
+    });
+    const ctx = await deps.auth(env).$context;
+    const mfa = await resolveMfa({ ctx, mfa: deps.mfa(env) }, user.id, raw);
+    return { effective: withholdWhenBlocked(raw, mfa), mfa };
+  }
 
   app.use("*", async (c, next) => {
     const ids = analyticsIds(c.env);
@@ -210,15 +240,22 @@ export function createApp(overrides: Partial<Deps> = {}) {
 
   app.get("/api/session", async (c) => {
     c.header("cache-control", "no-store");
-    const session = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
+    // Always the database, never the cookie cache: apps rely on this to learn a session was
+    // ended (for example after the person enrols a second step).
+    const session = await deps.auth(c.env).api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
     if (!session) {
       return c.json<SessionResponse>({ authenticated: false, user: null, expiresAt: null }, 401);
     }
     const u = session.user;
-    const effective = await deps.access(c.env).effectivePermissions(u.id, {
+    const { effective, mfa } = await selfAccess(c.env, {
+      id: u.id,
       email: u.email,
-      legacyAdmin: isAdmin(u),
+      role: (u as { role?: string | null }).role,
     });
+    const amr = await deps.mfa(c.env).sessionAuth(session.session.id);
     return c.json<SessionResponse>({
       authenticated: true,
       user: {
@@ -232,6 +269,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
       permissions: effective.permissionsClaim ?? effective.permissions,
       roles: effective.roles,
       ...identityClaims(effective),
+      mfa,
+      auth: authContextClaims(amr),
     });
   });
 
@@ -278,9 +317,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
     }
     if (!uid) uid = await links.put(user.id, projectId, user.id);
 
-    const effective = await deps.access(c.env).effectivePermissions(user.id, {
+    const { effective } = await selfAccess(c.env, {
+      id: user.id,
       email: user.email,
-      legacyAdmin: isAdmin(user),
+      role: (user as { role?: string | null }).role,
     });
     const claims = {
       lifesmart_user_id: user.id,
@@ -389,6 +429,18 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return c.json(result);
   });
 
+  // QR code for the authenticator-app setup link (rendered here so no script is loaded
+  // from elsewhere). Needs a session; nothing is stored or logged.
+  app.post("/api/security/totp-qr", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const body = await readJson<{ uri?: unknown }>(c);
+    if (!isTotpUri(body.uri)) return c.json({ error: "INVALID_URI" }, 400);
+    return c.json({ svg: totpQrSvg(body.uri) });
+  });
+
   // Apps this person has used with LifeSmart (account page).
   app.get("/api/me/apps", async (c) => {
     c.header("cache-control", "no-store");
@@ -489,10 +541,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
         resourceLinks: [],
       });
     }
-    const effective = await access.effectivePermissions(user.id, {
-      email: user.email,
-      legacyAdmin: user.role === "admin",
-    });
+    const { effective } = await selfAccess(c.env, user);
     const { appsForIdentity } = await import("./onboarding");
     const progress = settings.checklist ? await access.getOnboardingProgress(user.id) : null;
     return c.json({
@@ -685,17 +734,18 @@ export function createApp(overrides: Partial<Deps> = {}) {
     };
     const access = deps.access(c.env);
     const staff = await access.getStaffProfile(user.id);
-    const effective = await access.effectivePermissions(user.id, {
-      email: user.email,
-      legacyAdmin: user.role === "admin",
-    });
+    const { effective, mfa } = await selfAccess(c.env, user);
     return {
       ...common(c, ""),
       path,
+      mfa,
       email: user.email,
       name: user.name,
       emailVerified: user.emailVerified,
-      isAdmin: canOpenAccountsAdmin(effective.permissions, isAdmin(user)),
+      isAdmin: canOpenAccountsAdmin(
+        effective.permissions,
+        isAdmin(user) && mfa.state !== "blocked",
+      ),
       image: user.image ?? null,
       jobTitle: staff.jobTitle ?? undefined,
       employeeType: staff.employeeType ?? undefined,
@@ -747,10 +797,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const actor = await sessionUser(auth, c.req.raw.headers);
     if (!actor) return c.redirect("/sign-in?redirect=%2Fprofile");
     const access = deps.access(c.env);
-    const actorEffective = await access.effectivePermissions(actor.id, {
-      email: actor.email,
-      legacyAdmin: actor.role === "admin",
-    });
+    const { effective: actorEffective, mfa: actorMfa } = await selfAccess(c.env, actor);
     const targetId = (c.req.query("user") ?? "").trim();
     const ctx = await auth.$context;
     let subjectId = actor.id;
@@ -777,7 +824,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
       name: subjectRow.name,
       emailVerified: subjectRow.emailVerified,
       image: subjectRow.image ?? null,
-      isAdmin: canOpenAccountsAdmin(actorEffective.permissions, isAdmin(actor)),
+      isAdmin: canOpenAccountsAdmin(
+        actorEffective.permissions,
+        isAdmin(actor) && actorMfa.state !== "blocked",
+      ),
       jobTitle: staff.jobTitle ?? undefined,
       employeeType: staff.employeeType ?? undefined,
       organisation: effective.organisationName ?? staff.organisation,
@@ -793,10 +843,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.get("/admin", async (c) => {
     const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
     if (!user) return c.redirect("/sign-in?redirect=%2Fadmin");
-    const effective = await deps.access(c.env).effectivePermissions(user.id, {
-      email: user.email,
-      legacyAdmin: user.role === "admin",
-    });
+    const { effective, mfa } = await selfAccess(c.env, user);
+    if (mfa.state === "blocked") return c.redirect("/security?mfa=required");
     if (!canOpenAccountsAdmin(effective.permissions, isAdmin(user))) {
       void recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" });
       return render(

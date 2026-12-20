@@ -115,6 +115,11 @@ a{color:var(--link);text-underline-offset:3px}
 .aside{margin:-4px 0 10px;font-size:.85rem;text-align:right}
 .aside a{display:inline-flex;align-items:center;min-height:var(--tap)}
 .notice{background:var(--note-bg);border:1px solid color-mix(in srgb, var(--ok) 25%, var(--line));border-radius:var(--radius-lg);padding:10px 12px;margin:0 0 14px;font-size:.85rem}
+.notice-warn{background:var(--warn-bg);border-color:color-mix(in srgb, var(--warn) 35%, var(--line))}
+.sub{font-size:1rem;margin:18px 0 4px}
+.qr{width:min(240px,100%);margin:8px 0}.qr svg{display:block;width:100%;height:auto;border-radius:var(--radius-sm)}
+.codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:8px 0 12px;padding-left:1.4em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9rem}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
 .tips{color:var(--muted);padding-left:18px;margin:0 0 12px}
 .switch a,.check label a,.hint a{display:inline-block;padding:3px 0}
 .badge{display:inline-flex;align-items:center;font:600 .75rem var(--ui);padding:2px 8px;border-radius:var(--radius-sm);border:1px solid transparent;vertical-align:middle;letter-spacing:.01em;line-height:1.45;white-space:nowrap}
