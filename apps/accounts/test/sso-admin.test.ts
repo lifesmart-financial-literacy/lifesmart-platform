@@ -23,4 +23,11 @@ describe("sso-admin CLI", () => {
       commands.invite({ env: "staging", "database-url-file": "/nonexistent" }),
     ).rejects.toThrow();
   });
+
+  it("mfa-reset needs --yes on production and a reason", async () => {
+    await expect(
+      commands["mfa-reset"]({ env: "production", email: "a@b.co", reason: "lost phone" }),
+    ).rejects.toThrow(/--yes/);
+    expect(typeof commands["mfa-status"]).toBe("function");
+  });
 });

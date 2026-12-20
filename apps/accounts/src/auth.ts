@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
+
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { admin, jwt } from "better-auth/plugins";
+import { admin, jwt, twoFactor } from "better-auth/plugins";
+import { passkey } from "@better-auth/passkey";
 import { APIError } from "better-auth/api";
 import { oauthProvider } from "@better-auth/oauth-provider";
 import type { AccessStore } from "./access";
@@ -14,6 +16,16 @@ import { authMethodFromPath, recordFirstParty } from "./first-party-analytics";
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { legacyMigrationHook } from "./migration";
+import type { MfaStore } from "./mfa";
+import type { AuthContext } from "./mfa";
+import {
+  amrForPath,
+  authContextClaims,
+  neonMfaStore,
+  resolveMfa,
+  withholdWhenBlocked,
+} from "./mfa";
+import { mfaPlugin } from "./mfa-plugin";
 import { emailEnabled, sendAndLogMail } from "./email";
 import { afterInvitedSignup, maybeSendInviteReminders } from "./onboarding-flow";
 import { hashClientSecret } from "./oidc";
@@ -53,6 +65,7 @@ export interface AuthDeps {
   links?: LinkStore;
   access?: AccessStore;
   analytics?: AnalyticsStore;
+  mfa?: MfaStore;
   fetch?: typeof fetch;
   /** Tests turn this off; the limiter is per-isolate memory and shared across test cases. */
   rateLimit?: boolean;
@@ -63,6 +76,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
   const links = deps.links ?? neonLinkStore(env);
   const access = deps.access ?? neonAccessStore(env);
   const analytics = deps.analytics;
+  const mfa = deps.mfa ?? neonMfaStore(env);
   const fetchImpl = deps.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const domain = (env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
   const google =
@@ -78,17 +92,51 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     bannedUserMessage:
       "This LifeSmart account has been disabled. Contact LifeSmart if you think this is a mistake.",
   });
+  // Two-step sign-in (authenticator app + backup codes) and passkeys. The RP id is this
+  // Worker's host, so a passkey made on staging never works on production. No "remember this
+  // device" (mfaPlugin strips it), and no OTP-by-email/SMS: only TOTP and backup codes.
+  const accountsOrigin = new URL(env.ACCOUNTS_URL);
+  const twoFactorPlugin = twoFactor({
+    issuer: "LifeSmart",
+    totpOptions: { digits: 6, period: 30 },
+    backupCodeOptions: { amount: 10, length: 10 },
+  });
+  const passkeyPlugin = passkey({
+    rpID: accountsOrigin.hostname,
+    rpName: "LifeSmart",
+    origin: accountsOrigin.origin,
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
+  });
+  const strongAuthPlugin = mfaPlugin({
+    access,
+    legacyAdmin: (user) => user.role === "admin",
+  });
   const mail = emailEnabled(env);
+  /**
+   * Authentication context for tokens. Better Auth's OIDC provider owns the reserved `acr`
+   * and `amr` ID token claims (it strips them from custom claims and sets acr "0"), so the
+   * same facts travel under a LifeSmart name instead: lifesmart_auth { amr, acr, mfa }.
+   */
+  // The instance does not exist yet while these helpers are defined; they run per request.
+  const authContext = async (): Promise<AuthContext> => (await instance.$context) as AuthContext;
+  const authClaim = async (userId: string) => {
+    const latest = await mfa.latestAuth(userId);
+    return { lifesmart_auth: authContextClaims(latest?.amr) };
+  };
   const profileClaims = async (
     user: { id: string; name: string; email?: string; image?: string | null },
     legacyAdmin?: boolean,
   ) => {
     if (user.email) await access.applyAccessDefaults(user.id, user.email);
     const profile = await access.getStaffProfile(user.id);
-    const effective = await access.effectivePermissions(user.id, {
+    const rawEffective = await access.effectivePermissions(user.id, {
       email: user.email,
       legacyAdmin,
     });
+    // A required account past its grace period with no second step gets no roles or
+    // permissions in tokens until it enrols (it can still sign in and open /security).
+    const mfaStatus = await resolveMfa({ ctx: await authContext(), mfa }, user.id, rawEffective);
+    const effective = withholdWhenBlocked(rawEffective, mfaStatus);
     const lifesmart_profile = toLifeSmartProfileClaim({
       name: user.name,
       email: user.email,
@@ -114,10 +162,11 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       roles: effective.roles.map((r) => r.id),
       ...(effective.accessLevel ? { access_level: effective.accessLevel } : {}),
       ...identityClaims(effective),
+      ...(await authClaim(user.id)),
     };
   };
 
-  return betterAuth({
+  const instance = betterAuth({
     appName: "LifeSmart",
     baseURL: env.ACCOUNTS_URL,
     basePath: "/api/auth",
@@ -248,6 +297,19 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             const userId = (session as { userId?: string }).userId;
             if (userId) await access.acceptExternalInvites(userId);
             const path = ctx?.path ?? "";
+            // How this session proved who it is (for amr/acr). Failing to record it must
+            // never block a sign-in: an unrecorded session simply counts as basic.
+            const amr = amrForPath(path);
+            const sessionId = (session as { id?: string }).id;
+            if (userId && sessionId && amr) {
+              try {
+                await mfa.recordSessionAuth(sessionId, userId, amr);
+              } catch (error) {
+                console.error("session auth record failed", {
+                  message: error instanceof Error ? error.message : "unknown",
+                });
+              }
+            }
             // Opportunistic invite reminders on sign-in (not on the sign-up session).
             if (!path.includes("sign-up")) {
               void maybeSendInviteReminders(env, access, fetchImpl);
@@ -287,6 +349,9 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           disabledPaths: ["/token"],
           plugins: [
             adminPlugin,
+            twoFactorPlugin,
+            passkeyPlugin,
+            strongAuthPlugin,
             jwt({ disableSettingJwtHeader: true }),
             oauthProvider({
               loginPage: "/sign-in",
@@ -360,8 +425,9 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             }),
           ],
         }
-      : { plugins: [adminPlugin] }),
+      : { plugins: [adminPlugin, twoFactorPlugin, passkeyPlugin, strongAuthPlugin] }),
   });
+  return instance;
 }
 
 export type Auth = ReturnType<typeof createAuth>;
