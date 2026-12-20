@@ -15,15 +15,15 @@
  *   - URLs are reduced to a redacted path: no query string, no fragment, no id-like segments.
  */
 type OptionalFlag = {
-    readonly optional?: true;
+  readonly optional?: true;
 };
 type IdSpec = {
-    readonly kind: "id";
+  readonly kind: "id";
 } & OptionalFlag;
 type IntSpec = {
-    readonly kind: "int";
-    readonly min: number;
-    readonly max: number;
+  readonly kind: "int";
+  readonly min: number;
+  readonly max: number;
 } & OptionalFlag;
 /**
  * Every event the suite may send. Names are snake_case, at most 40 characters and GA4-safe.
@@ -31,178 +31,197 @@ type IntSpec = {
  * Free text is not allowed anywhere: every parameter is an id slug, an enum, an integer or a path.
  */
 export declare const EVENT_SCHEMAS: {
-    /** Sent automatically. `path` defaults to the redacted current path. */
-    readonly page_view: {
-        readonly path: {
-            readonly kind: "path";
-        } & OptionalFlag & {
-            optional: true;
-        };
+  /** Sent automatically. `path` defaults to the redacted current path. */
+  readonly page_view: {
+    readonly path: {
+      readonly kind: "path";
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  readonly tool_started: {
+    readonly tool: IdSpec;
+    readonly entry: {
+      readonly kind: "enum";
+      readonly values: readonly ["direct", "home", "lesson", "link"];
+    } & {
+      optional: true;
     };
-    readonly tool_started: {
-        readonly tool: IdSpec;
-        readonly entry: {
-            readonly kind: "enum";
-            readonly values: readonly ["direct", "home", "lesson", "link"];
-        } & {
-            optional: true;
-        };
+  };
+  readonly tool_step_completed: {
+    readonly tool: IdSpec;
+    readonly step: IntSpec;
+    readonly step_count: {
+      readonly kind: "int";
+      readonly min: number;
+      readonly max: number;
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  readonly tool_completed: {
+    readonly tool: IdSpec;
+    readonly duration_s: {
+      readonly kind: "int";
+      readonly min: number;
+      readonly max: number;
+    } & OptionalFlag & {
+        optional: true;
+      };
+    readonly steps: {
+      readonly kind: "int";
+      readonly min: number;
+      readonly max: number;
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  readonly tool_error: {
+    readonly tool: IdSpec;
+    readonly code: IdSpec;
+  };
+  readonly result_exported: {
+    readonly tool: IdSpec;
+    readonly format: {
+      readonly kind: "enum";
+      readonly values: readonly ["pdf", "csv", "xlsx", "image", "print", "link"];
     };
-    readonly tool_step_completed: {
-        readonly tool: IdSpec;
-        readonly step: IntSpec;
-        readonly step_count: {
-            readonly kind: "int";
-            readonly min: number;
-            readonly max: number;
-        } & OptionalFlag & {
-            optional: true;
-        };
+  };
+  readonly lesson_viewed: {
+    readonly lesson_id: IdSpec;
+  };
+  readonly lesson_started: {
+    readonly lesson_id: IdSpec;
+    readonly activity_count: {
+      readonly kind: "int";
+      readonly min: number;
+      readonly max: number;
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  readonly lesson_activity_completed: {
+    readonly lesson_id: IdSpec;
+    readonly activity_id: IdSpec;
+    readonly duration_s: {
+      readonly kind: "int";
+      readonly min: number;
+      readonly max: number;
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  readonly lesson_completed: {
+    readonly lesson_id: IdSpec;
+    readonly duration_s: {
+      readonly kind: "int";
+      readonly min: number;
+      readonly max: number;
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  readonly cta_clicked: {
+    readonly cta_id: IdSpec;
+    readonly location: IdSpec;
+  };
+  readonly outbound_link_clicked: {
+    readonly destination: IdSpec;
+  };
+  readonly feature_used: {
+    readonly feature: IdSpec;
+    readonly action: {
+      readonly kind: "id";
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  readonly feedback_submitted: {
+    readonly rating: IntSpec;
+    readonly tool: {
+      readonly kind: "id";
+    } & OptionalFlag & {
+        optional: true;
+      };
+  };
+  /** Marketing-site enquiry form (org type + kind only; no personal details). */
+  readonly enquiry_submitted: {
+    readonly org_type: {
+      readonly kind: "enum";
+      readonly values: readonly ["school", "business", "charity"];
     };
-    readonly tool_completed: {
-        readonly tool: IdSpec;
-        readonly duration_s: {
-            readonly kind: "int";
-            readonly min: number;
-            readonly max: number;
-        } & OptionalFlag & {
-            optional: true;
-        };
-        readonly steps: {
-            readonly kind: "int";
-            readonly min: number;
-            readonly max: number;
-        } & OptionalFlag & {
-            optional: true;
-        };
+    readonly enquiry_kind: {
+      readonly kind: "enum";
+      readonly values: readonly ["quote", "signup"];
     };
-    readonly tool_error: {
-        readonly tool: IdSpec;
-        readonly code: IdSpec;
+  };
+  readonly login: {
+    readonly method: {
+      readonly kind: "enum";
+      readonly values: readonly ["password", "google", "code", "sso"];
     };
-    readonly result_exported: {
-        readonly tool: IdSpec;
-        readonly format: {
-            readonly kind: "enum";
-            readonly values: readonly ["pdf", "csv", "xlsx", "image", "print", "link"];
-        };
+  };
+  readonly sign_up: {
+    readonly method: {
+      readonly kind: "enum";
+      readonly values: readonly ["password", "google", "code", "sso"];
     };
-    readonly lesson_viewed: {
-        readonly lesson_id: IdSpec;
+  };
+  /** OIDC consent / authorize outcome for a registered client id (slug, never a secret). */
+  readonly sso_authorize: {
+    readonly client: IdSpec;
+    readonly outcome: {
+      readonly kind: "enum";
+      readonly values: readonly ["allow", "deny"];
     };
-    readonly lesson_started: {
-        readonly lesson_id: IdSpec;
-        readonly activity_count: {
-            readonly kind: "int";
-            readonly min: number;
-            readonly max: number;
-        } & OptionalFlag & {
-            optional: true;
-        };
-    };
-    readonly lesson_activity_completed: {
-        readonly lesson_id: IdSpec;
-        readonly activity_id: IdSpec;
-        readonly duration_s: {
-            readonly kind: "int";
-            readonly min: number;
-            readonly max: number;
-        } & OptionalFlag & {
-            optional: true;
-        };
-    };
-    readonly lesson_completed: {
-        readonly lesson_id: IdSpec;
-        readonly duration_s: {
-            readonly kind: "int";
-            readonly min: number;
-            readonly max: number;
-        } & OptionalFlag & {
-            optional: true;
-        };
-    };
-    readonly cta_clicked: {
-        readonly cta_id: IdSpec;
-        readonly location: IdSpec;
-    };
-    readonly outbound_link_clicked: {
-        readonly destination: IdSpec;
-    };
-    readonly feature_used: {
-        readonly feature: IdSpec;
-        readonly action: {
-            readonly kind: "id";
-        } & OptionalFlag & {
-            optional: true;
-        };
-    };
-    readonly feedback_submitted: {
-        readonly rating: IntSpec;
-        readonly tool: {
-            readonly kind: "id";
-        } & OptionalFlag & {
-            optional: true;
-        };
-    };
-    /** Marketing-site enquiry form (org type + kind only; no personal details). */
-    readonly enquiry_submitted: {
-        readonly org_type: {
-            readonly kind: "enum";
-            readonly values: readonly ["school", "business", "charity"];
-        };
-        readonly enquiry_kind: {
-            readonly kind: "enum";
-            readonly values: readonly ["quote", "signup"];
-        };
-    };
-    readonly login: {
-        readonly method: {
-            readonly kind: "enum";
-            readonly values: readonly ["password", "google", "code", "sso"];
-        };
-    };
-    readonly sign_up: {
-        readonly method: {
-            readonly kind: "enum";
-            readonly values: readonly ["password", "google", "code", "sso"];
-        };
-    };
-    /** OIDC consent / authorize outcome for a registered client id (slug, never a secret). */
-    readonly sso_authorize: {
-        readonly client: IdSpec;
-        readonly outcome: {
-            readonly kind: "enum";
-            readonly values: readonly ["allow", "deny"];
-        };
-    };
-    /** Staff surface refused access; `resource` is a slug such as "admin" or "admin-users". */
-    readonly permission_denied: {
-        readonly resource: IdSpec;
-    };
+  };
+  /** Staff surface refused access; `resource` is a slug such as "admin" or "admin-users". */
+  readonly permission_denied: {
+    readonly resource: IdSpec;
+  };
 };
 export type EventName = keyof typeof EVENT_SCHEMAS;
 type EventSchema<N extends EventName> = (typeof EVENT_SCHEMAS)[N];
 type ParamValue<S> = S extends {
-    kind: "enum";
-    values: infer V extends readonly string[];
-} ? V[number] : S extends {
-    kind: "int";
-} ? number : string;
+  kind: "enum";
+  values: infer V extends readonly string[];
+}
+  ? V[number]
+  : S extends {
+        kind: "int";
+      }
+    ? number
+    : string;
 type OptionalKeys<E> = {
-    [K in keyof E]: E[K] extends {
-        optional: true;
-    } ? K : never;
+  [K in keyof E]: E[K] extends {
+    optional: true;
+  }
+    ? K
+    : never;
 }[keyof E];
 type RequiredKeys<E> = Exclude<keyof E, OptionalKeys<E>>;
 /** The parameters accepted by an event, derived from its schema. */
 export type EventParams<N extends EventName> = {
-    [K in RequiredKeys<EventSchema<N>>]: ParamValue<EventSchema<N>[K]>;
+  [K in RequiredKeys<EventSchema<N>>]: ParamValue<EventSchema<N>[K]>;
 } & {
-    [K in OptionalKeys<EventSchema<N>>]?: ParamValue<EventSchema<N>[K]>;
+  [K in OptionalKeys<EventSchema<N>>]?: ParamValue<EventSchema<N>[K]>;
 };
-type TrackArgs<N extends EventName> = RequiredKeys<EventSchema<N>> extends never ? [params?: EventParams<N>] : [params: EventParams<N>];
+type TrackArgs<N extends EventName> =
+  RequiredKeys<EventSchema<N>> extends never ? [params?: EventParams<N>] : [params: EventParams<N>];
 /** Apps in the suite. Sent as the `app` parameter on every event. */
-export declare const APP_IDS: readonly ["accounts", "budget", "buzzer", "calculator", "home", "lifebalance", "marketing", "networth", "quiz", "spzero", "cafe"];
+export declare const APP_IDS: readonly [
+  "accounts",
+  "budget",
+  "buzzer",
+  "calculator",
+  "home",
+  "lifebalance",
+  "marketing",
+  "networth",
+  "quiz",
+  "spzero",
+  "cafe",
+];
 export type AppId = (typeof APP_IDS)[number];
 /**
  * Who the surface is for.
@@ -218,13 +237,15 @@ export declare function looksLikeIdentifier(value: string): boolean;
  * segment that looks like an identifier (uuid, long hex, 5+ digits, email, join code) becomes `:id`.
  */
 export declare function sanitizePath(input: string): string;
-type Validation = {
-    ok: true;
-    params: Record<string, string | number>;
-} | {
-    ok: false;
-    reason: string;
-};
+type Validation =
+  | {
+      ok: true;
+      params: Record<string, string | number>;
+    }
+  | {
+      ok: false;
+      reason: string;
+    };
 /**
  * Check an event against the catalogue. Unknown parameters are dropped. A missing or invalid
  * parameter rejects the whole event: partial events are never sent.
@@ -233,66 +254,66 @@ export declare function validateEvent(name: string, params?: Record<string, unkn
 /** Treat missing, "undefined", "null" and example IDs as not configured. */
 export declare function normalizeGa4Id(value: string | undefined | null): string | undefined;
 export type ConsentState = {
-    /** `true` and `false` are explicit choices; `null` means the visitor has not chosen. */
-    analytics: boolean | null;
-    /** True when Global Privacy Control or Do Not Track forces "no". */
-    blockedBySignal: boolean;
+  /** `true` and `false` are explicit choices; `null` means the visitor has not chosen. */
+  analytics: boolean | null;
+  /** True when Global Privacy Control or Do Not Track forces "no". */
+  blockedBySignal: boolean;
 };
 export type AnalyticsConfig = {
-    /** Which app this is. Sent as the `app` parameter. */
-    app: AppId;
-    /** Defaults to `public`. `pupil` disables all third-party analytics. */
-    audience?: Audience;
-    /**
-     * For apps that mix surfaces (for example a classroom app whose join page is a pupil surface and
-     * whose guide page is public), pick the audience from the redacted path. Evaluated at start-up
-     * and on every page view, and it overrides `audience`. Because Cloudflare Web Analytics is a
-     * per-document script that cannot follow the audience, `cloudflareBeaconToken` is ignored when
-     * this is set.
-     */
-    audienceFor?: (path: string) => Audience;
-    /**
-     * Audience to use when the page is shown inside an iframe, for example a tool embedded in a
-     * classroom lesson. Defaults to `pupil`, so embedded tools never run third-party analytics.
-     */
-    embeddedAudience?: Audience;
-    /** GA4 measurement ID (`G-...`). Missing or malformed means GA4 is off. */
-    ga4MeasurementId?: string;
-    /** Cloudflare Web Analytics site token (32 hex chars). Cookieless. Optional. */
-    cloudflareBeaconToken?: string;
-    /** Share the consent choice across subdomains, e.g. `.lifesmartfinance.com`. */
-    consentCookieDomain?: string;
-    /** Link shown in the consent banner. */
-    privacyUrl?: string;
-    /** Show the built-in banner when the visitor has not chosen. Default true. */
-    banner?: boolean;
-    /**
-     * Show a small "Analytics settings" button once a choice exists, so visitors can change their
-     * mind. Default true; turn it off only if the app offers its own link to `openBanner()`.
-     */
-    settingsLink?: boolean;
-    /** Send `page_view` on load and on every history change. Default true. */
-    autoPageViews?: boolean;
-    /** Log what would be sent and why events were dropped. */
-    debug?: boolean;
+  /** Which app this is. Sent as the `app` parameter. */
+  app: AppId;
+  /** Defaults to `public`. `pupil` disables all third-party analytics. */
+  audience?: Audience;
+  /**
+   * For apps that mix surfaces (for example a classroom app whose join page is a pupil surface and
+   * whose guide page is public), pick the audience from the redacted path. Evaluated at start-up
+   * and on every page view, and it overrides `audience`. Because Cloudflare Web Analytics is a
+   * per-document script that cannot follow the audience, `cloudflareBeaconToken` is ignored when
+   * this is set.
+   */
+  audienceFor?: (path: string) => Audience;
+  /**
+   * Audience to use when the page is shown inside an iframe, for example a tool embedded in a
+   * classroom lesson. Defaults to `pupil`, so embedded tools never run third-party analytics.
+   */
+  embeddedAudience?: Audience;
+  /** GA4 measurement ID (`G-...`). Missing or malformed means GA4 is off. */
+  ga4MeasurementId?: string;
+  /** Cloudflare Web Analytics site token (32 hex chars). Cookieless. Optional. */
+  cloudflareBeaconToken?: string;
+  /** Share the consent choice across subdomains, e.g. `.lifesmartfinance.com`. */
+  consentCookieDomain?: string;
+  /** Link shown in the consent banner. */
+  privacyUrl?: string;
+  /** Show the built-in banner when the visitor has not chosen. Default true. */
+  banner?: boolean;
+  /**
+   * Show a small "Analytics settings" button once a choice exists, so visitors can change their
+   * mind. Default true; turn it off only if the app offers its own link to `openBanner()`.
+   */
+  settingsLink?: boolean;
+  /** Send `page_view` on load and on every history change. Default true. */
+  autoPageViews?: boolean;
+  /** Log what would be sent and why events were dropped. */
+  debug?: boolean;
 };
 export type AnalyticsClient = {
-    /** True when at least one provider is configured for this audience. */
-    readonly enabled: boolean;
-    track<N extends EventName>(name: N, ...args: TrackArgs<N>): void;
-    pageView(path?: string): void;
-    consent: {
-        /** True when a consent choice is meaningful here (GA4 configured, not a pupil surface). */
-        readonly available: boolean;
-        get(): ConsentState;
-        grant(): void;
-        deny(): void;
-        onChange(listener: (state: ConsentState) => void): () => void;
-        /** Show the banner again, for a "Cookie settings" footer link. */
-        openBanner(): void;
-    };
-    setAudience(audience: Audience): void;
-    destroy(): void;
+  /** True when at least one provider is configured for this audience. */
+  readonly enabled: boolean;
+  track<N extends EventName>(name: N, ...args: TrackArgs<N>): void;
+  pageView(path?: string): void;
+  consent: {
+    /** True when a consent choice is meaningful here (GA4 configured, not a pupil surface). */
+    readonly available: boolean;
+    get(): ConsentState;
+    grant(): void;
+    deny(): void;
+    onChange(listener: (state: ConsentState) => void): () => void;
+    /** Show the banner again, for a "Cookie settings" footer link. */
+    openBanner(): void;
+  };
+  setAudience(audience: Audience): void;
+  destroy(): void;
 };
 /**
  * Start analytics for this page. Safe to call more than once (the first call wins) and safe on the
