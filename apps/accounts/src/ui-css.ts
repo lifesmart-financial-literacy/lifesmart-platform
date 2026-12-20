@@ -480,6 +480,11 @@ body.account{--text:16px}
 .app-dir-list .app-name{font:700 .92rem var(--ui);color:var(--link)}
 .app-dir-list .app-blurb{margin:2px 0 0;color:var(--muted);font-size:.8rem}
 .app-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.app-grid.is-list{grid-template-columns:1fr}
+.app-grid.is-list .app-tile{flex-direction:row;align-items:center;min-height:60px;padding:10px 12px}
+.apps-toolbar{display:flex;gap:8px;align-items:center;margin:8px 0 12px}
+.apps-toolbar input[type=search]{flex:1;min-width:0}
+.apps-toolbar .btn{flex:0 0 auto;width:auto;margin:0}
 .app-tile{display:flex;flex-direction:column;gap:8px;min-height:112px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;text-decoration:none;box-shadow:var(--shadow);transition:border-color var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)}
 .app-tile:hover{border-color:var(--primary)}
 .app-tile:active{transform:scale(.98)}

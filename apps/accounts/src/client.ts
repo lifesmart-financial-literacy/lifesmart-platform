@@ -606,6 +606,85 @@ export const ACCOUNT_JS = String.raw`"use strict";
 
     var appsGrid = $("apps-grid");
     if (appsGrid) {
+      var RECENT_KEY = "ls_recent_apps_v1";
+      var VIEW_KEY = "ls_apps_view_v1";
+      var readRecent = function () {
+        try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch (e) { return []; }
+      };
+      var recordRecent = function (url) {
+        try {
+          var prev = readRecent().filter(function (u) { return u !== url; });
+          prev.unshift(url);
+          localStorage.setItem(RECENT_KEY, JSON.stringify(prev.slice(0, 4)));
+        } catch (e) {}
+      };
+      var makeTile = function (a) {
+        var li = document.createElement("li");
+        var link = document.createElement("a");
+        link.className = "app-tile";
+        link.href = a.url;
+        link.addEventListener("click", function () { recordRecent(a.url); });
+        var icon = document.createElement("span");
+        icon.className = "app-tile-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = String(a.name || "L").charAt(0).toUpperCase();
+        var body = document.createElement("span");
+        body.className = "app-tile-body";
+        var title = document.createElement("span");
+        title.className = "app-tile-name";
+        title.textContent = a.name;
+        var blurb = document.createElement("span");
+        blurb.className = "app-tile-blurb";
+        blurb.textContent = a.blurb;
+        body.appendChild(title);
+        body.appendChild(blurb);
+        var badge = document.createElement("span");
+        badge.className = a.locked ? "badge sent" : "badge ok";
+        badge.textContent = a.status;
+        link.appendChild(icon);
+        link.appendChild(body);
+        link.appendChild(badge);
+        li.appendChild(link);
+        return li;
+      };
+      var allApps = [];
+      var renderAppsList = function (query) {
+        var q = String(query || "").trim().toLowerCase();
+        var items = q
+          ? allApps.filter(function (a) {
+              return (a.name + " " + a.blurb).toLowerCase().indexOf(q) !== -1;
+            })
+          : allApps;
+        appsGrid.textContent = "";
+        appsGrid.removeAttribute("aria-busy");
+        if (!items.length) {
+          var empty = document.createElement("li");
+          empty.className = "muted";
+          empty.textContent = "No apps matched your search.";
+          appsGrid.appendChild(empty);
+          return;
+        }
+        items.forEach(function (a) { appsGrid.appendChild(makeTile(a)); });
+      };
+      var viewToggle = $("apps-view-toggle");
+      if (viewToggle) {
+        var applyView = function (mode) {
+          var isList = mode === "list";
+          appsGrid.classList.toggle("is-list", isList);
+          viewToggle.setAttribute("aria-pressed", isList ? "true" : "false");
+          viewToggle.textContent = isList ? "Grid view" : "List view";
+        };
+        try { applyView(localStorage.getItem(VIEW_KEY) || "grid"); } catch (e) {}
+        viewToggle.addEventListener("click", function () {
+          var next = appsGrid.classList.contains("is-list") ? "grid" : "list";
+          applyView(next);
+          try { localStorage.setItem(VIEW_KEY, next); } catch (e) {}
+        });
+      }
+      var appSearch = $("app-search");
+      if (appSearch) {
+        appSearch.addEventListener("input", function () { renderAppsList(appSearch.value); });
+      }
       Promise.all([
         getJson("/api/me/apps").catch(function () { return null; }),
         getJson("/api/me/onboarding").catch(function () { return null; }),
@@ -613,56 +692,40 @@ export const ACCOUNT_JS = String.raw`"use strict";
         var meApps = results[0];
         var ob = results[1];
         var seen = {};
-        var merged = [];
         var pushApp = function (a) {
           if (!a || !a.url) return;
           var key = String(a.url).replace(/\/$/, "");
           if (seen[key]) return;
           seen[key] = true;
-          merged.push({
+          allApps.push({
             name: a.name || a.title || a.id || "LifeSmart app",
             url: a.url,
             blurb: a.blurb || a.description || "Open with your LifeSmart account",
             status: a.status || "Included",
+            locked: !!a.locked,
           });
         };
         if (ob && ob.level && $("apps-dir-level")) $("apps-dir-level").textContent = ob.level;
         if (ob && Array.isArray(ob.apps)) ob.apps.forEach(pushApp);
         if (meApps && Array.isArray(meApps.apps)) meApps.apps.forEach(pushApp);
         else if (Array.isArray(meApps)) meApps.forEach(pushApp);
-        if (!merged.length) {
+        if (!allApps.length) {
           pushApp({ name: "LifeSmart Home", url: "https://home.lifesmartfinance.com", blurb: "Tools, lessons and resources", status: "Included" });
         }
-        appsGrid.textContent = "";
-        appsGrid.removeAttribute("aria-busy");
-        merged.forEach(function (a) {
-          var li = document.createElement("li");
-          var link = document.createElement("a");
-          link.className = "app-tile";
-          link.href = a.url;
-          var icon = document.createElement("span");
-          icon.className = "app-tile-icon";
-          icon.setAttribute("aria-hidden", "true");
-          icon.textContent = String(a.name || "L").charAt(0).toUpperCase();
-          var body = document.createElement("span");
-          body.className = "app-tile-body";
-          var title = document.createElement("span");
-          title.className = "app-tile-name";
-          title.textContent = a.name;
-          var blurb = document.createElement("span");
-          blurb.className = "app-tile-blurb";
-          blurb.textContent = a.blurb;
-          body.appendChild(title);
-          body.appendChild(blurb);
-          var badge = document.createElement("span");
-          badge.className = "badge ok";
-          badge.textContent = a.status;
-          link.appendChild(icon);
-          link.appendChild(body);
-          link.appendChild(badge);
-          li.appendChild(link);
-          appsGrid.appendChild(li);
-        });
+        renderAppsList(appSearch ? appSearch.value : "");
+        var recentWrap = $("apps-recent-wrap");
+        var recentList = $("apps-recent");
+        if (recentWrap && recentList) {
+          var recentUrls = readRecent();
+          var recentItems = recentUrls
+            .map(function (u) { return allApps.find(function (a) { return a.url === u; }); })
+            .filter(Boolean);
+          if (recentItems.length) {
+            recentList.textContent = "";
+            recentItems.forEach(function (a) { recentList.appendChild(makeTile(a)); });
+            recentWrap.hidden = false;
+          }
+        }
       });
     }
 
