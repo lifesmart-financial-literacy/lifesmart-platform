@@ -479,6 +479,22 @@ body.account{--text:16px}
 .app-dir-list a:active{transform:scale(.98)}
 .app-dir-list .app-name{font:700 .92rem var(--ui);color:var(--link)}
 .app-dir-list .app-blurb{margin:2px 0 0;color:var(--muted);font-size:.8rem}
+.app-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.app-tile{display:flex;flex-direction:column;gap:8px;min-height:112px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;text-decoration:none;box-shadow:var(--shadow);transition:border-color var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)}
+.app-tile:hover{border-color:var(--primary)}
+.app-tile:active{transform:scale(.98)}
+.app-tile-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:color-mix(in srgb, var(--primary) 16%, var(--surface));color:var(--primary);font:700 1rem var(--ui)}
+.app-tile-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.app-tile-name{font:700 .92rem var(--ui);color:var(--ink)}
+.app-tile-blurb{color:var(--muted);font-size:.75rem;line-height:1.35}
+.app-tile-sk{height:112px;border-radius:14px}
+.group-list{display:flex;flex-direction:column;padding:0;border:1px solid var(--line);border-radius:var(--radius-xl);background:var(--surface);overflow:hidden;box-shadow:var(--shadow)}
+.group-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;min-height:56px;padding:12px 16px;text-decoration:none;color:inherit;border-bottom:1px solid var(--line)}
+.group-row:last-child{border-bottom:0}
+.group-row:hover{background:color-mix(in srgb, var(--ink) 4%, var(--surface))}
+.group-title{grid-column:1;font:700 .95rem var(--ui);color:var(--ink)}
+.group-meta{grid-column:1;font-size:.78rem;color:var(--muted)}
+.group-row .role-chevron{grid-column:2;grid-row:1 / span 2}
 .resource-links{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 .resource-links a{display:inline-flex;align-items:center;min-height:44px;margin:0 10px 6px 0;padding:0 4px;color:var(--link);font-weight:700;font-size:.875rem}
 .onboarding-form .check{margin:0 0 6px}

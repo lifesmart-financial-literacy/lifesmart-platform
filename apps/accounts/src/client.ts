@@ -308,8 +308,8 @@ export const ACCOUNT_JS = String.raw`"use strict";
     post("/api/auth/sign-out").finally(function () { window.location.assign(redirect); });
   }
 
-  // ---------- account page
-  if (pageKind === "account") account();
+  // ---------- account shell pages
+  if (pageKind === "account" || pageKind === "apps" || pageKind === "security" || pageKind === "privacy") account();
   if (pageKind === "profile") profilePage();
 
   function profilePage() {
@@ -424,24 +424,27 @@ export const ACCOUNT_JS = String.raw`"use strict";
       }).catch(function () { status(emailForm, NETWORK); });
     });
 
-    var me = $("account-email").getAttribute("data-email");
-    getJson("/api/auth/list-accounts").then(function (accounts) {
-      accounts = accounts || [];
-      var hasPassword = accounts.some(function (a) { return a.providerId === "credential"; });
-      var hasGoogle = accounts.some(function (a) { return a.providerId === "google"; });
-      $("password-change").hidden = !hasPassword;
-      $("password-set").hidden = hasPassword;
-      $("delete-password").hidden = !hasPassword;
-      var gs = $("google-status");
-      if (gs) {
-        gs.textContent = hasGoogle ? "Connected" : "Not connected";
-        $("google-link").hidden = hasGoogle;
-        $("google-unlink").hidden = !(hasGoogle && hasPassword);
-      }
-    });
+    var meEl = $("account-email");
+    var me = meEl ? meEl.getAttribute("data-email") : "";
+    if ($("password-change") || $("password-set") || $("delete-password") || $("google-status")) {
+      getJson("/api/auth/list-accounts").then(function (accounts) {
+        accounts = accounts || [];
+        var hasPassword = accounts.some(function (a) { return a.providerId === "credential"; });
+        var hasGoogle = accounts.some(function (a) { return a.providerId === "google"; });
+        if ($("password-change")) $("password-change").hidden = !hasPassword;
+        if ($("password-set")) $("password-set").hidden = hasPassword;
+        if ($("delete-password")) $("delete-password").hidden = !hasPassword;
+        var gs = $("google-status");
+        if (gs) {
+          gs.textContent = hasGoogle ? "Connected" : "Not connected";
+          if ($("google-link")) $("google-link").hidden = hasGoogle;
+          if ($("google-unlink")) $("google-unlink").hidden = !(hasGoogle && hasPassword);
+        }
+      });
+    }
 
     var pwForm = $("password-form");
-    pwForm.addEventListener("submit", function (e) {
+    if (pwForm) pwForm.addEventListener("submit", function (e) {
       e.preventDefault(); clearErrors(pwForm);
       var fd = new FormData(pwForm);
       if (!String(fd.get("currentPassword") || "")) { fieldError(pwForm, "currentPassword", "Enter your current password.").focus(); return; }
@@ -559,25 +562,22 @@ export const ACCOUNT_JS = String.raw`"use strict";
       row(!!d.progress.profileDone, "Complete your profile", "Add your name and a photo so teammates recognise you.", [profileBtn]);
 
       var securityBtn = document.createElement("button");
-      securityBtn.type = "button"; securityBtn.className = "btn btn-outline btn-small"; securityBtn.textContent = "Open connected accounts";
+      securityBtn.type = "button"; securityBtn.className = "btn btn-outline btn-small"; securityBtn.textContent = "Open security";
       securityBtn.addEventListener("click", function () {
-        var section = document.getElementById("h-connected");
-        if (section) section.scrollIntoView({ behavior: "smooth", block: "center" });
-        post("/api/me/onboarding", { securityDone: true }).then(function () {
-          getJson("/api/me/onboarding").then(renderOnboarding);
+        post("/api/me/onboarding", { securityDone: true }).finally(function () {
+          window.location.assign("/security#connected");
         });
       });
-      row(!!d.progress.securityDone, "Add a second sign-in method", "Passkeys and 2FA are not on accounts yet. Connect Google for a safer second way in.", [securityBtn]);
+      row(!!d.progress.securityDone, "Add a second sign-in method", "Connect Google or review your sign-in options on Security.", [securityBtn]);
 
       var appsBtn = document.createElement("button");
       appsBtn.type = "button"; appsBtn.className = "btn btn-outline btn-small"; appsBtn.textContent = "Explore apps";
       appsBtn.addEventListener("click", function () {
-        if (dir && !dir.hidden) dir.scrollIntoView({ behavior: "smooth", block: "center" });
-        post("/api/me/onboarding", { appsDone: true }).then(function () {
-          getJson("/api/me/onboarding").then(renderOnboarding);
+        post("/api/me/onboarding", { appsDone: true }).finally(function () {
+          window.location.assign("/apps");
         });
       });
-      row(!!d.progress.appsDone, "Explore your apps", "Open the directory below and bookmark the tools you use.", [appsBtn]);
+      row(!!d.progress.appsDone, "Explore your apps", "Open your app launcher and bookmark the tools you use.", [appsBtn]);
 
       var resources = $("checklist-resources");
       if (resources) {
@@ -600,7 +600,80 @@ export const ACCOUNT_JS = String.raw`"use strict";
         });
       }
     }
-    getJson("/api/me/onboarding").then(renderOnboarding, function () {});
+    if ($("welcome-checklist") || $("apps-directory")) {
+      getJson("/api/me/onboarding").then(renderOnboarding, function () {});
+    }
+
+    var appsGrid = $("apps-grid");
+    if (appsGrid) {
+      Promise.all([
+        getJson("/api/me/apps").catch(function () { return null; }),
+        getJson("/api/me/onboarding").catch(function () { return null; }),
+      ]).then(function (results) {
+        var meApps = results[0];
+        var ob = results[1];
+        var seen = {};
+        var merged = [];
+        var pushApp = function (a) {
+          if (!a || !a.url) return;
+          var key = String(a.url).replace(/\/$/, "");
+          if (seen[key]) return;
+          seen[key] = true;
+          merged.push({
+            name: a.name || a.title || a.id || "LifeSmart app",
+            url: a.url,
+            blurb: a.blurb || a.description || "Open with your LifeSmart account",
+            status: a.status || "Included",
+          });
+        };
+        if (ob && ob.level && $("apps-dir-level")) $("apps-dir-level").textContent = ob.level;
+        if (ob && Array.isArray(ob.apps)) ob.apps.forEach(pushApp);
+        if (meApps && Array.isArray(meApps.apps)) meApps.apps.forEach(pushApp);
+        else if (Array.isArray(meApps)) meApps.forEach(pushApp);
+        if (!merged.length) {
+          pushApp({ name: "LifeSmart Home", url: "https://home.lifesmartfinance.com", blurb: "Tools, lessons and resources", status: "Included" });
+        }
+        appsGrid.textContent = "";
+        appsGrid.removeAttribute("aria-busy");
+        merged.forEach(function (a) {
+          var li = document.createElement("li");
+          var link = document.createElement("a");
+          link.className = "app-tile";
+          link.href = a.url;
+          var icon = document.createElement("span");
+          icon.className = "app-tile-icon";
+          icon.setAttribute("aria-hidden", "true");
+          icon.textContent = String(a.name || "L").charAt(0).toUpperCase();
+          var body = document.createElement("span");
+          body.className = "app-tile-body";
+          var title = document.createElement("span");
+          title.className = "app-tile-name";
+          title.textContent = a.name;
+          var blurb = document.createElement("span");
+          blurb.className = "app-tile-blurb";
+          blurb.textContent = a.blurb;
+          body.appendChild(title);
+          body.appendChild(blurb);
+          var badge = document.createElement("span");
+          badge.className = "badge ok";
+          badge.textContent = a.status;
+          link.appendChild(icon);
+          link.appendChild(body);
+          link.appendChild(badge);
+          li.appendChild(link);
+          appsGrid.appendChild(li);
+        });
+      });
+    }
+
+    var consentBtn = $("open-consent-settings");
+    if (consentBtn) {
+      consentBtn.addEventListener("click", function () {
+        var existing = $("ls-consent-settings");
+        if (existing) existing.click();
+        else status(consentBtn.parentNode, "No analytics banner is active on this page.");
+      });
+    }
 
     function device(ua) {
       ua = ua || "";
@@ -630,7 +703,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
         });
       });
     }
-    loadSessions();
+    if ($("sessions")) loadSessions();
     var confirmGo = null;
     function closeAccountConfirm() {
       var dialog = $("account-confirm");
@@ -650,7 +723,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
         if (go) go();
       });
     }
-    $("sign-out-everywhere").addEventListener("click", function () {
+    if ($("sign-out-everywhere")) $("sign-out-everywhere").addEventListener("click", function () {
       var dialog = $("account-confirm");
       var backdrop = $("account-confirm-backdrop");
       if (!dialog) return;
@@ -667,7 +740,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
     });
 
     var del = $("delete-form");
-    del.addEventListener("submit", function (e) {
+    if (del) del.addEventListener("submit", function (e) {
       e.preventDefault(); clearErrors(del);
       var fd = new FormData(del);
       if (String(fd.get("confirm") || "").trim() !== "DELETE") { fieldError(del, "confirm", "Type DELETE in capitals to confirm.").focus(); return; }
