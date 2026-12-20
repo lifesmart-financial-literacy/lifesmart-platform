@@ -118,7 +118,15 @@ describe("consent gate", () => {
     const client = initAnalytics({ app: "calculator", ga4MeasurementId: GA });
     expect(client.consent.available).toBe(true);
     expect(document.querySelector('script[src*="googletagmanager"]')).toBeNull();
-    expect(document.querySelector('[data-testid="consent-banner"]')).not.toBeNull();
+    const banner = document.querySelector('[data-testid="consent-banner"]') as HTMLElement;
+    expect(banner).not.toBeNull();
+    expect(document.documentElement.getAttribute("data-ls-consent-banner")).toBe("open");
+    expect(banner.style.border).not.toBe("");
+    const accept = document.querySelector('[data-testid="consent-accept"]') as HTMLButtonElement;
+    const decline = document.querySelector('[data-testid="consent-decline"]') as HTMLButtonElement;
+    expect(accept.style.minHeight).toBe("44px");
+    expect(decline.style.minHeight).toBe("44px");
+    expect(accept.style.cssText).toBe(decline.style.cssText);
     track("tool_started", { tool: "compound-interest" });
     expect(events()).toHaveLength(0);
   });
