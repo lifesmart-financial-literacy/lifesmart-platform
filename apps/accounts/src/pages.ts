@@ -747,12 +747,21 @@ function accountBody(opts: PageOptions): string {
 
 function appsBody(opts: PageOptions): string {
   return `
+  <section id="apps-recent-wrap" aria-labelledby="h-apps-recent" class="card-section plate" hidden>
+    <h2 id="h-apps-recent">Recently used</h2>
+    <ul id="apps-recent" class="app-grid"></ul>
+  </section>
   <section aria-labelledby="h-apps" class="card-section plate">
     <div class="panel-head">
       <h2 id="h-apps">LifeSmart apps</h2>
       <span id="apps-dir-level" class="hint"></span>
     </div>
     <p class="hint">Tap any app to open it signed in with your LifeSmart account.</p>
+    <div class="apps-toolbar">
+      <label for="app-search" class="sr">Search apps</label>
+      <input id="app-search" type="search" placeholder="Search apps" autocomplete="off" maxlength="80">
+      <button type="button" id="apps-view-toggle" class="btn btn-outline btn-small" aria-pressed="false">List view</button>
+    </div>
     <ul id="apps-grid" class="app-grid" aria-busy="true">
       <li class="skeleton app-tile-sk" aria-hidden="true"></li>
       <li class="skeleton app-tile-sk" aria-hidden="true"></li>

@@ -90,5 +90,10 @@ export function webManifest(origin: string): string {
         purpose: "maskable",
       },
     ],
+    shortcuts: [
+      { name: "Apps", short_name: "Apps", url: base + "/apps" },
+      { name: "Security", short_name: "Security", url: base + "/security" },
+      { name: "Profile", short_name: "Profile", url: base + "/profile" },
+    ],
   });
 }
