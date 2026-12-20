@@ -452,7 +452,14 @@ describe("account pages", () => {
     expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(1000);
     const acct = await (await app.request("/", { headers: { cookie: admin } }, invite)).text();
     expect(acct).toContain('href="/admin"');
-    expect(acct).toContain("Where you're signed in");
+    expect(acct).toContain('href="/apps"');
+    expect(acct).toContain('href="/security"');
+    expect(acct).toContain('href="/profile"');
+    expect(acct).toContain('href="/privacy"');
+    const security = await (
+      await app.request("/security", { headers: { cookie: admin } }, invite)
+    ).text();
+    expect(security).toContain("Where you're signed in");
   });
 
   it("shows the invite-only note, consent and 'Continue to' on sign-up", async () => {
