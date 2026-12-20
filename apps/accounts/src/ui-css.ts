@@ -72,7 +72,7 @@ input,select,textarea{max-width:100%;min-width:0}
 input[type=text],input[type=email],input[type=password],input[type=search],input[type=url],input[type=number],input:not([type]),select,textarea{display:block;width:100%;min-height:44px;padding:8px 12px;font:inherit;font-size:16px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow);transition:border-color var(--duration-fast) var(--ease-quick),box-shadow var(--duration-fast) var(--ease-quick)}
 input[readonly]{background:var(--bg);color:var(--muted)}
 input[aria-invalid=true],select[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--error)}
-:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--focus);box-shadow:0 0 0 3px color-mix(in srgb, var(--focus) 28%, transparent)}
 .pw{position:relative}.pw input{padding-right:84px}
 .reveal{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:32px;min-width:44px;padding:4px 10px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 .75rem var(--ui);cursor:pointer}
@@ -516,8 +516,8 @@ body.account{--text:16px}
 header .wordmark{view-transition-name:ls-mark}
 nav.dock{view-transition-name:ls-dock}
 main{view-transition-name:ls-stage}
-@keyframes vt-leave{to{opacity:0;filter:blur(8px);transform:translateY(-12px)}}
-@keyframes vt-arrive{from{opacity:0;filter:blur(10px);clip-path:inset(12% 0 0 0);transform:translateY(16px)}to{opacity:1;filter:blur(0);clip-path:inset(0);transform:none}}
+@keyframes vt-leave{to{opacity:0;transform:translateY(-8px)}}
+@keyframes vt-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 ::selection{background:color-mix(in srgb, var(--primary) 28%, var(--surface));color:var(--ink)}
 *{scrollbar-color:var(--line) transparent}
 .slot{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 12px 0 14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 0 rgb(20 32 40 / .04)}
@@ -576,6 +576,10 @@ html[data-ls-consent-banner="open"] body.auth footer{padding-bottom:calc(112px +
 summary{list-style:none}
 summary::-webkit-details-marker{display:none}
 input,textarea{caret-color:var(--primary)}
+@media (forced-colors:active){
+  .badge,.chip,.perm-switch input,.btn{border:1px solid ButtonText}
+  .dock a.is-active,.dock button.is-active{outline:2px solid Highlight}
+}
 @media (prefers-reduced-motion:reduce){
   :root{--duration-fast:0ms;--duration-base:0ms}
   html{scroll-behavior:auto}

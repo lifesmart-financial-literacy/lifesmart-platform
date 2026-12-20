@@ -274,7 +274,7 @@ function siteHead(kind: Kind, opts: PageOptions, title: string): string {
 <meta name="description" content="${esc(description)}">
 <meta name="robots" content="${robots}">
 <meta name="theme-color" content="#dfe6ea" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1418" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0c1612" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="LifeSmart Accounts">
@@ -299,6 +299,7 @@ function siteHead(kind: Kind, opts: PageOptions, title: string): string {
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preload" href="/assets/fonts/hanken-grotesk-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/schibsted-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
 <style>${CSS}</style>`;
 }
 
@@ -665,7 +666,7 @@ function profileBody(opts: PageOptions): string {
 }
 
 function accountDock(active: "home" | "apps" | "security" | "profile", isAdmin?: boolean): string {
-  const cls = (tab: string) => (tab === active ? ' class="is-active"' : "");
+  const cls = (tab: string) => (tab === active ? ' class="is-active" aria-current="page"' : "");
   return `<nav class="dock" aria-label="Account">
     <a class="rail-brand wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
     <a href="/"${cls("home")}>${ICONS.home}<span>Home</span></a>
