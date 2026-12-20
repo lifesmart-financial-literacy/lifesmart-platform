@@ -674,14 +674,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
     linked: "Google is now connected to your account.",
     welcome: "Welcome to LifeSmart! Your account is ready.",
   };
-  app.get("/", async (c) => {
-    const error = c.req.query("error");
-    if (error) return errorPage(c, error);
+  async function loadAccountOpts(c: Context<AppEnv>, path: string) {
     const session = await deps
       .auth(c.env)
       .api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
-    if (!session) return c.redirect("/sign-in");
-    const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
+    if (!session) return null;
     const user = session.user as typeof session.user & {
       role?: string | null;
       banned?: boolean | null;
@@ -692,8 +689,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
       email: user.email,
       legacyAdmin: user.role === "admin",
     });
-    return render(c, "account", {
+    return {
       ...common(c, ""),
+      path,
       email: user.email,
       name: user.name,
       emailVerified: user.emailVerified,
@@ -710,9 +708,38 @@ export function createApp(overrides: Partial<Deps> = {}) {
       notifyEmailSecurity: staff.notifyEmailSecurity,
       roleNames: effective.roles.map((r) => r.name),
       permissions: effective.permissionsClaim ?? effective.permissions,
+    };
+  }
+  app.get("/", async (c) => {
+    const error = c.req.query("error");
+    if (error) return errorPage(c, error);
+    const opts = await loadAccountOpts(c, "/");
+    if (!opts) return c.redirect("/sign-in");
+    const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
+    return render(c, "account", {
+      ...opts,
       ...(notice ? { notice: NOTICES[notice] } : {}),
     });
   });
+  app.get("/apps", async (c) => {
+    const opts = await loadAccountOpts(c, "/apps");
+    if (!opts) return c.redirect("/sign-in?redirect=%2Fapps");
+    return render(c, "apps", opts);
+  });
+  app.get("/security", async (c) => {
+    const opts = await loadAccountOpts(c, "/security");
+    if (!opts) return c.redirect("/sign-in?redirect=%2Fsecurity");
+    return render(c, "security", opts);
+  });
+  app.get("/privacy", async (c) => {
+    const opts = await loadAccountOpts(c, "/privacy");
+    if (!opts) return c.redirect("/sign-in?redirect=%2Fprivacy");
+    return render(c, "privacy", opts);
+  });
+  // Backwards-compatible deep links for emails and bookmarks.
+  app.get("/account", (c) => c.redirect("/", 302));
+  app.get("/security/2fa", (c) => c.redirect("/security#2fa", 302));
+  app.get("/privacy/delete", (c) => c.redirect("/privacy#delete", 302));
   app.get("/profile", async (c) => {
     const error = c.req.query("error");
     if (error) return errorPage(c, error);
