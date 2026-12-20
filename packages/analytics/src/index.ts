@@ -618,6 +618,7 @@ function createClient(
 
   function removeBanner() {
     doc.getElementById(BANNER_ID)?.remove();
+    doc.documentElement?.removeAttribute("data-ls-consent-banner");
   }
 
   function syncAudience(path: string) {
@@ -751,39 +752,41 @@ function mountBanner(
   box.setAttribute("aria-label", "Analytics choice");
   box.setAttribute("data-testid", "consent-banner");
   box.style.cssText =
-    "position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;max-width:560px;margin:0 auto;" +
-    "padding:14px 16px;border-radius:12px;background:#111827;color:#f9fafb;box-shadow:0 8px 30px rgba(0,0,0,.35);" +
-    "font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+    "position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:640px;margin:0 auto;" +
+    "display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px;border-radius:12px;" +
+    "background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.22);" +
+    "box-shadow:0 8px 30px rgba(0,0,0,.45),0 0 0 1px rgba(17,24,39,.5);" +
+    "font:12px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 
   const text = doc.createElement("p");
-  text.style.cssText = "margin:0 0 12px";
-  text.textContent =
-    "Can we count which pages and tools are used? It helps us improve LifeSmart. We don't use ads, and we don't record anything about you personally.";
+  text.style.cssText = "margin:0;flex:1 1 200px";
+  text.textContent = "Allow anonymous usage counts? No ads.";
   if (privacyUrl) {
     const a = doc.createElement("a");
     a.href = privacyUrl;
     a.textContent = " Privacy policy";
-    a.style.cssText = "color:#93c5fd;text-decoration:underline";
+    a.style.cssText = "color:#93c5fd;text-decoration:underline;white-space:nowrap";
     text.appendChild(a);
   }
 
   const row = doc.createElement("div");
-  row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
+  row.style.cssText = "flex:1 1 220px;display:grid;grid-template-columns:1fr 1fr;gap:8px";
   const button = (label: string, testId: string, handler: () => void) => {
     const b = doc.createElement("button");
     b.type = "button";
     b.textContent = label;
     b.setAttribute("data-testid", testId);
     b.style.cssText =
-      "flex:1 1 120px;min-height:40px;padding:8px 14px;border-radius:8px;border:2px solid #f9fafb;" +
-      "background:transparent;color:#f9fafb;font:inherit;font-weight:600;cursor:pointer";
+      "min-height:44px;padding:8px 10px;border-radius:8px;border:1.5px solid #f9fafb;" +
+      "background:transparent;color:#f9fafb;font:600 13px/1.1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer;white-space:nowrap";
     b.addEventListener("click", handler);
     return b;
   };
   row.append(
-    button("Yes, count my visit", "consent-accept", onYes),
+    button("Allow analytics", "consent-accept", onYes),
     button("No thanks", "consent-decline", onNo),
   );
   box.append(text, row);
   doc.body.appendChild(box);
+  doc.documentElement?.setAttribute("data-ls-consent-banner", "open");
 }
