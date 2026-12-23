@@ -343,6 +343,7 @@ const GA_SCRIPT = "https://www.googletagmanager.com/gtag/js";
 const CF_SCRIPT = "https://static.cloudflareinsights.com/beacon.min.js";
 const BANNER_ID = "ls-consent-banner";
 const SETTINGS_ID = "ls-consent-settings";
+const BANNER_RESERVE_VAR = "--ls-consent-reserve";
 
 let current: AnalyticsClient | undefined;
 
@@ -616,9 +617,14 @@ function createClient(
     emit();
   }
 
+  let stopBannerLayout: (() => void) | undefined;
+
   function removeBanner() {
+    stopBannerLayout?.();
+    stopBannerLayout = undefined;
     doc.getElementById(BANNER_ID)?.remove();
     doc.documentElement?.removeAttribute("data-ls-consent-banner");
+    doc.documentElement?.style.removeProperty(BANNER_RESERVE_VAR);
   }
 
   function syncAudience(path: string) {
@@ -656,8 +662,10 @@ function createClient(
     b.textContent = "Analytics settings";
     b.setAttribute("data-testid", "consent-settings");
     b.style.cssText =
-      "position:fixed;left:8px;bottom:8px;z-index:2147482999;padding:4px 8px;border:0;border-radius:6px;" +
-      "background:rgba(17,24,39,.75);color:#e5e7eb;font:11px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer";
+      "position:fixed;left:8px;right:auto;bottom:8px;z-index:32;max-width:min(180px,calc(100vw - 80px));" +
+      "padding:6px 10px;border:1px solid rgba(255,255,255,.28);border-radius:999px;" +
+      "background:rgba(17,24,39,.88);color:#e5e7eb;font:11px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;" +
+      "cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px rgba(0,0,0,.35)";
     b.addEventListener("click", () => openBanner());
     doc.body.appendChild(b);
   }
@@ -665,8 +673,9 @@ function createClient(
   function openBanner() {
     if (destroyed || !gaId || audience === "pupil" || signal) return;
     doc.getElementById(SETTINGS_ID)?.remove();
-    mountBanner(
+    stopBannerLayout = mountBanner(
       doc,
+      win,
       config.privacyUrl,
       () => choose(true),
       () => choose(false),
@@ -741,52 +750,70 @@ function createClient(
 
 function mountBanner(
   doc: Document,
+  win: Window,
   privacyUrl: string | undefined,
   onYes: () => void,
   onNo: () => void,
-) {
-  if (doc.getElementById(BANNER_ID)) return;
+): (() => void) | undefined {
+  if (doc.getElementById(BANNER_ID)) return undefined;
   const box = doc.createElement("div");
   box.id = BANNER_ID;
   box.setAttribute("role", "region");
   box.setAttribute("aria-label", "Analytics choice");
   box.setAttribute("data-testid", "consent-banner");
   box.style.cssText =
-    "position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:640px;margin:0 auto;" +
-    "display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px;border-radius:12px;" +
-    "background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.22);" +
-    "box-shadow:0 8px 30px rgba(0,0,0,.45),0 0 0 1px rgba(17,24,39,.5);" +
-    "font:12px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+    "position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:720px;margin:0 auto;" +
+    "display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:6px 8px;border-radius:12px;max-height:96px;box-sizing:border-box;" +
+    "background:#111827;color:#f9fafb;border:1px solid rgba(255,255,255,.28);" +
+    "box-shadow:0 10px 28px rgba(0,0,0,.5),0 0 0 1px rgba(17,24,39,.55);" +
+    "font:12px/1.25 system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 
   const text = doc.createElement("p");
-  text.style.cssText = "margin:0;flex:1 1 200px";
-  text.textContent = "Allow anonymous usage counts? No ads.";
+  text.style.cssText = "margin:0;flex:1 1 auto;min-width:0";
+  text.textContent = "Anonymous usage counts?";
   if (privacyUrl) {
     const a = doc.createElement("a");
     a.href = privacyUrl;
-    a.textContent = " Privacy policy";
+    a.textContent = " Privacy";
     a.style.cssText = "color:#93c5fd;text-decoration:underline;white-space:nowrap";
     text.appendChild(a);
   }
 
   const row = doc.createElement("div");
-  row.style.cssText = "flex:1 1 220px;display:grid;grid-template-columns:1fr 1fr;gap:8px";
+  row.style.cssText =
+    "flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:152px;width:min(200px,46vw)";
   const button = (label: string, testId: string, handler: () => void) => {
     const b = doc.createElement("button");
     b.type = "button";
     b.textContent = label;
     b.setAttribute("data-testid", testId);
     b.style.cssText =
-      "min-height:44px;padding:8px 10px;border-radius:8px;border:1.5px solid #f9fafb;" +
+      "min-height:44px;min-width:70px;padding:8px 10px;border-radius:8px;border:1.5px solid #f9fafb;" +
       "background:transparent;color:#f9fafb;font:600 13px/1.1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer;white-space:nowrap";
     b.addEventListener("click", handler);
     return b;
   };
-  row.append(
-    button("Allow analytics", "consent-accept", onYes),
-    button("No thanks", "consent-decline", onNo),
-  );
+  row.append(button("Accept", "consent-accept", onYes), button("Decline", "consent-decline", onNo));
   box.append(text, row);
   doc.body.appendChild(box);
   doc.documentElement?.setAttribute("data-ls-consent-banner", "open");
+
+  const layout = () => {
+    if (!doc.getElementById(BANNER_ID)) return;
+    const vv = win.visualViewport;
+    const keyboard = vv ? Math.max(0, win.innerHeight - vv.height - vv.offsetTop) : 0;
+    box.style.bottom = `calc(8px + env(safe-area-inset-bottom,0px) + ${Math.round(keyboard)}px)`;
+    const height = box.getBoundingClientRect().height || 56;
+    doc.documentElement.style.setProperty(
+      BANNER_RESERVE_VAR,
+      `${Math.ceil(height + 16 + keyboard)}px`,
+    );
+  };
+  layout();
+  const ac = new AbortController();
+  const opts = { signal: ac.signal };
+  win.visualViewport?.addEventListener("resize", layout, opts);
+  win.visualViewport?.addEventListener("scroll", layout, opts);
+  win.addEventListener("resize", layout, opts);
+  return () => ac.abort();
 }

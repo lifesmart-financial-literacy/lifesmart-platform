@@ -555,7 +555,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
   }
 
   // ---------- account shell pages
-  if (pageKind === "account" || pageKind === "apps" || pageKind === "security" || pageKind === "privacy") account();
+  if (pageKind === "account" || pageKind === "apps" || pageKind === "security" || pageKind === "privacy" || pageKind === "access") account();
   if (pageKind === "profile") profilePage();
 
   function profilePage() {
@@ -719,15 +719,6 @@ export const ACCOUNT_JS = String.raw`"use strict";
           $("google-msg").textContent = res.ok ? "Google disconnected." : "Couldn't disconnect Google.";
           if (res.ok) { $("google-status").textContent = "Not connected"; $("google-link").hidden = false; $("google-unlink").hidden = true; }
         });
-      });
-    }
-
-    if ($("apps")) {
-      getJson("/api/me/apps").then(function (d) {
-        var ul = $("apps"); if (!ul) return; ul.textContent = "";
-        var apps = (d && d.linked) || (d && d.apps) || [];
-        if (!apps.length) { var li = document.createElement("li"); li.className = "muted"; li.textContent = "None yet. Apps appear here after you sign in to them with LifeSmart."; ul.appendChild(li); return; }
-        apps.forEach(function (a) { var item = document.createElement("li"); item.textContent = a.name; ul.appendChild(item); });
       });
     }
 
@@ -1138,6 +1129,17 @@ export const ACCOUNT_JS = String.raw`"use strict";
     });
 
     // ---------- two-step sign-in and passkeys (Security page)
+    var hash = (window.location.hash || "").replace(/^#/, "");
+    if (hash) {
+      var target = $(hash) || $(hash + "-details");
+      if (target) {
+        var block = target.closest ? target.closest("details") : null;
+        if (!block && target.tagName === "DETAILS") block = target;
+        if (block) block.open = true;
+        if (target.scrollIntoView) target.scrollIntoView({ block: "start" });
+      }
+    }
+
     if ($("h-2fa")) (function () {
       var summary = $("mfa-summary");
       function say(el, message) { if (el) el.textContent = message; }

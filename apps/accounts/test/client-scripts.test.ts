@@ -29,6 +29,13 @@ describe("browser scripts served by accounts", () => {
     expect(ACCOUNT_JS).toContain("if (imageNow !== imageAtLoad) payload.image = imageNow || null");
   });
 
+  it("loads one merged app grid instead of two overlapping lists", () => {
+    expect(ACCOUNT_JS).toContain('$("apps-grid")');
+    expect(ACCOUNT_JS).toContain('getJson("/api/me/apps")');
+    expect(ACCOUNT_JS).not.toContain('var ul = $("apps")');
+    expect(ACCOUNT_JS).not.toContain('id="apps-directory"');
+  });
+
   it("does not call the browser alert, confirm, or prompt", () => {
     for (const source of [ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS]) {
       expect(source).not.toMatch(/\bwindow\.(alert|confirm|prompt)\s*\(/);
