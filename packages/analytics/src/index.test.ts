@@ -122,11 +122,17 @@ describe("consent gate", () => {
     expect(banner).not.toBeNull();
     expect(document.documentElement.getAttribute("data-ls-consent-banner")).toBe("open");
     expect(banner.style.border).not.toBe("");
+    expect(banner.style.flexWrap).toBe("nowrap");
+    expect(banner.style.maxHeight).toBe("96px");
+    expect(banner.textContent).toContain("Anonymous usage counts?");
     const accept = document.querySelector('[data-testid="consent-accept"]') as HTMLButtonElement;
     const decline = document.querySelector('[data-testid="consent-decline"]') as HTMLButtonElement;
+    expect(accept.textContent).toBe("Accept");
+    expect(decline.textContent).toBe("Decline");
     expect(accept.style.minHeight).toBe("44px");
     expect(decline.style.minHeight).toBe("44px");
     expect(accept.style.cssText).toBe(decline.style.cssText);
+    expect(document.documentElement.style.getPropertyValue("--ls-consent-reserve")).not.toBe("");
     track("tool_started", { tool: "compound-interest" });
     expect(events()).toHaveLength(0);
   });

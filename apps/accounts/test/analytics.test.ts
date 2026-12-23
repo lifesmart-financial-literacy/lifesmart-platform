@@ -151,3 +151,14 @@ describe("suite analytics page wiring", () => {
     expect(html).toContain('type="module" src="/assets/analytics-boot.js"');
   });
 });
+
+describe("consent banner layout CSS", () => {
+  it("reserves space on auth pages and keeps the settings pill off the FAB", async () => {
+    const { CSS } = await import("../src/ui-css");
+    expect(CSS).toContain("--ls-consent-reserve");
+    expect(CSS).toContain("body.auth main");
+    expect(CSS).toContain("#ls-consent-settings");
+    expect(CSS).toContain("max-width:calc(100vw - 80px)");
+    expect(CSS).toContain("body.account .fab");
+  });
+});

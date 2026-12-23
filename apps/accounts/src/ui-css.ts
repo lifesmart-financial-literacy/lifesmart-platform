@@ -558,21 +558,24 @@ select{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns=
   .form-block{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .form-block h3,.form-block > .hint,.form-block .span-all{grid-column:1 / -1}
 }
-html[data-ls-consent-banner="open"] body.auth main{padding-bottom:calc(112px + var(--safe-bottom))}
-html[data-ls-consent-banner="open"] body.auth footer{padding-bottom:calc(112px + var(--safe-bottom))}
-#ls-consent-settings{left:calc(12px + var(--safe-left))!important;right:auto!important;bottom:calc(12px + var(--safe-bottom))!important}
+html[data-ls-consent-banner="open"] body.auth main,
+html[data-ls-consent-banner="open"] body.auth footer{padding-bottom:calc(var(--ls-consent-reserve,80px) + var(--safe-bottom))}
+#ls-consent-settings{left:calc(12px + var(--safe-left))!important;right:auto!important;bottom:calc(12px + var(--safe-bottom))!important;z-index:32!important;max-width:calc(100vw - 80px)}
 @media (max-width:959px){
   html[data-ls-consent-banner="open"] body.account #ls-consent-banner,
   html[data-ls-consent-banner="open"] body.admin #ls-consent-banner{bottom:calc(var(--dock) + var(--safe-bottom) + 8px)!important}
   html[data-ls-consent-banner="open"] body.account main,
-  html[data-ls-consent-banner="open"] body.admin main{padding-bottom:calc(var(--dock) + var(--safe-bottom) + 116px)}
+  html[data-ls-consent-banner="open"] body.admin main{padding-bottom:calc(var(--dock) + var(--safe-bottom) + var(--ls-consent-reserve,80px))}
   html[data-ls-consent-banner="open"] body.account .fab,
-  html[data-ls-consent-banner="open"] body.admin .fab{bottom:calc(var(--dock) + var(--safe-bottom) + 108px)}
-  #ls-consent-settings{left:calc(12px + var(--safe-left))!important;right:auto!important;bottom:calc(var(--dock) + var(--safe-bottom) + 12px)!important}
+  html[data-ls-consent-banner="open"] body.admin .fab{bottom:calc(var(--dock) + var(--safe-bottom) + var(--ls-consent-reserve,80px))}
+  body.account #ls-consent-settings,
+  body.admin #ls-consent-settings{left:calc(12px + var(--safe-left))!important;right:auto!important;bottom:calc(var(--dock) + var(--safe-bottom) + 12px)!important;max-width:calc(100vw - 84px)}
 }
 @media (min-width:960px){
   body.account #ls-consent-settings,
-  body.admin #ls-consent-settings{left:260px!important;right:auto!important;bottom:12px!important}
+  body.admin #ls-consent-settings{left:260px!important;right:auto!important;bottom:12px!important;max-width:220px}
+  html[data-ls-consent-banner="open"] body.account .fab,
+  html[data-ls-consent-banner="open"] body.admin .fab{bottom:calc(var(--ls-consent-reserve,80px) + 12px)}
 }
 summary{list-style:none}
 summary::-webkit-details-marker{display:none}
