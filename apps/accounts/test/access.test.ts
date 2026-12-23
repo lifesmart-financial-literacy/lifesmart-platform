@@ -460,6 +460,12 @@ describe("account pages", () => {
       await app.request("/security", { headers: { cookie: admin } }, invite)
     ).text();
     expect(security).toContain("Where you're signed in");
+    expect(security).not.toContain("Effective permissions");
+    const accessPage = await (
+      await app.request("/access", { headers: { cookie: admin } }, invite)
+    ).text();
+    expect(accessPage).toContain("Effective permissions");
+    expect(accessPage).toContain("accounts.users.view");
   });
 
   it("shows the invite-only note, consent and 'Continue to' on sign-up", async () => {

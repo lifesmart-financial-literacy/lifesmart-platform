@@ -21,6 +21,7 @@ describe("account home split into focused pages (ENG-32)", () => {
     ["/security", "Where you're signed in"],
     ["/privacy", "Privacy and data"],
     ["/profile", "Profile"],
+    ["/access", "What you can do"],
   ])("serves %s to a signed-in user", async (path, marker) => {
     const { app, cookie } = await signedIn();
     const res = await app.request(path, { headers: { cookie } }, env);
@@ -28,7 +29,7 @@ describe("account home split into focused pages (ENG-32)", () => {
     expect(await res.text()).toContain(marker);
   });
 
-  it.each(["/apps", "/security", "/privacy", "/profile"])(
+  it.each(["/apps", "/security", "/privacy", "/profile", "/access"])(
     "sends a signed-out visitor from %s to sign-in and back",
     async (path) => {
       const { app } = makeApp();
@@ -41,7 +42,7 @@ describe("account home split into focused pages (ENG-32)", () => {
   it("links the home page to every section", async () => {
     const { app, cookie } = await signedIn();
     const html = await (await app.request("/", { headers: { cookie } }, env)).text();
-    for (const href of ["/apps", "/security", "/profile", "/privacy"]) {
+    for (const href of ["/apps", "/security", "/profile", "/privacy", "/access"]) {
       expect(html).toContain(`href="${href}"`);
     }
   });
@@ -51,7 +52,9 @@ describe("account home split into focused pages (ENG-32)", () => {
     const expected: Record<string, string> = {
       "/account": "/",
       "/security/2fa": "/security#2fa",
+      "/security/password": "/security#password",
       "/privacy/delete": "/privacy#delete",
+      "/permissions": "/access",
     };
     for (const [from, to] of Object.entries(expected)) {
       const res = await app.request(from, {}, env);

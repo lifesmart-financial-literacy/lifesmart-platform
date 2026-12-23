@@ -786,10 +786,20 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!opts) return c.redirect("/sign-in?redirect=%2Fprivacy");
     return render(c, "privacy", opts);
   });
+  app.get("/access", async (c) => {
+    const opts = await loadAccountOpts(c, "/access");
+    if (!opts) return c.redirect("/sign-in?redirect=%2Faccess");
+    return render(c, "access", {
+      ...opts,
+      permissions: opts.isAdmin ? opts.permissions : undefined,
+    });
+  });
   // Backwards-compatible deep links for emails and bookmarks.
   app.get("/account", (c) => c.redirect("/", 302));
   app.get("/security/2fa", (c) => c.redirect("/security#2fa", 302));
+  app.get("/security/password", (c) => c.redirect("/security#password", 302));
   app.get("/privacy/delete", (c) => c.redirect("/privacy#delete", 302));
+  app.get("/permissions", (c) => c.redirect("/access", 302));
   app.get("/profile", async (c) => {
     const error = c.req.query("error");
     if (error) return errorPage(c, error);

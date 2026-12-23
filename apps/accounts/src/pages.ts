@@ -6,13 +6,7 @@
 
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
 import { CSS } from "./ui-css";
-import {
-  EMPLOYEE_TYPES,
-  EMPLOYEE_TYPE_LABELS,
-  THEME_PREFERENCES,
-  pictureForUser,
-  staffSummary,
-} from "./staff";
+import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABELS, THEME_PREFERENCES, pictureForUser } from "./staff";
 import type { EmployeeType, ThemePreference } from "./staff";
 
 export { ACCOUNT_JS as CLIENT_JS } from "./client";
@@ -32,7 +26,8 @@ export type Kind =
   | "check-email"
   | "error"
   | "admin"
-  | "profile";
+  | "profile"
+  | "access";
 
 import type { MfaStatus } from "./mfa";
 
@@ -112,6 +107,7 @@ const TITLES: Record<Kind, string> = {
   error: "Something went wrong",
   admin: "LifeSmart accounts admin",
   profile: "Your profile",
+  access: "What you can do",
 };
 
 const DESCRIPTIONS: Record<Kind, string> = {
@@ -130,6 +126,7 @@ const DESCRIPTIONS: Record<Kind, string> = {
   error: "Something went wrong with your LifeSmart account. Please try again.",
   admin: "Manage LifeSmart users, invites, roles and access.",
   profile: "Edit how you appear across LifeSmart tools.",
+  access: "See what this LifeSmart account can do, in plain English.",
 };
 
 const INDEXABLE = new Set<Kind>(["sign-in", "sign-up", "forgot-password"]);
@@ -588,6 +585,8 @@ function body(kind: Kind, opts: PageOptions): string {
       return privacyBody(opts);
     case "profile":
       return profileBody(opts);
+    case "access":
+      return accessBody(opts);
     case "admin":
       return adminBody();
   }
@@ -677,7 +676,10 @@ function profileBody(opts: PageOptions): string {
   ${accountDock("profile", opts.isAdmin)}`;
 }
 
-function accountDock(active: "home" | "apps" | "security" | "profile", isAdmin?: boolean): string {
+function accountDock(
+  active: "home" | "apps" | "security" | "profile" | "none",
+  isAdmin?: boolean,
+): string {
   const cls = (tab: string) => (tab === active ? ' class="is-active" aria-current="page"' : "");
   return `<nav class="dock" aria-label="Account">
     <a class="rail-brand wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
@@ -728,35 +730,26 @@ function mfaBanner(opts: PageOptions): string {
   return `<p class="notice notice-warn" role="status" id="mfa-banner"><strong>Two-step sign-in is required for your role.</strong> Add a passkey or an authenticator app within ${days} ${days === 1 ? "day" : "days"}${deadline ? ` (by ${esc(deadline)})` : ""} or your admin access will be blocked. <a href="/security#2fa">Set it up</a></p>`;
 }
 
+function greetingName(name?: string): string {
+  const trimmed = (name ?? "").trim();
+  if (!trimmed) return "there";
+  return trimmed.split(/\s+/)[0] ?? "there";
+}
+
 function accountBody(opts: PageOptions): string {
-  const staff = staffFromOpts(opts);
-  const summary = staffSummary(staff);
   const picture = pictureForUser({
     image: opts.image,
     name: opts.name,
     email: opts.email,
   });
-  const verify = opts.emailVerified
-    ? `<span class="badge ok">Confirmed</span>`
-    : `<span class="badge warn">Not confirmed</span>`;
   return `
   ${opts.notice ? `<p class="notice" role="status">${esc(opts.notice)}</p>` : ""}
-  <section id="welcome-checklist" class="card-section onboarding-card" hidden aria-labelledby="h-checklist">
-    <div class="panel-head">
-      <h2 id="h-checklist">Next step</h2>
-      <button type="button" id="dismiss-checklist" class="btn btn-outline btn-small">Dismiss</button>
-    </div>
-    <p class="hint">A few quick steps so your LifeSmart account feels ready.</p>
-    <ul id="checklist-items" class="checklist"></ul>
-    <div id="checklist-resources" class="resource-links" hidden></div>
-  </section>
-  <section aria-labelledby="h-profile" class="card-section identity">
+  <section aria-labelledby="h-greeting" class="card-section identity greeting">
     <div class="profile-avatar-row">
-      <img class="profile-avatar identity-photo" src="${esc(picture)}" width="64" height="64" alt="">
+      <img class="profile-avatar identity-photo" src="${esc(picture)}" width="56" height="56" alt="">
       <div class="item-main">
-        <h2 id="h-profile" class="identity-name">${esc(opts.name ?? "Your account")}</h2>
-        <p class="identity-email"><strong id="account-email-side">${esc(opts.email ?? "")}</strong> ${verify}</p>
-        ${summary ? `<p class="hint" id="staff-profile">${esc(summary)}</p>` : ""}
+        <h2 id="h-greeting" class="identity-name">Hi, ${esc(greetingName(opts.name))}</h2>
+        <p class="hint">Your LifeSmart account</p>
       </div>
     </div>
     ${
@@ -770,6 +763,15 @@ function accountBody(opts: PageOptions): string {
           .join("")}</select></label>`
         : ""
     }
+  </section>
+  <section id="welcome-checklist" class="card-section onboarding-card" hidden aria-labelledby="h-checklist">
+    <div class="panel-head">
+      <h2 id="h-checklist">Next step</h2>
+      <button type="button" id="dismiss-checklist" class="btn btn-outline btn-small">Dismiss</button>
+    </div>
+    <p class="hint">A few quick steps so your LifeSmart account feels ready.</p>
+    <ul id="checklist-items" class="checklist"></ul>
+    <div id="checklist-resources" class="resource-links" hidden></div>
   </section>
   <section aria-labelledby="h-apps-home" class="card-section plate">
     <div class="panel-head">
@@ -787,6 +789,7 @@ function accountBody(opts: PageOptions): string {
     <a class="group-row" href="/security"><span class="group-title">Security</span><span class="group-meta">Email, password, devices, 2FA</span><span class="role-chevron" aria-hidden="true"></span></a>
     <a class="group-row" href="/profile"><span class="group-title">Profile</span><span class="group-meta">Name, photo, theme, sign out</span><span class="role-chevron" aria-hidden="true"></span></a>
     <a class="group-row" href="/privacy"><span class="group-title">Privacy and data</span><span class="group-meta">Consents, export, delete account</span><span class="role-chevron" aria-hidden="true"></span></a>
+    <a class="group-row" href="/access"><span class="group-title">What you can do</span><span class="group-meta">${opts.isAdmin ? "Summary and permission keys" : "A plain-English summary"}</span><span class="role-chevron" aria-hidden="true"></span></a>
     ${opts.isAdmin ? `<a class="group-row" href="/admin"><span class="group-title">Admin</span><span class="group-meta">Users, invites, roles and keys</span><span class="role-chevron" aria-hidden="true"></span></a>` : ""}
   </nav>
   ${accountDock("home", opts.isAdmin)}`;
@@ -823,8 +826,14 @@ function securityBody(opts: PageOptions): string {
   const verify = opts.emailVerified
     ? `<span class="badge ok">Confirmed</span>`
     : `<span class="badge warn">Not confirmed</span>`;
-  const caps = plainEnglishCapabilities(opts);
   return `
+  <nav class="card-section group-list" aria-label="Security sections">
+    <a class="group-row" href="#email"><span class="group-title">Email</span><span class="group-meta">Address and confirmation</span><span class="role-chevron" aria-hidden="true"></span></a>
+    <a class="group-row" href="#password"><span class="group-title">Password</span><span class="group-meta">Change or add a password</span><span class="role-chevron" aria-hidden="true"></span></a>
+    <a class="group-row" href="#2fa"><span class="group-title">Two-step and passkeys</span><span class="group-meta">Authenticator app or Face ID</span><span class="role-chevron" aria-hidden="true"></span></a>
+    ${opts.google ? `<a class="group-row" href="#connected"><span class="group-title">Connected accounts</span><span class="group-meta">Google</span><span class="role-chevron" aria-hidden="true"></span></a>` : ""}
+    <a class="group-row" href="#sessions"><span class="group-title">Devices</span><span class="group-meta">Where you're signed in</span><span class="role-chevron" aria-hidden="true"></span></a>
+  </nav>
   <div class="account-security">
   <section id="email" aria-labelledby="h-email" class="card-section plate">
     <h2 id="h-email">Email</h2>
@@ -859,7 +868,8 @@ function securityBody(opts: PageOptions): string {
     </div>
   </section>
   <section id="2fa" aria-labelledby="h-2fa" class="card-section plate">
-    <h2 id="h-2fa">Two-step sign-in and passkeys</h2>
+    <details id="2fa-details">
+    <summary><span id="h-2fa">Two-step sign-in and passkeys</span></summary>
     <p class="hint" id="mfa-summary" role="status">Checking your sign-in options…</p>
     <h3 class="sub">Passkeys</h3>
     <p class="hint">Sign in with Face ID, a fingerprint or your screen lock. No password to type or steal.</p>
@@ -903,6 +913,7 @@ function securityBody(opts: PageOptions): string {
       <ol id="backup-list" class="codes"></ol>
       <button type="button" id="backup-copy" class="btn btn-outline btn-small">Copy codes</button>
     </div>
+    </details>
   </section>
   ${
     opts.google
@@ -919,12 +930,6 @@ function securityBody(opts: PageOptions): string {
     <ul id="sessions" class="list"><li class="skeleton" aria-hidden="true"></li><li class="skeleton" aria-hidden="true"></li></ul>
     <button id="sign-out-everywhere" type="button" class="btn btn-outline">Sign out everywhere</button>
     <p class="form-status" role="status"></p>
-  </section>
-  <section aria-labelledby="h-access" class="card-section plate">
-    <h2 id="h-access">What you can do</h2>
-    <ul class="tips">${caps.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
-    ${opts.roleNames?.length ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>` : ""}
-    ${opts.isAdmin ? `<p class="hint"><a href="/admin">Manage detailed access and permissions in Admin</a></p>` : ""}
   </section>
   ${confirmSheet()}
   ${accountDock("security", opts.isAdmin)}`;
@@ -955,7 +960,30 @@ function privacyBody(opts: PageOptions): string {
     </form></details>
   </section>
   ${confirmSheet()}
-  ${accountDock("profile", opts.isAdmin)}`;
+  ${accountDock("none", opts.isAdmin)}`;
+}
+
+function accessBody(opts: PageOptions): string {
+  const caps = plainEnglishCapabilities(opts);
+  const keys = opts.isAdmin ? (opts.permissions ?? []) : [];
+  return `
+  <section aria-labelledby="h-access" class="card-section plate">
+    <h2 id="h-access">What you can do</h2>
+    <p class="hint">A plain-English summary of this account. Technical permission keys stay on this page for staff only.</p>
+    <ul class="tips">${caps.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
+    ${opts.roleNames?.length ? `<p class="hint">Roles: ${esc(opts.roleNames.join(", "))}</p>` : ""}
+  </section>
+  ${
+    keys.length
+      ? `<section aria-labelledby="h-keys" class="card-section plate">
+    <h2 id="h-keys">Effective permissions</h2>
+    <p class="hint">Raw keys used by LifeSmart apps and the admin area. Pupils and teachers do not see this list.</p>
+    <ul class="list perm-keys">${keys.map((key) => `<li><code>${esc(key)}</code></li>`).join("")}</ul>
+    <p class="hint"><a href="/admin">Manage roles and keys in Admin</a></p>
+  </section>`
+      : ""
+  }
+  ${accountDock("none", opts.isAdmin)}`;
 }
 
 function adminBody(): string {
@@ -1334,7 +1362,8 @@ export function page(kind: Kind, opts: PageOptions): string {
     kind === "apps" ||
     kind === "security" ||
     kind === "privacy" ||
-    kind === "profile";
+    kind === "profile" ||
+    kind === "access";
   const width = kind === "admin" ? "wide" : isAccountShell ? "wide-ish" : "";
   const script = kind === "admin" ? "/assets/admin.js" : "/assets/accounts.js";
   const shell = kind === "admin" ? "admin" : isAccountShell ? "account" : "auth";
@@ -1346,6 +1375,7 @@ export function page(kind: Kind, opts: PageOptions): string {
     security: "Security",
     privacy: "Privacy and data",
     profile: "Your profile",
+    access: "What you can do",
   };
   const appBar = isAccountShell
     ? `<header class="app-bar">${WORDMARK}<p class="app-title">${esc(appBarTitles[kind] ?? "Account")}</p></header>`

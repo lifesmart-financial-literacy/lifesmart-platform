@@ -509,6 +509,10 @@ body.account{--text:16px}
 .group-title{grid-column:1;font:700 .95rem var(--ui);color:var(--ink)}
 .group-meta{grid-column:1;font-size:.78rem;color:var(--muted)}
 .group-row .role-chevron{grid-column:2;grid-row:1 / span 2}
+.greeting .identity-name{margin:0;font:700 1.2rem/1.2 var(--ui);letter-spacing:-.03em}
+.greeting .hint{margin:4px 0 0}
+.perm-keys code{font-size:.82rem}
+#2fa-details summary{font:700 1.05rem var(--ui);color:var(--ink)}
 .resource-links{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 .resource-links a{display:inline-flex;align-items:center;min-height:44px;margin:0 10px 6px 0;padding:0 4px;color:var(--link);font-weight:700;font-size:.875rem}
 .onboarding-form .check{margin:0 0 6px}
