@@ -431,6 +431,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     try {
       const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 100);
       const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
+      const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") ?? 50) || 50));
       const rawStatus = (c.req.query("status") ?? "all").trim().toLowerCase();
       const status: "all" | "active" | "disabled" =
         rawStatus === "active" || rawStatus === "disabled" ? rawStatus : "all";
@@ -441,11 +442,12 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       const unconfirmed =
         c.req.query("unconfirmed") === "1" || c.req.query("unconfirmed") === "true";
       const rawSort = (c.req.query("sort") ?? "newest").trim().toLowerCase();
-      const sort: "newest" | "name" = rawSort === "name" ? "name" : "newest";
+      const sort: "newest" | "name" | "last-active" =
+        rawSort === "name" || rawSort === "last-active" ? rawSort : "newest";
       const directory = await g.access.listDirectoryUsers?.({
         q,
         offset,
-        limit: 50,
+        limit,
         status,
         role: roleFilter,
         organisation: orgFilter,
@@ -459,6 +461,8 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         jobTitle?: string | null;
         employeeType?: string | null;
         organisation?: string | null;
+        lastActiveAt?: Date | null;
+        updatedAt?: Date | string;
       })[];
       let total: number;
       if (directory) {
@@ -474,23 +478,60 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
           jobTitle: u.jobTitle,
           employeeType: u.employeeType,
           organisation: u.organisation ?? null,
+          lastActiveAt: u.lastActiveAt ?? null,
         })) as typeof raw;
       } else {
         const result = await g.auth.api.listUsers({
           headers: c.req.raw.headers,
           query: {
-            limit: 50,
-            offset,
+            limit: 10000,
+            offset: 0,
             sortBy: sort === "name" ? "name" : "createdAt",
             sortDirection: sort === "name" ? "asc" : "desc",
-            ...(q ? { searchValue: q, searchField: "email", searchOperator: "contains" } : {}),
           },
         });
         raw = (result?.users ?? []) as typeof raw;
+        if (q) {
+          raw = raw.filter((u) => {
+            const email = (u.email || "").toLowerCase();
+            const name = (u.name || "").toLowerCase();
+            return email.includes(q) || name.includes(q);
+          });
+        }
         if (status === "active") raw = raw.filter((u) => !u.banned);
         else if (status === "disabled") raw = raw.filter((u) => Boolean(u.banned));
         if (unconfirmed) raw = raw.filter((u) => !u.emailVerified);
-        total = (result as { total?: number }).total ?? raw.length;
+        const allIds = raw.map((u) => u.id);
+        const [allProfiles, allRoles] = await Promise.all([
+          roleFilter || orgFilter || employeeTypeFilter
+            ? g.access.getStaffProfiles(allIds)
+            : Promise.resolve(new Map()),
+          roleFilter ? g.access.getUsersRoleIds(allIds) : Promise.resolve(new Map()),
+        ]);
+        if (roleFilter) {
+          raw = raw.filter((u) => (allRoles.get(u.id) ?? []).includes(roleFilter));
+        }
+        if (employeeTypeFilter) {
+          raw = raw.filter((u) => allProfiles.get(u.id)?.employeeType === employeeTypeFilter);
+        }
+        if (orgFilter) {
+          const needle = orgFilter.toLowerCase();
+          raw = raw.filter((u) =>
+            (allProfiles.get(u.id)?.organisation || u.organisation || "")
+              .toLowerCase()
+              .includes(needle),
+          );
+        }
+        if (sort === "last-active") {
+          const stamp = (u: (typeof raw)[number]) => {
+            const v = u.lastActiveAt ?? u.updatedAt;
+            const t = v ? new Date(v).getTime() : 0;
+            return Number.isNaN(t) ? 0 : t;
+          };
+          raw.sort((a, b) => stamp(b) - stamp(a));
+        }
+        total = raw.length;
+        raw = raw.slice(offset, offset + limit);
       }
       const ids = raw.map((u) => u.id);
       const [profiles, roleMap, roleRecords, overridesByUser] = await Promise.all([
@@ -566,6 +607,12 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
           disabled: Boolean(u.banned),
           emailVerified: u.emailVerified,
           createdAt: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString(),
+          lastActiveAt: (() => {
+            const rawDate = u.lastActiveAt ?? u.updatedAt;
+            if (!rawDate) return null;
+            const active = new Date(rawDate);
+            return Number.isNaN(active.getTime()) ? null : active.toISOString();
+          })(),
         });
       }
       return c.json({ users, total });
@@ -669,6 +716,63 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       return c.json({ ok: true });
     });
   }
+
+  app.post("/api/admin/users/:id/resend-invite", async (c) => {
+    const g = await guard(c, true, "accounts.invites.send");
+    if ("error" in g) return g.error;
+    if (!emailEnabled(c.env))
+      return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const invites = await g.access.listInvites(200);
+    const invite = invites.find((row) => {
+      if (row.email !== target.email) return false;
+      const status = inviteStatus(row);
+      return status === "pending" || status === "expired";
+    });
+    if (invite) {
+      const token = newInviteToken();
+      const ttl = await resolveInviteTtlSeconds(g.access);
+      const refreshed = await g.access.refreshInvite(
+        invite.id,
+        await hashInviteToken(token),
+        new Date(Date.now() + ttl * 1000),
+      );
+      if (!refreshed)
+        return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+      await log(c, g.access, g.user, "invite.resent", refreshed.email, {
+        inviteId: refreshed.id,
+        userId,
+      });
+      try {
+        await send(c, g.access, g.user, refreshed.email, refreshed.name, token, refreshed.id);
+      } catch {
+        return c.json({ error: "EMAIL_FAILED", message: "The email didn't send. Try again." }, 502);
+      }
+      return c.json({ ok: true, via: "invite" });
+    }
+    if ((target as { emailVerified?: boolean }).emailVerified) {
+      return c.json(
+        {
+          error: "NOTHING_TO_RESEND",
+          message: "This person is already confirmed and has no pending invite.",
+        },
+        400,
+      );
+    }
+    try {
+      await g.auth.api.sendVerificationEmail({
+        body: { email: target.email, callbackURL: "/?verified=1" },
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "The email didn't send. Try again.";
+      return c.json({ error: "EMAIL_FAILED", message: detail }, 502);
+    }
+    await log(c, g.access, g.user, "user.verification_resent", target.email, { userId });
+    return c.json({ ok: true, via: "verification" });
+  });
 
   // ---- two-step sign-in: compliance for owners, and support-assisted reset (ENG-35)
   app.get("/api/admin/mfa", async (c) => {
