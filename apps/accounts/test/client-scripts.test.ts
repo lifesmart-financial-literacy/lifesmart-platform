@@ -52,8 +52,9 @@ describe("browser scripts served by accounts", () => {
 
   it("loads one merged app grid instead of two overlapping lists", () => {
     expect(ACCOUNT_JS).toContain('$("apps-grid")');
-    expect(ACCOUNT_JS).toContain("seen[key]");
+    expect(ACCOUNT_JS).toContain('getJson("/api/me/apps")');
     expect(ACCOUNT_JS).not.toContain('var ul = $("apps")');
+    expect(ACCOUNT_JS).not.toContain('id="apps-directory"');
   });
 
   it("does not call the browser alert, confirm, or prompt", () => {

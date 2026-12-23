@@ -29,8 +29,8 @@ export function parseArgs(argv) {
   const out = { redirect: [], origin: [], key: [] };
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, "");
-    if (key === "yes") {
-      out.yes = true;
+    if (key === "yes" || key === "no-launcher") {
+      out[key] = true;
       continue;
     }
     const value = argv[i + 1];
@@ -67,11 +67,21 @@ export function planClient(args) {
     if (u.hash) throw new Error(`redirect must not have a #fragment: ${r}`);
   }
   const name = args.name ?? args.app;
+  const firstOrigin = redirects[0] ? new URL(redirects[0]).origin : "";
+  const launchUrl = args.url || firstOrigin;
+  const stagingUrl =
+    args["staging-url"] || (args.env === "staging" ? firstOrigin : undefined);
   return {
     clientId,
     name: args.env === "staging" && !/staging/i.test(name) ? `${name} (staging)` : name,
     redirects: [...new Set(redirects)],
     issuer: env.issuer,
+    launcher: !args["no-launcher"],
+    url: launchUrl || undefined,
+    stagingUrl: stagingUrl || undefined,
+    description: args.description || undefined,
+    icon: args.icon || undefined,
+    toolId: args.tool || undefined,
   };
 }
 
@@ -138,13 +148,22 @@ async function add(args) {
   const sql = neon(databaseUrl(args));
   const existing = await sql`SELECT client_id FROM oauth_client WHERE client_id = ${plan.clientId}`;
   const secret = randomBytes(32).toString("base64url");
+  const metadata = {
+    launcher: plan.launcher,
+    description: plan.description ?? null,
+    stagingUrl: plan.stagingUrl ?? null,
+    toolId: plan.toolId ?? null,
+    icon: plan.icon ?? null,
+  };
   await sql`
     INSERT INTO oauth_client (id, client_id, client_secret, name, redirect_uris, skip_consent, disabled,
-      token_endpoint_auth_method, grant_types, response_types, require_pkce, created_at, updated_at)
+      token_endpoint_auth_method, grant_types, response_types, require_pkce, uri, icon, metadata, created_at, updated_at)
     VALUES (${randomUUID()}, ${plan.clientId}, ${hashClientSecret(secret)}, ${plan.name}, ${plan.redirects}, true, false,
-      'client_secret_basic', ${["authorization_code", "refresh_token"]}, ${["code"]}, true, now(), now())
+      'client_secret_basic', ${["authorization_code", "refresh_token"]}, ${["code"]}, true,
+      ${plan.url ?? null}, ${plan.icon ?? null}, ${metadata}, now(), now())
     ON CONFLICT (client_id) DO UPDATE SET client_secret = EXCLUDED.client_secret, name = EXCLUDED.name,
-      redirect_uris = EXCLUDED.redirect_uris, disabled = false, updated_at = now()`;
+      redirect_uris = EXCLUDED.redirect_uris, disabled = false, uri = EXCLUDED.uri, icon = EXCLUDED.icon,
+      metadata = EXCLUDED.metadata, updated_at = now()`;
   writeFileSync(
     outFile,
     JSON.stringify(

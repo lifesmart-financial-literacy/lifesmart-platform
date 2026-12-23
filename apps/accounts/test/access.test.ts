@@ -500,8 +500,10 @@ describe("account pages", () => {
       { id: "lifesmart-home", name: "LifeSmart Home", kind: "firebase" },
     ]);
     const res = await app.request("/api/me/apps", { headers: { cookie: admin } }, invite);
-    expect(await res.json()).toEqual({
-      apps: [{ id: "lifesmart-home", name: "LifeSmart Home", kind: "firebase" }],
-    });
+    const body = (await res.json()) as { linked: unknown[]; apps: unknown[] };
+    expect(body.linked).toEqual([
+      { id: "lifesmart-home", name: "LifeSmart Home", kind: "firebase" },
+    ]);
+    expect(Array.isArray(body.apps)).toBe(true);
   });
 });

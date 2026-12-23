@@ -9,10 +9,12 @@ import {
 import type { Auth } from "./auth";
 import { createAuth, oidcEnabled } from "./auth";
 import {
+  accessRequestMail,
   emailEnabled,
   shouldUpdateEmailStatus,
   statusFromResendEvent,
   verifyResendWebhook,
+  sendAndLogMail,
 } from "./email";
 import type { Env } from "./env";
 import {
@@ -38,7 +40,13 @@ import {
   resolveProfileUser,
   storeAvatarInR2,
 } from "./profile";
-import { appNameFor } from "./apps";
+import {
+  appNameFor,
+  audienceFromIdentity,
+  buildLauncherApps,
+  isStagingAccountsUrl,
+  type OrgEntitlementSnapshot,
+} from "./apps";
 import { ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS } from "./client";
 import { LIFESMART_ANALYTICS_JS } from "./analytics-vendor";
 import {
@@ -441,12 +449,142 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return c.json({ svg: totpQrSvg(body.uri) });
   });
 
-  // Apps this person has used with LifeSmart (account page).
+  async function launcherPayload(
+    env: Env,
+    user: { id: string; email: string; name?: string | null; role?: string | null },
+  ) {
+    const access = deps.access(env);
+    const { effective } = await selfAccess(env, user);
+    const clients = await access.listLauncherClients();
+    let entitlements: OrgEntitlementSnapshot[] = [];
+    let organisationName = effective.organisationName;
+    if (effective.org?.id) {
+      const org = await access.orgs.get(effective.org.id);
+      if (org) {
+        entitlements = org.entitlements;
+        organisationName = org.name;
+      }
+    }
+    const apps = buildLauncherApps({
+      clients,
+      principal: effective.principal,
+      entitlements,
+      organisationName,
+      roleNames: effective.roles.map((r) => r.name),
+      permissions: effective.permissions,
+      staging: isStagingAccountsUrl(env.ACCOUNTS_URL),
+    });
+    return {
+      apps,
+      audience: audienceFromIdentity({
+        principal: effective.principal,
+        roleNames: effective.roles.map((r) => r.name),
+        permissions: effective.permissions,
+      }),
+      organisationName,
+      effective,
+    };
+  }
+
+  // Launcher tiles for Home, plus any apps this person has already signed in to.
   app.get("/api/me/apps", async (c) => {
     c.header("cache-control", "no-store");
     const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
     if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
-    return c.json({ apps: await deps.access(c.env).linkedApps(user.id) });
+    const payload = await launcherPayload(c.env, user);
+    return c.json({
+      apps: payload.apps,
+      audience: payload.audience,
+      linked: await deps.access(c.env).linkedApps(user.id),
+    });
+  });
+
+  app.post("/api/me/apps/:id/request-access", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
+    if (!user) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const appId = slugId(c.req.param("id") ?? "");
+    const payload = await launcherPayload(c.env, user);
+    const tile = payload.apps.find((a) => a.id === appId);
+    if (!tile) return c.json({ error: "UNKNOWN_APP" }, 404);
+    if (!tile.locked) return c.json({ error: "ALREADY_AVAILABLE" }, 400);
+    const access = deps.access(c.env);
+    const orgId = payload.effective.org?.id;
+    const recipients = new Set<string>();
+    if (orgId) {
+      const members = await access.orgs.listMembers(orgId);
+      for (const member of members) {
+        if ((member.role === "owner" || member.role === "admin") && member.email) {
+          recipients.add(member.email.toLowerCase());
+        }
+      }
+    }
+    if (!recipients.size) {
+      for (const email of await access.listAdminEmails()) recipients.add(email.toLowerCase());
+    }
+    recipients.delete(user.email.toLowerCase());
+    await access.audit({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "app.access.requested",
+      target: tile.id,
+      detail: {
+        appName: tile.name,
+        organisationName: payload.organisationName,
+        recipients: [...recipients],
+      },
+    });
+    const accountsUrl = c.env.ACCOUNTS_URL || "https://accounts.lifesmartfinance.com";
+    let notified = 0;
+    for (const to of recipients) {
+      const mail = accessRequestMail({
+        to,
+        requesterEmail: user.email,
+        requesterName: user.name ?? null,
+        appName: tile.name,
+        orgName: payload.organisationName,
+        accountsUrl,
+      });
+      try {
+        if (emailEnabled(c.env)) {
+          await sendAndLogMail(c.env, mail, deps.fetch, access, {
+            userId: user.id,
+            via: "access_request",
+            appId: tile.id,
+          });
+        } else {
+          await access.recordEmail({
+            toEmail: to,
+            fromEmail: c.env.EMAIL_FROM ?? null,
+            subject: mail.subject,
+            template: "access_request",
+            status: "queued",
+            meta: { via: "access_request", appId: tile.id, dryRun: true },
+          });
+        }
+        notified += 1;
+      } catch {
+        // One admin failing must not block the others.
+      }
+    }
+    return c.json({
+      ok: true,
+      notified,
+      ask: tile.ask,
+    });
+  });
+
+  app.get("/go/:id", async (c) => {
+    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
+    if (!user) {
+      return c.redirect(`/sign-in?redirect=${encodeURIComponent(c.req.path)}`);
+    }
+    const appId = slugId(c.req.param("id") ?? "");
+    const payload = await launcherPayload(c.env, user);
+    const tile = payload.apps.find((a) => a.id === appId);
+    if (!tile || tile.locked) return c.redirect("/apps");
+    return c.redirect(tile.url);
   });
 
   function profilePatchAllowed(c: Context<AppEnv>): boolean {
