@@ -147,6 +147,12 @@ export function webManifest(origin: string): string {
       { src: base + "/brand/icon-192-maskable.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
       { src: base + "/brand/icon-512-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    shortcuts: [
+      { name: "Buzzer", short_name: "Buzzer", url: base + "/go/buzzer", description: "Live classroom quizzes and games." },
+      { name: "Net Worth Tool", short_name: "Net Worth", url: base + "/go/networth", description: "Track assets, debts and net worth." },
+      { name: "SPZero", short_name: "SPZero", url: base + "/go/spzero", description: "Spending, saving and budgeting practice." },
+      { name: "LifeSmart Home", short_name: "Home", url: base + "/go/home", description: "Tools, lessons and resources." },
+    ],
   });
 }
 '''

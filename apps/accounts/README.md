@@ -15,7 +15,9 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 | `GET /`, `/invite`, `/check-email`      | Account page; invite acceptance (`?token=`); "check your email" with resend.                               |
 | `GET /forgot-password`, `/error`        | Password reset request; friendly errors (`?error=invite_required`, expired links, …).                      |
 | `GET /admin`, `/api/admin/*`            | Staff-only admin area (role `admin`): invites, users, allowed domains, audit log.                          |
-| `GET /api/me/apps`                      | The LifeSmart apps linked to the signed-in account (account page).                                         |
+| `GET /api/me/apps`                      | Launcher tiles (registry + organisation entitlements) and previously linked apps.                          |
+| `POST /api/me/apps/:id/request-access`  | Ask the organisation admin to turn on a locked app (queued, not emailed, when mail is off).                |
+| `GET /go/:id`                           | One-tap redirect to an available app (PWA shortcuts).                                                      |
 | `/api/auth/*`                           | Better Auth (email + password, Google when configured, sign-out). Rate limited, origin checked.            |
 | `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps.            |
 | `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working.            |

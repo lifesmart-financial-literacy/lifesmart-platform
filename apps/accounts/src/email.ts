@@ -12,6 +12,7 @@ export type EmailTemplate =
   | "welcome"
   | "verification"
   | "password_reset"
+  | "access_request"
   | "other";
 
 export interface Mail {
@@ -49,6 +50,7 @@ export function templateFromSubject(subject: string): EmailTemplate {
   if (s.includes("welcome")) return "welcome";
   if (s.includes("reminder") && s.includes("invite")) return "invite_reminder";
   if (s.includes("accepted") && s.includes("invite")) return "invite_accepted_admin";
+  if (s.includes("asked for access") || s.includes("access request")) return "access_request";
   if (s.includes("invited") || s.includes("invite")) return "invite";
   if (s.includes("confirm")) return "verification";
   if (s.includes("reset")) return "password_reset";
@@ -179,6 +181,29 @@ export async function sendAndLogRenderedMail(
   const result = await sendRenderedMail(env, mail, fetchImpl);
   await logSend(access, mail, result, meta);
   return result;
+}
+
+/** Notify an organisation admin that someone asked for an app. */
+export function accessRequestMail(input: {
+  to: string;
+  requesterEmail: string;
+  requesterName: string | null;
+  appName: string;
+  orgName: string | null;
+  accountsUrl: string;
+}): Mail {
+  const who = input.requesterName?.trim()
+    ? `${input.requesterName.trim()} (${input.requesterEmail})`
+    : input.requesterEmail;
+  const org = input.orgName?.trim() ? ` in ${input.orgName.trim()}` : "";
+  return {
+    to: input.to,
+    subject: `${who} asked for access to ${input.appName}`,
+    heading: "App access request",
+    body: `${who} asked for access to ${input.appName}${org}. You can review organisation tools in LifeSmart Accounts.`,
+    action: { label: "Open Accounts", url: input.accountsUrl.replace(/\/$/, "") + "/admin" },
+    template: "access_request",
+  };
 }
 
 /** Rank so a later "sent" event cannot overwrite delivered/bounced. */

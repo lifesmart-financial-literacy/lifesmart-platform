@@ -7,6 +7,12 @@ type Script = {
     name: string;
     redirects: string[];
     issuer: string;
+    launcher: boolean;
+    url?: string;
+    stagingUrl?: string;
+    description?: string;
+    toolId?: string;
+    icon?: string;
   };
   appInstructions: (plan: unknown, outFile: string, env: string) => string;
   mergeServiceAccounts: (keys: unknown[]) => Record<string, unknown>;
@@ -30,11 +36,14 @@ describe("scripts/sso-clients.mjs", () => {
         "https://myapp-staging.lifesmartfinance.com/some/page",
       ]),
     );
-    expect(plan).toEqual({
+    expect(plan).toMatchObject({
       clientId: "myapp-staging",
       name: "My App (staging)",
       redirects: ["https://myapp-staging.lifesmartfinance.com/api/auth/callback/lifesmart"],
       issuer: "https://staging-accounts.lifesmartfinance.com/api/auth",
+      launcher: true,
+      url: "https://myapp-staging.lifesmartfinance.com",
+      stagingUrl: "https://myapp-staging.lifesmartfinance.com",
     });
   });
 
@@ -58,6 +67,48 @@ describe("scripts/sso-clients.mjs", () => {
     expect(plan.clientId).toBe("myapp");
     expect(plan.issuer).toBe("https://accounts.lifesmartfinance.com/api/auth");
     expect(plan.redirects).toHaveLength(2);
+    expect(plan.launcher).toBe(true);
+    expect(plan.url).toBe("https://myapp.lifesmartfinance.com");
+  });
+
+  it("stores launcher metadata flags from optional args", async () => {
+    const s = await load();
+    const plan = s.planClient(
+      s.parseArgs([
+        "--env",
+        "production",
+        "--app",
+        "ledger",
+        "--name",
+        "Ledger",
+        "--origin",
+        "https://ledger.lifesmartfinance.com",
+        "--description",
+        "School ledgers",
+        "--tool",
+        "home",
+        "--icon",
+        "L",
+        "--yes",
+      ]),
+    );
+    expect(plan.launcher).toBe(true);
+    expect(plan.description).toBe("School ledgers");
+    expect(plan.toolId).toBe("home");
+    expect(plan.icon).toBe("L");
+    const hidden = s.planClient(
+      s.parseArgs([
+        "--env",
+        "production",
+        "--app",
+        "hidden",
+        "--origin",
+        "https://hidden.lifesmartfinance.com",
+        "--no-launcher",
+        "--yes",
+      ]),
+    );
+    expect(hidden.launcher).toBe(false);
   });
 
   it("rejects bad input", async () => {

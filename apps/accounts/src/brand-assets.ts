@@ -91,9 +91,30 @@ export function webManifest(origin: string): string {
       },
     ],
     shortcuts: [
-      { name: "Apps", short_name: "Apps", url: base + "/apps" },
-      { name: "Security", short_name: "Security", url: base + "/security" },
-      { name: "Profile", short_name: "Profile", url: base + "/profile" },
+      {
+        name: "Buzzer",
+        short_name: "Buzzer",
+        url: base + "/go/buzzer",
+        description: "Live classroom quizzes and games.",
+      },
+      {
+        name: "Net Worth Tool",
+        short_name: "Net Worth",
+        url: base + "/go/networth",
+        description: "Track assets, debts and net worth.",
+      },
+      {
+        name: "SPZero",
+        short_name: "SPZero",
+        url: base + "/go/spzero",
+        description: "Spending, saving and budgeting practice.",
+      },
+      {
+        name: "LifeSmart Home",
+        short_name: "Home",
+        url: base + "/go/home",
+        description: "Tools, lessons and resources.",
+      },
     ],
   });
 }

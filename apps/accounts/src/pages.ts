@@ -680,13 +680,46 @@ function profileBody(opts: PageOptions): string {
 function accountDock(active: "home" | "apps" | "security" | "profile", isAdmin?: boolean): string {
   const cls = (tab: string) => (tab === active ? ' class="is-active" aria-current="page"' : "");
   return `<nav class="dock" aria-label="Account">
-    <a class="rail-brand wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
-    <a href="/"${cls("home")}>${ICONS.home}<span>Home</span></a>
-    <a href="/apps"${cls("apps")}>${ICONS.apps}<span>Apps</span></a>
-    <a href="/security"${cls("security")}>${ICONS.lock}<span>Security</span></a>
-    <a href="/profile"${cls("profile")}>${ICONS.profile}<span>Profile</span></a>
-    ${isAdmin ? `<a href="/admin">${ICONS.roles}<span>Admin</span></a>` : ""}
+    <a class="rail-brand wordmark" href="/" data-tooltip="LifeSmart Accounts home"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
+    <a href="/"${cls("home")} data-tooltip="Account home">${ICONS.home}<span>Home</span></a>
+    <a href="/apps"${cls("apps")} data-tooltip="Open LifeSmart apps">${ICONS.apps}<span>Apps</span></a>
+    <a href="/security"${cls("security")} data-tooltip="Sign-in and devices">${ICONS.lock}<span>Security</span></a>
+    <a href="/profile"${cls("profile")} data-tooltip="Name and photo">${ICONS.profile}<span>Profile</span></a>
+    ${isAdmin ? `<a href="/admin" data-tooltip="Staff admin">${ICONS.roles}<span>Admin</span></a>` : ""}
   </nav>`;
+}
+
+function launcherChrome(opts: { search: boolean }): string {
+  const toolbar = opts.search
+    ? `<div class="apps-toolbar">
+      <label for="app-search" class="sr">Search apps</label>
+      <input id="app-search" type="search" placeholder="Search apps" autocomplete="off" maxlength="80" data-tooltip="Filter the app list">
+      <button type="button" id="apps-view-toggle" class="btn btn-outline btn-small" aria-pressed="false" data-tooltip="Switch between grid and list">List view</button>
+    </div>`
+    : `<div class="apps-toolbar apps-toolbar-home">
+      <button type="button" id="apps-view-toggle" class="btn btn-outline btn-small" aria-pressed="false" data-tooltip="Switch between grid and list">List view</button>
+    </div>`;
+  return `
+  <section id="apps-shortcuts-wrap" aria-labelledby="h-apps-shortcuts" class="card-section plate" hidden>
+    <h2 id="h-apps-shortcuts">Pinned and recent</h2>
+    <ul id="apps-shortcuts" class="app-grid"></ul>
+  </section>
+  ${toolbar}
+  <p id="a2hs" class="notice a2hs" hidden>
+    <span id="a2hs-copy">Add LifeSmart to your home screen for one-tap apps.</span>
+    <button type="button" id="a2hs-btn" class="btn btn-secondary btn-small" data-tooltip="Install LifeSmart Accounts">Add to home screen</button>
+  </p>
+  <div id="app-access-backdrop" class="backdrop" hidden></div>
+  <div id="app-access-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="app-access-title" hidden>
+    <h2 id="app-access-title">Not available</h2>
+    <p id="app-access-body"></p>
+    <p id="app-access-ask" class="hint"></p>
+    <form id="app-access-form" class="confirm-actions">
+      <button type="button" class="btn btn-secondary" id="app-access-cancel" data-tooltip="Close this panel">Close</button>
+      <button type="submit" class="btn btn-primary" id="app-access-submit" data-tooltip="Notify your organisation admin">Request access</button>
+    </form>
+    <p class="form-status" id="app-access-status" role="status"></p>
+  </div>`;
 }
 
 function confirmSheet(): string {
@@ -774,8 +807,10 @@ function accountBody(opts: PageOptions): string {
   <section aria-labelledby="h-apps-home" class="card-section plate">
     <div class="panel-head">
       <h2 id="h-apps-home">Your apps</h2>
-      <a href="/apps">All apps</a>
+      <a href="/apps" data-tooltip="Search and pin every LifeSmart tool">All apps</a>
     </div>
+    <p class="hint">Tap an app to open it already signed in.</p>
+    ${launcherChrome({ search: true })}
     <ul id="apps-grid" class="app-grid" aria-busy="true">
       <li class="skeleton app-tile-sk" aria-hidden="true"></li>
       <li class="skeleton app-tile-sk" aria-hidden="true"></li>
@@ -794,21 +829,13 @@ function accountBody(opts: PageOptions): string {
 
 function appsBody(opts: PageOptions): string {
   return `
-  <section id="apps-recent-wrap" aria-labelledby="h-apps-recent" class="card-section plate" hidden>
-    <h2 id="h-apps-recent">Recently used</h2>
-    <ul id="apps-recent" class="app-grid"></ul>
-  </section>
   <section aria-labelledby="h-apps" class="card-section plate">
     <div class="panel-head">
       <h2 id="h-apps">LifeSmart apps</h2>
       <span id="apps-dir-level" class="hint"></span>
     </div>
     <p class="hint">Tap any app to open it signed in with your LifeSmart account.</p>
-    <div class="apps-toolbar">
-      <label for="app-search" class="sr">Search apps</label>
-      <input id="app-search" type="search" placeholder="Search apps" autocomplete="off" maxlength="80">
-      <button type="button" id="apps-view-toggle" class="btn btn-outline btn-small" aria-pressed="false">List view</button>
-    </div>
+    ${launcherChrome({ search: true })}
     <ul id="apps-grid" class="app-grid" aria-busy="true">
       <li class="skeleton app-tile-sk" aria-hidden="true"></li>
       <li class="skeleton app-tile-sk" aria-hidden="true"></li>

@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import type { EmailTemplate } from "./email";
+import type { LauncherClientRecord } from "./apps";
 import type { Env } from "./env";
 import type { EffectivePermissions, RoleRecord, RbacError } from "./rbac";
 import type { PermissionOverride } from "../../../packages/permissions/src/index";
@@ -175,6 +176,8 @@ export interface AccessStore {
   countRecentActions(actorId: string, seconds: number): Promise<number>;
   /** Apps this person has signed in to (OIDC clients with tokens, Firebase projects linked). */
   linkedApps(userId: string): Promise<LinkedApp[]>;
+  /** SSO clients that can appear as launcher tiles (name, icon, uri, metadata). */
+  listLauncherClients(): Promise<LauncherClientRecord[]>;
   recordEmail(input: EmailLogInput): Promise<EmailLog>;
   listEmails(limit?: number): Promise<EmailLog[]>;
   getEmail(id: string): Promise<EmailLog | null>;
@@ -875,6 +878,26 @@ export function neonAccessStore(env: Env): AccessStore {
         })),
       ];
     },
+    async listLauncherClients() {
+      const rows = (await sql
+        .query(
+          `SELECT client_id, name, uri, icon, metadata, redirect_uris, disabled
+           FROM oauth_client
+           WHERE coalesce(disabled, false) = false
+           ORDER BY name, client_id`,
+          [],
+        )
+        .catch(() => [])) as Row[];
+      return rows.map((r) => ({
+        clientId: r.client_id as string,
+        name: (r.name as string) ?? null,
+        uri: (r.uri as string) ?? null,
+        icon: (r.icon as string) ?? null,
+        metadata: r.metadata ?? null,
+        redirectUris: (r.redirect_uris as string[]) ?? [],
+        disabled: Boolean(r.disabled),
+      }));
+    },
     async recordEmail(input) {
       const id = crypto.randomUUID();
       const sentAt = (input.sentAt ?? new Date()).toISOString();
@@ -1446,6 +1469,7 @@ export function memoryAccessStore() {
   const domains = new Map<string, AllowedDomain>();
   const auditRows: (AuditEntry & { createdAt: Date })[] = [];
   const firebaseApps = new Map<string, LinkedApp[]>();
+  const launcherClients: LauncherClientRecord[] = [];
   const emails: EmailLog[] = [];
   const staff = new Map<string, StaffProfile>();
   const roles = new Map<string, RoleRecord>();
@@ -1487,6 +1511,7 @@ export function memoryAccessStore() {
     invites: typeof invites;
     auditRows: typeof auditRows;
     firebaseApps: typeof firebaseApps;
+    launcherClients: typeof launcherClients;
     emails: typeof emails;
     staff: typeof staff;
     userMeta: typeof userMeta;
@@ -1494,6 +1519,7 @@ export function memoryAccessStore() {
     invites,
     auditRows,
     firebaseApps,
+    launcherClients,
     emails,
     staff,
     userMeta,
@@ -1681,6 +1707,9 @@ export function memoryAccessStore() {
     },
     async linkedApps(userId) {
       return firebaseApps.get(userId) ?? [];
+    },
+    async listLauncherClients() {
+      return launcherClients.filter((c) => !c.disabled).map((c) => ({ ...c }));
     },
     async recordEmail(input) {
       const now = input.sentAt ?? new Date();

@@ -113,10 +113,18 @@ describe("pages", () => {
       display: string;
       theme_color: string;
       icons: { sizes: string; purpose: string }[];
+      shortcuts?: { url: string }[];
     };
     expect(manifest.name).toBe("LifeSmart Accounts");
     expect(manifest.display).toBe("standalone");
     expect(manifest.theme_color).toBe("#e7f1ea");
+    expect(manifest.shortcuts?.map((s) => s.url)).toEqual(
+      expect.arrayContaining([
+        "https://accounts.lifesmartfinance.com/go/buzzer",
+        "https://accounts.lifesmartfinance.com/go/networth",
+        "https://accounts.lifesmartfinance.com/go/spzero",
+      ]),
+    );
     const sizes = manifest.icons.map((i) => i.sizes + ":" + i.purpose).sort();
     expect(sizes).toContain("192x192:any");
     expect(sizes).toContain("512x512:maskable");
