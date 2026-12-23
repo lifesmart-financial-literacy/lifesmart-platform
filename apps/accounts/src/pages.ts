@@ -1022,30 +1022,59 @@ function adminBody(): string {
       <div class="search-inline">
         <label for="f-q" class="sr">Search users</label>
         <input id="f-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search name or email" maxlength="254">
-        <button type="button" id="f-q-clear" class="icon-btn search-clear" aria-label="Clear search" hidden>&times;</button>
-        <button type="submit" class="icon-btn" aria-label="Search">${ICONS.search}</button>
+        <button type="button" id="f-q-clear" class="icon-btn search-clear" data-tip="Clear search" aria-label="Clear search" hidden>&times;</button>
+        <button type="submit" class="icon-btn" data-tip="Search now" aria-label="Search">${ICONS.search}</button>
       </div>
       <div class="user-toolbar">
         <div class="chips" id="user-filters" role="toolbar" aria-label="Filter users">
-          <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
-          <button type="button" class="chip" data-filter="active" aria-pressed="false">Active</button>
-          <button type="button" class="chip" data-filter="disabled" aria-pressed="false">Disabled</button>
-          <button type="button" class="chip" data-filter="unconfirmed" aria-pressed="false">Unconfirmed</button>
+          <button type="button" class="chip is-on" data-filter="all" data-tip="Show every person" aria-pressed="true">All</button>
+          <button type="button" class="chip" data-filter="active" data-tip="Show active accounts" aria-pressed="false">Active</button>
+          <button type="button" class="chip" data-filter="disabled" data-tip="Show disabled accounts" aria-pressed="false">Disabled</button>
         </div>
         <label for="f-sort" class="sr">Sort users</label>
-        <select id="f-sort" class="sort-select" aria-label="Sort users">
+        <select id="f-sort" class="sort-select" data-tip="Change sort order" aria-label="Sort users">
           <option value="newest">Newest</option>
           <option value="name">Name</option>
+          <option value="last-active">Last active</option>
         </select>
+        <button type="button" id="users-select-toggle" class="btn btn-outline btn-small" data-tip="Select several people" aria-pressed="false">Select</button>
+      </div>
+      <div class="user-extra-filters">
+        <label class="sr" for="f-role">Role</label>
+        <select id="f-role" class="filter-select" data-tip="Filter by role" aria-label="Filter by role">
+          <option value="">Any role</option>
+        </select>
+        <label class="sr" for="f-type">Employee type</label>
+        <select id="f-type" class="filter-select" data-tip="Filter by employee type" aria-label="Filter by employee type">
+          <option value="">Any type</option>
+          <option value="intern">Intern</option>
+          <option value="full-time">Full-time</option>
+          <option value="part-time">Part-time</option>
+          <option value="fractional">Fractional</option>
+          <option value="contractor">Contractor</option>
+        </select>
+        <label class="sr" for="f-org">Organisation</label>
+        <select id="f-org" class="filter-select" data-tip="Filter by organisation" aria-label="Filter by organisation">
+          <option value="">Any organisation</option>
+        </select>
+        <button type="button" id="f-unconfirmed" class="chip" data-tip="Only unconfirmed emails" aria-pressed="false">Unconfirmed</button>
       </div>
     </form>
+    <div id="user-active-filters" class="chips filter-chips" hidden></div>
     <p id="user-count" class="hint user-count" aria-live="polite" hidden></p>
+    <div id="users-bulk" class="users-bulk" hidden>
+      <p id="users-bulk-count" class="hint">0 selected</p>
+      <button type="button" id="users-bulk-disable" class="btn btn-outline btn-small" data-tip="Disable selected accounts">Disable</button>
+      <button type="button" id="users-bulk-enable" class="btn btn-secondary btn-small" data-tip="Enable selected accounts">Enable</button>
+      <button type="button" id="users-bulk-resend" class="btn btn-secondary btn-small" data-tip="Resend invite or confirmation">Resend</button>
+      <button type="button" id="users-bulk-clear" class="btn btn-outline btn-small" data-tip="Clear the selection">Clear</button>
+    </div>
     <div class="colhead" aria-hidden="true"><span></span><span>Person</span><span>Status</span></div>
     <div id="user-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
     <div id="users-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
-    <p class="users-foot"><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button><button type="button" id="users-top" class="btn btn-secondary btn-small" hidden>Back to top</button></p>
+    <p class="users-foot"><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button><button type="button" id="users-top" class="btn btn-secondary btn-small" data-tip="Jump to the top of the list" hidden>Back to top</button></p>
   </section>
   <section id="invites" class="panel" aria-labelledby="h-invites-list">
     <div class="panel-head">
@@ -1336,6 +1365,13 @@ function adminBody(): string {
       <p><code id="key-secret-value" class="mono"></code></p>
       <button type="button" class="btn btn-secondary btn-small" id="copy-key-secret">Copy</button>
     </div>
+  </div>
+  <div id="user-actions-sheet" class="sheet" role="dialog" aria-labelledby="user-actions-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close" aria-label="Close">${ICONS.close}</button>
+    <h2 id="user-actions-title">Actions</h2>
+    <p id="user-actions-meta" class="hint panel-hint"></p>
+    <div id="user-actions-body" class="sheet-actions stacked-actions"></div>
   </div>
   <div id="confirm-sheet" class="sheet" role="dialog" aria-labelledby="confirm-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>

@@ -15,6 +15,27 @@ describe("browser scripts served by accounts", () => {
     expect(() => new Script(source)).not.toThrow();
   });
 
+  it("live-searches users, filters on the server and infinite-scrolls", () => {
+    const html = page("admin", { redirect: "/", google: false });
+    expect(html).toContain('id="f-q-clear"');
+    expect(html).toContain('id="users-sentinel"');
+    expect(html).toContain('id="users-top"');
+    expect(html).toContain('id="f-role"');
+    expect(html).toContain('id="f-org"');
+    expect(html).toContain('id="f-unconfirmed"');
+    expect(html).toContain('id="users-bulk"');
+    expect(html).toContain('value="last-active"');
+    expect(html).toContain('id="user-actions-sheet"');
+    expect(ADMIN_JS).toContain("setTimeout(function () { loadUsers(false); }, 250)");
+    expect(ADMIN_JS).toContain("IntersectionObserver");
+    expect(ADMIN_JS).toContain('params.push("status=" + encodeURIComponent(userFilter))');
+    expect(ADMIN_JS).toContain("unconfirmed=1");
+    expect(ADMIN_JS).toContain("bindUserGestures");
+    expect(ADMIN_JS).toContain("userSelectMode");
+    expect(ADMIN_JS).toContain("shown + \" of \" + total");
+    expect(ADMIN_JS).not.toContain("renderOverrides(); renderAudit(); renderEmails");
+  });
+
   it("opens a role in a sheet instead of an inline form", () => {
     const html = page("admin", { redirect: "/", google: false });
     expect(html).toContain('id="role-sheet"');

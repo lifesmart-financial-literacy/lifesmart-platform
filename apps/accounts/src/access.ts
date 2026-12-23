@@ -192,7 +192,7 @@ export interface AccessStore {
     organisation?: string;
     employeeType?: string;
     unconfirmed?: boolean;
-    sort?: "newest" | "name";
+    sort?: "newest" | "name" | "last-active";
   }): Promise<{
     users: {
       id: string;
@@ -205,6 +205,7 @@ export interface AccessStore {
       employeeType: string | null;
       organisation?: string | null;
       createdAt: Date;
+      lastActiveAt?: Date | null;
     }[];
     total: number;
   } | null>;
@@ -972,15 +973,19 @@ export function neonAccessStore(env: Env): AccessStore {
         conditions.push(`lower(coalesce(organisation, '')) LIKE ${p}`);
       }
       const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+      const lastActiveExpr = `(SELECT MAX(s.updated_at) FROM session s WHERE s.user_id = "user".id)`;
       const orderBy =
         sort === "name"
           ? `ORDER BY lower(coalesce(nullif(name, ''), email)) ASC, created_at DESC`
-          : `ORDER BY created_at DESC`;
+          : sort === "last-active"
+            ? `ORDER BY ${lastActiveExpr} DESC NULLS LAST, created_at DESC`
+            : `ORDER BY created_at DESC`;
       const lim = `$${whereParams.length + 1}`;
       const off = `$${whereParams.length + 2}`;
       const [rows, countRows] = (await Promise.all([
         sql.query(
-          `SELECT id, email, name, role, banned, email_verified, job_title, employee_type, organisation, created_at
+          `SELECT id, email, name, role, banned, email_verified, job_title, employee_type, organisation, created_at,
+                  ${lastActiveExpr} AS last_active_at
            FROM "user" ${where}
            ${orderBy}
            LIMIT ${lim} OFFSET ${off}`,
@@ -1001,6 +1006,7 @@ export function neonAccessStore(env: Env): AccessStore {
           employeeType: (r.employee_type as string) ?? null,
           organisation: (r.organisation as string) ?? null,
           createdAt: new Date(r.created_at as string),
+          lastActiveAt: r.last_active_at ? new Date(r.last_active_at as string) : null,
         })),
       };
     },

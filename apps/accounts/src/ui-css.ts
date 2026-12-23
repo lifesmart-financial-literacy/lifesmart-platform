@@ -87,8 +87,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var
 .check input{width:var(--tap);height:var(--tap);margin:0 auto;accent-color:var(--primary)}
 .check label{font-family:var(--sans);font-weight:400;margin:0;font-size:var(--text)}
 .check .field-error{grid-column:2}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:var(--tap);padding:8px 16px;margin-top:6px;font:600 .875rem var(--ui);border-radius:var(--radius-md);border:1px solid transparent;cursor:pointer;text-decoration:none;transition:background-color 160ms var(--ease-quick),border-color 160ms var(--ease-quick),color 160ms var(--ease-quick),box-shadow 160ms var(--ease-quick)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:var(--tap);padding:8px 16px;margin-top:6px;font:600 .875rem var(--ui);border-radius:var(--radius-md);border:1px solid transparent;cursor:pointer;text-decoration:none;transition:background-color 160ms var(--ease-quick),border-color 160ms var(--ease-quick),color 160ms var(--ease-quick),box-shadow 160ms var(--ease-quick),transform var(--duration-fast) var(--ease-out)}
+.btn:hover{transform:translateY(-2px)}
 .btn:active{transform:scale(.98)}
+[data-tip]{position:relative}
+[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%) translateY(4px);z-index:90;max-width:min(220px,70vw);padding:6px 8px;border-radius:var(--radius-sm);background:var(--ink);color:var(--surface);font:600 .7rem var(--ui);line-height:1.3;white-space:normal;text-align:center;opacity:0;pointer-events:none;transition:opacity var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)}
+[data-tip]:hover::after{opacity:1;transform:translateX(-50%) translateY(0);transition-delay:1.5s,1.5s}
+[data-tip]:focus-visible::after{opacity:1;transform:translateX(-50%) translateY(0);transition-delay:0s}
 .consent-actions{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .consent-actions .btn{margin-top:0}
 .mail-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
@@ -237,12 +242,19 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .search-inline .icon-btn{border:0;background:transparent;flex:0 0 var(--tap);border-radius:0}
 .filters .chips{flex:1 1 auto;min-width:0;margin:0;padding:0}
 .user-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1 1 100%}
-.sort-select{flex:0 0 auto;width:auto;min-width:112px;min-height:var(--tap);padding:6px 32px 6px 10px;font-size:.875rem}
+.sort-select,.filter-select{flex:1 1 120px;width:auto;min-width:112px;min-height:var(--tap);padding:6px 32px 6px 10px;font-size:.875rem}
 .search-clear{font-size:1.15rem;line-height:1}
 .user-count{margin:0 0 6px}
+.user-extra-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.filter-chips{margin:0 0 8px}
+.filter-chips .chip {background:var(--bg)}
+.users-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.users-bulk .hint{margin:0;flex:1 1 100%}
+.users-bulk .btn{width:auto;margin:0}
 .scroll-sentinel{height:1px}
 .users-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 0}
 .users-foot .btn{width:auto;margin:0}
+.users-foot #users-top{position:sticky;bottom:calc(var(--dock) + var(--safe-bottom) + 12px);z-index:12}
 .chips{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding:4px 0;margin:0 0 6px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{position:relative;flex:0 0 auto;min-height:var(--tap);padding:0 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);font:600 .875rem var(--ui);cursor:pointer;box-shadow:var(--shadow)}
@@ -251,16 +263,30 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 
 /* Compact list rows - full width, no wrapping card */
 .card-list{display:flex;flex-direction:column;gap:0}
-.item-card,.item-row-compact{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:2px;width:100%;text-align:left;padding:8px 0;min-height:var(--tap);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none;box-shadow:none;transition:background var(--duration-fast) var(--ease-out)}
+.item-card,.item-row-compact{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;column-gap:10px;row-gap:2px;width:100%;text-align:left;padding:8px 0;min-height:var(--tap);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none;box-shadow:none;transition:background var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)}
+.item-card:hover,.item-row-compact:hover{transform:translateY(-2px)}
+.item-card:active,.item-row-compact:active{transform:scale(.98)}
+.user-swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+.user-swipe .item-card{border-bottom:0;background:var(--surface);transition:transform var(--duration-fast) var(--ease-out),background var(--duration-fast) var(--ease-out)}
+.user-swipe-actions{position:absolute;inset:0 0 0 auto;display:flex;align-items:stretch;z-index:0}
+.user-swipe-actions .btn{width:auto;min-width:88px;margin:0;border-radius:0;height:100%}
+.user-row-select{display:flex;align-items:center;gap:8px}
+.user-row-select input{width:var(--tap);height:var(--tap);flex:0 0 var(--tap);accent-color:var(--primary)}
+.user-row-select .item-card{flex:1;min-width:0}
+.stacked-actions{display:flex;flex-direction:column;gap:8px;padding-bottom:16px}
+.stacked-actions .btn{width:100%;margin:0}
 .item-card > .avatar{grid-row:1 / span 2}
-.item-card:hover,.item-row-compact:hover{background:color-mix(in srgb, var(--ink) 4%, var(--surface));transform:none;box-shadow:none}
-.item-card:active,.item-row-compact:active{transform:none;background:color-mix(in srgb, var(--ink) 7%, transparent)}
+.item-card:hover,.item-row-compact:hover{background:color-mix(in srgb, var(--ink) 4%, var(--surface));box-shadow:none}
+.item-card:active,.item-row-compact:active{background:color-mix(in srgb, var(--ink) 7%, transparent)}
 .avatar{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb, var(--primary) 22%, var(--surface));color:var(--ink);font:700 .75rem var(--ui);letter-spacing:.02em}
 .item-main{flex:1;min-width:0}
 .item-line{display:flex;flex-direction:column;align-items:stretch;gap:0;min-width:0}
 .item-card .item-title,.item-row-compact .item-title{font-family:var(--ui);font-weight:700;font-size:.9rem;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .item-card .item-email,.item-card .item-meta,.item-row-compact .item-email,.item-row-compact .item-meta{color:var(--muted);font-size:.875rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin:0}
-.item-chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;align-items:center;max-width:9.5rem}
+.item-chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-start;align-items:center;max-width:none;grid-column:2;margin-top:2px}
+.badge.role-admin{background:color-mix(in srgb, var(--link) 14%, var(--surface));color:var(--link)}
+.badge.role-lead{background:var(--ok-bg);color:var(--ok)}
+.badge.role-more{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 .item-card .item-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;justify-content:space-between;margin-top:0}
 .item-card .item-actions{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px;grid-column:2 / -1}
 .log-row,.key-row{grid-template-columns:minmax(0,1fr) auto}
@@ -592,6 +618,8 @@ input,textarea{caret-color:var(--primary)}
   :root{--duration-fast:0ms;--duration-base:0ms}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important}
-  .btn:hover,.btn:active,.item-card:hover,.item-card:active,.app-dir-list a:hover,.app-dir-list a:active{transform:none}
+  .btn:hover,.btn:active,.item-card:hover,.item-card:active,.item-row-compact:hover,.item-row-compact:active,.app-dir-list a:hover,.app-dir-list a:active{transform:none}
+  [data-tip]::after{transition:none}
+  .user-swipe .item-card{transition:none}
 }
 `;
