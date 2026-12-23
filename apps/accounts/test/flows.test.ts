@@ -163,3 +163,41 @@ describe("lazy migration from Firebase", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+describe("account home split (ENG-32)", () => {
+  it("lets a signed-in pupil open each focused page without seeing raw keys", async () => {
+    const { app } = makeApp();
+    const cookie = await signUp(app);
+    const home = await (await app.request("/", { headers: { cookie } }, env)).text();
+    expect(home).toContain("Hi, Test");
+    expect(home).toContain('id="apps-grid"');
+    expect(home).toContain('href="/access"');
+    expect(home).not.toContain("accounts.users.view");
+
+    const security = await app.request("/security", { headers: { cookie } }, env);
+    expect(security.status).toBe(200);
+    expect(await security.text()).toContain('id="password"');
+
+    const profile = await app.request("/profile", { headers: { cookie } }, env);
+    expect(profile.status).toBe(200);
+    expect(await profile.text()).toContain('href="/sign-out"');
+
+    const privacy = await app.request("/privacy", { headers: { cookie } }, env);
+    expect(privacy.status).toBe(200);
+    expect(await privacy.text()).toContain('id="delete"');
+
+    const access = await (await app.request("/access", { headers: { cookie } }, env)).text();
+    expect(access).toContain("What you can do");
+    expect(access).not.toContain("<code>accounts.users.view</code>");
+  });
+
+  it("redirects old email deep links to the new hashes", async () => {
+    const { app } = makeApp();
+    const twoFa = await app.request("/security/2fa", {}, env);
+    expect(twoFa.status).toBe(302);
+    expect(twoFa.headers.get("location")).toBe("/security#2fa");
+    const del = await app.request("/privacy/delete", {}, env);
+    expect(del.status).toBe(302);
+    expect(del.headers.get("location")).toBe("/privacy#delete");
+  });
+});
