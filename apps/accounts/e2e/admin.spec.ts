@@ -12,6 +12,7 @@ const PAGES = [
   "/admin/orgs",
   "/admin/orgs/new",
   "/admin/domains",
+  "/admin/requests",
   "/admin/audit",
   "/admin/emails",
   "/admin/emails?tab=delivery",

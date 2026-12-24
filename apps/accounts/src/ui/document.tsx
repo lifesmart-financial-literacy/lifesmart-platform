@@ -42,6 +42,8 @@ export interface DocumentProps {
   prefs?: Preferences;
   /** Endpoint the command palette asks for people and organisations. */
   search?: string;
+  /** An organisation's own colour, as a stylesheet that comes after ours. */
+  theme?: string;
   /** Shown above everything, on every page. */
   notices?: Notice[];
 }
@@ -108,6 +110,7 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
           crossorigin="anonymous"
         />
         <link rel="stylesheet" href={assetUrl("styles.css")} />
+        {props.theme ? <link rel="stylesheet" href={props.theme} id="org-theme" /> : null}
         <script src={assetUrl(props.script)} defer />
         {site.ga4 || site.cfBeacon ? (
           <script type="module" src="/assets/analytics-boot.js" />

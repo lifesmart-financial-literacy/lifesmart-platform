@@ -37,6 +37,8 @@ import { emailEnabled, sendAndLogMail } from "./email";
 import { TRUST_DAYS } from "./mfa";
 import { background, errorFields, log } from "./observability";
 import { afterInvitedSignup } from "./onboarding-flow";
+import { whyNotSignIn } from "./orgs/security";
+import { clientIp } from "./rate-limit";
 import { hashClientSecret, verifyClientSecret } from "./oidc";
 import { maintenanceMessage } from "./platform";
 import { oidcSchema } from "./oidcSchema";
@@ -59,6 +61,13 @@ export type Database = NonNullable<BetterAuthOptions["database"]>;
 /** OIDC provider (for apps on other domains, e.g. Buzzer on lifesmart.live). Off unless "true". */
 export function oidcEnabled(env: Env): boolean {
   return env.OIDC_PROVIDER_ENABLED?.trim().toLowerCase() === "true";
+}
+
+function signInWay(path: string): "password" | "google" | "passkey" | null {
+  const amr = amrForPath(path);
+  if (amr?.includes("hwk")) return "passkey";
+  if (amr?.includes("fed")) return "google";
+  return amr?.includes("pwd") ? "password" : null;
 }
 
 export function cookiePrefix(env: Env): string {
@@ -233,6 +242,9 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             sendOnSignUp: true,
             autoSignInAfterVerification: true,
             expiresIn: 60 * 60 * 24,
+            afterEmailVerification: async (user) => {
+              await access.provisionDomainOrganisation(user.id, normalizeEmail(user.email), true);
+            },
             sendVerificationEmail: async ({ user, url }, request) => {
               // Invited sign-ups are confirmed by the invite link already: no second email.
               // (Change-email links also arrive here with a verified user, so check the route.)
@@ -282,7 +294,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           after: async (user, ctx) => {
             const accepted = await access.acceptInvites(normalizeEmail(user.email), user.id);
             await access.applyAccessDefaults(user.id, normalizeEmail(user.email));
-            await access.provisionDomainOrganisation(user.id, normalizeEmail(user.email));
+            await access.provisionDomainOrganisation(
+              user.id,
+              normalizeEmail(user.email),
+              // With no email set up nobody could ever confirm, so it cannot be asked for.
+              Boolean(user.emailVerified) || !emailEnabled(env),
+            );
             await access.audit({
               actorId: user.id,
               actorEmail: user.email,
@@ -323,11 +340,24 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       },
       session: {
         create: {
-          // Maintenance mode: every way in ends here, so this one check covers them all.
+          // Organisation rules and maintenance mode. Every way in ends here.
           before: async (session, ctx) => {
-            const message = await maintenanceMessage(events.sql);
             const userId = (session as { userId?: string }).userId;
-            if (!message || !userId) return;
+            if (!userId) return;
+            const path = ctx?.path ?? "";
+            // Joining comes first: the rules start with the next sign-in.
+            if (!path.includes("sign-up")) {
+              const { rules } = await access.orgs.resolve(userId);
+              const refusal =
+                rules &&
+                whyNotSignIn(rules, {
+                  way: signInWay(path),
+                  ip: clientIp(ctx?.headers ?? ctx?.request?.headers ?? new Headers()),
+                });
+              if (refusal) throw new APIError("FORBIDDEN", { code: "ORG_RULES", message: refusal });
+            }
+            const message = await maintenanceMessage(events.sql);
+            if (!message) return;
             const user = await ctx?.context.internalAdapter.findUserById(userId);
             const effective = await access.effectivePermissions(userId, {
               email: user?.email ?? "",
@@ -443,7 +473,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             strongAuthPlugin,
             activityPlugin,
             attempts,
-            passwordPlugin(fetchImpl),
+            passwordPlugin(fetchImpl, access),
             jwt({ disableSettingJwtHeader: true }),
             oauthProvider({
               loginPage: "/sign-in",
@@ -525,7 +555,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             strongAuthPlugin,
             activityPlugin,
             attempts,
-            passwordPlugin(fetchImpl),
+            passwordPlugin(fetchImpl, access),
           ],
         }),
   });

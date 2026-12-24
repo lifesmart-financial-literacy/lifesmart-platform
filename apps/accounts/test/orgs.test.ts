@@ -116,13 +116,14 @@ describe("organisation access", () => {
     ).rejects.toMatchObject({ code: "SEAT_LIMIT" });
   });
 
-  it("refuses a domain that already belongs to an organisation", async () => {
+  it("refuses a domain another organisation has proven", async () => {
     const access = memoryAccessStore();
-    await access.orgs.create({
+    const north = await access.orgs.create({
       name: "North School",
       kind: "school",
       domains: ["north.school"],
     });
+    await access.orgs.verifyDomain(north.id, "north.school", "staff");
     await expect(
       access.orgs.create({
         name: "South School",
@@ -284,6 +285,7 @@ describe("organisation sign-up", () => {
       domains: ["north.school"],
       entitlements: [{ toolId: "financial-quiz", status: "trial", seats: null }],
     });
+    await access.orgs.verifyDomain(org.id, "north.school", "staff");
     const created = await app.request(
       "/api/auth/sign-up/email",
       json({
@@ -297,6 +299,9 @@ describe("organisation sign-up", () => {
     const user = (db.user as Users).find((row) => row.email === "new@north.school")!;
     expect(await access.orgs.getPrincipal(user.id)).toBe("external");
     expect(await access.getUserRoleIds(user.id)).toEqual([]);
+    // Typing the address proves nothing. They join once they confirm it.
+    expect(await access.orgs.listMembers(org.id)).toEqual([]);
+    await access.provisionDomainOrganisation(user.id, user.email, true);
     expect(await access.orgs.listMembers(org.id)).toEqual([
       expect.objectContaining({ userId: user.id, role: "member" }),
     ]);
@@ -312,7 +317,7 @@ describe("organisation sign-up", () => {
   });
 
   it("refuses a staff access level on an external account", async () => {
-    const { app, owner, db } = await ownerSession();
+    const { app, owner, db, access } = await ownerSession();
     const org = await app.request(
       "/api/admin/orgs",
       json(
@@ -328,6 +333,8 @@ describe("organisation sign-up", () => {
       invite,
     );
     expect(org.status).toBe(201);
+    const { organisation } = (await org.json()) as { organisation: { id: string } };
+    await access.orgs.verifyDomain(organisation.id, "north.school", "staff");
     const created = await app.request(
       "/api/auth/sign-up/email",
       json({ email: "pupil-teacher@north.school", password: "correct horse battery", name: "Pat" }),

@@ -49,10 +49,8 @@ import {
   deleteSessionById,
   listUserSessions,
   sessionAdapter,
-  sessionPolicy,
-  sweepIdleSessions,
+  openSessions,
   toPublicSession,
-  usesAdminSessionPolicy,
 } from "../sessions";
 
 export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
@@ -560,12 +558,8 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       email: target.email,
       legacyAdmin: (target as { role?: string }).role === "admin",
     });
-    const adminPolicy = usesAdminSessionPolicy({
-      role: (target as { role?: string | null }).role,
-      permissions: targetEff.permissionsClaim ?? targetEff.permissions,
-    });
     const adapter = await sessionAdapter(g.auth);
-    const live = await sweepIdleSessions(adapter, userId, sessionPolicy(adminPolicy).idleSec);
+    const { live } = await openSessions(adapter, target, targetEff);
     const sessions = live
       .map((row) => toPublicSession(row, { includeIp: true }))
       .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime());

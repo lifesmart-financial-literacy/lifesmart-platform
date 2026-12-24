@@ -220,6 +220,33 @@ is also on the employee allowlist. Someone who already has a staff account is
 not added as a customer; open a support session instead. Support does not use a
 seat and does not put the employee on the organisation's member list.
 
+### The organisation portal
+
+Owners and admins run their own organisation at `/org`, apart from the staff console. LifeSmart
+staff use **Admin**; they cannot open the portal unless they view it as someone (read only).
+
+- **Who can do what.** Owners do everything. Admins run people, groups, tools, domains, branding
+  and contacts, but cannot touch owners or the sign-in rules. A group manager is an ordinary member
+  who looks after who is in their own groups. There is always at least one owner.
+- **Domains.** Anyone can add a domain; it counts only once proven, with a TXT record
+  `lifesmart-verify=<token>` on the domain itself or by staff who give a reason. We look for the
+  record every day and stop trusting the domain after a week without it. People join by domain only
+  after confirming their own email address.
+- **Seats.** One seat is one person who can open the tool: everyone, or the people and groups it is
+  shared with, plus owners and admins. The view `organisation_tool_user` is the one definition. A
+  change that would go over the limit is refused. Lowering the limit below what is used removes
+  nobody; it only stops new people. Owners and admins get an email at 80% and when it is full.
+- **Ending.** Reminders go to owners and the billing contact. A tool can keep working for up to 90
+  grace days after its end date.
+- **Sign-in rules.** Two-step sign-in, session length, password length, networks and ways to sign
+  in. Someone in several organisations is under the strictest of each. A trust can apply its rules
+  to its schools. Passkeys are always allowed.
+- **Trusts.** Each school chooses whether its trust sees nothing, looks, or manages.
+- **Branding.** Name, logo, colour, reply address and the wording of invites and the welcome email.
+  `/o/<web name>` is the organisation's own sign-in page. Email still comes from LifeSmart's
+  address.
+- **Requests.** `/admin/requests` holds what organisations and people ask for, and what ends soon.
+
 Migration `0015_organisations.sql` adds the tables and seeds the internal
 LifeSmart organisation. Apply it with the other migrations before using this.
 Suite apps still enforce their own doors until each one is taught to read

@@ -142,9 +142,14 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     );
     if (!invite)
       return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
-    await log(c, g.access, g.user, "invite.resent", invite.email, { inviteId: invite.id });
+    const { organisationId } = invite;
+    await log(c, g.access, g.user, "invite.resent", invite.email, {
+      inviteId: invite.id,
+      ...(organisationId ? { organisationId } : {}),
+    });
     try {
-      await send(c, g.access, g.user, invite.email, invite.name, token, invite.id);
+      const org = organisationId ? await g.access.orgs.get(organisationId) : null;
+      await send(c, g.access, g.user, invite.email, invite.name, token, invite.id, org);
     } catch {
       return c.json({ error: "EMAIL_FAILED", message: "The email didn't send. Try again." }, 502);
     }
@@ -157,7 +162,10 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const invite = await g.access.revokeInvite(c.req.param("id"));
     if (!invite)
       return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
-    await log(c, g.access, g.user, "invite.revoked", invite.email, { inviteId: invite.id });
+    await log(c, g.access, g.user, "invite.revoked", invite.email, {
+      inviteId: invite.id,
+      ...(invite.organisationId ? { organisationId: invite.organisationId } : {}),
+    });
     return c.json({ invite: publicInvite(invite) });
   });
 }

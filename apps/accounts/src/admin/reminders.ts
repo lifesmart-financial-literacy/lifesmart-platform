@@ -3,13 +3,15 @@ import { emailEnabled, sendAndLogMail } from "../email";
 import { wordedMail } from "../email-wording";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
 import { ukDate } from "../ui/format";
+import { orgContacts } from "../orgs/people";
+import { seatCounts, seatState } from "../orgs/seats";
 
 const NOTICE_DAYS = [14, 3];
 const OWNERS = `SELECT DISTINCT lower(u.email) AS email FROM "user" u JOIN user_role r ON r.user_id = u.id
   WHERE r.role_id = 'owner' AND NOT coalesce(u.banned, false)`;
 
 /** True the first time this is asked for this key. */
-async function once(sql: JobContext["sql"], key: string) {
+export async function once(sql: JobContext["sql"], key: string) {
   const rows = await sql.query(
     `INSERT INTO sent_alert (key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING key`,
     [key],
@@ -23,7 +25,7 @@ export async function warnToolsEnding({ sql, env, access, fetch }: JobContext) {
   let sent = 0;
   for (const days of NOTICE_DAYS) {
     const due = await sql.query(
-      `SELECT e.organisation_id, e.tool_id, e.ends_at, o.name FROM organisation_entitlement e
+      `SELECT e.organisation_id, e.tool_id, e.ends_at, e.grace_days, o.name, o.slug FROM organisation_entitlement e
        JOIN organisation o ON o.id = e.organisation_id
        WHERE e.status IN ('active', 'trial') AND o.status = 'active' AND e.ends_at > now()
          AND e.ends_at <= now() + make_interval(days => $1)
@@ -40,18 +42,19 @@ export async function warnToolsEnding({ sql, env, access, fetch }: JobContext) {
         ))
       )
         continue;
-      let to = await sql.query(
-        `SELECT u.email FROM organisation_member m JOIN "user" u ON u.id = m.user_id
-         WHERE m.organisation_id = $1 AND m.role = 'owner' AND NOT coalesce(u.banned, false)`,
-        [row.organisation_id],
-      );
-      if (!to.length) to = await sql.query(OWNERS);
-      for (const { email } of to) {
+      const orgId = String(row.organisation_id);
+      let to = await orgContacts(sql, orgId, ["owner"], true);
+      let path = `/org/${String(row.slug)}/tools`;
+      if (!to.length) {
+        to = (await sql.query(OWNERS)).map((r) => String(r.email));
+        path = `/admin/orgs/${orgId}?tab=tools`;
+      }
+      for (const email of to) {
         await sendAndLogMail(
           env,
           wordedMail("tool_ending", {
-            to: String(email),
-            url: new URL("/help", env.ACCOUNTS_URL).toString(),
+            to: email,
+            url: new URL(path, env.ACCOUNTS_URL).toString(),
             organisationId: String(row.organisation_id),
             vars: {
               tool: TENANT_TOOLS.find((t) => t.id === row.tool_id)?.name ?? String(row.tool_id),
@@ -65,6 +68,55 @@ export async function warnToolsEnding({ sql, env, access, fetch }: JobContext) {
         );
         sent += 1;
       }
+    }
+  }
+  return { sent };
+}
+
+/** Tells an organisation's admins when a tool reaches 80% of its seats, and again when it is full. */
+export async function warnSeats({ sql, env, access, fetch }: JobContext) {
+  if (!emailEnabled(env)) return { sent: 0 };
+  const orgs = await sql.query(
+    `SELECT DISTINCT o.id, o.name, o.slug FROM organisation o
+     JOIN organisation_entitlement e ON e.organisation_id = o.id
+     WHERE o.status = 'active' AND e.status <> 'paused' AND e.seats > 0`,
+  );
+  const byId = new Map(orgs.map((o) => [String(o.id), o]));
+  let sent = 0;
+  for (const tool of await seatCounts(sql, [...byId.keys()])) {
+    if (tool.status === "paused" || !tool.seats) continue;
+    const key = (level: string) => `seats:${tool.organisationId}:${tool.toolId}:${level}`;
+    const state = seatState(tool.used, tool.seats);
+    if (state === "ok") {
+      // Room again, so the next time it fills up is news.
+      await sql.query(`DELETE FROM sent_alert WHERE key = ANY($1)`, [[key("low"), key("full")]]);
+      continue;
+    }
+    const full = state !== "low";
+    if (!(await once(sql, key(full ? "full" : "low")))) continue;
+    const org = byId.get(tool.organisationId)!;
+    for (const to of await orgContacts(sql, tool.organisationId, ["owner", "admin"])) {
+      await sendAndLogMail(
+        env,
+        wordedMail("seats_low", {
+          to,
+          url: new URL(`/org/${String(org.slug)}/tools`, env.ACCOUNTS_URL).toString(),
+          organisationId: tool.organisationId,
+          vars: {
+            organisation: String(org.name),
+            used: String(tool.used),
+            seats: String(tool.seats),
+            tool: TENANT_TOOLS.find((t) => t.id === tool.toolId)?.name ?? tool.toolId,
+            next: full
+              ? "Nobody new can join until you have more seats or remove someone."
+              : "Ask for more before you run out.",
+          },
+        }),
+        fetch,
+        access,
+        { organisationId: tool.organisationId, via: "seats_low" },
+      );
+      sent += 1;
     }
   }
   return { sent };

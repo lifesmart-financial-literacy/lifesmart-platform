@@ -6,6 +6,8 @@ import {
   toolLabel,
   parseOptionalText,
   asDate,
+  lastDay,
+  NO_VERIFIED_DOMAIN,
   LIFESMART_ORG_ID,
   LIFESMART_ORG_SLUG,
   isOrgRole,
@@ -28,6 +30,7 @@ import {
   isEntitlementActive,
   type EntitlementStatus,
 } from "../../../../packages/permissions/src/index";
+import { readSecurity, strictest } from "./security";
 
 function mapSummary(row: Row, memberCount = 0, domainCount = 0): OrgSummary {
   return {
@@ -53,8 +56,13 @@ function mapEntitlement(row: Row): OrgEntitlement {
     seats: row.seats == null ? null : Number(row.seats),
     startsAt: asDate(row.starts_at),
     endsAt: asDate(row.ends_at),
+    graceDays: Number(row.grace_days ?? 0),
+    restricted: Boolean(row.restricted),
   };
 }
+
+/** For working out access: the end date with grace added. */
+const withGrace = (e: OrgEntitlement) => ({ ...e, endsAt: lastDay(e) });
 
 export function sqlOrgStore(query: SqlQuery): OrgApi {
   const one = async (sql: string, params: unknown[] = []) => {
@@ -77,7 +85,8 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     );
     if (!row) return null;
     const domains = await many(
-      `SELECT domain, verified_at FROM organisation_domain WHERE organisation_id = $1 ORDER BY domain`,
+      `SELECT domain, verified_at, verified_by, checked_at, token FROM organisation_domain
+       WHERE organisation_id = $1 ORDER BY domain`,
       [id],
     );
     const entitlements = await many(
@@ -106,6 +115,9 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       domains: domains.map((d) => ({
         domain: d.domain as string,
         verifiedAt: asDate(d.verified_at),
+        verifiedBy: (d.verified_by as "dns" | "staff" | null) ?? null,
+        checkedAt: asDate(d.checked_at),
+        token: d.token as string,
       })),
       entitlements: entitlements.map(mapEntitlement),
       members: members.map((m) => ({
@@ -197,7 +209,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       const row = await one(
         `SELECT o.*, 0 AS member_count, 1 AS domain_count
          FROM organisation_domain d JOIN organisation o ON o.id = d.organisation_id
-         WHERE d.domain = $1`,
+         WHERE d.domain = $1 AND d.verified_at IS NOT NULL`,
         [domain],
       );
       return row ? mapSummary(row) : null;
@@ -205,7 +217,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     async domainOwners() {
       const result = await many(
         `SELECT d.domain, o.name FROM organisation_domain d
-         JOIN organisation o ON o.id = d.organisation_id`,
+         JOIN organisation o ON o.id = d.organisation_id WHERE d.verified_at IS NOT NULL`,
       );
       return new Map(result.map((row) => [row.domain as string, row.name as string]));
     },
@@ -231,7 +243,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       const used = Number(members?.n ?? 0) + Number(pending?.n ?? 0);
       const now = new Date();
       for (const entitlement of entitlements) {
-        if (!isEntitlementActive(entitlement, now) || entitlement.seats == null) continue;
+        if (!isEntitlementActive(withGrace(entitlement), now) || entitlement.seats == null)
+          continue;
+        // A shared-out tool takes a seat when it is given to someone, not when they join.
+        if (entitlement.restricted) continue;
         if (used >= entitlement.seats) {
           throw new OrgRuleError(
             "SEAT_LIMIT",
@@ -282,6 +297,16 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
           throw new OrgRuleError("INVALID_DOMAIN", `“${domain}” is not an email domain.`);
         return normalized;
       });
+      const taken = await one(
+        `SELECT domain FROM organisation_domain WHERE domain = ANY($1) AND verified_at IS NOT NULL`,
+        [domains],
+      );
+      if (taken) {
+        throw new OrgRuleError(
+          "DOMAIN_TAKEN",
+          `${String(taken.domain)} is already attached to an organisation.`,
+        );
+      }
       const entitlements = (input.entitlements ?? []).map(parseEntitlement);
       const base = slugifyOrgName(input.slug?.trim() || name);
       let slug = base;
@@ -307,16 +332,16 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       );
       try {
         for (const domain of domains) {
-          await query(
-            `INSERT INTO organisation_domain (domain, organisation_id, verified_at) VALUES ($1, $2, now())`,
-            [domain, id],
-          );
+          await query(`INSERT INTO organisation_domain (domain, organisation_id) VALUES ($1, $2)`, [
+            domain,
+            id,
+          ]);
         }
         for (const entitlement of entitlements) {
           await query(
             `INSERT INTO organisation_entitlement
-               (organisation_id, tool_id, status, seats, starts_at, ends_at)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
+               (organisation_id, tool_id, status, seats, starts_at, ends_at, grace_days)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
             [
               id,
               entitlement.toolId,
@@ -324,6 +349,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
               entitlement.seats,
               entitlement.startsAt?.toISOString() ?? null,
               entitlement.endsAt?.toISOString() ?? null,
+              entitlement.graceDays,
             ],
           );
         }
@@ -357,6 +383,13 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if (patch.signupPolicy != null) {
         if (!isSignupPolicy(patch.signupPolicy)) {
           throw new OrgRuleError("INVALID_POLICY", "Sign-up is either invite or domain.");
+        }
+        if (patch.signupPolicy === "domain" && signupPolicy !== "domain") {
+          const proven = await one(
+            `SELECT 1 FROM organisation_domain WHERE organisation_id = $1 AND verified_at IS NOT NULL`,
+            [id],
+          );
+          if (!proven) throw new OrgRuleError("NO_VERIFIED_DOMAIN", NO_VERIFIED_DOMAIN);
         }
         signupPolicy = patch.signupPolicy;
       }
@@ -402,30 +435,36 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
       const normalized = normalizeOrgDomain(domain);
       if (!normalized) throw new OrgRuleError("INVALID_DOMAIN", "Enter a valid email domain.");
-      try {
-        await query(
-          `INSERT INTO organisation_domain (domain, organisation_id, verified_at) VALUES ($1, $2, now())
-           ON CONFLICT (domain) DO NOTHING`,
-          [normalized, organisationId],
-        );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (message.includes("duplicate") || message.includes("unique")) {
-          throw new OrgRuleError(
-            "DOMAIN_TAKEN",
-            `${normalized} is already attached to an organisation.`,
-          );
-        }
-        throw error;
-      }
-      const owner = await one(`SELECT organisation_id FROM organisation_domain WHERE domain = $1`, [
-        normalized,
-      ]);
+      const owner = await one(
+        `SELECT organisation_id FROM organisation_domain
+         WHERE domain = $1 AND verified_at IS NOT NULL`,
+        [normalized],
+      );
       if (owner && owner.organisation_id !== organisationId) {
         throw new OrgRuleError(
           "DOMAIN_TAKEN",
           `${normalized} is already attached to an organisation.`,
         );
+      }
+      await query(
+        `INSERT INTO organisation_domain (domain, organisation_id) VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [normalized, organisationId],
+      );
+    },
+    async verifyDomain(organisationId, domain, by) {
+      // The unique index settles two organisations finishing at the same moment.
+      const done = await many(
+        `UPDATE organisation_domain d SET verified_at = coalesce(verified_at, now()),
+           verified_by = $3, checked_at = now(), missed = 0
+         WHERE organisation_id = $1 AND domain = $2 AND NOT EXISTS (
+           SELECT 1 FROM organisation_domain o
+           WHERE o.domain = d.domain AND o.organisation_id <> $1 AND o.verified_at IS NOT NULL)
+         RETURNING domain`,
+        [organisationId, domain, by],
+      );
+      if (!done.length) {
+        throw new OrgRuleError("DOMAIN_TAKEN", `${domain} is already attached to an organisation.`);
       }
     },
     async removeDomain(organisationId, domain) {
@@ -447,11 +486,12 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       const parsed = parseEntitlement(input);
       await query(
         `INSERT INTO organisation_entitlement
-           (organisation_id, tool_id, status, seats, starts_at, ends_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (organisation_id, tool_id, status, seats, starts_at, ends_at, grace_days)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (organisation_id, tool_id) DO UPDATE SET
            status = EXCLUDED.status, seats = EXCLUDED.seats,
-           starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at, updated_at = now()`,
+           starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+           grace_days = EXCLUDED.grace_days, updated_at = now()`,
         [
           organisationId,
           parsed.toolId,
@@ -459,6 +499,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
           parsed.seats,
           parsed.startsAt?.toISOString() ?? null,
           parsed.endsAt?.toISOString() ?? null,
+          parsed.graceDays,
         ],
       );
     },
@@ -602,7 +643,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         const access = evaluateTenantAccess({
           orgStatus: "active",
           orgRole: "admin",
-          entitlements,
+          entitlements: entitlements.map(withGrace),
         });
         return {
           principal: "employee",
@@ -622,8 +663,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         };
       }
       const rows = await many(
-        `SELECT o.id, o.slug, o.name, o.kind, o.status, m.role
+        `SELECT o.id, o.slug, o.name, o.kind, o.status, m.role, o.security,
+           p.name AS parent_name, p.security AS parent_security
          FROM organisation_member m JOIN organisation o ON o.id = m.organisation_id
+         LEFT JOIN organisation p ON p.id = o.parent_id AND p.status = 'active'
          WHERE m.user_id = $1 ORDER BY o.name`,
         [userId],
       );
@@ -640,10 +683,34 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         active = memberships[0];
         await writeContext(userId, active.id, null);
       }
-      if (!active) return emptyResolution("external");
+      const rules = strictest(
+        rows
+          .filter((row) => row.status === "active")
+          .flatMap((row) => {
+            const own = { name: String(row.name), security: readSecurity(row.security) };
+            const trust = {
+              name: String(row.parent_name),
+              security: readSecurity(row.parent_security),
+            };
+            return trust.security.schools ? [own, trust] : [own];
+          }),
+      );
+      if (!active) return { ...emptyResolution("external"), rules };
+      const allowed = new Set(
+        (
+          await many(
+            `SELECT tool_id FROM organisation_tool_user
+             WHERE organisation_id = $1 AND user_id = $2`,
+            [active.id, userId],
+          )
+        ).map((row) => row.tool_id),
+      );
       const entitlements = (
         await many(`SELECT * FROM organisation_entitlement WHERE organisation_id = $1`, [active.id])
-      ).map(mapEntitlement);
+      )
+        .map(mapEntitlement)
+        .filter((e) => !e.restricted || allowed.has(e.toolId))
+        .map(withGrace);
       const access = evaluateTenantAccess({
         orgStatus: active.status,
         orgRole: active.role,
@@ -651,6 +718,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       });
       return {
         principal: "external",
+        rules,
         permissions: access.permissions,
         entitlements: access.entitlements,
         organisationName: active.name,

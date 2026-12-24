@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import type { AccessStore } from "./access";
 import { errorFields, log } from "./observability";
 
 /**
@@ -47,8 +48,12 @@ export async function isBreached(password: string, fetchImpl: typeof fetch): Pro
 }
 
 /** Why a password cannot be used, or null. `personal` is the name and email it must not contain. */
-export function weakness(password: string, personal: (string | null | undefined)[]): string | null {
-  if (password.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`;
+export function weakness(
+  password: string,
+  personal: (string | null | undefined)[],
+  min = PASSWORD_MIN,
+): string | null {
+  if (password.length < min) return `Use at least ${min} characters.`;
   const lower = password.toLowerCase();
   if (new Set(lower).size < 6) return "Use more than a few different characters.";
   const words = personal.flatMap((p) => (p ?? "").toLowerCase().split(/[@.\s]+/));
@@ -58,8 +63,21 @@ export function weakness(password: string, personal: (string | null | undefined)
   return null;
 }
 
+/** Whose password a reset link is for. */
+async function resetUser(
+  db: {
+    findVerificationValue: (id: string) => Promise<{ value: string } | null | undefined>;
+    findUserById: (id: string) => Promise<{ id: string; name: string; email: string } | null>;
+  },
+  token: unknown,
+) {
+  if (typeof token !== "string") return null;
+  const row = await db.findVerificationValue(`reset-password:${token}`);
+  return row ? db.findUserById(row.value) : null;
+}
+
 /** Checks every request that sets a password before Better Auth handles it. */
-export function passwordPlugin(fetchImpl: typeof fetch): BetterAuthPlugin {
+export function passwordPlugin(fetchImpl: typeof fetch, access: AccessStore): BetterAuthPlugin {
   return {
     id: "lifesmart-passwords",
     hooks: {
@@ -74,12 +92,16 @@ export function passwordPlugin(fetchImpl: typeof fetch): BetterAuthPlugin {
             const reject = (code: string, message: string) => {
               throw new APIError("BAD_REQUEST", { code, message, field });
             };
-            const user = (await getSessionFromCtx(ctx).catch(() => null))?.user;
+            const user =
+              (await getSessionFromCtx(ctx).catch(() => null))?.user ??
+              (await resetUser(ctx.context.internalAdapter, body.token));
+            const min = user && (await access.orgs.resolve(user.id)).rules?.passwordMin;
             const text = (v: unknown) => (typeof v === "string" ? v : null);
-            const problem = weakness(password, [
-              text(body.name) ?? user?.name,
-              text(body.email) ?? user?.email,
-            ]);
+            const problem = weakness(
+              password,
+              [text(body.name) ?? user?.name, text(body.email) ?? user?.email],
+              Math.max(PASSWORD_MIN, min || 0),
+            );
             if (problem) reject("PASSWORD_WEAK", problem);
             if (await isBreached(password, fetchImpl)) {
               reject(

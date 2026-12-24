@@ -4,7 +4,7 @@ import type { ApiResult } from "./api";
 import { api, messageFor } from "./api";
 import { modal, openDialog } from "./dialogs";
 import { $, $$, h, isBusy, on, setBusy } from "./dom";
-import { cropPhoto } from "./photo";
+import { cropPhoto, shrinkLogo } from "./photo";
 import { stepUp } from "./stepup";
 import { toast } from "./toast";
 import { createPasskey, passkeysSupported, wasCancelled } from "./webauthn";
@@ -215,6 +215,25 @@ async function rename(button: HTMLElement) {
   toast("Name saved.");
 }
 
+/** Logos keep their shape, so they are only made smaller, never cropped. */
+async function saveLogo(input: HTMLInputElement) {
+  const file = input.files?.[0];
+  const path = input.dataset.logo!;
+  input.value = "";
+  if (!file) return;
+  let raw: Blob | null;
+  try {
+    raw = await shrinkLogo(file);
+  } catch {
+    raw = null;
+  }
+  if (!raw) return toast("That file could not be opened. Try a PNG or JPEG.", { tone: "error" });
+  const res = await api(path, { raw });
+  if (!res.ok) return fail(res);
+  await refresh();
+  toast("Logo saved.");
+}
+
 async function savePhoto(input: HTMLInputElement) {
   const file = input.files?.[0];
   input.value = "";
@@ -281,6 +300,7 @@ export function bindAccount() {
   on("click", "[data-add-passkey]", (_event, button) => void addPasskey(button));
   on("click", "[data-rename]", (_event, button) => void rename(button));
   on("change", "[data-photo]", (_event, el) => void savePhoto(el as HTMLInputElement));
+  on("change", "[data-logo]", (_event, el) => void saveLogo(el as HTMLInputElement));
   on("click", "[data-pin]", (_event, button) => {
     const id = button.dataset.pin!;
     const now = pins();

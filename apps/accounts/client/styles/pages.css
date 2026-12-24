@@ -191,3 +191,50 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
+
+.progress-warn {
+  accent-color: var(--warn);
+}
+.progress-warn::-webkit-progress-value {
+  background: var(--warn);
+}
+.progress-warn::-moz-progress-bar {
+  background: var(--warn);
+}
+.progress-danger {
+  accent-color: var(--danger);
+}
+.progress-danger::-webkit-progress-value {
+  background: var(--danger);
+}
+.progress-danger::-moz-progress-bar {
+  background: var(--danger);
+}
+/* An organisation's own pages. */
+.seats {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 10rem;
+}
+.picker {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 20rem;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  list-style: none;
+}
+.more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.more[open] > summary {
+  margin-bottom: var(--space-3);
+}

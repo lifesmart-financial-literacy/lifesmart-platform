@@ -53,6 +53,7 @@ const NAV: [string | undefined, Item[]][] = [
     "Organisations",
     [
       ["/admin/orgs", "Organisations", "building", "accounts.orgs.view", true],
+      ["/admin/requests", "Requests", "mail", "accounts.orgs.view"],
       ["/admin/domains", "Sign-up domains", "globe", "accounts.domains.manage"],
     ],
   ],

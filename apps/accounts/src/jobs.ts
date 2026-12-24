@@ -5,7 +5,8 @@ import { errorFields, log, reportError } from "./observability";
 import { maybeSendInviteReminders } from "./onboarding-flow";
 import { purgeExpiredData } from "./retention";
 import { closeLeavers } from "./admin/leavers";
-import { warnToolsEnding, watchDelivery } from "./admin/reminders";
+import { recheckDomains } from "./orgs/domains";
+import { warnSeats, warnToolsEnding, watchDelivery } from "./admin/reminders";
 import type { Auth } from "./auth";
 
 /**
@@ -45,6 +46,18 @@ export const JOBS: Job[] = [
     title: "Warn organisations before a tool or trial ends",
     everyHours: 24,
     run: warnToolsEnding,
+  },
+  {
+    name: "seats",
+    title: "Warn organisations before they run out of seats",
+    everyHours: 24,
+    run: warnSeats,
+  },
+  {
+    name: "domains",
+    title: "Check that organisations still own their domains",
+    everyHours: 24,
+    run: recheckDomains,
   },
   {
     name: "email-delivery",

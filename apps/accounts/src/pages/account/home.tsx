@@ -6,18 +6,32 @@ import type { Invite } from "../../access";
 import { AccountPage, ORG_ROLE_LABELS } from "../../ui/layout";
 import type { Site } from "../../ui/document";
 import { Icon } from "../../ui/icons";
-import { ActionButton, Badge, Button, Card, EmptyState, Note, Row, Time } from "../../ui/kit";
+import {
+  ActionButton,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Note,
+  Row,
+  Time,
+  Dialog,
+  Form,
+  TextArea,
+} from "../../ui/kit";
 import type { Viewer } from "../../viewer";
 import { ukDate } from "../../ui/format";
 
 export function MfaBanner({ viewer }: { viewer: Viewer }) {
   const { mfa } = viewer;
+  const what = viewer.isStaff ? "admin access" : "access to your tools";
+  const who = viewer.isStaff ? "Your role" : "Your organisation";
   if (mfa.state === "blocked") {
     return (
       <Note tone="danger" role="alert">
-        <strong>Your admin access is blocked.</strong> Your role requires two-step sign-in or a
-        passkey and the 14 day grace period has ended.{" "}
-        <a href="/security/two-step">Set one up now</a> to get access back.
+        <strong>Your {what} is blocked.</strong> {who} requires two-step sign-in or a passkey and
+        the 14 days to set it up have ended. <a href="/security/two-step">Set one up now</a> to get
+        access back.
       </Note>
     );
   }
@@ -25,9 +39,9 @@ export function MfaBanner({ viewer }: { viewer: Viewer }) {
   const days = mfa.daysLeft ?? 0;
   return (
     <Note tone="warn" role="status">
-      <strong>Two-step sign-in is required for your role.</strong> Add a passkey or an authenticator
-      app within {days} {days === 1 ? "day" : "days"}
-      {mfa.deadline ? ` (by ${ukDate(mfa.deadline)})` : ""} or your admin access will be blocked.{" "}
+      <strong>Two-step sign-in is required by {who.toLowerCase()}.</strong> Add a passkey or an
+      authenticator app within {days} {days === 1 ? "day" : "days"}
+      {mfa.deadline ? ` (by ${ukDate(mfa.deadline)})` : ""} or your {what} will be blocked.{" "}
       <a href="/security/two-step">Set it up</a>
     </Note>
   );
@@ -43,13 +57,32 @@ export function AppTile({ app }: { app: LauncherApp }) {
         <div class="app-body">
           <h3>{app.name}</h3>
           <p>{app.reason ?? app.description}</p>
-          <ActionButton
-            size="sm"
-            action={`/api/me/apps/${app.id}/request-access`}
-            done={`We have asked ${app.ask ?? "an admin"} to give you ${app.name}.`}
-          >
+          <Button size="sm" opens={`ask-${app.id}`} label={`Ask for access to ${app.name}`}>
             Ask for access
-          </ActionButton>
+          </Button>
+          <Dialog
+            id={`ask-${app.id}`}
+            title={`Ask for ${app.name}`}
+            text={`This goes to ${app.ask ?? "an admin"}. We email you the answer.`}
+          >
+            <Form
+              action={`/api/me/apps/${app.id}/request-access`}
+              done={`We have asked ${app.ask ?? "an admin"} to give you ${app.name}.`}
+            >
+              <TextArea
+                name="reason"
+                id={`ask-${app.id}-reason`}
+                label="What you need it for"
+                optional
+                maxlength={500}
+              />
+              <div class="form-actions">
+                <Button variant="primary" type="submit">
+                  Send request
+                </Button>
+              </div>
+            </Form>
+          </Dialog>
         </div>
       </li>
     );

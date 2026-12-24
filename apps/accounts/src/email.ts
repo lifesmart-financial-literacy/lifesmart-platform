@@ -1,6 +1,7 @@
 import type { AccessStore, EmailLogInput } from "./access";
 import type { Env } from "./env";
 import type { WordingId } from "./email-wording";
+import { accents } from "./orgs/brand";
 import { applyWording, wordedMail } from "./email-wording";
 
 // Transactional email for accounts (invites, verification, password reset) through Resend.
@@ -33,6 +34,16 @@ export interface Mail {
   template?: EmailTemplate;
   /** Which wording it came from, so an edited version can take its place when it is sent. */
   wording?: { id: WordingId; vars: Record<string, string>; organisationId: string | null };
+  /** Whose name, logo and colour it carries. LifeSmart's own when absent. */
+  brand?: MailBrand;
+}
+
+export interface MailBrand {
+  name: string;
+  /** Full address: emails are read somewhere else. */
+  logo: string | null;
+  colour: string | null;
+  replyTo: string | null;
 }
 
 /** Pre-rendered HTML + text (welcome email and other richer templates). */
@@ -75,17 +86,24 @@ export function templateFromSubject(subject: string): EmailTemplate {
 export function renderMail(mail: Mail): { html: string; text: string } {
   // LifeSmart brand (packages/tokens): cream page, ink text, green pill button. Inline styles
   // only, so it renders the same in Gmail, Outlook and Apple Mail.
+  const { brand } = mail;
+  const face = brand?.logo
+    ? `<img src="${esc(brand.logo)}" alt="${esc(brand.name)}" height="48" style="display:block;height:48px;width:auto;max-width:220px;margin:0 0 18px">`
+    : `<p style="margin:0 0 18px;font-family:Impact,'Arial Black',sans-serif;font-size:22px;letter-spacing:.5px;color:#06081a">${esc(brand?.name ?? "LifeSmart")}</p>`;
+  const accent = brand?.colour
+    ? accents(brand.colour).light
+    : { accent: "#1fcb6a", text: "#06081a" };
   const html = `<!doctype html><html lang="en-GB"><body style="margin:0;background:#faf7f3;font-family:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#06081a">
 <div style="max-width:520px;margin:0 auto;padding:28px 16px">
-<p style="margin:0 0 18px;font-family:Impact,'Arial Black',sans-serif;font-size:22px;letter-spacing:.5px;color:#06081a">LifeSmart</p>
+${face}
 <div style="background:#ffffff;border:1px solid #ddd8d0;border-radius:22px;padding:32px">
 <h1 style="font-size:22px;line-height:1.25;margin:0 0 14px;color:#06081a">${esc(mail.heading)}</h1>
 <p style="line-height:1.55;font-size:16px;margin:0">${esc(mail.body)}</p>
-<p style="margin:28px 0"><a href="${esc(mail.action.url)}" style="display:inline-block;background:#1fcb6a;color:#06081a;padding:14px 24px;border-radius:999px;text-decoration:none;font-weight:800;font-size:16px">${esc(mail.action.label)}</a></p>
+<p style="margin:28px 0"><a href="${esc(mail.action.url)}" style="display:inline-block;background:${accent.accent};color:${accent.text};padding:14px 24px;border-radius:999px;text-decoration:none;font-weight:800;font-size:16px">${esc(mail.action.label)}</a></p>
 <p style="color:#4f5368;font-size:13px;line-height:1.5;margin:0 0 10px">If the button doesn't work, paste this link into your browser:<br><span style="word-break:break-all">${esc(mail.action.url)}</span></p>
 <p style="color:#4f5368;font-size:13px;margin:0">If you weren't expecting this email, you can ignore it.</p>
 </div>
-<p style="color:#4f5368;font-size:12px;text-align:center;margin:18px 0 0">LifeSmart · <a href="https://lifesmartfinance.com" style="color:#14616e">lifesmartfinance.com</a></p>
+<p style="color:#4f5368;font-size:12px;text-align:center;margin:18px 0 0">${brand ? `Sent by LifeSmart for ${esc(brand.name)}` : "LifeSmart"} · <a href="https://lifesmartfinance.com" style="color:#14616e">lifesmartfinance.com</a></p>
 </div></body></html>`;
   const text = `${mail.heading}\n\n${mail.body}\n\n${mail.action.label}: ${mail.action.url}\n\nIf you weren't expecting this email, you can ignore it.\n`;
   return { html, text };
@@ -93,7 +111,14 @@ export function renderMail(mail: Mail): { html: string; text: string } {
 
 async function postResend(
   env: Env,
-  payload: { to: string; subject: string; html: string; text: string; template: EmailTemplate },
+  payload: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+    template: EmailTemplate;
+    replyTo?: string | null;
+  },
   fetchImpl: typeof fetch,
 ): Promise<SendMailResult> {
   const from = env.EMAIL_FROM?.trim() || DEFAULT_FROM;
@@ -109,6 +134,7 @@ async function postResend(
       subject: payload.subject,
       html: payload.html,
       text: payload.text,
+      ...(payload.replyTo ? { reply_to: payload.replyTo } : {}),
     }),
   });
   if (!res.ok) throw new Error(`email send failed (${res.status})`);
@@ -129,7 +155,12 @@ export async function sendMail(
 ): Promise<SendMailResult> {
   const { html, text } = renderMail(mail);
   const template = mail.template ?? templateFromSubject(mail.subject);
-  return postResend(env, { to: mail.to, subject: mail.subject, html, text, template }, fetchImpl);
+  const replyTo = mail.brand?.replyTo;
+  return postResend(
+    env,
+    { to: mail.to, subject: mail.subject, html, text, template, replyTo },
+    fetchImpl,
+  );
 }
 
 export async function sendRenderedMail(
@@ -188,9 +219,16 @@ async function held(
   return true;
 }
 
-async function withEdits(mail: Mail, access?: AccessStore): Promise<Mail> {
-  if (!mail.wording || !access?.emailWording) return mail;
-  const { id, vars, organisationId } = mail.wording;
+async function withEdits(env: Env, unbranded: Mail, access?: AccessStore): Promise<Mail> {
+  if (!unbranded.wording || !access?.emailWording) return unbranded;
+  const { id, vars, organisationId } = unbranded.wording;
+  const own = organisationId && (await access.orgBrand?.(organisationId).catch(() => null));
+  const mail: Mail = own
+    ? {
+        ...unbranded,
+        brand: { ...own, logo: own.logo && new URL(own.logo, env.ACCOUNTS_URL).href },
+      }
+    : unbranded;
   // Edited wording is a nicety. The email goes out either way.
   const edited = await access.emailWording(id, organisationId).catch(() => null);
   if (!edited) return mail;
@@ -208,7 +246,7 @@ export async function sendAndLogMail(
 ): Promise<SendMailResult> {
   const template = mail.template ?? templateFromSubject(mail.subject);
   if (await held(env, access, mail, template, meta)) return { id: null, from: "", template };
-  const worded = await withEdits(mail, access);
+  const worded = await withEdits(env, mail, access);
   const result = await sendMail(env, worded, fetchImpl);
   await logSend(access, worded, result, meta);
   return result;
@@ -237,6 +275,9 @@ export function accessRequestMail(input: {
   appName: string;
   orgName: string | null;
   accountsUrl: string;
+  /** Where the person reading it can answer. */
+  path?: string;
+  reason?: string;
 }): Mail {
   const who = input.requesterName?.trim()
     ? `${input.requesterName.trim()} (${input.requesterEmail})`
@@ -244,8 +285,13 @@ export function accessRequestMail(input: {
   const org = input.orgName?.trim() ? ` in ${input.orgName.trim()}` : "";
   return wordedMail("access_request", {
     to: input.to,
-    url: input.accountsUrl.replace(/\/$/, "") + "/admin",
-    vars: { who, app: input.appName, place: org },
+    url: input.accountsUrl.replace(/\/$/, "") + (input.path ?? "/admin/requests"),
+    vars: {
+      who,
+      app: input.appName,
+      place: org,
+      reason: input.reason ? ` They said: ${input.reason}` : "",
+    },
   });
 }
 

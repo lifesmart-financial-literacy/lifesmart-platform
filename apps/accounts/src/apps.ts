@@ -35,6 +35,7 @@ export interface OrgEntitlementSnapshot {
   status: string;
   endsAt: Date | string | null;
   startsAt?: Date | string | null;
+  notShared?: boolean;
 }
 
 export interface LauncherApp {
@@ -408,6 +409,15 @@ export function accessForApp(
       locked: true,
       ask: askName,
       reason: `The ${entry.name} trial has ended. Ask ${askName} to renew access.`,
+    };
+  }
+  if (row.notShared) {
+    return {
+      status: "Not available",
+      statusKind: "unavailable",
+      locked: true,
+      ask: askName,
+      reason: `${entry.name} is only shared with some people. Ask ${askName} to add you.`,
     };
   }
   if (row.status === "trial") {

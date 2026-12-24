@@ -1,3 +1,5 @@
+import { hasRules } from "../../orgs/security";
+import { ruleFacts } from "../org";
 import type { Child } from "hono/jsx";
 import type { SecurityState } from "../../account/security";
 import type { LauncherApp } from "../../apps";
@@ -425,7 +427,7 @@ export function accessPage(props: Base & { apps: LauncherApp[] }) {
           <ul class="rows">
             {viewer.orgs.map((o) => (
               <Row
-                lead={<Avatar name={o.name} size="sm" square />}
+                lead={<Avatar name={o.name} image={o.logo} size="sm" square />}
                 title={o.name}
                 text={ORG_ROLE_LABELS[o.role] ?? o.role}
               >
@@ -444,6 +446,15 @@ export function accessPage(props: Base & { apps: LauncherApp[] }) {
               </Row>
             ))}
           </ul>
+        </Card>
+      ) : null}
+      {viewer.rules && hasRules(viewer.rules) ? (
+        <Card
+          title="Sign-in rules"
+          id="rules"
+          text="Set by your organisation. They apply wherever you use this account."
+        >
+          <Facts items={ruleFacts(viewer.rules)} />
         </Card>
       ) : null}
       <Card title="Apps you can open" id="apps-open">

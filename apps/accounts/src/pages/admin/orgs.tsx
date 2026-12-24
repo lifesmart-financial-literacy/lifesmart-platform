@@ -23,9 +23,15 @@ import {
   Select,
   Stats,
   Tabs,
+  TextArea,
   Time,
 } from "../../ui/kit";
 import { ORG_ROLE_LABELS } from "../../ui/layout";
+import type { OrgSecurity } from "../../orgs/security";
+import { txtValue } from "../../orgs/domains";
+import type { Portal } from "../../orgs/portal";
+import { type AccessRequest, type OrgRequest, requestText } from "../../orgs/requests";
+import { AccessRow, ContactFields, ruleFacts, TRUST_LABELS } from "../org";
 import type { AdminBase, Records, SavedView } from "./frame";
 import { AdminPage, ExportButton, NotesCard, SavedViews } from "./frame";
 import type { AuditEntry } from "./people";
@@ -51,9 +57,16 @@ export interface Entitlement {
   seats: number | null;
   startsAt: string | null;
   endsAt: string | null;
+  graceDays?: number;
+  restricted?: boolean;
 }
 export interface OrgFull extends OrgRow {
-  domains: { domain: string; verifiedAt: string | null }[];
+  domains: {
+    domain: string;
+    verifiedAt: string | null;
+    verifiedBy: string | null;
+    token: string | null;
+  }[];
   entitlements: Entitlement[];
   members: {
     userId: string;
@@ -313,6 +326,11 @@ export function orgPage(
     audit: AuditEntry[];
     records: Records;
     supporting: boolean;
+    seats: { toolId: string; used: number }[];
+    contacts: Portal["settings"]["contacts"];
+    security: OrgSecurity;
+    trustAccess: string;
+    accountManager: string | null;
   },
 ) {
   const { org, viewer, tab } = p;
@@ -408,14 +426,66 @@ export function orgPage(
       />
       {tab === "people" ? <People org={org} base={base} may={may} url={p.url} /> : null}
       {tab === "domains" ? <Domains org={org} base={base} may={may} /> : null}
-      {tab === "tools" ? <Tools org={org} base={base} may={may} tools={p.tools} /> : null}
-      {tab === "settings" ? <Settings org={org} base={base} may={may} orgs={p.orgs} /> : null}
+      {tab === "tools" ? (
+        <Tools org={org} base={base} may={may} tools={p.tools} seats={p.seats} />
+      ) : null}
+      {tab === "settings" ? (
+        <div class="stack-lg">
+          <Settings org={org} base={base} may={may} orgs={p.orgs} />
+          {internal ? null : (
+            <>
+              <Card title="Contacts">
+                {may.manage ? (
+                  <Form action={`${base}/contacts`} done="Contacts saved." guard>
+                    <Field
+                      name="accountManager"
+                      type="email"
+                      label="Account manager at LifeSmart"
+                      optional
+                      value={p.accountManager}
+                      hint="Gets this organisation's requests. Every admin does when nobody is set."
+                    />
+                    <ContactFields contacts={p.contacts} />
+                    {org.parentId ? (
+                      <Choices
+                        name="trustAccess"
+                        legend="What its trust can do here"
+                        value={p.trustAccess}
+                        options={Object.entries(TRUST_LABELS).map(([value, label]) => ({
+                          value,
+                          label,
+                        }))}
+                      />
+                    ) : null}
+                    <div class="form-actions">
+                      <Button variant="primary" type="submit">
+                        Save contacts
+                      </Button>
+                    </div>
+                  </Form>
+                ) : (
+                  <Facts items={[["Account manager", p.accountManager]]} />
+                )}
+              </Card>
+              <Card
+                title="Sign-in rules"
+                text="Its owners set these in their own portal, so staff cannot loosen them."
+              >
+                <Facts items={ruleFacts(p.security)} />
+              </Card>
+            </>
+          )}
+        </div>
+      ) : null}
       {tab === "history" ? (
         <Card title="History">
           {p.audit.length ? (
             <ul class="rows">
               {p.audit.map((e) => (
-                <Row title={actionLabel(e.action)} text={e.actorEmail ?? "System"}>
+                <Row
+                  title={actionLabel(e.action)}
+                  text={[e.target, e.actorEmail ?? "Automatic"].filter(Boolean).join(", ")}
+                >
                   <Time at={e.createdAt} />
                 </Row>
               ))}
@@ -582,7 +652,7 @@ function Domains({ org, base, may }: OrgProps) {
       title="Email domains"
       text={
         org.signupPolicy === "domain"
-          ? "Anyone who signs up with one of these joins automatically."
+          ? "Anyone who signs up with a proven one joins once they confirm their email."
           : "Kept for reference. People still need an invitation to join."
       }
     >
@@ -591,8 +661,48 @@ function Domains({ org, base, may }: OrgProps) {
           {org.domains.map((d) => (
             <Row wrap icon="globe" title={d.domain}>
               <Badge tone={d.verifiedAt ? "ok" : "warn"}>
-                {d.verifiedAt ? "Verified" : "Not verified"}
+                {d.verifiedAt
+                  ? d.verifiedBy === "staff"
+                    ? "Proven by staff"
+                    : "Proven"
+                  : "Not proven"}
               </Badge>
+              {may.manage && !d.verifiedAt ? (
+                <>
+                  <Button
+                    size="sm"
+                    opens={`prove-${d.domain.replace(/\W/g, "-")}`}
+                    label={`Prove ${d.domain}`}
+                  >
+                    Prove
+                  </Button>
+                  <Dialog
+                    id={`prove-${d.domain.replace(/\W/g, "-")}`}
+                    title={`Prove ${d.domain}`}
+                    text="Its admins can do this themselves with a DNS record. Only do it for them if you checked another way."
+                  >
+                    <p>The TXT record they need:</p>
+                    <CopyText value={txtValue(d.token ?? "")} label="the DNS record" />
+                    <Form
+                      action={`${base}/domains/${encodeURIComponent(d.domain)}/verify`}
+                      done={`${d.domain} is proven.`}
+                    >
+                      <Field
+                        name="reason"
+                        id={`why-${d.domain.replace(/\W/g, "-")}`}
+                        label="How you know it is theirs"
+                        required
+                        maxlength={300}
+                      />
+                      <div class="form-actions">
+                        <Button variant="primary" type="submit">
+                          Mark as proven
+                        </Button>
+                      </div>
+                    </Form>
+                  </Dialog>
+                </>
+              ) : null}
               {may.manage ? (
                 <ActionButton
                   size="sm"
@@ -625,7 +735,13 @@ function Domains({ org, base, may }: OrgProps) {
 const TOOL_TONE: Record<string, Tone> = { active: "ok", trial: "info", paused: "neutral" };
 const day = (iso: string | null) => iso?.slice(0, 10);
 
-function Tools({ org, base, may, tools }: OrgProps & { tools: Tool[] }) {
+function Tools({
+  org,
+  base,
+  may,
+  tools,
+  seats,
+}: OrgProps & { tools: Tool[]; seats: { toolId: string; used: number }[] }) {
   const have = new Map(org.entitlements.map((e) => [e.toolId, e]));
   return (
     <div class="stack-lg">
@@ -636,7 +752,7 @@ function Tools({ org, base, may, tools }: OrgProps & { tools: Tool[] }) {
           : e.endsAt && Date.parse(e.endsAt) < Date.now()
             ? "Ended"
             : (TOOL_STATUS.find((o) => o.value === e.status)?.label ?? e.status);
-        const used = org.members.length;
+        const used = seats.find((s) => s.toolId === tool.id)?.used ?? 0;
         return (
           <Card
             title={tool.name}
@@ -648,6 +764,7 @@ function Tools({ org, base, may, tools }: OrgProps & { tools: Tool[] }) {
                       ? "No seat limit"
                       : `${used} of ${plural(e.seats, "seat")} used`,
                     e.endsAt ? `ends ${ukDate(e.endsAt)}` : null,
+                    e.restricted ? "shared with only some people" : null,
                   ]
                     .filter(Boolean)
                     .join(", ")
@@ -690,6 +807,14 @@ function Tools({ org, base, may, tools }: OrgProps & { tools: Tool[] }) {
                     type="date"
                     label="Ends"
                     value={day(e?.endsAt ?? null)}
+                  />
+                  <Field
+                    name="graceDays"
+                    id={`${tool.id}-grace`}
+                    type="number"
+                    label="Days it still works after"
+                    value={e?.graceDays ?? 0}
+                    attrs={{ min: 0, max: 90 }}
                   />
                 </div>
                 <div class="form-actions">
@@ -790,5 +915,173 @@ function Settings({ org, base, may, orgs }: OrgProps & { orgs: OrgRow[] }) {
         <CopyText value={org.id} label="organisation id" />
       </Card>
     </div>
+  );
+}
+
+export interface RequestsData {
+  asks: OrgRequest[];
+  access: AccessRequest[];
+  ending: {
+    organisationId: string;
+    organisationName: string;
+    toolName: string;
+    status: string;
+    endsAt: string;
+    graceDays: number;
+  }[];
+}
+
+const ASK_ANSWER: Record<string, { label: string; tone: Tone }> = {
+  done: { label: "Yes", tone: "ok" },
+  declined: { label: "No", tone: "neutral" },
+};
+
+function AskRow({ ask, may }: { ask: OrgRequest; may: boolean }) {
+  const what = requestText(ask);
+  const answer = (approve: boolean) => {
+    const id = `${approve ? "yes" : "no"}-${ask.id}`;
+    return (
+      <Dialog
+        id={id}
+        title={approve ? `Give ${ask.organisationName} ${what}?` : `Say no to ${what}?`}
+        text={
+          approve
+            ? "This changes the organisation straight away, and emails whoever asked."
+            : "We email whoever asked."
+        }
+      >
+        <Form action={`/api/admin/requests/org/${ask.id}`} payload={{ approve }} done="Answered.">
+          {approve && ask.kind !== "seats" ? (
+            <Field
+              name="endsAt"
+              id={`${id}-ends`}
+              type="date"
+              label="Ends"
+              required={ask.kind === "renewal"}
+              optional={ask.kind !== "renewal"}
+            />
+          ) : null}
+          <TextArea name="reply" id={`${id}-reply`} label="Message" optional maxlength={500} />
+          <div class="form-actions">
+            <Button variant={approve ? "primary" : "danger"} type="submit">
+              {approve ? "Approve" : "Say no"}
+            </Button>
+          </div>
+        </Form>
+      </Dialog>
+    );
+  };
+  return (
+    <Row
+      wrap
+      icon="building"
+      title={`${ask.organisationName} asked for ${what}`}
+      text={
+        <>
+          {ask.note ? `"${ask.note}", ` : ""}
+          {ask.createdBy}, <Time at={ask.createdAt} />
+        </>
+      }
+    >
+      {ask.status !== "waiting" ? (
+        <Badge tone={ASK_ANSWER[ask.status]!.tone}>{ASK_ANSWER[ask.status]!.label}</Badge>
+      ) : may ? (
+        <>
+          <Button
+            size="sm"
+            variant="primary"
+            opens={`yes-${ask.id}`}
+            label={`Approve ${what} for ${ask.organisationName}`}
+          >
+            Approve
+          </Button>
+          <Button
+            size="sm"
+            opens={`no-${ask.id}`}
+            label={`Say no to ${what} for ${ask.organisationName}`}
+          >
+            Say no
+          </Button>
+          {answer(true)}
+          {answer(false)}
+        </>
+      ) : (
+        <Badge tone="warn">Waiting</Badge>
+      )}
+    </Row>
+  );
+}
+
+/** What organisations and people are asking for, and what runs out soon. */
+export function requestsPage(p: AdminBase & RequestsData) {
+  const mayTools = p.viewer.can("accounts.orgs.entitlements");
+  const mayPeople = p.viewer.can("accounts.orgs.members");
+  const waiting = p.asks.filter((a) => a.status === "waiting");
+  const asking = p.access.filter((a) => a.status === "waiting");
+  const answered = p.asks.filter((a) => a.status !== "waiting").slice(0, 20);
+  return (
+    <AdminPage
+      {...p}
+      title="Requests and renewals"
+      intro="What organisations and their people are asking for, and what ends soon."
+    >
+      <Card title="From organisations">
+        {waiting.length ? (
+          <ul class="rows">
+            {waiting.map((ask) => (
+              <AskRow ask={ask} may={mayTools} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon="check" title="Nothing waiting" text="New requests are emailed too." />
+        )}
+      </Card>
+      <Card title="From people" text="Organisations can answer their own. You can step in.">
+        {asking.length ? (
+          <ul class="rows">
+            {asking.map((r) => (
+              <AccessRow
+                request={r}
+                org
+                action={mayPeople ? `/api/admin/requests/access/${r.id}` : null}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p class="muted">Nobody is waiting.</p>
+        )}
+      </Card>
+      <Card title="Ending in the next 60 days">
+        {p.ending.length ? (
+          <ul class="rows">
+            {p.ending.map((e) => {
+              const over = Date.parse(e.endsAt) < Date.now();
+              return (
+                <Row
+                  icon="clock"
+                  tone={over ? "danger" : "warn"}
+                  title={`${e.organisationName}: ${e.toolName}`}
+                  text={`${over ? "Ended" : "Ends"} ${ukDate(e.endsAt)}${e.graceDays ? `, plus ${plural(e.graceDays, "day")}` : ""}`}
+                  href={`/admin/orgs/${e.organisationId}?tab=tools`}
+                >
+                  {e.status === "trial" ? <Badge tone="info">Trial</Badge> : null}
+                </Row>
+              );
+            })}
+          </ul>
+        ) : (
+          <p class="muted">Nothing ends soon.</p>
+        )}
+      </Card>
+      {answered.length ? (
+        <Card title="Answered">
+          <ul class="rows">
+            {answered.map((ask) => (
+              <AskRow ask={ask} may={false} />
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+    </AdminPage>
   );
 }

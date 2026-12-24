@@ -6,6 +6,7 @@ import { PASSWORD_MIN } from "../passwords";
 import type { DocumentProps, Site } from "../ui/document";
 import { Document, FooterLinks, HELP_URL, Wordmark } from "../ui/document";
 import { Button, Checkbox, EmptyState, Field, FormError, Note } from "../ui/kit";
+import { type Brand, themePath } from "../orgs/brand";
 import { ukDay, ukTime } from "../ui/format";
 import { Icon } from "../ui/icons";
 
@@ -20,7 +21,13 @@ export interface AuthContext {
   /** Email is configured, so resets and confirmations work. */
   mail: boolean;
   inviteOnly: boolean;
+  /** Present: this page belongs to an organisation and looks like it. */
+  brand?: Brand | null;
+  /** False: that organisation does not allow passwords. */
+  password?: boolean;
 }
+
+export const branded = (ctx: AuthContext, brand: Brand | null): AuthContext => ({ ...ctx, brand });
 
 type Meta = Pick<DocumentProps, "title" | "description" | "index">;
 
@@ -31,10 +38,11 @@ function AuthPage(props: PropsWithChildren<{ ctx: AuthContext; meta: Meta }>) {
       site={props.ctx.site}
       script="auth.js"
       notices={noticesFor(props.ctx.site.notices, null)}
+      theme={themePath(props.ctx.brand?.colour)}
     >
       <div class="auth" data-auth data-redirect={props.ctx.redirect || "/"}>
         <header class="auth-bar">
-          <Wordmark />
+          {props.ctx.brand ? <OrgMark brand={props.ctx.brand} /> : <Wordmark />}
         </header>
         <main class="auth-main" id="main" tabindex={-1}>
           {props.children}
@@ -44,6 +52,17 @@ function AuthPage(props: PropsWithChildren<{ ctx: AuthContext; meta: Meta }>) {
         </footer>
       </div>
     </Document>
+  );
+}
+
+/** The organisation's own mark, with ours beside it so people know whose account this is. */
+function OrgMark({ brand }: { brand: Brand }) {
+  return (
+    <p class="org-mark">
+      {brand.logo ? <img src={brand.logo} alt="" /> : null}
+      <strong>{brand.name}</strong>
+      <small>with LifeSmart</small>
+    </p>
   );
 }
 
@@ -64,10 +83,22 @@ function Heading(props: { title: string; children?: Child }) {
 }
 
 function AuthForm(
-  props: PropsWithChildren<{ name: string; submit: string; attrs?: Record<string, string> }>,
+  props: PropsWithChildren<{
+    name: string;
+    submit: string;
+    attrs?: Record<string, string>;
+    hidden?: boolean;
+  }>,
 ) {
   return (
-    <form class="form" method="post" novalidate data-form={props.name} {...props.attrs}>
+    <form
+      class="form"
+      hidden={props.hidden}
+      method="post"
+      novalidate
+      data-form={props.name}
+      {...props.attrs}
+    >
       <FormError />
       {props.children}
       <Button type="submit" variant="primary" block>
@@ -144,15 +175,17 @@ export function signInPage(ctx: AuthContext, opts: { notice?: string; email?: st
         </Note>
       ) : null}
       <div class="auth-card" data-step="first">
-        <Heading title="Sign in">{going(ctx, "One account for every LifeSmart tool.")}</Heading>
+        <Heading title={ctx.brand ? `Sign in to ${ctx.brand.name}` : "Sign in"}>
+          {going(ctx, "One account for every LifeSmart tool.")}
+        </Heading>
         <div class="stack" data-other-ways>
           <Button block icon="fingerprint" attrs={{ "data-passkey": true, "data-way": "passkey" }}>
             Sign in with a passkey
           </Button>
           {ctx.google ? <GoogleButton>Continue with Google</GoogleButton> : null}
-          <p class="divider">or use your email</p>
+          {ctx.password === false ? null : <p class="divider">or use your email</p>}
         </div>
-        <AuthForm name="sign-in" submit="Sign in">
+        <AuthForm name="sign-in" submit="Sign in" hidden={ctx.password === false}>
           <Field
             name="email"
             label="Email"

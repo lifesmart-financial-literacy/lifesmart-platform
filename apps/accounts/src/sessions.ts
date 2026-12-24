@@ -4,6 +4,8 @@ import type { AccessStore } from "./access";
 import type { Auth } from "./auth";
 import { emailEnabled, sendAndLogMail } from "./email";
 import type { Env } from "./env";
+import { sessionIsOver, type Rules } from "./orgs/security";
+import { clientIp } from "./rate-limit";
 import { relativeTimeUk } from "./labels";
 
 /** Browser sessions for people who are not staff admins. */
@@ -276,22 +278,32 @@ export async function deleteSessionById(
   }
 }
 
-export async function sweepIdleSessions(
+/** Ends sessions that have been idle too long or outlived an organisation's rules. */
+export async function openSessions(
   adapter: SessionAdapter,
-  userId: string,
-  idleSec: number,
-  now = new Date(),
-): Promise<StoredSession[]> {
-  const rows = await listUserSessions(adapter, userId);
+  user: { id: string; role?: string | null },
+  effective: { permissions: string[]; permissionsClaim: string[]; rules?: Rules },
+  current?: { id: string; headers: Headers },
+): Promise<{ live: StoredSession[]; adminPolicy: boolean }> {
+  const adminPolicy = usesAdminSessionPolicy({
+    role: user.role,
+    permissions: effective.permissionsClaim ?? effective.permissions,
+  });
+  const { rules } = effective;
+  const idleSec = Math.min(
+    sessionPolicy(adminPolicy).idleSec,
+    (rules?.idleMinutes ?? Infinity) * 60,
+  );
   const live: StoredSession[] = [];
-  for (const row of rows) {
-    if (isSessionIdle(row, idleSec, now)) {
-      await deleteSessionById(adapter, row.id);
-    } else {
-      live.push(row);
-    }
+  for (const row of await listUserSessions(adapter, user.id)) {
+    const ip = current?.id === row.id ? clientIp(current.headers) : undefined;
+    const over =
+      isSessionIdle(row, idleSec) ||
+      Boolean(rules && sessionIsOver(rules, { createdAt: row.createdAt, ip }));
+    if (over) await deleteSessionById(adapter, row.id);
+    else live.push(row);
   }
-  return live;
+  return { live, adminPolicy };
 }
 
 export async function signNotMeToken(

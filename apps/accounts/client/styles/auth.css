@@ -82,3 +82,22 @@
     padding: var(--space-6);
   }
 }
+
+.org-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  margin: 0;
+}
+.org-mark img {
+  max-width: 6rem;
+  height: 2.5rem;
+  padding: var(--space-1);
+  object-fit: contain;
+  border-radius: var(--radius);
+  background: var(--ls-color-paper);
+}
+.org-mark small {
+  color: var(--muted);
+}

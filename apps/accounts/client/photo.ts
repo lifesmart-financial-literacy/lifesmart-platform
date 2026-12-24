@@ -103,3 +103,19 @@ export async function cropPhoto(file: Blob): Promise<Blob | null> {
   }
   return null;
 }
+
+/** A logo small enough to store, with any transparency kept. */
+export async function shrinkLogo(file: Blob): Promise<Blob | null> {
+  const picture = await decode(file);
+  for (const longest of [512, 384, 256]) {
+    const scale = Math.min(1, longest / Math.max(picture.width, picture.height));
+    const canvas = h("canvas", {
+      width: String(Math.max(1, Math.round(picture.width * scale))),
+      height: String(Math.max(1, Math.round(picture.height * scale))),
+    });
+    canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (blob && blob.size <= 200 * 1024) return blob;
+  }
+  return null;
+}

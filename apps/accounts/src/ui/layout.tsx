@@ -1,6 +1,7 @@
 import type { Child, PropsWithChildren } from "hono/jsx";
 import { noticesFor } from "../platform";
 import type { Viewer } from "../viewer";
+import { themePath } from "../orgs/brand";
 import { ukTime } from "./format";
 import type { Site } from "./document";
 import { Document, FooterLinks, Wordmark } from "./document";
@@ -34,12 +35,12 @@ export const ORG_ROLE_LABELS: Record<string, string> = {
 };
 
 /** Which organisation you are acting in. Always visible to members, a menu when there is a choice. */
-function OrgSwitch({ viewer }: { viewer: Viewer }) {
+export function OrgSwitch({ viewer }: { viewer: Viewer }) {
   const { org, orgs } = viewer;
   if (!org) return null;
   const face = (
     <>
-      <Avatar name={org.name} size="sm" square />
+      <Avatar name={org.name} image={org.logo} size="sm" square />
       <span>
         <strong>{org.name}</strong>
         <small>{ORG_ROLE_LABELS[org.role] ?? org.role}</small>
@@ -65,7 +66,7 @@ function OrgSwitch({ viewer }: { viewer: Viewer }) {
               done: `You are now in ${o.name}.`,
             })}
           >
-            <Avatar name={o.name} size="sm" square />
+            <Avatar name={o.name} image={o.logo} size="sm" square />
             <span>
               {o.name}
               <small class="muted"> {ORG_ROLE_LABELS[o.role] ?? o.role}</small>
@@ -156,6 +157,10 @@ export function Shell(
       navLabel: string;
       search?: string;
       railTop?: Child;
+      /** The colour to use when it is not the viewer's own organisation's. */
+      theme?: string | null;
+      /** Under the pages: a way back to the person's own account. */
+      home?: boolean;
     }
   >,
 ) {
@@ -170,6 +175,7 @@ export function Shell(
       script="app.js"
       area={props.area}
       search={props.search}
+      theme={props.area ? undefined : themePath(props.theme ?? viewer.colour)}
       notices={noticesFor(site.notices, viewer)}
       prefs={{
         theme: viewer.profile.themePreference,
@@ -205,7 +211,7 @@ export function Shell(
           {props.railTop}
           <Nav groups={groups} path={path} label={props.navLabel} />
           <div class="rail-foot">
-            {props.area ? (
+            {props.area || props.home ? (
               <a class="nav-link" href="/" data-label="Your account">
                 <Icon name="user" />
                 Your account
@@ -273,7 +279,7 @@ export function Shell(
         <div class="dialog-body more-menu">
           {props.railTop}
           <Nav groups={groups} path={path} label="All pages" />
-          {props.area ? (
+          {props.area || props.home ? (
             <a class="nav-link" href="/">
               <Icon name="user" />
               Your account
@@ -321,7 +327,7 @@ export function AccountPage(props: PropsWithChildren<PageProps>) {
     },
   ];
   const run: NavItem[] = [];
-  if (canRunOrg(viewer)) {
+  if (canRunOrg(viewer) || viewer.managesGroups) {
     run.push({ href: "/org", label: viewer.org!.name, icon: "building", dock: true });
   }
   if (viewer.isStaff)

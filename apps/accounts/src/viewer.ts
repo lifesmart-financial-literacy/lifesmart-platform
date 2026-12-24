@@ -1,10 +1,5 @@
 import type { SessionAdapter } from "./sessions";
-import {
-  sessionAdapter,
-  sessionPolicy,
-  sweepIdleSessions,
-  usesAdminSessionPolicy,
-} from "./sessions";
+import { sessionAdapter, openSessions } from "./sessions";
 import type { StoredSession } from "./sessions";
 import type { Ctx, Shared } from "./routes/context";
 import { unseenEvents } from "./account/events";
@@ -14,6 +9,8 @@ import { isAdmin } from "./admin/context";
 import type { MfaStatus } from "./mfa";
 import type { StaffProfile } from "./staff";
 import type { Auth } from "./auth";
+import { loadBrands } from "./orgs/brand";
+import type { Rules } from "./orgs/security";
 import { currentViewAs } from "./admin/view-as";
 
 export interface Viewer {
@@ -32,10 +29,16 @@ export interface Viewer {
   roleNames: string[];
   permissions: string[];
   mfa: MfaStatus;
-  org: { id: string; name: string; role: string } | null;
+  org: { id: string; slug: string; name: string; role: string; logo: string | null } | null;
+  /** The colour of the organisation they are working in. */
+  colour: string | null;
   /** Set by membership, for employees too. */
   organisationName: string | null;
-  orgs: { id: string; name: string; slug: string; role: string }[];
+  orgs: { id: string; name: string; slug: string; role: string; logo: string | null }[];
+  /** Organisations' sign-in rules they are under. */
+  rules: Rules | null;
+  /** Set when they look after a group without being an admin. */
+  managesGroups: boolean;
   profile: StaffProfile;
   settings: UserSettings;
   unseen: number;
@@ -87,9 +90,30 @@ export const loadViewer =
       unseenEvents(sql, user.id),
       sessionAdapter(auth),
     ]);
+    const ids = [effective.org?.id, ...effective.memberships.map((o) => o.id)];
+    const [brands, managed] = await Promise.all([
+      loadBrands(sql, [...new Set(ids.filter((id): id is string => Boolean(id)))]),
+      effective.org?.role === "member"
+        ? sql.query(
+            `SELECT 1 AS yes FROM organisation_group_member
+             WHERE organisation_id = $1 AND user_id = $2 AND manager LIMIT 1`,
+            [effective.org.id, user.id],
+          )
+        : [],
+    ]);
+    const face = (o: { id: string; name: string; slug: string }) => ({
+      id: o.id,
+      slug: o.slug,
+      name: brands.get(o.id)?.name ?? o.name,
+      logo: brands.get(o.id)?.logo ?? null,
+    });
     const permissions = effective.permissionsClaim ?? effective.permissions;
-    const adminPolicy = usesAdminSessionPolicy({ role: user.role, permissions });
-    const sessions = await sweepIdleSessions(adapter, user.id, sessionPolicy(adminPolicy).idleSec);
+    const { live: sessions, adminPolicy } = await openSessions(
+      adapter,
+      user,
+      effective,
+      viewedBy ? undefined : { id: found.session.id, headers: c.req.raw.headers },
+    );
     if (!viewedBy && !sessions.some((row) => row.id === found.session.id)) return null;
     return {
       id: user.id,
@@ -108,11 +132,12 @@ export const loadViewer =
       roleNames: effective.roles.map((r) => r.name),
       permissions,
       mfa,
-      org: effective.org
-        ? { id: effective.org.id, name: effective.org.name, role: effective.org.role ?? "member" }
-        : null,
+      org: effective.org ? { ...face(effective.org), role: effective.org.role ?? "member" } : null,
+      colour: brands.get(effective.org?.id ?? "")?.colour ?? null,
       organisationName: effective.organisationName,
-      orgs: effective.memberships,
+      orgs: effective.memberships.map((o) => ({ ...face(o), role: o.role })),
+      rules: effective.rules ?? null,
+      managesGroups: managed.length > 0,
       profile,
       settings,
       unseen,

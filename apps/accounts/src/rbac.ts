@@ -1,3 +1,4 @@
+import type { Rules } from "./orgs/security";
 import {
   ACCESS_LEVELS,
   ACCESS_LEVEL_IDS,
@@ -63,6 +64,8 @@ export type EffectivePermissions = {
   memberships: OrgMembershipClaim[];
   /** Active organisation name for the profile claim. Null keeps the legacy text label. */
   organisationName: string | null;
+  /** Sign-in rules from the person's organisations. Absent for LifeSmart staff. */
+  rules?: Rules;
 };
 
 /** External accounts never receive the staff ladder, including Owner `*`. */
@@ -83,6 +86,7 @@ export function externalEffective(resolution: OrgResolution): EffectivePermissio
     entitlements: resolution.entitlements,
     memberships: resolution.memberships,
     organisationName: resolution.organisationName,
+    rules: resolution.rules,
   };
 }
 

@@ -8,7 +8,7 @@ import type { EffectivePermissions } from "./rbac";
  * Who must have a second step: anyone whose access is administrative, meaning the Owner,
  * Admin and Leadership access levels (and the legacy admin flag), and anyone holding an
  * `accounts.users.*` or `api_keys.*` permission by any route (role, grant or override).
- * Employee accounts only: external organisation members never get these keys.
+ * External people need one only when an organisation they belong to asks for it.
  *
  * What counts as strong: an authenticator app (TOTP, with backup codes) or at least one
  * passkey. Either satisfies the policy.
@@ -67,7 +67,7 @@ export function authContextClaims(amr: Amr | null | undefined) {
 }
 
 export function mfaRequired(effective: EffectivePermissions): boolean {
-  if (effective.principal !== "employee") return false;
+  if (effective.principal !== "employee") return Boolean(effective.rules?.requireMfa);
   if (
     effective.owner ||
     effective.legacyAdmin ||
@@ -128,6 +128,7 @@ export function withholdWhenBlocked(
     alwaysOwner: false,
     accessLevel: null,
     owner: false,
+    entitlements: [],
   };
 }
 

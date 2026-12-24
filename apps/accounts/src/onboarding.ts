@@ -462,12 +462,14 @@ export function inviteReminderMail(opts: {
   inviter: string;
   url: string;
   daysLeft: number;
+  organisationId?: string | null;
 }) {
   const left =
     opts.daysLeft <= 1 ? "less than a day" : `${Math.max(1, Math.round(opts.daysLeft))} days`;
   return wordedMail("invite_reminder", {
     to: opts.to,
     url: opts.url,
+    organisationId: opts.organisationId,
     vars: { name: opts.name || "Hello", inviter: opts.inviter, left },
   });
 }

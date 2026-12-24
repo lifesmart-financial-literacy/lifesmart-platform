@@ -1,3 +1,4 @@
+import { type Brand, loadBrand } from "./orgs/brand";
 import type { Wording } from "./email-wording";
 import { wordedMail } from "./email-wording";
 import { connect } from "./db";
@@ -255,6 +256,8 @@ export interface AccessStore {
   /** Staff's own version of an email, if there is one. The organisation's beats the general one. */
   emailWording?(id: string, organisationId: string | null): Promise<Wording | null>;
   isSuppressed?(email: string): Promise<boolean>;
+  /** Name, logo, colour and reply address for an organisation's emails. */
+  orgBrand?(organisationId: string): Promise<Brand | null>;
   purgeExpiredLogs(): Promise<{ audit: number; emails: number }>;
   updateEmailStatus(
     resendId: string,
@@ -339,7 +342,8 @@ export interface AccessStore {
    * When the email's domain belongs to an organisation with domain sign-up,
    * make the new account external and a member. No-op for employees.
    */
-  provisionDomainOrganisation(userId: string, email: string): Promise<void>;
+  /** `confirmed`: they have proved the address is theirs. */
+  provisionDomainOrganisation(userId: string, email: string, confirmed: boolean): Promise<void>;
   /** Existing external accounts pick up a pending organisation invite on sign-in. */
   orgs: OrgApi;
 }
@@ -613,13 +617,19 @@ async function loadRoles(
   }));
 }
 
-async function provisionOnStore(store: AccessStore, userId: string, email: string) {
+async function provisionOnStore(
+  store: AccessStore,
+  userId: string,
+  email: string,
+  confirmed: boolean,
+) {
   const ids = await store.getUserRoleIds(userId);
   const joined = await provisionDomainOrganisation(
     store.orgs,
     userId,
     email,
     ids.some((id) => isAccessLevelId(id)),
+    confirmed,
   );
   if (joined) await store.setUserRoleIds(userId, []);
 }
@@ -1068,6 +1078,7 @@ export function neonAccessStore(env: Env): AccessStore {
         rows.find((r) => (r.organisation_id !== null) === own)?.content as Wording | null;
       return pick(true) ?? pick(false) ?? null;
     },
+    orgBrand: (organisationId) => loadBrand(sql, organisationId),
     async isSuppressed(email) {
       const rows = await sql.query(`SELECT 1 FROM email_suppression WHERE email = lower($1)`, [
         email.trim(),
@@ -1757,8 +1768,8 @@ export function neonAccessStore(env: Env): AccessStore {
       const rows = (await sql.query(`SELECT email FROM "user" WHERE id = $1`, [userId])) as Row[];
       return (rows[0]?.email as string) ?? null;
     },
-    async provisionDomainOrganisation(userId, email) {
-      await provisionOnStore(this, userId, email);
+    async provisionDomainOrganisation(userId, email, confirmed) {
+      await provisionOnStore(this, userId, email, confirmed);
     },
   };
 }
@@ -2432,13 +2443,13 @@ export function memoryAccessStore() {
     async emailForUser(userId) {
       return userMeta.get(userId)?.email ?? null;
     },
-    async provisionDomainOrganisation(userId, email) {
+    async provisionDomainOrganisation(userId, email, confirmed) {
       userMeta.set(userId, {
         email: email.toLowerCase(),
         legacyAdmin: userMeta.get(userId)?.legacyAdmin ?? false,
         banned: userMeta.get(userId)?.banned,
       });
-      await provisionOnStore(this, userId, email);
+      await provisionOnStore(this, userId, email, confirmed);
     },
   };
   const now = new Date();

@@ -20,6 +20,11 @@ import type { App, Ctx, Html, Shared } from "./context";
 
 const TOOLS = TENANT_TOOLS.map((t) => ({ id: t.id, name: t.name }));
 
+type OrgAnswer = { organisation: orgs.OrgFull } & Pick<
+  Parameters<typeof orgs.orgPage>[0],
+  "audit" | "seats" | "contacts" | "security" | "trustAccess" | "accountManager"
+>;
+
 /** Stops drawing a page because one of its reads said no. */
 class Refused extends Error {
   constructor(readonly status: number) {
@@ -279,7 +284,7 @@ export function registerAdminPages(app: App, shared: Shared) {
     const asked = c.req.query("tab");
     const tab = orgs.ORG_TABS.find((t) => t === asked) ?? "people";
     const [found, organisations, notes, support] = await Promise.all([
-      read.get<{ organisation: orgs.OrgFull; audit: people.AuditEntry[] }>(`/api/admin/orgs/${id}`),
+      read.get<OrgAnswer>(`/api/admin/orgs/${id}`),
       orgList(read),
       read.get<Records>(`/api/admin/orgs/${id}/notes`),
       deps.sql(c.env).query(
@@ -290,8 +295,8 @@ export function registerAdminPages(app: App, shared: Shared) {
     ]);
     return orgs.orgPage({
       ...base,
+      ...found,
       org: found.organisation,
-      audit: found.audit,
       tab,
       tools: TOOLS,
       orgs: organisations,
@@ -299,6 +304,9 @@ export function registerAdminPages(app: App, shared: Shared) {
       supporting: support.length > 0,
     });
   });
+  page("/admin/requests", async (base, read) =>
+    orgs.requestsPage({ ...base, ...(await read.get<orgs.RequestsData>("/api/admin/requests")) }),
+  );
   page("/admin/domains", async (base, read) => {
     const list = await read.get<{ domains: records.DomainRow[] }>("/api/admin/domains");
     return records.domainsPage({ ...base, ...list });

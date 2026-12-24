@@ -5,6 +5,7 @@ import { listEvents } from "../account/events";
 import { findRecovery } from "../account/recovery";
 import { loadSecurity } from "../account/security";
 import { markActivitySeen, markSetupFinished } from "../account/settings";
+import { loadBrand } from "../orgs/brand";
 import { oidcEnabled } from "../auth";
 import { listConnectedApps } from "../connected-apps";
 import { emailEnabled } from "../email";
@@ -32,6 +33,19 @@ const NOTICES: Record<string, string> = {
 };
 const ACTIVITY_PAGE = 30;
 
+/** Every page a staff member opens as someone else goes in the audit log. */
+export async function noteLook(deps: Shared["deps"], c: Ctx, viewer: Viewer) {
+  if (!viewer.viewedBy) return;
+  await deps.access(c.env).audit({
+    actorId: viewer.viewedBy.id,
+    actorEmail: viewer.viewedBy.email,
+    action: "view_as.page",
+    target: viewer.email,
+    detail: { page: c.req.path, userId: viewer.id },
+    ip: c.req.header("cf-connecting-ip") ?? null,
+  });
+}
+
 export function registerAccountPages(app: App, shared: Shared) {
   const { deps, site, send, errorPage } = shared;
 
@@ -46,23 +60,11 @@ export function registerAccountPages(app: App, shared: Shared) {
         const url = new URL(c.req.url);
         return c.redirect(`/sign-in?redirect=${encodeURIComponent(url.pathname + url.search)}`);
       }
-      await noteLook(c, viewer);
+      await noteLook(deps, c, viewer);
       const out = await render(c, viewer);
       return out instanceof Response ? out : send(c, out as { toString(): string });
     });
 
-  /** Every page a staff member opens as someone else goes in the audit log. */
-  const noteLook = async (c: Ctx, viewer: Viewer) => {
-    if (!viewer.viewedBy) return;
-    await deps.access(c.env).audit({
-      actorId: viewer.viewedBy.id,
-      actorEmail: viewer.viewedBy.email,
-      action: "view_as.page",
-      target: viewer.email,
-      detail: { page: c.req.path, userId: viewer.id },
-      ip: c.req.header("cf-connecting-ip") ?? null,
-    });
-  };
   const asUser = (viewer: Viewer) => ({
     id: viewer.id,
     email: viewer.email,
@@ -83,7 +85,7 @@ export function registerAccountPages(app: App, shared: Shared) {
     if (error) return errorPage(c, error);
     const viewer = await shared.viewer(c);
     if (!viewer) return c.redirect("/sign-in");
-    await noteLook(c, viewer);
+    await noteLook(deps, c, viewer);
     const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
     const access = deps.access(c.env);
     const sql = deps.sql(c.env);
@@ -309,10 +311,12 @@ export function registerAccountPages(app: App, shared: Shared) {
     const invite = await inviteForToken(access, t);
     if (!invite) return errorPage(c, "invite_invalid", 410, { token: t });
     const viewer = await shared.viewer(c, true);
-    const org = invite.organisationId ? await access.orgs.get(invite.organisationId) : null;
+    const org = invite.organisationId
+      ? await loadBrand(deps.sql(c.env), invite.organisationId)
+      : null;
     return send(
       c,
-      auth.joinPage(shared.authContext(c, ""), {
+      auth.joinPage(auth.branded(shared.authContext(c, ""), org), {
         token: t,
         email: invite.email,
         organisation: org?.name ?? "LifeSmart",

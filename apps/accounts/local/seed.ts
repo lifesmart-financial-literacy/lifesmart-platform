@@ -3,6 +3,7 @@ import { hashInviteToken, neonAccessStore } from "../src/access";
 import type { Sql } from "../src/db";
 import type { Env } from "../src/env";
 import { LOCAL_PASSWORD } from "./password";
+import { seedPortal } from "./portal";
 import { seedRecords } from "./records";
 
 const STAFF = [
@@ -65,6 +66,7 @@ export async function seed(app: ReturnType<typeof createApp>, env: Env, sql: Sql
       { toolId: "networth", seats: 200 },
     ],
   });
+  await access.orgs.verifyDomain(school.id, "oakfield.example", "staff");
   const trial = await access.orgs.create({
     name: "Harbour Credit Union",
     kind: "business",
@@ -138,6 +140,7 @@ export async function seed(app: ReturnType<typeof createApp>, env: Env, sql: Sql
   ] as const) {
     await access.orgs.create({ name, kind, country: "GB" });
   }
+  await seedPortal(sql, ids, school.id);
   await seedRecords(sql, ids, school.id);
   return { ids, school, trial, paused };
 }

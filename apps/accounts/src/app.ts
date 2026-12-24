@@ -1,3 +1,10 @@
+import { lastDay } from "./orgs/core";
+import { loadBrand, readLogo, themeCss } from "./orgs/brand";
+import { registerOrgApi } from "./orgs/portal";
+import { saveAccessRequest } from "./orgs/requests";
+import { readSecurity } from "./orgs/security";
+import { registerOrgPages } from "./routes/org";
+import { branded } from "./pages/auth";
 import { flagsFor, liveNotices, type Notice } from "./platform";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -80,9 +87,8 @@ import {
   sessionAdapter,
   sessionLifetimeCopy,
   sessionPolicy,
-  sweepIdleSessions,
+  openSessions,
   toPublicSession,
-  usesAdminSessionPolicy,
 } from "./sessions";
 import { LIFESMART_ANALYTICS_JS } from "./analytics-vendor";
 import {
@@ -320,7 +326,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const path = c.req.path;
     if (
       ["GET", "HEAD", "OPTIONS"].includes(c.req.method) ||
-      !/^\/api\/(me|profile|auth|org)\//.test(path) ||
+      !/^\/api\/(me|profile|auth|orgs)\//.test(path) ||
       path === "/api/auth/sign-out" ||
       path.startsWith("/api/me/step-up") ||
       !c.req.header("cookie")
@@ -480,11 +486,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
       role: (u as { role?: string | null }).role,
     });
     const adapter = await sessionAdapter(deps.auth(c.env));
-    const adminPolicy = usesAdminSessionPolicy({
-      role: (u as { role?: string | null }).role,
-      permissions: effective.permissionsClaim ?? effective.permissions,
+    const { live } = await openSessions(adapter, u, effective, {
+      id: session.session.id,
+      headers: c.req.raw.headers,
     });
-    const live = await sweepIdleSessions(adapter, u.id, sessionPolicy(adminPolicy).idleSec);
     if (!live.some((row) => row.id === session.session.id)) {
       return c.json<SessionResponse>({ authenticated: false, user: null, expiresAt: null }, 401);
     }
@@ -584,6 +589,21 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.all("/api/auth/admin/*", (c) => c.json({ error: "NOT_FOUND" }, 404));
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const path = c.req.path;
+    // An app is about to be told who this is, so their organisation's rules are checked first.
+    if (path.endsWith("/oauth2/authorize")) {
+      const auth = deps.auth(c.env);
+      const found = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (found) {
+        const { effective } = await selfAccess(c.env, found.user);
+        const { live } = await openSessions(await sessionAdapter(auth), found.user, effective, {
+          id: found.session.id,
+          headers: c.req.raw.headers,
+        });
+        if (!live.some((row) => row.id === found.session.id)) {
+          return c.redirect(`/sign-in?redirect=${encodeURIComponent(c.req.url)}`);
+        }
+      }
+    }
     let consentBody: { accept?: unknown; oauth_query?: unknown } | null = null;
     if (path.endsWith("/oauth2/consent") && c.req.method === "POST") {
       const rawBody: unknown = await c.req.raw
@@ -685,11 +705,17 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const { effective } = await selfAccess(env, user);
     const clients = await access.listLauncherClients();
     let entitlements: OrgEntitlementSnapshot[] = [];
+    const mine = new Set(effective.entitlements);
     let organisationName = effective.organisationName;
     if (effective.org?.id) {
       const org = await access.orgs.get(effective.org.id);
       if (org) {
-        entitlements = org.entitlements;
+        entitlements = org.entitlements.map((e) => ({
+          ...e,
+          endsAt: lastDay(e),
+          // On for the organisation, but not shared with this person.
+          notShared: Boolean(e.restricted) && !mine.has(e.toolId),
+        }));
         organisationName = org.name;
       }
     }
@@ -724,12 +750,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const u = session.user as typeof session.user & { role?: string | null };
     const { effective } = await selfAccess(c.env, u);
     const adapter = await sessionAdapter(auth);
-    const adminPolicy = usesAdminSessionPolicy({
-      role: u.role,
-      permissions: effective.permissionsClaim ?? effective.permissions,
+    const { live, adminPolicy } = await openSessions(adapter, u, effective, {
+      id: session.session.id,
+      headers: c.req.raw.headers,
     });
     const policy = sessionPolicy(adminPolicy);
-    const live = await sweepIdleSessions(adapter, u.id, policy.idleSec);
     if (!live.some((row) => row.id === session.session.id)) {
       return { error: c.json({ error: "UNAUTHENTICATED" }, 401) } as const;
     }
@@ -791,6 +816,20 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!hit.ok) return tooMany(c, hit.retryAfterSec);
     const access = deps.access(c.env);
     const orgId = payload.effective.org?.id;
+    const asked = await readJson<{ reason: string }>(c);
+    const reason = typeof asked.reason === "string" ? asked.reason.trim().slice(0, 500) : "";
+    const isNew = await saveAccessRequest(deps.sql(c.env), {
+      userId: user.id,
+      organisationId: orgId ?? null,
+      appId: tile.id,
+      appName: tile.name,
+      toolId: tile.toolId,
+      reason: reason || null,
+    });
+    if (!isNew) {
+      const said = `You have already asked for ${tile.name}. We will email you the answer.`;
+      return c.json({ ok: true, notified: 0, ask: tile.ask, said });
+    }
     const recipients = new Set<string>();
     if (orgId) {
       const members = await access.orgs.listMembers(orgId);
@@ -800,7 +839,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
         }
       }
     }
-    if (!recipients.size) {
+    const toOrg = recipients.size > 0;
+    if (!toOrg) {
       for (const email of await access.listAdminEmails()) recipients.add(email.toLowerCase());
     }
     recipients.delete(user.email.toLowerCase());
@@ -812,6 +852,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       detail: {
         appName: tile.name,
         organisationName: payload.organisationName,
+        ...(orgId ? { organisationId: orgId } : {}),
         recipients: [...recipients],
       },
     });
@@ -825,6 +866,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
         appName: tile.name,
         orgName: payload.organisationName,
         accountsUrl,
+        path: toOrg ? "/org" : "/admin/requests",
+        reason,
       });
       try {
         if (emailEnabled(c.env)) {
@@ -1193,6 +1236,21 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const token = c.req.query("error") ? "" : (c.req.query("token") ?? "");
     return send(c, authPages.resetPage(authContext(c, returnTo(c)), token));
   });
+  // An organisation's own way in, with its name and colours. Unknown ones get the usual page.
+  app.get("/o/:slug", async (c) => {
+    const [row] = await deps.sql(c.env).query(
+      `SELECT id, security FROM organisation
+       WHERE slug = $1 AND status = 'active' AND kind <> 'internal'`,
+      [c.req.param("slug")],
+    );
+    const org = row ? await loadBrand(deps.sql(c.env), String(row.id)) : null;
+    if (!org) return c.redirect("/sign-in");
+    if (await sessionUser(deps.auth(c.env), c.req.raw.headers))
+      return c.redirect(returnTo(c) || "/");
+    const { google, password } = readSecurity(row!.security);
+    const ctx = branded(authContext(c, returnTo(c)), org);
+    return send(c, authPages.signInPage({ ...ctx, google: ctx.google && google, password }));
+  });
   // Invitation link: name and email prefilled; the token goes with the sign-up request.
   app.get("/invite", async (c) => {
     c.header("referrer-policy", "no-referrer");
@@ -1204,11 +1262,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
       return c.redirect(`/invite/accept?token=${encodeURIComponent(token)}`);
     }
     const org = invite.organisationId
-      ? await deps.access(c.env).orgs.get(invite.organisationId)
+      ? await loadBrand(deps.sql(c.env), invite.organisationId)
       : null;
     return send(
       c,
-      authPages.invitePage(authContext(c, ""), {
+      authPages.invitePage(branded(authContext(c, ""), org), {
         token,
         email: invite.email,
         name: invite.name,
@@ -1262,6 +1320,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
   registerAccountApi(app, shared);
   registerAccountPages(app, shared);
   registerAdminPages(app, shared);
+  registerOrgApi(app, shared);
+  registerOrgPages(app, shared);
   const script = (body: string) => (c: Context<AppEnv>) => {
     c.header("content-type", "text/javascript; charset=utf-8");
     c.header("cache-control", "public, max-age=300");
@@ -1297,6 +1357,19 @@ export function createApp(overrides: Partial<Deps> = {}) {
   };
   app.get("/favicon.ico", brand("favicon.ico"));
   app.get("/apple-touch-icon.png", brand("apple-touch-icon.png"));
+  // An organisation's own logo and colour. Both change address when they change.
+  app.get("/brand/org/:id/:version", async (c) => {
+    const logo = await readLogo(deps.sql(c.env), c.req.param("id"));
+    if (!logo) return c.notFound();
+    c.header("content-type", logo.type);
+    c.header("cache-control", "public, max-age=31536000, immutable");
+    return c.body(logo.bytes as unknown as ArrayBuffer);
+  });
+  app.get("/brand/theme/:colour{[0-9a-f]{6}\\.css}", (c) => {
+    c.header("content-type", "text/css; charset=utf-8");
+    c.header("cache-control", "public, max-age=31536000, immutable");
+    return c.body(themeCss(`#${c.req.param("colour").slice(0, 6)}`));
+  });
   app.get("/brand/:name", (c) => {
     const name = c.req.param("name");
     const asset = brandAsset(name);
