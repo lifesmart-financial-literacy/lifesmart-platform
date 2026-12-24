@@ -6,6 +6,7 @@ import { bindDialogs } from "./dialogs";
 import { $, $$, on } from "./dom";
 import { bindForms } from "./forms";
 import { bindPalette } from "./palette";
+import { bindShortcuts } from "./shortcuts";
 import { showPendingToast, toast } from "./toast";
 import { bindTooltips } from "./tooltip";
 
@@ -13,6 +14,7 @@ bindForms();
 bindDialogs();
 bindActions();
 bindPalette();
+bindShortcuts();
 bindTooltips();
 bindAccount();
 bindAdmin();
@@ -48,6 +50,6 @@ on("change", "[data-select]", syncSelection);
 document.addEventListener("ls:refresh", syncSelection);
 
 window.addEventListener("offline", () =>
-  toast("You are offline. Changes will not save until you reconnect.", { tone: "error" }),
+  toast("You are offline. Changes will not save until you reconnect.", { tone: "warn" }),
 );
 window.addEventListener("online", () => toast("You are back online."));

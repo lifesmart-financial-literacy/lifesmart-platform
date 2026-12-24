@@ -12,6 +12,8 @@ import * as people from "../pages/admin/people";
 import * as orgs from "../pages/admin/orgs";
 import * as records from "../pages/admin/records";
 import * as platform from "../pages/admin/platform";
+import * as governance from "../pages/admin/governance";
+import type { AuditSafety } from "../governance/audit-chain";
 import * as settings from "../pages/admin/settings";
 import type { Insights } from "../admin/insights";
 import type { Flag, Maintenance } from "../platform";
@@ -438,8 +440,27 @@ export function registerAdminPages(app: App, shared: Shared) {
     return settings.onboardingPage({ ...base, ...found });
   });
   page("/admin/system", async (base, read) => {
-    const info = await read.get<settings.SystemInfo>("/api/admin/system");
-    return settings.systemPage({ ...base, info });
+    const [info, safety] = await Promise.all([
+      read.get<settings.SystemInfo>("/api/admin/system"),
+      read.maybe<AuditSafety>("/api/admin/audit/safety"),
+    ]);
+    return settings.systemPage({ ...base, info, safety });
   });
+  page("/admin/policies", async (base, read) =>
+    governance.policiesPage({
+      ...base,
+      ...(await read.get<Pick<Parameters<typeof governance.policiesPage>[0], "policies">>(
+        "/api/admin/policies",
+      )),
+    }),
+  );
+  page("/admin/reviews", async (base, read) =>
+    governance.reviewsPage({
+      ...base,
+      ...(await read.get<
+        Pick<Parameters<typeof governance.reviewsPage>[0], "reviews" | "emergency" | "owners">
+      >("/api/admin/reviews")),
+    }),
+  );
   page("/admin/design", async (base) => settings.designPage(base));
 }

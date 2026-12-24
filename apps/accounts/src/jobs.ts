@@ -4,6 +4,8 @@ import type { Env } from "./env";
 import { errorFields, log, reportError } from "./observability";
 import { maybeSendInviteReminders } from "./onboarding-flow";
 import { purgeExpiredData } from "./retention";
+import { checkAuditLog, copyAuditLog } from "./governance/audit-chain";
+import { runReviews } from "./governance/reviews";
 import { closeLeavers } from "./admin/leavers";
 import { recheckDomains } from "./orgs/domains";
 import { warnSeats, warnToolsEnding, watchDelivery } from "./admin/reminders";
@@ -64,6 +66,24 @@ export const JOBS: Job[] = [
     title: "Check that emails are arriving",
     everyHours: 6,
     run: watchDelivery,
+  },
+  {
+    name: "audit-copy",
+    title: "Copy the audit log to monitoring and storage",
+    everyHours: 1,
+    run: copyAuditLog,
+  },
+  {
+    name: "audit-check",
+    title: "Check nobody has changed the audit log",
+    everyHours: 24,
+    run: checkAuditLog,
+  },
+  {
+    name: "access-reviews",
+    title: "Start access reviews and chase late ones",
+    everyHours: 24,
+    run: runReviews,
   },
   {
     name: "log-retention",

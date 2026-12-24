@@ -1,3 +1,4 @@
+import type { OrganisationAgreement } from "../governance/policies";
 import type { Child, PropsWithChildren } from "hono/jsx";
 import { actionLabel } from "../labels";
 import type { TemplateFull } from "./admin/platform";
@@ -195,12 +196,26 @@ function Seats({ tool }: { tool: ToolUse }) {
 }
 
 export function overviewPage(
-  p: OrgBase & { tools: ToolUse[]; history: HistoryRow[]; groups: number },
+  p: OrgBase & {
+    tools: ToolUse[];
+    history: HistoryRow[];
+    groups: number;
+    agreement: OrganisationAgreement | null;
+  },
 ) {
   const { portal } = p;
   const { org } = portal;
   const base = baseOf(portal);
   const todo: { text: string; href: string; button: string }[] = [];
+  if (p.agreement?.due && portal.owner && !portal.trust) {
+    todo.push({
+      text: p.agreement.accepted
+        ? "Our data processing agreement has changed. Please read it and agree again."
+        : "Agree to our data processing agreement.",
+      href: `${base}/settings#agreement`,
+      button: "Read it",
+    });
+  }
   if (p.waiting) {
     todo.push({
       text: `${plural(p.waiting, "person is", "people are")} waiting for a tool.`,
@@ -1580,9 +1595,10 @@ export function settingsPage(
   p: OrgBase & {
     parent: string | null;
     manager: { name: string | null; email: string } | null;
+    agreement: OrganisationAgreement | null;
   },
 ) {
-  const { portal, parent, manager } = p;
+  const { portal, parent, manager, agreement } = p;
   const { org, settings } = portal;
   return (
     <OrgPage {...p} narrow title="Settings">
@@ -1625,6 +1641,43 @@ export function settingsPage(
           />
         )}
       </Card>
+      {agreement ? (
+        <Card
+          id="agreement"
+          title="Data processing agreement"
+          text="How LifeSmart looks after your people's information."
+          aside={
+            <Badge tone={agreement.due ? "warn" : "ok"}>
+              {agreement.due ? "Not agreed yet" : "Agreed"}
+            </Badge>
+          }
+        >
+          {agreement.accepted ? (
+            <p>
+              {agreement.accepted.by} agreed to version {agreement.accepted.version} on{" "}
+              {ukDate(agreement.accepted.at)}.
+            </p>
+          ) : null}
+          {agreement.due && agreement.current.summary ? <p>{agreement.current.summary}</p> : null}
+          <div class="form-actions">
+            <Button href={agreement.current.url} attrs={{ target: "_blank", rel: "noopener" }}>
+              Read version {agreement.current.version}
+            </Button>
+            {agreement.due && portal.owner && !portal.trust ? (
+              <ActionButton
+                variant="primary"
+                action={`${apiOf(portal)}/agreement`}
+                done="Thank you. Your agreement is recorded."
+              >
+                Agree for {org.name}
+              </ActionButton>
+            ) : null}
+          </div>
+          {agreement.due && !portal.owner ? (
+            <p class="hint">An owner needs to agree to this.</p>
+          ) : null}
+        </Card>
+      ) : null}
       {parent && portal.owner && !portal.trust ? (
         <Card title={`What ${parent} can do here`}>
           <Form action={`${apiOf(portal)}/trust-access`} done="Saved.">

@@ -1,5 +1,6 @@
 import type { JobContext } from "../jobs";
 import { emailEnabled, sendAndLogMail } from "../email";
+import type { WordingId } from "../email-wording";
 import { wordedMail } from "../email-wording";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
 import { ukDate } from "../ui/format";
@@ -17,6 +18,29 @@ export async function once(sql: JobContext["sql"], key: string) {
     [key],
   );
   return rows.length > 0;
+}
+
+/** The same email to every LifeSmart owner. */
+export async function mailOwners(
+  { sql, env, access, fetch }: Pick<JobContext, "sql" | "env" | "access" | "fetch">,
+  wording: WordingId,
+  path: string,
+  vars: Record<string, string>,
+) {
+  if (!emailEnabled(env)) return;
+  for (const { email } of await sql.query(OWNERS)) {
+    await sendAndLogMail(
+      env,
+      wordedMail(wording, {
+        to: String(email),
+        url: new URL(path, env.ACCOUNTS_URL).toString(),
+        vars,
+      }),
+      fetch,
+      access,
+      { via: wording },
+    );
+  }
 }
 
 /** Tells an organisation's owners before a tool or trial ends, and LifeSmart's if it has none. */
@@ -144,19 +168,10 @@ export async function watchDelivery({ sql, env, access, fetch }: JobContext) {
     emailEnabled(env) &&
     (await once(sql, `delivery:${new Date().toISOString().slice(0, 10)}`))
   ) {
-    for (const { email } of await sql.query(OWNERS)) {
-      await sendAndLogMail(
-        env,
-        wordedMail("delivery_alert", {
-          to: String(email),
-          url: new URL("/admin/emails", env.ACCOUNTS_URL).toString(),
-          vars: { failed: String(bounced + complained), sent: String(sent) },
-        }),
-        fetch,
-        access,
-        { via: "delivery_alert" },
-      );
-    }
+    await mailOwners({ sql, env, access, fetch }, "delivery_alert", "/admin/emails", {
+      failed: String(bounced + complained),
+      sent: String(sent),
+    });
   }
   return { sent, bounced, complained, alerted: bad };
 }
@@ -177,24 +192,9 @@ export async function tellOwners(
   const [before, after] = [levelOf(change.from), levelOf(change.to)];
   if (before === after || !emailEnabled(deps.env)) return;
   const what = after ? `is now an ${after}` : `is no longer an ${before}`;
-  for (const { email } of await deps.sql.query(OWNERS)) {
-    await sendAndLogMail(
-      deps.env,
-      wordedMail("privilege_change", {
-        to: String(email),
-        url: new URL(
-          `/admin/users/${change.person.id}?tab=access`,
-          deps.env.ACCOUNTS_URL,
-        ).toString(),
-        vars: {
-          person: change.person.name || change.person.email,
-          change: what,
-          actor: change.actor,
-        },
-      }),
-      deps.fetch,
-      deps.access,
-      { userId: change.person.id, via: "privilege_change" },
-    );
-  }
+  await mailOwners(deps, "privilege_change", `/admin/users/${change.person.id}?tab=access`, {
+    person: change.person.name || change.person.email,
+    change: what,
+    actor: change.actor,
+  });
 }

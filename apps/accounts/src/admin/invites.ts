@@ -1,3 +1,4 @@
+import { restoreInvite } from "../orgs/undo";
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import { emailEnabled } from "../email";
@@ -16,7 +17,7 @@ import {
 } from "../rbac";
 
 export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { guard, log, body, send, publicInvite } = ctx;
+  const { deps, guard, log, body, send, publicInvite } = ctx;
   // ---- invites
   app.get("/api/admin/invites", async (c) => {
     const g = await guard(c, false, "accounts.invites.view");
@@ -166,6 +167,24 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       inviteId: invite.id,
       ...(invite.organisationId ? { organisationId: invite.organisationId } : {}),
     });
-    return c.json({ invite: publicInvite(invite) });
+    return c.json({
+      invite: publicInvite(invite),
+      undo: { path: `/api/admin/invites/${invite.id}/restore` },
+    });
+  });
+
+  app.post("/api/admin/invites/:id/restore", async (c) => {
+    const g = await guard(c, true, "accounts.invites.revoke");
+    if ("error" in g) return g.error;
+    const invite = await restoreInvite(deps.sql(c.env), c.req.param("id"));
+    if (!invite) {
+      const message = "It is too late to undo that. Invite them again.";
+      return c.json({ error: "NOT_FOUND", message }, 404);
+    }
+    await log(c, g.access, g.user, "invite.restored", String(invite.email), {
+      inviteId: invite.id,
+      ...(invite.organisation_id ? { organisationId: invite.organisation_id } : {}),
+    });
+    return c.json({ ok: true });
   });
 }

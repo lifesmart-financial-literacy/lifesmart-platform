@@ -103,7 +103,11 @@ handle(
     const body = { email, password, name, callbackURL: "/?verified=1" };
     return api("/api/auth/sign-up/email", {
       body: token ? body : withOAuth(body),
-      headers: token ? { "x-lifesmart-invite": token } : {},
+      headers: {
+        // The form only gets here with the box ticked.
+        "x-lifesmart-agreed": "1",
+        ...(token ? { "x-lifesmart-invite": token } : {}),
+      },
     });
   },
   ({ data }, body, form) => {

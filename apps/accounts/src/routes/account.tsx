@@ -23,6 +23,8 @@ import {
   verifyNotMeToken,
 } from "../sessions";
 import type { Viewer } from "../viewer";
+import { acceptPolicies, outstandingPolicies } from "../governance/policies";
+import { readJson, sameSiteRequest } from "../lib/http";
 import type { App, Ctx, Shared } from "./context";
 
 const NOTICES: Record<string, string> = {
@@ -32,6 +34,9 @@ const NOTICES: Record<string, string> = {
   welcome: "Welcome to LifeSmart! Your account is ready.",
 };
 const ACTIVITY_PAGE = 30;
+/** A path on this site, never another one. */
+const localPath = (value: unknown) =>
+  typeof value === "string" && /^\/(?![/\\])[^\s\\]*$/.test(value) ? value : "/";
 
 /** Every page a staff member opens as someone else goes in the audit log. */
 export async function noteLook(deps: Shared["deps"], c: Ctx, viewer: Viewer) {
@@ -44,6 +49,14 @@ export async function noteLook(deps: Shared["deps"], c: Ctx, viewer: Viewer) {
     detail: { page: c.req.path, userId: viewer.id },
     ip: c.req.header("cf-connecting-ip") ?? null,
   });
+}
+
+/** Sends someone with a policy still to agree to there first. Looking as them never does. */
+export async function agreeFirst(deps: Shared["deps"], c: Ctx, viewer: Viewer) {
+  if (viewer.viewedBy) return null;
+  if (!(await outstandingPolicies(c.env, deps.sql(c.env), viewer.id)).length) return null;
+  const { pathname, search } = new URL(c.req.url);
+  return c.redirect(`/agree?next=${encodeURIComponent(pathname + search)}`);
 }
 
 export function registerAccountPages(app: App, shared: Shared) {
@@ -60,6 +73,8 @@ export function registerAccountPages(app: App, shared: Shared) {
         const url = new URL(c.req.url);
         return c.redirect(`/sign-in?redirect=${encodeURIComponent(url.pathname + url.search)}`);
       }
+      const agree = await agreeFirst(deps, c, viewer);
+      if (agree) return agree;
       await noteLook(deps, c, viewer);
       const out = await render(c, viewer);
       return out instanceof Response ? out : send(c, out as { toString(): string });
@@ -85,6 +100,8 @@ export function registerAccountPages(app: App, shared: Shared) {
     if (error) return errorPage(c, error);
     const viewer = await shared.viewer(c);
     if (!viewer) return c.redirect("/sign-in");
+    const agree = await agreeFirst(deps, c, viewer);
+    if (agree) return agree;
     await noteLook(deps, c, viewer);
     const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
     const access = deps.access(c.env);
@@ -114,6 +131,22 @@ export function registerAccountPages(app: App, shared: Shared) {
         setup,
       }),
     );
+  });
+  app.get("/agree", async (c) => {
+    const viewer = await shared.viewer(c);
+    if (!viewer) return c.redirect("/sign-in?redirect=%2Fagree");
+    const policies = await outstandingPolicies(c.env, deps.sql(c.env), viewer.id);
+    const next = localPath(c.req.query("next"));
+    if (!policies.length) return c.redirect(next);
+    return send(c, other.agreePage({ site: site(c), viewer, policies, next }));
+  });
+  app.post("/api/me/agree", async (c) => {
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const viewer = await shared.viewer(c, true);
+    if (!viewer) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const { next } = await readJson<{ next: string }>(c);
+    await acceptPolicies(deps.sql(c.env), viewer, ["privacy", "terms"], "account");
+    return c.json({ ok: true, next: localPath(next) });
   });
   app.get("/apps", (c) => c.redirect("/", 302));
 

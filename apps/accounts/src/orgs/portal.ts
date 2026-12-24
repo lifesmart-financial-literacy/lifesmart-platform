@@ -28,6 +28,8 @@ import {
   OrgRuleError,
   toolLabel,
 } from "./core";
+import { acceptPolicies } from "../governance/policies";
+import { domainSnapshot, restoreDomain, restoreInvite } from "./undo";
 import { hasRecord } from "./domains";
 import { orgHistory } from "./history";
 import type { Actor } from "./people";
@@ -217,6 +219,7 @@ export function readSecurityForm(
   };
 }
 
+const api = (g: Guarded) => `/api/orgs/${g.portal.org.id}`;
 const GROUP_KINDS = ["department", "team", "class", "year"];
 /** One change is one click or one form, so this is far above what a person does by hand. */
 const CHANGES_PER_MINUTE = 60;
@@ -399,6 +402,18 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     const invite = ownInvite(g, c.req.param("invite")!);
     await g.access.revokeInvite(invite.id);
     await g.audit("invite.revoked", invite.email, { inviteId: invite.id });
+    return c.json({ ok: true, undo: { path: `${api(g)}/invites/${invite.id}/restore` } });
+  });
+  change("invites/:invite/restore", "manage", async (c, g) => {
+    const invite = await g.access.getInvite(c.req.param("invite")!);
+    if (!invite || invite.organisationId !== g.portal.org.id) {
+      throw new OrgRuleError("NOT_FOUND", "That invite no longer exists.");
+    }
+    if (invite.orgRole === "owner") ownerOnly(g);
+    if (!(await restoreInvite(g.sql, invite.id))) {
+      throw new OrgRuleError("NOT_FOUND", "It is too late to undo that. Invite them again.");
+    }
+    await g.audit("invite.restored", invite.email, { inviteId: invite.id });
     return c.json({ ok: true });
   });
 
@@ -422,7 +437,10 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       from: member.role,
       role,
     });
-    return c.json({ ok: true });
+    return c.json({
+      ok: true,
+      undo: { path: `${api(g)}/members/${member.userId}`, body: { role: member.role } },
+    });
   });
   change("members/:user/remove", "manage", async (c, g) => {
     const { org } = g.portal;
@@ -547,7 +565,10 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
         [group.id, member.userId],
       );
       await g.audit("org.group.person_removed", who, { group: group.name });
-      return c.json({ ok: true });
+      return c.json({
+        ok: true,
+        undo: { path: `${api(g)}/groups/${group.id}/people`, body: { userIds: [member.userId] } },
+      });
     }
     if (!g.portal.manage) {
       throw new OrgRuleError("INVALID", "Only an admin can choose who manages a group.");
@@ -557,7 +578,13 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       [group.id, member.userId, b.manager === true],
     );
     await g.audit("org.group.manager", who, { group: group.name, manager: b.manager === true });
-    return c.json({ ok: true });
+    return c.json({
+      ok: true,
+      undo: {
+        path: `${api(g)}/groups/${group.id}/people/${member.userId}`,
+        body: { manager: b.manager !== true },
+      },
+    });
   });
 
   // ---- Tools
@@ -677,17 +704,25 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     async (c, g, b) => {
       const { domain, verifiedAt } = ownDomain(g, b.domain);
       const { org } = g.portal;
+      const was = await domainSnapshot(g.sql, org.id, domain);
       await g.access.orgs.removeDomain(org.id, domain);
-      await g.audit("org.domain.removed", domain);
+      await g.audit("org.domain.removed", domain, was);
+      const undo = { path: `${api(g)}/domains/restore`, body: { domain } };
       const left = org.domains.some((d) => d.verifiedAt && d.domain !== domain);
       if (verifiedAt && !left && org.signupPolicy === "domain") {
         await g.access.orgs.update(org.id, { signupPolicy: "invite" });
-        return c.json({ ok: true, said: "Removed. People now join by invitation." });
+        return c.json({ ok: true, said: "Removed. People now join by invitation.", undo });
       }
-      return c.json({ ok: true });
+      return c.json({ ok: true, undo });
     },
     true,
   );
+  change("domains/restore", "manage", async (c, g, b) => {
+    const domain = String(b.domain ?? "");
+    await restoreDomain(g.sql, g.portal.org.id, domain);
+    await g.audit("org.domain.restored", domain);
+    return c.json({ ok: true });
+  });
   change("joining", "manage", async (c, g, b) => {
     const signupPolicy = String(b.signupPolicy ?? "");
     if (!isSignupPolicy(signupPolicy)) return bad(c, "signupPolicy", "Choose who can join.");
@@ -705,6 +740,14 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       JSON.stringify(read.contacts),
     ]);
     await g.audit("org.contacts.saved", g.portal.org.name);
+    return c.json({ ok: true });
+  });
+  change("agreement", "owner", async (c, g) => {
+    if (g.portal.trust) {
+      throw new OrgRuleError("INVALID", "Only the organisation itself can agree to this.");
+    }
+    const done = await acceptPolicies(g.sql, g.actor, ["dpa"], "portal", g.portal.org.id);
+    if (done.length) await g.audit("org.agreement.accepted", g.portal.org.name, { ids: done });
     return c.json({ ok: true });
   });
   change("trust-access", "owner", async (c, g, b) => {

@@ -14,6 +14,8 @@ Cloudflare secrets (`wrangler secret put [--env staging] NAME`):
 - `FIREBASE_SERVICE_ACCOUNTS` (JSON for the Firebase projects the bridge signs tokens for: staging `{home, investing-staging}`, production `{home, investing-tool}`)
 - `ANALYTICS_API_KEY` (comma-separated OK) - Analytics API v1; see [API-KEYS.md](../API-KEYS.md)
 - `KEYS_INTROSPECT_SECRET` - `POST /api/keys/introspect`
+- `AUDIT_STREAM_SECRET` (optional) - signs the copy of the audit log sent to `AUDIT_STREAM_URL`
+- `ERROR_WEBHOOK_URL` (optional) - where unexpected errors are posted
 
 GitHub (lifesmart-platform `staging` environment, for the accounts staging
 workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,

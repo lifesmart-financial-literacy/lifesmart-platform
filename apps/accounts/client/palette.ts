@@ -1,14 +1,12 @@
 import { api } from "./api";
 import { $, $$, h, on } from "./dom";
+import { lettersOn, typing } from "./shortcuts";
 
 interface Hit {
   label: string;
   hint?: string;
   href: string;
 }
-
-const typing = (el: Element | null) =>
-  Boolean(el?.closest("input, select, textarea, [contenteditable]"));
 
 /** Every page this person can open, read from the navigation the server already filtered. */
 function pages(): Hit[] {
@@ -115,7 +113,7 @@ export function bindPalette() {
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target as Element)) return;
-    if (event.key === "/" && !$("dialog[open]")) {
+    if (event.key === "/" && lettersOn() && !$("dialog[open]")) {
       const box = $<HTMLInputElement>("main input[type=search]");
       event.preventDefault();
       if (box) box.focus();

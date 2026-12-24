@@ -10,7 +10,8 @@ import { seatCounts } from "../orgs/seats";
 import * as org from "../pages/org";
 import { clientIp } from "../rate-limit";
 import type { Viewer } from "../viewer";
-import { noteLook } from "./account";
+import { organisationAgreement } from "../governance/policies";
+import { agreeFirst, noteLook } from "./account";
 import type { App, Ctx, Shared } from "./context";
 
 export function registerOrgPages(app: App, shared: Shared) {
@@ -40,6 +41,8 @@ export function registerOrgPages(app: App, shared: Shared) {
       if (portal.role === "manager" && !managers) {
         return c.redirect(`/org/${portal.org.slug}/groups`);
       }
+      const agree = await agreeFirst(deps, c, viewer);
+      if (agree) return agree;
       await noteLook(deps, c, viewer);
       const [brand, [count]] = await Promise.all([
         loadBrand(sql, portal.org.id),
@@ -95,12 +98,19 @@ export function registerOrgPages(app: App, shared: Shared) {
   };
 
   page("", async (base, c) => {
-    const [tools, history, groups] = await Promise.all([
+    const [tools, history, groups, agreement] = await Promise.all([
       toolsOf(c, base.portal),
       orgHistory(deps.sql(c.env), base.portal, new URLSearchParams(), 6),
       groupsOf(c, base.portal),
+      organisationAgreement(c.env, deps.sql(c.env), base.portal.org.id),
     ]);
-    return org.overviewPage({ ...base, tools, history: history.rows, groups: groups.length });
+    return org.overviewPage({
+      ...base,
+      tools,
+      history: history.rows,
+      groups: groups.length,
+      agreement,
+    });
   });
 
   page("/people", async (base, c) => {
@@ -266,6 +276,7 @@ export function registerOrgPages(app: App, shared: Shared) {
     );
     return org.settingsPage({
       ...base,
+      agreement: await organisationAgreement(c.env, deps.sql(c.env), base.portal.org.id),
       parent: (row?.parent as string | null) ?? null,
       manager: row?.email
         ? { name: (row.name as string | null) || null, email: String(row.email) }

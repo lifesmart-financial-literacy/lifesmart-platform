@@ -71,6 +71,8 @@ const NAV: [string | undefined, Item[]][] = [
     [
       ["/admin/audit", "Audit log", "list", "accounts.audit.view"],
       ["/admin/emails", "Email log", "mail", "accounts.email_log.view"],
+      ["/admin/reviews", "Access reviews", "shield", "accounts.roles.manage"],
+      ["/admin/policies", "Policies", "privacy", "accounts.platform.manage"],
     ],
   ],
   [

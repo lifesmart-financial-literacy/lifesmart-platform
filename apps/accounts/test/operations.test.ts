@@ -273,7 +273,12 @@ describe("scheduled jobs", () => {
     pg.mails.length = 0;
     const results = await runDueJobs(jobContext());
     expect(results.map((r) => r.outcome)).toEqual(JOBS.map(() => "ok"));
-    expect(pg.mails.map((m) => m.to)).toEqual(["new@example.com"]);
+    // The other one is the first access review, to the owner.
+    expect(pg.mails.map((m) => m.to).sort()).toEqual([
+      "boss@lifesmartfinance.com",
+      "new@example.com",
+    ]);
+    expect(pg.mails.find((m) => m.to === "new@example.com")!.subject).toMatch(/^Reminder/);
   });
 });
 

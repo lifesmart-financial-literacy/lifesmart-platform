@@ -13,10 +13,16 @@ export const freshEmail = (name = "person") =>
 /** The address the suite runs against, which Better Auth checks on every form post. */
 const headers = { origin: baseURL };
 
-export async function signUp(page: Page, email = freshEmail(), name = "Ada Lovelace") {
+/** `agreed`: what the form sends once its box is ticked. */
+export async function signUp(
+  page: Page,
+  email = freshEmail(),
+  name = "Ada Lovelace",
+  agreed = true,
+) {
   const res = await page.request.post("/api/auth/sign-up/email", {
     data: { email, name, password: PASSWORD },
-    headers,
+    headers: agreed ? { ...headers, "x-lifesmart-agreed": "1" } : headers,
   });
   expect(res.ok(), await res.text()).toBe(true);
   return email;

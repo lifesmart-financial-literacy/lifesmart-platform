@@ -1,7 +1,9 @@
 import { type Brand, loadBrand } from "./orgs/brand";
 import type { Wording } from "./email-wording";
 import { wordedMail } from "./email-wording";
+import type { Sql } from "./db";
 import { connect } from "./db";
+import { copiedTo } from "./governance/audit-chain";
 import { currentRequestId } from "./observability";
 import type { EmailTemplate } from "./email";
 import type { LauncherClientRecord } from "./apps";
@@ -1212,16 +1214,17 @@ export function neonAccessStore(env: Env): AccessStore {
     },
     async purgeExpiredLogs() {
       const settings = await this.getLogSettings();
-      const audit = (await sql.query(
-        `DELETE FROM audit_log WHERE created_at < now() - make_interval(days => $1) RETURNING id`,
-        [settings.auditRetentionDays],
-      )) as Row[];
+      // Rows still waiting to be copied elsewhere stay until they have been.
+      const [audit] = (await sql.query(`SELECT purge_audit_log($1, $2) AS removed`, [
+        settings.auditRetentionDays,
+        await copiedTo(sql as Sql, env),
+      ])) as Row[];
       const emails = (await sql.query(
         `DELETE FROM email_log WHERE sent_at < now() - make_interval(days => $1) RETURNING id`,
         [settings.emailRetentionDays],
       )) as Row[];
       await sql.query(`UPDATE log_settings SET last_purged_at = now() WHERE id = 'default'`, []);
-      return { audit: audit.length, emails: emails.length };
+      return { audit: Number(audit?.removed ?? 0), emails: emails.length };
     },
     async getEmail(id) {
       const rows = (await sql.query(`SELECT * FROM email_log WHERE id = $1 OR resend_id = $1`, [

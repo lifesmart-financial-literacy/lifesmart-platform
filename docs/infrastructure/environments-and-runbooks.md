@@ -111,3 +111,55 @@ Update the Cloudflare secret (`DATABASE_URL`, `POSTGRES_URL`, or
 
 `npm run firebase:deploy:staging` or `firebase:deploy:prod`. This is
 independent of the Worker deploy.
+
+### Emergency access to accounts (nobody can get into admin)
+
+Set up once, and check it twice a year:
+
+1. Make two owner accounts that nobody uses day to day. Give each a long random password and its
+   own hardware security key.
+2. Seal each password and key together. Keep the two envelopes in different buildings.
+3. Add both under **Admin, Access reviews, Emergency accounts** and write down where they are kept.
+
+In an emergency:
+
+1. Take one envelope. Sign in at the accounts site with the password, then the key.
+2. Every owner is emailed straight away and the sign-in goes in the audit log and to
+   `ERROR_WEBHOOK_URL`. That is expected. If it was not you, treat it as a break-in: disable the
+   account, sign it out everywhere, and start the incident runbook.
+3. Fix the problem: give someone back their access level, reset their two-step sign-in, or turn off
+   an organisation's rules.
+4. Sign out, change the password, seal it again, and write down what happened.
+
+Admin shows "Try signing in" when an account has not been used for 180 days. Sign in, sign out, done.
+
+If both envelopes are lost, someone with the production database URL can run
+`npm run sso:make-admin` or `npm run sso:mfa-reset` from `apps/accounts`.
+
+### Access reviews
+
+A review opens by itself every 90 days and lists everyone with owner or admin access. Owners have
+14 days to press **Still needed** or change the person's access. Nobody can confirm their own while
+there is another owner. Past reviews can be exported from the same page.
+
+### Audit log: "does not match"
+
+Each row's hash covers the row before it, and once a day the Worker signs the newest one with a key
+that is not in the database. If the check fails, someone changed the table directly.
+
+1. Do not run the retention job or restore over the table. Take a Neon branch of the database now.
+2. Note the row number from **Admin, System**. Compare rows from there with the copy in your SIEM
+   or the R2 archive (`audit/<first>-<last>.ndjson`), which hold the original hashes.
+3. Rotate the database password (above) and look at who could have had it.
+4. Keep the branch. The check stays red on purpose until the finding is dealt with.
+
+To keep a second copy, set `AUDIT_STREAM_URL` (var) and `AUDIT_STREAM_SECRET` (secret) for an HTTP
+collector, and bind an R2 bucket as `AUDIT_ARCHIVE`. Give the bucket a lock rule so nobody can
+delete from it. New rows are sent every hour, and retention never removes a row that has not
+arrived yet.
+
+### A new version of the terms or privacy policy
+
+Publish the wording on the website first, then add the version under **Admin, Policies**. Tick
+"Ask everyone to agree again" only when the change matters to people. The data processing agreement
+works the same way for organisations: an owner agrees under Settings in their portal.

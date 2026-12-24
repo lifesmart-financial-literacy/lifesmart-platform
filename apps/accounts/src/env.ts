@@ -90,6 +90,12 @@ export interface Env {
    * URL on user.image or a generated initials SVG data-URL.
    */
   PROFILE_AVATARS?: R2Bucket;
+  /** Where to send a copy of the audit log, such as a SIEM's HTTP collector (var). */
+  AUDIT_STREAM_URL?: string;
+  /** Signs those requests: x-lifesmart-signature is t=<seconds>,v1=<HMAC-SHA256 of "t.body"> (secret). */
+  AUDIT_STREAM_SECRET?: string;
+  /** Optional R2 bucket for a write-once copy of the audit log (binding). Give it a bucket lock. */
+  AUDIT_ARCHIVE?: R2Bucket;
   /** Public base URL for objects in PROFILE_AVATARS (var), e.g. https://avatars.example.com */
   PROFILE_AVATARS_PUBLIC_BASE?: string;
   /**

@@ -13,6 +13,7 @@ import { type OrgRole, toolLabel } from "../orgs/core";
 import { csvCell } from "../log-query";
 import { csvFile } from "./context";
 import { cleanTag } from "./records";
+import { domainSnapshot, restoreDomain } from "../orgs/undo";
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { AccessStore } from "../access";
@@ -421,13 +422,29 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const g = await guard(c, true, "accounts.orgs.manage");
     if ("error" in g) return g.error;
     const domain = decodeURIComponent(c.req.param("domain") ?? "");
-    const removed = await g.access.orgs.removeDomain(c.req.param("id") ?? "", domain);
+    const id = c.req.param("id") ?? "";
+    const was = await domainSnapshot(deps.sql(c.env), id, domain);
+    const removed = await g.access.orgs.removeDomain(id, domain);
     if (!removed) return c.json({ error: "NOT_FOUND" }, 404);
-    await log(c, g.access, g.user, "org.domain.removed", domain, {
-      organisationId: c.req.param("id"),
+    await log(c, g.access, g.user, "org.domain.removed", domain, { organisationId: id, ...was });
+    return c.json({
+      ok: true,
+      undo: { path: `/api/admin/orgs/${id}/domains/restore`, body: { domain } },
     });
-    return c.json({ ok: true });
   }
+  app.post("/api/admin/orgs/:id/domains/restore", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.manage");
+    if ("error" in g) return g.error;
+    const organisationId = c.req.param("id");
+    const domain = String((await body(c)).domain ?? "");
+    try {
+      await restoreDomain(deps.sql(c.env), organisationId, domain);
+      await log(c, g.access, g.user, "org.domain.restored", domain, { organisationId });
+      return c.json({ ok: true });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
   app.post("/api/admin/orgs/:id/domains/:domain/remove", removeOrgDomain);
   app.delete("/api/admin/orgs/:id/domains/:domain", removeOrgDomain);
 
@@ -548,12 +565,24 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       if (!isOrgRole(role)) {
         return c.json({ error: "INVALID_ROLE", message: "Choose owner, admin or member." }, 400);
       }
+      const was = (await g.access.orgs.get(c.req.param("id")))?.members.find(
+        (m) => m.userId === userId,
+      )?.role;
       await g.access.orgs.setMemberRole(c.req.param("id"), userId, role);
       await log(c, g.access, g.user, "org.member.role", userId, {
         organisationId: c.req.param("id"),
+        from: was,
         role,
       });
-      return c.json({ ok: true });
+      return c.json({
+        ok: true,
+        undo: was
+          ? {
+              path: `/api/admin/orgs/${c.req.param("id")}/members/${userId}`,
+              body: { role: was },
+            }
+          : undefined,
+      });
     } catch (error) {
       return orgError(c, error);
     }

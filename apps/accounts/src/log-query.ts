@@ -254,6 +254,9 @@ export function csvCell(value: unknown): string {
   return s;
 }
 
+export const toCsv = (header: string[], rows: unknown[][]): string =>
+  [header.join(","), ...rows.map((row) => row.map(csvCell).join(","))].join("\r\n");
+
 export function auditCsv(rows: AuditRow[]): string {
   const header = [
     "time",

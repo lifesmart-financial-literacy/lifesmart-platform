@@ -38,6 +38,8 @@ import { TRUST_DAYS } from "./mfa";
 import { background, errorFields, log } from "./observability";
 import { afterInvitedSignup } from "./onboarding-flow";
 import { whyNotSignIn } from "./orgs/security";
+import { AGREED_HEADER, acceptPolicies } from "./governance/policies";
+import { noteEmergencySignIn } from "./governance/reviews";
 import { clientIp } from "./rate-limit";
 import { hashClientSecret, verifyClientSecret } from "./oidc";
 import { maintenanceMessage } from "./platform";
@@ -98,6 +100,9 @@ export interface AuthDeps {
   /** Tests turn this off; the limiter is per-isolate memory and shared across test cases. */
   rateLimit?: boolean;
 }
+
+const headersOf = (ctx?: { headers?: Headers; request?: Request } | null) =>
+  ctx?.headers ?? ctx?.request?.headers;
 
 export function createAuth(env: Env, deps: AuthDeps = {}) {
   const database = deps.database ?? neonDatabase(env);
@@ -300,6 +305,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               // With no email set up nobody could ever confirm, so it cannot be asked for.
               Boolean(user.emailVerified) || !emailEnabled(env),
             );
+            if (headersOf(ctx)?.get(AGREED_HEADER)) {
+              await acceptPolicies(events.sql, user, ["privacy", "terms"], "sign-up").catch(
+                // They are simply asked on their first visit instead.
+                (error) => log("error", "policy_acceptance_failed", errorFields(error)),
+              );
+            }
             await access.audit({
               actorId: user.id,
               actorEmail: user.email,
@@ -393,6 +404,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               try {
                 const user = await ctx?.context.internalAdapter.findUserById(userId);
                 if (user?.email) {
+                  const ip = clientIp(headersOf(ctx) ?? new Headers());
+                  background("emergency", noteEmergencySignIn(events, user, { ip }));
                   const effective = await access.effectivePermissions(userId, {
                     email: user.email,
                     legacyAdmin: (user as { role?: string }).role === "admin",

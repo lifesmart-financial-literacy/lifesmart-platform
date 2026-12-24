@@ -14,6 +14,7 @@ import { registerPeopleRoutes } from "./admin/people";
 import { registerRecordRoutes } from "./admin/records";
 import { registerClientRoutes } from "./admin/clients";
 import { registerInsightRoutes } from "./admin/insights";
+import { registerGovernanceRoutes } from "./admin/governance";
 import { registerPlatformRoutes } from "./admin/platform";
 import { registerViewAsRoutes } from "./admin/view-as";
 
@@ -35,6 +36,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   registerRecordRoutes(app, ctx);
   registerViewAsRoutes(app, ctx);
   registerPlatformRoutes(app, ctx);
+  registerGovernanceRoutes(app, ctx);
   registerClientRoutes(app, ctx);
   registerInsightRoutes(app, ctx);
 }

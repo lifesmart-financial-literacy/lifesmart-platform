@@ -1,4 +1,5 @@
 import type { Sql } from "../src/db";
+import { openReview } from "../src/governance/reviews";
 
 const DAY = 86_400_000;
 const ago = (days: number, hours = 0) =>
@@ -74,6 +75,22 @@ export async function seedRecords(sql: Sql, ids: Record<string, string>, schoolI
       created_at: ago(i, i),
     });
   }
+
+  // Everyone here has agreed already, so signing in goes straight to the page.
+  await sql.query(
+    `INSERT INTO policy_acceptance (id, policy_version_id, user_id, accepted_by, via)
+     SELECT gen_random_uuid()::text, v.id, u.id, u.email, 'sign-up' FROM "user" u CROSS JOIN policy_version v`,
+  );
+  await add("policy_version", {
+    id: "dpa-1",
+    policy: "dpa",
+    version: "1",
+    url: "https://lifesmartfinance.com/data-processing",
+    summary: "How LifeSmart handles your people's information for you.",
+    published_at: ago(3, 0),
+  });
+
+  await openReview(sql);
 
   await add("support_request", {
     id: id(),

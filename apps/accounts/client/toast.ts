@@ -5,13 +5,22 @@ let region: HTMLElement | null = null;
 /** Announced politely, except failures, which interrupt. Hovering or focusing keeps it open. */
 export function toast(
   message: string,
-  opts: { tone?: "ok" | "error"; action?: { label: string; run: () => void } } = {},
+  opts: { tone?: "ok" | "warn" | "error"; action?: { label: string; run: () => void } } = {},
 ) {
   if (!region?.isConnected) {
     region = h("div", { class: "toasts" });
     document.body.append(region);
   }
-  const el = h("div", { class: "toast", role: opts.tone === "error" ? "alert" : "status" });
+  // The same news twice, or a tower of it, helps nobody.
+  const showing = [...document.querySelectorAll<HTMLElement>(".toast")];
+  for (const old of showing) if (old.dataset.message === message) old.remove();
+  if (showing.length > 2) showing[0]!.remove();
+  const tone = opts.tone ?? "ok";
+  const el = h("div", {
+    class: `toast toast-${tone}`,
+    role: tone === "ok" ? "status" : "alert",
+    "data-message": message,
+  });
   el.append(h("span", {}, message));
   const close = () => el.remove();
   if (opts.action) {
@@ -37,7 +46,7 @@ export function toast(
   if (modal) el.style.margin = "0 1.5rem 1.5rem";
   let timer = 0;
   const start = () => {
-    timer = window.setTimeout(close, opts.action || opts.tone === "error" ? 9000 : 5000);
+    timer = window.setTimeout(close, opts.action || tone !== "ok" ? 9000 : 5000);
   };
   const stop = () => window.clearTimeout(timer);
   el.addEventListener("pointerenter", stop);

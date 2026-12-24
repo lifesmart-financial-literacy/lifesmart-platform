@@ -27,6 +27,8 @@ import {
   Time,
 } from "../../ui/kit";
 import { BarChart, BarList } from "./charts";
+import type { AuditSafety } from "../../governance/audit-chain";
+import { AuditSafetyCard } from "./governance";
 import type { AdminBase } from "./frame";
 import { AdminPage } from "./frame";
 
@@ -135,7 +137,7 @@ const every = (hours: number) =>
   hours === 1 ? "Every hour" : hours === 24 ? "Every day" : `Every ${hours} hours`;
 const tidy = (name: string) => name.replace(/[-_:]/g, " ").replace(/^./, (ch) => ch.toUpperCase());
 
-export function systemPage(p: AdminBase & { info: SystemInfo }) {
+export function systemPage(p: AdminBase & { info: SystemInfo; safety: AuditSafety | null }) {
   const { info } = p;
   const healthy = info.health.checks.every((x) => x.ok);
   return (
@@ -159,6 +161,7 @@ export function systemPage(p: AdminBase & { info: SystemInfo }) {
           ))}
         </ul>
       </Card>
+      {p.safety ? <AuditSafetyCard safety={p.safety} /> : null}
       <Card title="Background jobs">
         {info.jobs ? (
           <ul class="rows">

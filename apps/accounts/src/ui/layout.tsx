@@ -250,6 +250,9 @@ export function Shell(
           {props.children}
           <footer class="foot">
             <FooterLinks site={site} />
+            <button class="foot-keys" type="button" data-shortcuts>
+              Keyboard shortcuts
+            </button>
           </footer>
         </main>
         <nav class="dock" id="dock" aria-label={`${props.navLabel}, main pages`}>

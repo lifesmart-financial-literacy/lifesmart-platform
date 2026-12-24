@@ -88,6 +88,20 @@
   animation: ls-page-enter var(--base) both;
   pointer-events: auto;
 }
+.toast::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ls-color-green);
+  content: "";
+}
+.toast-warn::before {
+  background: var(--ls-color-gold);
+}
+.toast-error::before {
+  background: var(--ls-color-rust);
+}
 .toast button {
   min-height: 2.5rem;
   padding: 0 var(--space-3);

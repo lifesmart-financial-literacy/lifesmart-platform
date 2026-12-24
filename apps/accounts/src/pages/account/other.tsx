@@ -1,5 +1,7 @@
 import { hasRules } from "../../orgs/security";
 import { ruleFacts } from "../org";
+import type { PolicyVersion } from "../../governance/policies";
+import { POLICIES } from "../../governance/policies";
 import type { Child } from "hono/jsx";
 import type { SecurityState } from "../../account/security";
 import type { LauncherApp } from "../../apps";
@@ -630,6 +632,41 @@ const STEPS = ["details", "security", "apps", "emails"] as const;
 export type SetupStep = (typeof STEPS)[number];
 export const setupStep = (value: string | undefined): SetupStep =>
   STEPS.find((s) => s === value) ?? "details";
+
+/** Something they agreed to has changed, or they signed up without seeing it. */
+export function agreePage(props: Base & { policies: PolicyVersion[]; next: string }) {
+  const { policies, next } = props;
+  return (
+    <AccountPage
+      {...props}
+      narrow
+      title="Before you carry on"
+      intro="Please read these and agree to them. It takes a minute."
+    >
+      <Card>
+        <ul class="rows">
+          {policies.map((policy) => (
+            <Row
+              icon="privacy"
+              title={
+                <a href={policy.url} target="_blank" rel="noopener">
+                  {POLICIES[policy.policy]}
+                </a>
+              }
+              text={policy.summary ?? "How LifeSmart works with you and your information."}
+            />
+          ))}
+        </ul>
+        <div class="form-actions">
+          <ActionButton variant="primary" action="/api/me/agree" payload={{ next }}>
+            I agree
+          </ActionButton>
+          <Button href="/sign-out">Sign out</Button>
+        </div>
+      </Card>
+    </AccountPage>
+  );
+}
 
 export function setupPage(
   props: Base & { step: SetupStep; apps: LauncherApp[]; security: SecurityState },

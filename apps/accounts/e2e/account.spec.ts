@@ -202,3 +202,54 @@ test("sign out everywhere", async ({ page, browser }) => {
   await expect(second).toHaveURL(/sign-in/);
   await other.close();
 });
+
+test.describe("keyboard", () => {
+  test.skip(({ isMobile }) => isMobile, "phones have no keyboard shortcuts");
+  test("shortcuts move through rows, save forms and can be turned off", async ({ page }) => {
+    await signIn(page, "priya@oakfield.example");
+    await page.goto("/org/oakfield-academy/groups");
+    await page.keyboard.press("j");
+    const first = page.locator("main .rows a").first();
+    await expect(first).toBeFocused();
+    await page.keyboard.press("j");
+    await expect(page.locator("main .rows a").nth(1)).toBeFocused();
+    await page.keyboard.press("k");
+    await expect(first).toBeFocused();
+
+    await page.keyboard.press("?");
+    const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(help).toBeVisible();
+    await expectSound(page);
+    await help.getByRole("checkbox").uncheck();
+    await help.getByRole("button", { name: "Done" }).click();
+    await page.locator("body").press("?");
+    await expect(help).toBeHidden();
+
+    await page.goto("/org/oakfield-academy/groups/group-maths");
+    await page.getByLabel("Name", { exact: true }).focus();
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.locator(".toast")).toContainText("saved", { ignoreCase: true });
+  });
+});
+
+test("undo puts someone back in a group", async ({ page }) => {
+  await signIn(page, "priya@oakfield.example");
+  await page.goto("/org/oakfield-academy/groups/group-maths");
+  await page.getByRole("button", { name: "Remove Tom Bell from Maths" }).click();
+  const sure = page.locator("dialog[open]").getByRole("button", { name: "Remove" });
+  if (await sure.isVisible().catch(() => false)) await sure.click();
+  await expect(page.locator("main")).not.toContainText("Remove Tom Bell");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Undone.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove Tom Bell from Maths" })).toBeVisible();
+});
+
+test("someone who never saw the policies agrees to them first", async ({ page }) => {
+  await signUp(page, freshEmail(), "Ada Lovelace", false);
+  await page.goto("/profile");
+  await expect(page.getByRole("heading", { name: "Before you carry on" })).toBeVisible();
+  await expectSound(page);
+  await page.getByRole("button", { name: "I agree" }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByLabel("Full name")).toBeVisible();
+});
