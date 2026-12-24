@@ -3,6 +3,7 @@ import {
   APP_REGISTRY,
   accessForApp,
   appNameFor,
+  consentAppFor,
   audienceFromIdentity,
   buildLauncherApps,
   launcherSlug,
@@ -30,6 +31,31 @@ describe("app names on the sign-in page", () => {
     expect(appNameFor("https://example.com")).toBeNull();
     expect(appNameFor("not a url")).toBeNull();
     expect(appNameFor(null)).toBeNull();
+  });
+});
+
+describe("consent app lookup", () => {
+  it("uses the seed name and icon, never the raw client id", () => {
+    expect(consentAppFor("buzzer")).toEqual({ name: "Buzzer", icon: "B" });
+    expect(consentAppFor("networth-staging")?.name).toBe("Net Worth Tool");
+  });
+
+  it("uses a registered SSO client even when it is not in the seed list", () => {
+    const app = consentAppFor("ledger-staging", [
+      {
+        clientId: "ledger-staging",
+        name: "Ledger (staging)",
+        uri: "https://ledger-staging.lifesmartfinance.com",
+        icon: "L",
+        metadata: { launcher: true },
+      },
+    ]);
+    expect(app).toEqual({ name: "Ledger", icon: "L" });
+  });
+
+  it("returns nothing for an unregistered client so the page can warn", () => {
+    expect(consentAppFor("test")).toBeNull();
+    expect(consentAppFor("")).toBeNull();
   });
 });
 

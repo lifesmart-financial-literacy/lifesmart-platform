@@ -39,12 +39,14 @@ export const ACCOUNT_JS =
   }
   function clearErrors(form) {
     Array.prototype.forEach.call(form.querySelectorAll(".field-error"), function (e) { e.hidden = true; e.textContent = ""; });
+    Array.prototype.forEach.call(form.querySelectorAll(".field-ok"), function (e) { e.hidden = true; e.textContent = ""; });
     Array.prototype.forEach.call(form.querySelectorAll("[aria-invalid]"), function (e) { e.removeAttribute("aria-invalid"); });
     var err = form.querySelector(".form-error"); if (err) err.hidden = true;
   }
   function fieldError(form, name, message) {
     var input = form.querySelector("[name=" + name + "]");
     var err = $("f-" + name + "-err");
+    hideFieldOk(name);
     if (input) input.setAttribute("aria-invalid", "true");
     if (err) { err.textContent = message; err.hidden = false; }
     return input;
@@ -55,6 +57,116 @@ export const ACCOUNT_JS =
   }
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var NETWORK = "Network error. Check your connection and try again.";
+  function focusField(el) {
+    if (!el) return;
+    el.focus();
+    if (el.scrollIntoView) {
+      try { el.scrollIntoView({ block: "center" }); } catch (e) { el.scrollIntoView(true); }
+    }
+  }
+  function hideFieldOk(name) {
+    var ok = $("f-" + name + "-ok");
+    if (ok) { ok.hidden = true; ok.textContent = ""; }
+  }
+  function fieldOk(form, name, message) {
+    var input = form.querySelector("[name=" + name + "]");
+    var err = $("f-" + name + "-err");
+    var ok = $("f-" + name + "-ok");
+    if (input) input.setAttribute("aria-invalid", "false");
+    if (err) { err.textContent = ""; err.hidden = true; }
+    if (ok) {
+      if (message) { ok.textContent = message; ok.hidden = false; }
+      else { ok.textContent = ""; ok.hidden = true; }
+    }
+  }
+  function setBusy(btn, busy) {
+    if (!btn) return;
+    if (busy) {
+      if (!btn.getAttribute("data-idle")) btn.setAttribute("data-idle", btn.textContent);
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      btn.textContent = "Please wait…";
+    } else {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      btn.textContent = btn.getAttribute("data-idle") || btn.textContent;
+    }
+  }
+  function bindKeyboardInset() {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    function sync() {
+      var inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty("--kb", inset + "px");
+    }
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    window.addEventListener("focusin", sync);
+    sync();
+  }
+  bindKeyboardInset();
+  function validateNamed(form, name) {
+    var input = form.querySelector("[name=" + name + "]");
+    if (!input) return true;
+    var mode = form.getAttribute("data-mode") || "";
+    var v = String(input.type === "checkbox" ? (input.checked ? "1" : "") : (input.value || "")).trim();
+    var raw = String(input.value || "");
+    if (name === "email" || name === "newEmail") {
+      if (!EMAIL.test(v)) { fieldError(form, name, "Enter an email address like name@example.com."); return false; }
+      fieldOk(form, name, "Email looks right.");
+      return true;
+    }
+    if (name === "name") {
+      if (!v) { fieldError(form, name, "Enter your name."); return false; }
+      fieldOk(form, name, "Name looks good.");
+      return true;
+    }
+    if (name === "password" || name === "newPassword") {
+      if (mode === "sign-in" && name === "password") {
+        if (!raw) { fieldError(form, name, "Enter your password."); return false; }
+        fieldOk(form, name, "");
+        return true;
+      }
+      if (!checkNewPassword(form, name)) return false;
+      fieldOk(form, name, "Password is strong enough.");
+      return true;
+    }
+    if (name === "currentPassword") {
+      if (!raw) { fieldError(form, name, "Enter your current password."); return false; }
+      fieldOk(form, name, "");
+      return true;
+    }
+    if (name === "consent") {
+      if (!input.checked) { fieldError(form, name, "Please agree to continue."); return false; }
+      fieldOk(form, name, "");
+      return true;
+    }
+    return true;
+  }
+  function bindLiveValidation(form) {
+    if (!form || form.getAttribute("data-live-val")) return;
+    form.setAttribute("data-live-val", "1");
+    form.addEventListener("blur", function (ev) {
+      var t = ev.target;
+      if (!t || !t.name) return;
+      if (" email name password consent newEmail newPassword currentPassword ".indexOf(" " + t.name + " ") === -1) return;
+      validateNamed(form, t.name);
+    }, true);
+    form.addEventListener("input", function (e) {
+      var t = e.target; if (!t || !t.name) return;
+      t.removeAttribute("aria-invalid");
+      var err = $("f-" + t.name + "-err"); if (err) err.hidden = true;
+      var v = String(t.value || "").trim();
+      if (t.name === "email" && EMAIL.test(v)) fieldOk(form, t.name, "Email looks right.");
+      else if (t.name === "name" && v) fieldOk(form, t.name, "Name looks good.");
+      else if ((t.name === "password" || t.name === "newPassword") && form.getAttribute("data-mode") !== "sign-in" && v.length >= 8 && strength(v, extraWords(form)) >= 2) fieldOk(form, t.name, "Password is strong enough.");
+      else hideFieldOk(t.name);
+    });
+    form.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t && t.name === "consent") validateNamed(form, "consent");
+    });
+  }
 
   (function bindTooltips() {
     var tip = document.createElement("div");
@@ -201,28 +313,27 @@ export const ACCOUNT_JS =
   // ---------- sign in / sign up / invite
   var form = $("auth-form");
   if (form) {
+    bindLiveValidation(form);
     form.addEventListener("submit", function (event) {
       event.preventDefault();
+      if (form.getAttribute("data-submitting")) return;
       clearErrors(form);
       var mode = form.getAttribute("data-mode");
+      var first = null;
+      if (mode !== "sign-in" && !validateNamed(form, "name")) first = first || form.querySelector("[name=name]");
+      if (!validateNamed(form, "email")) first = first || form.querySelector("[name=email]");
+      if (!validateNamed(form, "password")) first = first || form.querySelector("[name=password]");
+      var consent = form.querySelector("[name=consent]");
+      if (consent && !validateNamed(form, "consent")) first = first || consent;
+      if (first) { focusField(first); return; }
+
+      var button = form.querySelector("button[type=submit]");
       var fd = new FormData(form);
       var email = String(fd.get("email") || "").trim();
       var password = String(fd.get("password") || "");
       var name = String(fd.get("name") || "").trim();
-      var first = null;
-      if (mode !== "sign-in" && !name) first = first || fieldError(form, "name", "Enter your name.");
-      if (!EMAIL.test(email)) first = first || fieldError(form, "email", "Enter an email address like name@example.com.");
-      if (mode === "sign-in") {
-        if (!password) first = first || fieldError(form, "password", "Enter your password.");
-      } else if (!checkNewPassword(form, "password")) {
-        first = first || form.querySelector("[name=password]");
-      }
-      var consent = form.querySelector("[name=consent]");
-      if (consent && !consent.checked) first = first || fieldError(form, "consent", "Please agree to continue.");
-      if (first) { first.focus(); return; }
-
-      var button = form.querySelector("button[type=submit]");
-      button.disabled = true;
+      form.setAttribute("data-submitting", "1");
+      setBusy(button, true);
       var req;
       if (mode === "sign-in") {
         req = post("/api/auth/sign-in/email", withOAuth({ email: email, password: password }));
@@ -234,8 +345,8 @@ export const ACCOUNT_JS =
       }
       req.then(function (res) {
         return readJson(res).then(function (data) {
-          if (!res.ok) { showError(messageFor(res, data)); button.disabled = false; return; }
-          if (mode === "sign-in" && data && data.twoFactorRedirect) { showMfaStep(); button.disabled = false; return; }
+          if (!res.ok) { showError(messageFor(res, data)); form.removeAttribute("data-submitting"); setBusy(button, false); return; }
+          if (mode === "sign-in" && data && data.twoFactorRedirect) { showMfaStep(); form.removeAttribute("data-submitting"); setBusy(button, false); return; }
           if (mode === "sign-in") trackEvent("login", { method: "password" });
           else trackEvent("sign_up", { method: "password" });
           var next = continuation(data);
@@ -246,13 +357,7 @@ export const ACCOUNT_JS =
           }
           window.location.assign(next);
         });
-      }).catch(function () { showError(NETWORK); button.disabled = false; });
-    });
-    // Clear a field's error as soon as it changes.
-    form.addEventListener("input", function (e) {
-      var t = e.target; if (!t || !t.name) return;
-      t.removeAttribute("aria-invalid");
-      var err = $("f-" + t.name + "-err"); if (err) err.hidden = true;
+      }).catch(function () { showError(NETWORK); form.removeAttribute("data-submitting"); setBusy(button, false); });
     });
   }
 
@@ -408,12 +513,14 @@ export const ACCOUNT_JS =
     });
     mfaForm.addEventListener("submit", function (event) {
       event.preventDefault();
+      if (mfaForm.getAttribute("data-submitting")) return;
       clearErrors(mfaForm);
       var input = mfaForm.querySelector("[name=code]");
       var value = String(input.value || "").replace(/\s+/g, "");
-      if (!value) { fieldError(mfaForm, "code", "Enter the code."); input.focus(); return; }
+      if (!value) { fieldError(mfaForm, "code", "Enter the code."); focusField(input); return; }
       var btn = mfaForm.querySelector("button[type=submit]");
-      btn.disabled = true;
+      mfaForm.setAttribute("data-submitting", "1");
+      setBusy(btn, true);
       var path = mfaBackup ? "/api/auth/two-factor/verify-backup-code" : "/api/auth/two-factor/verify-totp";
       post(path, withOAuth({ code: value })).then(function (res) {
         return readJson(res).then(function (data) {
@@ -421,12 +528,12 @@ export const ACCOUNT_JS =
             var msg = res.status === 429 ? "Too many wrong codes. Wait a few minutes and try again."
               : res.status === 401 && data && data.code === "INVALID_TWO_FACTOR_COOKIE" ? "That took too long. Go back and sign in again."
               : "That code didn't work. Check it and try again.";
-            var e = $("mfa-error"); e.textContent = msg; e.hidden = false; btn.disabled = false; return;
+            var e = $("mfa-error"); e.textContent = msg; e.hidden = false; mfaForm.removeAttribute("data-submitting"); setBusy(btn, false); return;
           }
           trackEvent("login", { method: "password" });
           window.location.assign(continuation(data));
         });
-      }).catch(function () { var e = $("mfa-error"); e.textContent = NETWORK; e.hidden = false; btn.disabled = false; });
+      }).catch(function () { var e = $("mfa-error"); e.textContent = NETWORK; e.hidden = false; mfaForm.removeAttribute("data-submitting"); setBusy(btn, false); });
     });
   }
 
@@ -451,46 +558,133 @@ export const ACCOUNT_JS =
   if ($("consent-deny")) $("consent-deny").addEventListener("click", function () { consent(false); });
 
   // ---------- forgot / reset password
+  var inviteRequest = $("invite-request-form");
+  if (inviteRequest) {
+    inviteRequest.addEventListener("submit", function (event) {
+      event.preventDefault();
+      clearErrors(inviteRequest);
+      var email = String(new FormData(inviteRequest).get("email") || "").trim();
+      if (!EMAIL.test(email)) { fieldError(inviteRequest, "email", "Enter an email address like name@example.com.").focus(); return; }
+      var token = inviteRequest.getAttribute("data-token") || "";
+      var submit = inviteRequest.querySelector("[type=submit]");
+      if (submit) submit.disabled = true;
+      post("/api/invite-request", { email: email, token: token })
+        .then(function (res) {
+          if (res.status === 429) { showError("Too many attempts. Wait a minute and try again."); if (submit) submit.disabled = false; return; }
+          if (!res.ok) { showError("Something went wrong. Please try again."); if (submit) submit.disabled = false; return; }
+          inviteRequest.hidden = true;
+          var sent = $("invite-request-sent");
+          if (sent) sent.hidden = false;
+        })
+        .catch(function () { showError(NETWORK); if (submit) submit.disabled = false; });
+    });
+  }
   var forgot = $("forgot-form");
   if (forgot) {
+    bindLiveValidation(forgot);
     forgot.addEventListener("submit", function (event) {
       event.preventDefault();
+      if (forgot.getAttribute("data-submitting")) return;
       clearErrors(forgot);
+      if (!validateNamed(forgot, "email")) { focusField(forgot.querySelector("[name=email]")); return; }
       var email = String(new FormData(forgot).get("email") || "").trim();
-      if (!EMAIL.test(email)) { fieldError(forgot, "email", "Enter the email for your account.").focus(); return; }
-      post("/api/auth/request-password-reset", { email: email, redirectTo: window.location.origin + "/reset-password" })
+      var button = forgot.querySelector("button[type=submit]");
+      var dest = window.location.origin + "/reset-password";
+      if (redirect && redirect !== "/") dest += "?redirect=" + encodeURIComponent(redirect);
+      forgot.setAttribute("data-submitting", "1");
+      setBusy(button, true);
+      post("/api/auth/request-password-reset", { email: email, redirectTo: dest })
         .then(function (res) {
-          if (res.status === 429) { showError("Too many attempts. Wait a minute and try again."); return; }
+          if (res.status === 429) {
+            showError("Too many attempts. Wait a minute and try again.");
+            forgot.removeAttribute("data-submitting");
+            setBusy(button, false);
+            return;
+          }
           forgot.hidden = true;
           $("sent").hidden = false;
         })
-        .catch(function () { showError(NETWORK); });
+        .catch(function () {
+          showError(NETWORK);
+          forgot.removeAttribute("data-submitting");
+          setBusy(button, false);
+        });
     });
   }
   var reset = $("reset-form");
   if (reset) {
+    bindLiveValidation(reset);
     reset.addEventListener("submit", function (event) {
       event.preventDefault();
+      if (reset.getAttribute("data-submitting")) return;
       clearErrors(reset);
-      if (!checkNewPassword(reset, "password")) { reset.querySelector("[name=password]").focus(); return; }
+      if (!validateNamed(reset, "password")) { focusField(reset.querySelector("[name=password]")); return; }
       var password = String(new FormData(reset).get("password") || "");
+      var button = reset.querySelector("button[type=submit]");
+      reset.setAttribute("data-submitting", "1");
+      setBusy(button, true);
       post("/api/auth/reset-password", { newPassword: password, token: reset.getAttribute("data-token") })
         .then(function (res) {
-          if (res.ok) { reset.hidden = true; $("done").hidden = false; return; }
+          if (res.ok) {
+            reset.hidden = true;
+            $("done").hidden = false;
+            getJson("/api/session").then(function (s) {
+              if (s && s.authenticated) window.location.assign(redirect);
+              else window.location.assign("/sign-in?redirect=" + encodeURIComponent(redirect));
+            }).catch(function () {
+              window.location.assign("/sign-in?redirect=" + encodeURIComponent(redirect));
+            });
+            return;
+          }
           showError(res.status === 400 ? "That reset link has expired. Request a new one." : "Something went wrong. Please try again.");
+          reset.removeAttribute("data-submitting");
+          setBusy(button, false);
         })
-        .catch(function () { showError(NETWORK); });
+        .catch(function () {
+          showError(NETWORK);
+          reset.removeAttribute("data-submitting");
+          setBusy(button, false);
+        });
     });
   }
 
   // ---------- resend confirmation (check-email and account pages)
   var resend = $("resend-verification");
+  function startResendCountdown(btn, seconds) {
+    var left = seconds;
+    var label = btn.getAttribute("data-idle") || "Send the email again";
+    var clock = $("resend-countdown");
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    function tick() {
+      if (clock) {
+        clock.hidden = false;
+        clock.textContent = left > 0 ? ("You can send again in " + left + "s") : "";
+        if (left <= 0) clock.hidden = true;
+      }
+      btn.textContent = left > 0 ? ("Send again in " + left + "s") : label;
+      if (left <= 0) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        btn.textContent = label;
+        return false;
+      }
+      left -= 1;
+      return true;
+    }
+    tick();
+    var timer = setInterval(function () {
+      if (!tick()) clearInterval(timer);
+    }, 1000);
+  }
   if (resend) {
+    resend.setAttribute("data-idle", resend.textContent || "Send the email again");
+    if ($("check-email") && $("resend-countdown")) startResendCountdown(resend, 30);
     resend.addEventListener("click", function () {
+      if (resend.disabled) return;
       var holder = $("check-email") || $("account-email");
       var email = holder && holder.getAttribute("data-email");
       if (!email) return;
-      var baseLabel = resend.textContent || "Send the email again";
       resend.disabled = true;
       post("/api/auth/send-verification-email", { email: email, callbackURL: "/?verified=1" })
         .then(function (res) {
@@ -499,60 +693,16 @@ export const ACCOUNT_JS =
             resend.disabled = false;
             return;
           }
-          $("verify-sent").hidden = false;
-          var left = 30;
-          resend.textContent = "Send again in " + left + "s";
-          var timer = setInterval(function () {
-            left -= 1;
-            if (left <= 0) {
-              clearInterval(timer);
-              resend.textContent = baseLabel;
-              resend.disabled = false;
-            } else {
-              resend.textContent = "Send again in " + left + "s";
-            }
-          }, 1000);
+          var sent = $("verify-sent");
+          if (sent) sent.hidden = false;
+          startResendCountdown(resend, 30);
         })
         .catch(function () {
           resend.disabled = false;
-          resend.textContent = baseLabel;
+          resend.textContent = resend.getAttribute("data-idle") || "Send the email again";
           showError(NETWORK);
         });
     });
-  }
-
-  var authBlurForm = $("auth-form");
-  if (authBlurForm) {
-    authBlurForm.addEventListener(
-      "blur",
-      function (ev) {
-        var t = ev.target;
-        if (!t || !t.name) return;
-        var v = String(t.value || "").trim();
-        var err = authBlurForm.querySelector("#" + t.id + "-err");
-        if (!err) return;
-        if (!v) {
-          err.textContent = "";
-          err.hidden = true;
-          t.removeAttribute("aria-invalid");
-          return;
-        }
-        if (t.name === "email" && !EMAIL.test(v)) {
-          err.textContent = "Enter a valid email address.";
-          err.hidden = false;
-          t.setAttribute("aria-invalid", "true");
-        } else if (t.name === "password" && authBlurForm.getAttribute("data-mode") !== "sign-in" && v.length < 8) {
-          err.textContent = "Use 8 or more characters.";
-          err.hidden = false;
-          t.setAttribute("aria-invalid", "true");
-        } else {
-          err.textContent = "";
-          err.hidden = true;
-          t.removeAttribute("aria-invalid");
-        }
-      },
-      true,
-    );
   }
 
   if ($("sign-out")) {
@@ -563,6 +713,83 @@ export const ACCOUNT_JS =
   if (pageKind === "account" || pageKind === "apps" || pageKind === "security" || pageKind === "privacy" || pageKind === "access") account();
   if (pageKind === "profile") profilePage();
 
+  function radioValue(form, name) {
+    var el = form.querySelector("[name=" + name + "]:checked");
+    return el ? String(el.value) : "";
+  }
+
+  function showToast(id, message) {
+    var el = $(id);
+    if (!el) return;
+    el.hidden = false;
+    el.textContent = message;
+    window.setTimeout(function () { el.hidden = true; el.textContent = ""; }, 2400);
+  }
+
+  function cropAndCompress(file, done, fail) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      var size = 512;
+      var canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) { fail("This browser cannot resize photos."); return; }
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      if (!w || !h) { fail("Couldn't read that photo."); return; }
+      var side = Math.min(w, h);
+      var sx = Math.floor((w - side) / 2);
+      var sy = Math.floor((h - side) / 2);
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      var types = ["image/webp", "image/jpeg"];
+      var qualities = [0.82, 0.72, 0.6, 0.5, 0.4];
+      function dataUrlToBlob(dataUrl) {
+        var parts = dataUrl.split(",");
+        var mimeMatch = parts[0].match(/:(.*?);/);
+        var mime = (mimeMatch && mimeMatch[1]) || "image/jpeg";
+        var bin = atob(parts[1] || "");
+        var arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: mime });
+      }
+      function emit(blob, type) {
+        if (!blob) { fail("Couldn't compress that photo."); return; }
+        done(blob, type || blob.type || "image/jpeg");
+      }
+      function tryNext(ti, qi) {
+        var type = types[ti];
+        var q = qualities[qi];
+        function next() {
+          if (qi + 1 < qualities.length) tryNext(ti, qi + 1);
+          else if (ti + 1 < types.length) tryNext(ti + 1, 0);
+          else {
+            try { emit(dataUrlToBlob(canvas.toDataURL("image/jpeg", 0.4)), "image/jpeg"); }
+            catch (err) { fail("Couldn't compress that photo."); }
+          }
+        }
+        if (canvas.toBlob) {
+          canvas.toBlob(function (blob) {
+            if (blob && blob.size <= 500 * 1024) emit(blob, type);
+            else next();
+          }, type, q);
+          return;
+        }
+        try {
+          var dataUrl = canvas.toDataURL(type, q);
+          var blob = dataUrlToBlob(dataUrl);
+          if (blob.size <= 500 * 1024) emit(blob, type);
+          else next();
+        } catch (err) { next(); }
+      }
+      tryNext(0, 0);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); fail("Couldn't read that photo."); };
+    img.src = url;
+  }
+
   function profilePage() {
     var form = $("profile-form");
     if (!form) return;
@@ -570,14 +797,158 @@ export const ACCOUNT_JS =
     var savePath = adminUserId ? ("/api/admin/users/" + adminUserId + "/profile") : "/api/profile/me";
     var imageInput = form.querySelector("[name=image]");
     var imageAtLoad = imageInput ? String(imageInput.value || "").trim() : "";
-    var themeSelect = form.querySelector("[name=themePreference]");
+    var saveBar = $("profile-save-bar");
+    var tzSelect = $("f-timezone");
+    var tzSearch = $("tz-search");
+    var dirty = false;
+    var snapshot = "";
+    var leaving = false;
+
     function applyThemeChoice(value) {
       if (value === "light" || value === "dark") document.documentElement.setAttribute("data-theme", value);
       else document.documentElement.removeAttribute("data-theme");
     }
-    if (themeSelect && !adminUserId) {
-      themeSelect.addEventListener("change", function () { applyThemeChoice(themeSelect.value); });
+    function currentTheme() { return radioValue(form, "themePreference") || "system"; }
+    Array.prototype.forEach.call(form.querySelectorAll("[name=themePreference]"), function (input) {
+      input.addEventListener("change", function () {
+        if (!adminUserId) applyThemeChoice(input.value);
+        markDirty();
+      });
+    });
+
+    function deviceTimeZone() {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; }
+      catch (err) { return ""; }
     }
+    function zoneLabel(value) { return String(value || "").replace(/_/g, " "); }
+    function setTimeZone(value, fromDevice) {
+      if (!tzSelect) return;
+      var v = String(value || "");
+      var found = false;
+      Array.prototype.forEach.call(tzSelect.options, function (opt) {
+        if (opt.value === v) found = true;
+      });
+      if (v && !found) {
+        var extra = document.createElement("option");
+        extra.value = v;
+        extra.textContent = zoneLabel(v);
+        tzSelect.appendChild(extra);
+      }
+      tzSelect.value = v;
+      if (tzSearch && !fromDevice) tzSearch.value = zoneLabel(v);
+      if (tzSearch && fromDevice) tzSearch.value = zoneLabel(v);
+    }
+    function filterZones(query) {
+      if (!tzSelect) return;
+      var q = String(query || "").trim().toLowerCase().replace(/_/g, " ");
+      Array.prototype.forEach.call(tzSelect.options, function (opt) {
+        var label = (opt.value + " " + opt.textContent).toLowerCase().replace(/_/g, " ");
+        opt.hidden = !!(q && label.indexOf(q) === -1);
+      });
+    }
+    if (tzSelect && !tzSelect.value) {
+      var device = deviceTimeZone();
+      if (device) setTimeZone(device, true);
+    }
+    if (tzSelect) {
+      Array.prototype.forEach.call(tzSelect.options, function (opt) {
+        opt.defaultSelected = opt.value === tzSelect.value;
+      });
+    }
+    if (tzSearch) {
+      tzSearch.addEventListener("input", function () {
+        filterZones(tzSearch.value);
+        var exact = "";
+        Array.prototype.forEach.call(tzSelect.options, function (opt) {
+          if (!opt.hidden && zoneLabel(opt.value).toLowerCase() === tzSearch.value.trim().toLowerCase()) exact = opt.value;
+        });
+        if (exact) tzSelect.value = exact;
+        markDirty();
+      });
+      tzSearch.addEventListener("focus", function () { filterZones(tzSearch.value); });
+    }
+    if (tzSelect) tzSelect.addEventListener("change", function () {
+      if (tzSearch) tzSearch.value = zoneLabel(tzSelect.value);
+      filterZones("");
+      markDirty();
+    });
+    if ($("tz-device")) $("tz-device").addEventListener("click", function () {
+      var zone = deviceTimeZone();
+      if (!zone) return;
+      setTimeZone(zone, true);
+      filterZones("");
+      markDirty();
+    });
+
+    function serialise() {
+      var fd = new FormData(form);
+      var keys = ["name", "jobTitle", "employeeType", "organisation", "timezone", "themePreference", "image"];
+      var out = [];
+      keys.forEach(function (k) {
+        if (k === "employeeType" || k === "themePreference") out.push(k + "=" + radioValue(form, k));
+        else out.push(k + "=" + String(fd.get(k) || "").trim());
+      });
+      return out.join("&");
+    }
+    function setDirty(next) {
+      dirty = next;
+      if (saveBar) saveBar.hidden = !dirty;
+    }
+    function markDirty() { setDirty(serialise() !== snapshot); }
+    snapshot = serialise();
+    form.addEventListener("input", markDirty);
+    form.addEventListener("change", markDirty);
+
+    window.addEventListener("beforeunload", function (e) {
+      if (!dirty || leaving) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+    document.addEventListener("click", function (e) {
+      if (!dirty) return;
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a) return;
+      var href = a.getAttribute("href");
+      if (!href || href.charAt(0) === "#") return;
+      if (a.getAttribute("target") === "_blank") return;
+      e.preventDefault();
+      askConfirm({
+        title: "Unsaved changes",
+        body: "Leave this page? Your edits will be discarded.",
+        confirmLabel: "Leave",
+        danger: true,
+        onConfirm: function () {
+          leaving = true;
+          setDirty(false);
+          window.location.assign(a.href);
+        }
+      });
+    });
+
+    if ($("profile-discard")) $("profile-discard").addEventListener("click", function () {
+      form.reset();
+      if (tzSelect && tzSearch) tzSearch.value = zoneLabel(tzSelect.value);
+      filterZones("");
+      if (!adminUserId) applyThemeChoice(currentTheme());
+      snapshot = serialise();
+      setDirty(false);
+      status(form, "");
+    });
+
+    Array.prototype.forEach.call(form.querySelectorAll("[name=notifyEmailProduct], [name=notifyEmailSecurity]"), function (box) {
+      box.addEventListener("change", function () {
+        var payload = {
+          notifyEmailProduct: !!form.querySelector("[name=notifyEmailProduct]").checked,
+          notifyEmailSecurity: !!form.querySelector("[name=notifyEmailSecurity]").checked,
+        };
+        var note = $("notify-status");
+        patch(savePath, payload).then(function (res) {
+          if (note) note.textContent = res.ok ? "Saved." : "Couldn't save notification preferences.";
+          if (res.ok) window.setTimeout(function () { if (note) note.textContent = ""; }, 1600);
+        }).catch(function () { if (note) note.textContent = NETWORK; });
+      });
+    });
+
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       clearErrors(form);
@@ -586,21 +957,27 @@ export const ACCOUNT_JS =
       if (!name) { fieldError(form, "name", "Enter your display name.").focus(); return; }
       var payload = {
         name: name,
-        jobTitle: String(fd.get("jobTitle") || "").trim() || null,
-        employeeType: String(fd.get("employeeType") || "") || null,
-        organisation: String(fd.get("organisation") || "").trim() || null,
+        employeeType: radioValue(form, "employeeType") || null,
         timezone: String(fd.get("timezone") || "").trim() || null,
-        themePreference: String(fd.get("themePreference") || "") || "system",
+        themePreference: currentTheme(),
         notifyEmailProduct: !!form.querySelector("[name=notifyEmailProduct]").checked,
         notifyEmailSecurity: !!form.querySelector("[name=notifyEmailSecurity]").checked,
       };
+      var jobField = form.querySelector("[name=jobTitle]");
+      var orgField = form.querySelector("[name=organisation]");
+      if (jobField && !jobField.readOnly) payload.jobTitle = String(fd.get("jobTitle") || "").trim() || null;
+      if (orgField && !orgField.readOnly) payload.organisation = String(fd.get("organisation") || "").trim() || null;
       var imageNow = imageInput ? String(imageInput.value || "").trim() : "";
       if (imageNow !== imageAtLoad) payload.image = imageNow || null;
       patch(savePath, payload).then(function (res) {
         return readJson(res).then(function (data) {
           if (res.ok) {
-            status(form, "Profile saved.");
-            if (!adminUserId && themeSelect) applyThemeChoice(themeSelect.value);
+            status(form, "Saved");
+            showToast("profile-toast", "Saved");
+            snapshot = serialise();
+            imageAtLoad = imageNow;
+            setDirty(false);
+            if (!adminUserId) applyThemeChoice(currentTheme());
             if (!adminUserId) post("/api/me/onboarding", { profileDone: true }).catch(function () {});
             var avatar = document.querySelector(".profile-avatar");
             if (avatar && data && data.profile && data.profile.picture) avatar.setAttribute("src", data.profile.picture);
@@ -611,35 +988,60 @@ export const ACCOUNT_JS =
         });
       }).catch(function () { status(form, NETWORK); });
     });
-    var avatarForm = $("profile-avatar-form");
-    if (avatarForm) {
-      avatarForm.addEventListener("submit", function (e) {
-        e.preventDefault();
-        var input = avatarForm.querySelector("[name=avatar]");
-        var file = input && input.files && input.files[0];
-        if (!file) { status(avatarForm, "Choose a photo first."); return; }
-        if (file.size > 500 * 1024) { status(avatarForm, "Keep the photo under 500 KB."); return; }
+
+    function previewAvatar(file) {
+      var avatar = document.querySelector(".profile-avatar");
+      if (!avatar || !file) return;
+      var preview = URL.createObjectURL(file);
+      avatar.setAttribute("src", preview);
+    }
+    function uploadAvatar(file) {
+      var photoStatus = $("profile-photo-status") || form;
+      function say(msg) {
+        if (photoStatus && photoStatus.textContent !== undefined) photoStatus.textContent = msg;
+        else status(form, msg);
+      }
+      if (!file) { say("Choose a photo first."); return; }
+      previewAvatar(file);
+      say("Preparing photo…");
+      cropAndCompress(file, function (blob, type) {
+        if (blob.size > 500 * 1024) { say("Keep the photo under 500 KB."); return; }
+        say("Uploading…");
         fetch("/api/profile/avatar", {
           method: "POST",
           credentials: "include",
-          headers: { "content-type": file.type || "application/octet-stream" },
-          body: file,
+          headers: { "content-type": type || blob.type || "image/jpeg" },
+          body: blob,
         }).then(function (res) {
           return readJson(res).then(function (data) {
             if (res.ok) {
-              status(avatarForm, "Photo uploaded.");
+              say("Photo uploaded.");
+              showToast("profile-toast", "Saved");
               post("/api/me/onboarding", { profileDone: true }).catch(function () {});
               var imgField = $("f-image");
-              if (imgField && data.url) imgField.value = data.url;
+              if (imgField && data.url) {
+                imgField.value = data.url;
+                imageAtLoad = data.url;
+              }
               var avatar = document.querySelector(".profile-avatar");
               if (avatar && data.profile && data.profile.picture) avatar.setAttribute("src", data.profile.picture);
+              snapshot = serialise();
+              setDirty(false);
               return;
             }
-            status(avatarForm, (data && data.error) || "Couldn't upload that photo.");
+            say((data && data.error) || "Couldn't upload that photo.");
           });
-        }).catch(function () { status(avatarForm, NETWORK); });
-      });
+        }).catch(function () { say(NETWORK); });
+      }, function (err) { say(err); });
     }
+    ["profile-avatar-file", "profile-avatar-camera"].forEach(function (id) {
+      var input = $(id);
+      if (!input) return;
+      input.addEventListener("change", function () {
+        var file = input.files && input.files[0];
+        if (file) uploadAvatar(file);
+      });
+    });
   }
 
   function account() {
@@ -695,19 +1097,29 @@ export const ACCOUNT_JS =
     }
 
     var pwForm = $("password-form");
-    if (pwForm) pwForm.addEventListener("submit", function (e) {
-      e.preventDefault(); clearErrors(pwForm);
+    if (pwForm) {
+      bindLiveValidation(pwForm);
+      pwForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (pwForm.getAttribute("data-submitting")) return;
+      clearErrors(pwForm);
       var fd = new FormData(pwForm);
-      if (!String(fd.get("currentPassword") || "")) { fieldError(pwForm, "currentPassword", "Enter your current password.").focus(); return; }
-      if (!checkNewPassword(pwForm, "newPassword")) { pwForm.querySelector("[name=newPassword]").focus(); return; }
+      var btn = pwForm.querySelector("button[type=submit]");
+      if (!validateNamed(pwForm, "currentPassword")) { focusField(pwForm.querySelector("[name=currentPassword]")); return; }
+      if (!validateNamed(pwForm, "newPassword")) { focusField(pwForm.querySelector("[name=newPassword]")); return; }
+      pwForm.setAttribute("data-submitting", "1");
+      setBusy(btn, true);
       post("/api/auth/change-password", { currentPassword: fd.get("currentPassword"), newPassword: fd.get("newPassword"), revokeOtherSessions: true })
         .then(function (res) {
           return readJson(res).then(function (data) {
+            pwForm.removeAttribute("data-submitting");
+            setBusy(btn, false);
             if (res.ok) { pwForm.reset(); status(pwForm, "Password changed. Other devices have been signed out."); loadSessions(); }
             else status(pwForm, res.status === 400 || res.status === 401 ? "Your current password isn't right." : messageFor(res, data));
           });
-        }).catch(function () { status(pwForm, NETWORK); });
+        }).catch(function () { pwForm.removeAttribute("data-submitting"); setBusy(btn, false); status(pwForm, NETWORK); });
     });
+    }
     var setPw = $("set-password");
     if (setPw) setPw.addEventListener("click", function () {
       post("/api/auth/request-password-reset", { email: me, redirectTo: window.location.origin + "/reset-password" })
