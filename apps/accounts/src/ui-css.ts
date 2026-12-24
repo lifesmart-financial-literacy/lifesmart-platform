@@ -321,9 +321,21 @@ body.account footer,body.admin footer{padding-bottom:calc(var(--dock) + var(--sa
 .skeleton-row .line.short{width:55%}
 .skeleton-row .line.chip{height:16px;width:72px;border-radius:var(--pill)}
 .log-time[data-exact]{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.day-head{position:sticky;top:0;z-index:4;margin:0;padding:8px 0 6px;background:color-mix(in srgb, var(--surface) 92%, transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:700 .875rem var(--ui);color:var(--muted);letter-spacing:.02em}
+.log-detail{display:flex;flex-direction:column;gap:10px;padding-bottom:calc(16px + var(--safe-bottom))}
+.log-detail dt{margin:0;color:var(--muted);font:700 .875rem var(--ui)}
+.log-detail dd{margin:2px 0 8px;overflow-wrap:anywhere}
+.log-detail pre{margin:0;padding:10px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg);overflow:auto;font:600 .8rem ui-monospace,monospace;white-space:pre-wrap}
+.log-retention{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.log-retention label{font:600 .875rem var(--ui)}
+.log-retention input{min-height:var(--tap);width:5.5rem;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);font:inherit}
+.log-retention .btn{width:auto;margin:0}
+@media (prefers-reduced-motion:reduce){
+  .day-head{backdrop-filter:none;-webkit-backdrop-filter:none}
+}
 
 /* Log rows: timestamp on the right */
-.log-row{align-items:flex-start;cursor:default;padding:8px 0}
+.log-row{align-items:flex-start;cursor:pointer;padding:8px 0}
 .log-row .item-main{padding-right:8px}
 .log-row .item-line{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px}
 .log-row .badge{flex:0 0 auto;width:auto;align-self:center}

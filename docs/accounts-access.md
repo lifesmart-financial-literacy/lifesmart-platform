@@ -37,10 +37,26 @@ Staff with the `admin` role (column `user.role`) get **Admin** at
   `user.role` stays `admin` or `user`.
 - **Email log**: every email this site sends (invites, confirmation, password reset), with Resend
   id and delivery status. Statuses update from a Resend webhook (`/api/webhooks/resend`, secret
-  `RESEND_WEBHOOK_SECRET`) or from **Refresh** (Resend API).
+  `RESEND_WEBHOOK_SECRET`) or from **Refresh** (Resend API). Filter by status (including bounced,
+  delayed, complained), search, and page 50 at a time. Open a row to resend an invite or copy a
+  fresh invite link (`accounts.invites.send`). Export the current filter as CSV with
+  `accounts.email_log.export` (the download is itself written to the audit log).
 - **Allowed domains**: add or remove.
-- **Audit log**: every admin or CLI action (who, what, when, IP), including invites and staff
-  profile changes.
+- **Audit log**: every admin or CLI action (who, what, when, IP, request id), including invites and
+  staff profile changes. Filter by actor, action type, target person or organisation, and date
+  range (sticky day headers, 50 rows per page). Open a user and tap **Last 7 days of activity**
+  to jump to that filter. Export the current filter as CSV with `accounts.audit.export` (audited as
+  `audit.exported`).
+
+### Log retention
+
+Audit rows are kept for 365 days and email rows for 180 days by default (minimum 30, maximum
+3650). Admins with `accounts.audit.export` can change this on the audit log page
+(`POST /api/admin/logs/settings`). A Worker cron at 03:15 UTC deletes older rows (`logs.purged`).
+The same clean-up also runs when someone opens the audit or email log if it has not run in the
+last 12 hours. Apply `migrations/0019_log_filters.sql` before relying on request ids or
+retention. Do not apply that migration to production from this change; wait for the usual
+migrate-on-deploy path.
 
 Admin actions are same-origin only, limited to 30 changes a minute per admin, and logged to
 `audit_log`. Better Auth's own `/api/auth/admin/*` routes are switched off, so the audited

@@ -1,5 +1,14 @@
 import type { Context, Hono } from "hono";
 import type { AccessStore, EmailLog } from "./access";
+import {
+  auditCsv,
+  emailCsv,
+  filterSummary,
+  inviteIdFromMeta,
+  parseAuditFilter,
+  parseEmailFilter,
+  type AuditRow,
+} from "./log-query";
 import type { EmployeeType } from "./staff";
 import {
   hashInviteToken,
@@ -172,8 +181,14 @@ const publicEmail = (e: EmailLog) => ({
   messageId: e.messageId,
   status: e.status,
   error: e.error,
+  inviteId: inviteIdFromMeta(e.meta),
   sentAt: e.sentAt.toISOString(),
   updatedAt: e.updatedAt.toISOString(),
+});
+
+const publicAudit = (r: AuditRow) => ({
+  ...r,
+  createdAt: r.createdAt.toISOString(),
 });
 
 export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
@@ -255,7 +270,23 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       target,
       detail: detail ?? null,
       ip: c.req.header("cf-connecting-ip") ?? null,
+      requestId: c.req.header("cf-ray") ?? c.req.header("x-request-id") ?? null,
     });
+  }
+
+  async function maybePurgeLogs(access: AccessStore) {
+    const settings = await access.getLogSettings();
+    if (settings.lastPurgedAt && Date.now() - settings.lastPurgedAt.getTime() < 12 * 60 * 60 * 1000) {
+      return;
+    }
+    await access.purgeExpiredLogs();
+  }
+
+  function csvFile(c: C, filename: string, body: string) {
+    c.header("content-type", "text/csv; charset=utf-8");
+    c.header("content-disposition", `attachment; filename="${filename}"`);
+    c.header("cache-control", "no-store");
+    return c.body(body);
   }
 
   async function body(c: C): Promise<Record<string, unknown>> {
@@ -421,6 +452,22 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       return c.json({ error: "EMAIL_FAILED", message: "The email didn't send. Try again." }, 502);
     }
     return c.json({ invite: publicInvite(invite) });
+  });
+
+  app.post("/api/admin/invites/:id/link", async (c) => {
+    const g = await guard(c, true, "accounts.invites.send");
+    if ("error" in g) return g.error;
+    const token = newInviteToken();
+    const ttl = await resolveInviteTtlSeconds(g.access);
+    const invite = await g.access.refreshInvite(
+      c.req.param("id"),
+      await hashInviteToken(token),
+      new Date(Date.now() + ttl * 1000),
+    );
+    if (!invite)
+      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+    await log(c, g.access, g.user, "invite.link_copied", invite.email, { inviteId: invite.id });
+    return c.json({ invite: publicInvite(invite), url: inviteUrl(c.env, token) });
   });
 
   app.post("/api/admin/invites/:id/revoke", async (c) => {
@@ -1064,7 +1111,26 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/emails", async (c) => {
     const g = await guard(c, false, "accounts.email_log.view");
     if ("error" in g) return g.error;
-    return c.json({ emails: (await g.access.listEmails(200)).map(publicEmail) });
+    await maybePurgeLogs(g.access);
+    const filter = parseEmailFilter(new URL(c.req.url));
+    const page = await g.access.listEmailsPage(filter);
+    return c.json({
+      emails: page.rows.map(publicEmail),
+      nextCursor: page.nextCursor,
+      hasMore: Boolean(page.nextCursor),
+    });
+  });
+
+  app.post("/api/admin/emails/export", async (c) => {
+    const g = await guard(c, true, "accounts.email_log.export");
+    if ("error" in g) return g.error;
+    const filter = parseEmailFilter(new URL(c.req.url), { export: true });
+    const page = await g.access.listEmailsPage(filter);
+    await log(c, g.access, g.user, "email_log.exported", "email_log", {
+      count: page.rows.length,
+      filter: filterSummary(filter),
+    });
+    return csvFile(c, "email-log.csv", emailCsv(page.rows));
   });
 
   async function refreshOne(env: Env, access: AccessStore, id: string) {
@@ -1089,14 +1155,22 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const g = await guard(c, true, "accounts.email_log.refresh");
     if ("error" in g) return g.error;
     if (!emailEnabled(c.env)) return c.json({ error: "EMAIL_DISABLED" }, 503);
-    const rows = await g.access.listEmails(200);
+    const filter = parseEmailFilter(new URL(c.req.url));
+    const page = await g.access.listEmailsPage(filter);
     let updated = 0;
-    for (const row of rows) {
+    for (const row of page.rows) {
       if (!row.resendId) continue;
       const next = await refreshOne(c.env, g.access, row.id);
       if (next && next.status !== row.status) updated += 1;
     }
-    return c.json({ ok: true, updated, emails: (await g.access.listEmails(200)).map(publicEmail) });
+    const fresh = await g.access.listEmailsPage(filter);
+    return c.json({
+      ok: true,
+      updated,
+      emails: fresh.rows.map(publicEmail),
+      nextCursor: fresh.nextCursor,
+      hasMore: Boolean(fresh.nextCursor),
+    });
   });
 
   app.post("/api/admin/emails/:id/refresh", async (c) => {
@@ -1108,12 +1182,135 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     return c.json({ email: publicEmail(row) });
   });
 
+  app.post("/api/admin/emails/:id/resend", async (c) => {
+    const g = await guard(c, true, "accounts.invites.send");
+    if ("error" in g) return g.error;
+    if (!emailEnabled(c.env)) return c.json({ error: "EMAIL_DISABLED" }, 503);
+    const row = await g.access.getEmail(c.req.param("id"));
+    if (!row) return c.json({ error: "NOT_FOUND" }, 404);
+    const inviteId = inviteIdFromMeta(row.meta);
+    const pending = inviteId
+      ? await g.access.getInvite(inviteId)
+      : await g.access.findPendingInviteByEmail(row.toEmail);
+    if (!pending || (inviteStatus(pending) !== "pending" && inviteStatus(pending) !== "expired")) {
+      return c.json(
+        { error: "NOTHING_TO_RESEND", message: "There is no pending invite to resend for this email." },
+        400,
+      );
+    }
+    const token = newInviteToken();
+    const ttl = await resolveInviteTtlSeconds(g.access);
+    const invite = await g.access.refreshInvite(
+      pending.id,
+      await hashInviteToken(token),
+      new Date(Date.now() + ttl * 1000),
+    );
+    if (!invite)
+      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+    await log(c, g.access, g.user, "invite.resent", invite.email, {
+      inviteId: invite.id,
+      emailId: row.id,
+    });
+    try {
+      await send(c, g.access, g.user, invite.email, invite.name, token, invite.id);
+    } catch {
+      return c.json({ error: "EMAIL_FAILED", message: "The email didn't send. Try again." }, 502);
+    }
+    return c.json({ ok: true, invite: publicInvite(invite) });
+  });
+
+  app.post("/api/admin/emails/:id/invite-link", async (c) => {
+    const g = await guard(c, true, "accounts.invites.send");
+    if ("error" in g) return g.error;
+    const row = await g.access.getEmail(c.req.param("id"));
+    if (!row) return c.json({ error: "NOT_FOUND" }, 404);
+    const inviteId = inviteIdFromMeta(row.meta);
+    const pending = inviteId
+      ? await g.access.getInvite(inviteId)
+      : await g.access.findPendingInviteByEmail(row.toEmail);
+    if (!pending || (inviteStatus(pending) !== "pending" && inviteStatus(pending) !== "expired")) {
+      return c.json(
+        { error: "NO_INVITE", message: "There is no pending invite link for this email." },
+        400,
+      );
+    }
+    const token = newInviteToken();
+    const ttl = await resolveInviteTtlSeconds(g.access);
+    const invite = await g.access.refreshInvite(
+      pending.id,
+      await hashInviteToken(token),
+      new Date(Date.now() + ttl * 1000),
+    );
+    if (!invite)
+      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+    await log(c, g.access, g.user, "invite.link_copied", invite.email, {
+      inviteId: invite.id,
+      emailId: row.id,
+    });
+    return c.json({ url: inviteUrl(c.env, token), invite: publicInvite(invite) });
+  });
+
   // ---- audit
   app.get("/api/admin/audit", async (c) => {
     const g = await guard(c, false, "accounts.audit.view");
     if ("error" in g) return g.error;
-    const rows = await g.access.listAudit(100);
-    return c.json({ entries: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })) });
+    await maybePurgeLogs(g.access);
+    const filter = parseAuditFilter(new URL(c.req.url));
+    const page = await g.access.listAuditPage(filter);
+    return c.json({
+      entries: page.rows.map(publicAudit),
+      nextCursor: page.nextCursor,
+      hasMore: Boolean(page.nextCursor),
+    });
+  });
+
+  app.post("/api/admin/audit/export", async (c) => {
+    const g = await guard(c, true, "accounts.audit.export");
+    if ("error" in g) return g.error;
+    const filter = parseAuditFilter(new URL(c.req.url), { export: true });
+    const page = await g.access.listAuditPage(filter);
+    await log(c, g.access, g.user, "audit.exported", "audit_log", {
+      count: page.rows.length,
+      filter: filterSummary(filter),
+    });
+    return csvFile(c, "audit-log.csv", auditCsv(page.rows));
+  });
+
+  app.get("/api/admin/logs/settings", async (c) => {
+    const g = await guard(c, false, "accounts.audit.view");
+    if ("error" in g) return g.error;
+    const settings = await g.access.getLogSettings();
+    return c.json({
+      settings: {
+        auditRetentionDays: settings.auditRetentionDays,
+        emailRetentionDays: settings.emailRetentionDays,
+        lastPurgedAt: settings.lastPurgedAt?.toISOString() ?? null,
+      },
+    });
+  });
+
+  app.post("/api/admin/logs/settings", async (c) => {
+    const g = await guard(c, true, "accounts.audit.export");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const settings = await g.access.setLogSettings(
+      {
+        ...(b.auditRetentionDays != null ? { auditRetentionDays: Number(b.auditRetentionDays) } : {}),
+        ...(b.emailRetentionDays != null ? { emailRetentionDays: Number(b.emailRetentionDays) } : {}),
+      },
+      g.user.id,
+    );
+    await log(c, g.access, g.user, "logs.retention_updated", "log_settings", {
+      auditRetentionDays: settings.auditRetentionDays,
+      emailRetentionDays: settings.emailRetentionDays,
+    });
+    return c.json({
+      settings: {
+        auditRetentionDays: settings.auditRetentionDays,
+        emailRetentionDays: settings.emailRetentionDays,
+        lastPurgedAt: settings.lastPurgedAt?.toISOString() ?? null,
+      },
+    });
   });
 
   app.get("/api/admin/me", async (c) => {
@@ -1150,8 +1347,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         usersRoles: hasKey(perms, "accounts.users.roles"),
         domains: hasKey(perms, "accounts.domains.manage"),
         audit: hasKey(perms, "accounts.audit.view"),
+        auditExport: hasKey(perms, "accounts.audit.export"),
         emailsView: hasKey(perms, "accounts.email_log.view"),
         emailsRefresh: hasKey(perms, "accounts.email_log.refresh"),
+        emailsExport: hasKey(perms, "accounts.email_log.export"),
         rolesManage: hasKey(perms, "accounts.roles.manage"),
         apiKeysManage: hasKey(perms, "api_keys.manage"),
         onboardingManage: hasKey(perms, "accounts.onboarding.manage"),
@@ -1718,7 +1917,18 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     if ("error" in g) return g.error;
     const org = await g.access.orgs.get(c.req.param("id"));
     if (!org) return c.json({ error: "NOT_FOUND" }, 404);
-    const audit = (await g.access.listAudit(100)).filter(
+    const audit = (
+      await g.access.listAuditPage({
+        q: "",
+        actor: "",
+        action: "",
+        target: org.id,
+        from: null,
+        to: null,
+        cursor: null,
+        limit: 50,
+      })
+    ).rows.filter(
       (entry) =>
         entry.target === org.id ||
         entry.target === org.slug ||

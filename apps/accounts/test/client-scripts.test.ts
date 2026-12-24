@@ -36,6 +36,24 @@ describe("browser scripts served by accounts", () => {
     expect(ADMIN_JS).not.toContain("renderOverrides(); renderAudit(); renderEmails");
   });
 
+  it("pages audit and email logs with filters, day groups and a detail sheet", () => {
+    const html = page("admin", { redirect: "/", google: false });
+    expect(html).toContain('id="audit-filter-sheet"');
+    expect(html).toContain('id="email-filter-sheet"');
+    expect(html).toContain('id="log-detail-sheet"');
+    expect(html).toContain('id="audit-open-filters"');
+    expect(html).toContain('id="email-open-filters"');
+    expect(html).toContain('data-filter="complained"');
+    expect(html).toContain('id="audit-export"');
+    expect(ADMIN_JS).toContain("function loadAudit(append)");
+    expect(ADMIN_JS).toContain("function loadEmails(append)");
+    expect(ADMIN_JS).toContain("openLogDetail");
+    expect(ADMIN_JS).toContain("showPersonAudit");
+    expect(ADMIN_JS).toContain("/api/admin/audit/export");
+    expect(ADMIN_JS).toContain("appendDayGroups");
+    expect(ADMIN_JS).toContain("limit: 50");
+  });
+
   it("opens a role in a sheet instead of an inline form", () => {
     const html = page("admin", { redirect: "/", google: false });
     expect(html).toContain('id="role-sheet"');
