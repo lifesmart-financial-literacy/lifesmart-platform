@@ -21,6 +21,8 @@ const PAGES = [
   "/admin/clients",
   "/admin/clients/networth",
   "/admin/keys",
+  "/admin/webhooks",
+  "/admin/api",
   "/admin/flags",
   "/admin/notices",
   "/admin/templates",
@@ -168,4 +170,34 @@ test("view as someone, then stop", async ({ page }) => {
   await expect(page.getByText("You are viewing Grace Okoro's account.")).toBeVisible();
   await page.getByRole("button", { name: "Stop viewing" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Grace Okoro" })).toBeVisible();
+});
+
+test("limit an API key, add a webhook and try the API", async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto("/admin/keys");
+  await page.getByRole("link", { name: "Weekly report" }).first().click();
+  await page.getByLabel("Most requests a minute").fill("60");
+  await page.getByRole("button", { name: "Save", exact: false }).first().click();
+  await expect(page.locator(".toast").first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Most requests a minute")).toHaveValue("60");
+  await expectSound(page);
+
+  await page.goto("/admin/webhooks");
+  await page.getByRole("button", { name: "New webhook" }).click();
+  const dialog = page.getByRole("dialog", { name: "New webhook" });
+  await dialog.getByLabel("Name").fill("Quiz");
+  await dialog.getByLabel("Address to send to").fill("https://quiz.example/hooks");
+  await dialog.getByLabel("An account is disabled").check();
+  await dialog.getByRole("button", { name: "Make webhook" }).click();
+  await expect(page.locator("[data-secret-value]")).toContainText("whsec_");
+  await page.getByRole("button", { name: "I have copied it" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Quiz" })).toBeVisible();
+  await expectSound(page);
+
+  await page.goto("/admin/api#session");
+  const session = page.locator("#session");
+  await session.getByRole("button", { name: "Try it as yourself" }).click();
+  await expect(session.locator("[data-try-answer]")).toContainText('"authenticated": true');
+  await expectSound(page);
 });

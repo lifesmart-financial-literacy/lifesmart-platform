@@ -90,12 +90,11 @@ export function bindAdmin() {
   on("click", "[data-export]", (_event, el) => void saveFile(el));
 
   document.addEventListener("ls:done", (event) => {
-    const { secret, clientId } = (event as CustomEvent<{ secret?: string; clientId?: string }>)
-      .detail;
+    const { secret, open } = (event as CustomEvent<{ secret?: string; open?: string }>).detail;
     if (!secret) return;
     event.preventDefault();
     showSecret(secret, () => {
-      if (clientId) location.assign(`/admin/clients/${clientId}`);
+      if (open) location.assign(open);
       else void refresh();
     });
   });
@@ -104,6 +103,22 @@ export function bindAdmin() {
     if (!role) return;
     event.preventDefault();
     location.assign(`/admin/roles/${role.id}`);
+  });
+
+  // API reference: links to a shape, and to an endpoint, open what they point at.
+  const reveal = () => {
+    const target = location.hash && document.getElementById(location.hash.slice(1));
+    if (target instanceof HTMLDetailsElement) target.open = true;
+  };
+  addEventListener("hashchange", reveal);
+  reveal();
+  on("click", "[data-try]", async (_event, el) => {
+    setBusy(el, true);
+    const { status, data } = await api(el.dataset.try!);
+    setBusy(el, false);
+    const answer = $("[data-try-answer]", el.parentElement!)!;
+    answer.textContent = `${status}\n${JSON.stringify(data, null, 2)}`;
+    answer.hidden = false;
   });
 
   on("click", "[data-step-up]", async () => {

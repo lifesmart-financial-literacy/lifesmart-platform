@@ -1,3 +1,4 @@
+import { withContracts } from "./contract";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { generateKeyPairSync } from "node:crypto";
 import { createApp } from "../src/app";
@@ -89,7 +90,16 @@ export function makeApp(fetchImpl?: typeof fetch) {
     sql: () => emptySql,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   };
-  return { app: createApp(deps), db, links, access, keys, analytics, analyticsQuery, mfa };
+  return {
+    app: withContracts(createApp(deps)),
+    db,
+    links,
+    access,
+    keys,
+    analytics,
+    analyticsQuery,
+    mfa,
+  };
 }
 
 /** Tests never ask the real breached password service. */

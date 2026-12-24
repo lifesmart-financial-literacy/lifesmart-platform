@@ -220,3 +220,77 @@
   display: block;
   color: var(--muted);
 }
+
+/* API reference */
+.endpoint {
+  scroll-margin-top: 5rem;
+  border-top: 1px solid var(--line);
+}
+.endpoint:first-child {
+  border-top: 0;
+}
+.endpoint > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
+  list-style: none;
+  cursor: pointer;
+}
+.endpoint > summary::-webkit-details-marker {
+  display: none;
+}
+.endpoint > summary > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endpoint[open] {
+  padding-bottom: var(--space-4);
+}
+.endpoint h3 {
+  margin-bottom: var(--space-2);
+  font-size: 1rem;
+}
+.method {
+  flex: none;
+  min-width: 3.75rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-weight: 700;
+}
+.fields {
+  margin: 0;
+}
+.fields > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 3fr;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+.fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fields .fields > div:first-child {
+  border-top: 0;
+}
+.try-answer {
+  max-height: 24rem;
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow: auto;
+}
+@media (max-width: 40rem) {
+  .fields > div {
+    grid-template-columns: 1fr;
+  }
+}

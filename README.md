@@ -13,8 +13,13 @@ Apps keep their own repos and release schedules; this repo holds the pieces they
 | `.github/workflows/deploy-worker.yml` | Reusable Cloudflare Worker deploy (`workflow_call`)                   |
 | `templates/github/`                   | Baseline Dependabot config, PR template and a starter caller workflow |
 | `docs/`                               | How to use the workflows and publish packages                         |
+| `docs/developers/`                    | Connect an app to LifeSmart accounts: start here                      |
 | `docs/infrastructure/`                | Canonical suite infrastructure guide (hosting, data, SSO, deploys)    |
 | `docs/LIFESMART-INFRASTRUCTURE.md`    | This repo's place in that guide (accounts service + packages)         |
+
+## Connecting an app to LifeSmart accounts
+
+Everything is in one place: [docs/developers](docs/developers/README.md).
 
 ## Getting started
 

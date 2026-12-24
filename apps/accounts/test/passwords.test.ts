@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isBreached, weakness } from "../src/passwords";
 import { usePgApp } from "./pg";
 import { ACCOUNTS, json } from "./helpers";
@@ -73,7 +73,12 @@ describe("password rules on the real endpoints", () => {
       "/api/auth/request-password-reset",
       json({ email: ada.email, redirectTo: `${ACCOUNTS}/reset-password` }),
     );
-    const mail = t.mails.find((m) => m.subject.includes("Reset"))!;
+    // Sent after the answer, so how long it takes says nothing about who has an account.
+    const mail = await vi.waitFor(() => {
+      const found = t.mails.find((m) => m.subject.includes("Reset"));
+      if (!found) throw new Error("No reset email yet");
+      return found;
+    });
     const token = /reset-password\/([^?\s]+)/.exec(mail.text)![1];
     const reset = await t.request("/api/auth/reset-password", json({ newPassword: bad, token }));
     expect(await reset.json()).toMatchObject({ code: "PASSWORD_COMPROMISED" });

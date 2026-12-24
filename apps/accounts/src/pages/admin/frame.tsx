@@ -62,6 +62,8 @@ const NAV: [string | undefined, Item[]][] = [
     [
       ["/admin/clients", "Connected apps", "apps", "accounts.clients.manage"],
       ["/admin/keys", "API keys", "key", "api_keys.manage"],
+      ["/admin/webhooks", "Webhooks", "link", "accounts.clients.manage"],
+      ["/admin/api", "API reference", "code", null],
       ["/admin/flags", "Feature flags", "flag", "accounts.platform.manage"],
       ["/admin/notices", "Notices", "bell", "accounts.platform.manage"],
     ],

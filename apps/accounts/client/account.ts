@@ -1,7 +1,7 @@
 /** The parts of the account pages that need the browser: passkeys, codes, photos, pins. */
 import { download, refresh, send } from "./actions";
 import type { ApiResult } from "./api";
-import { api, messageFor } from "./api";
+import { api, call, messageFor } from "./api";
 import { modal, openDialog } from "./dialogs";
 import { $, $$, h, isBusy, on, setBusy } from "./dom";
 import { cropPhoto, shrinkLogo } from "./photo";
@@ -97,7 +97,7 @@ function codesPanel(codes: string[], done: () => void): (Node | string)[] {
 }
 
 async function setUpTotp(data: { totpURI: string; backupCodes: string[] }) {
-  const qr = await api<{ svg?: string }>("/api/security/totp-qr", { body: { uri: data.totpURI } });
+  const qr = await call("POST", "/api/security/totp-qr", { uri: data.totpURI });
   const secret = new URL(data.totpURI).searchParams.get("secret") ?? "";
   const error = h("p", { class: "field-error", role: "alert", id: "totp-error", hidden: true });
   const input = h("input", {
@@ -254,7 +254,7 @@ async function savePhoto(input: HTMLInputElement) {
       reader.onload = () => resolve(String(reader.result));
       reader.readAsDataURL(blob);
     });
-    res = await api("/api/profile/me", { method: "PATCH", body: { image } });
+    res = await call("PATCH", "/api/profile/me", { image });
   }
   if (!res.ok) return fail(res);
   await refresh();

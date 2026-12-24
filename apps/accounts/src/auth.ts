@@ -31,6 +31,7 @@ import { attemptsPlugin } from "./account/attempts";
 import { accountPlugin } from "./account/plugin";
 import type { EventDeps } from "./account/events";
 import { recordEvent } from "./account/events";
+import { sessionPlugin } from "./account/session-plugin";
 import type { Sql } from "./db";
 import { connect } from "./db";
 import { emailEnabled, sendAndLogMail } from "./email";
@@ -54,7 +55,7 @@ import { schema } from "./schema";
 import {
   finishNewSession,
   MEMBER_SESSION_EXPIRES_SEC,
-  type SessionAdapter,
+  type SessionStore,
   type StoredSession,
 } from "./sessions";
 
@@ -414,7 +415,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                     env,
                     access,
                     fetchImpl,
-                    adapter: ctx?.context.adapter as SessionAdapter,
+                    adapter: ctx?.context.adapter as SessionStore,
                     session: session as StoredSession & { userId: string },
                     user: {
                       id: user.id,
@@ -469,6 +470,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       useSecureCookies: env.ACCOUNTS_URL.startsWith("https://"),
       // Explicit, so the CSRF/origin check also runs under NODE_ENV=test.
       disableOriginCheck: false,
+      // Lets sign-out answer before every connected app has been told.
+      backgroundTasks: { handler: (work) => background("auth", work) },
       ...(domain ? { crossSubDomainCookies: { enabled: true, domain } } : {}),
     },
     rateLimit: { enabled: deps.rateLimit ?? true, window: 60, max: 30 },
@@ -485,6 +488,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             passkeyPlugin,
             strongAuthPlugin,
             activityPlugin,
+            sessionPlugin,
             attempts,
             passwordPlugin(fetchImpl, access),
             jwt({ disableSettingJwtHeader: true }),
@@ -567,6 +571,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             passkeyPlugin,
             strongAuthPlugin,
             activityPlugin,
+            sessionPlugin,
             attempts,
             passwordPlugin(fetchImpl, access),
           ],

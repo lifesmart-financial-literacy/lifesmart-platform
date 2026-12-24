@@ -81,6 +81,11 @@ export interface AccountsClient {
   signOutUrl(returnTo?: string): string;
   /** Mints a Firebase custom token for `projectId` (needs a session). */
   getFirebaseToken(projectId: string): Promise<FirebaseBridgeToken>;
+  /**
+   * Switches to another of the person's organisations. Reload afterwards: what they can open
+   * may have changed.
+   */
+  setOrganisation(organisationId: string): Promise<void>;
   /** Features switched on for the signed-in person. Empty when signed out. A missing flag is off. */
   getFlags(): Promise<Record<string, boolean>>;
 }
@@ -137,6 +142,22 @@ export function createAccountsClient(options: AccountsClientOptions = {}): Accou
     signInUrl: (returnTo) => pageUrl("/sign-in", returnTo),
     signUpUrl: (returnTo) => pageUrl("/sign-up", returnTo),
     signOutUrl: (returnTo) => pageUrl("/sign-out", returnTo),
+
+    async setOrganisation(organisationId) {
+      const res = await doFetch(`${accountsUrl}/api/me/active-org`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ organisationId }),
+      });
+      if (res.ok) return;
+      const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      throw new AccountsError(
+        body.message ?? `Switching organisation failed (${res.status})`,
+        res.status,
+        body.error,
+      );
+    },
 
     async getFlags() {
       const res = await doFetch(`${accountsUrl}/api/me/flags`, {

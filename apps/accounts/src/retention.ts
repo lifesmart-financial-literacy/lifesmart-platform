@@ -95,8 +95,11 @@ export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>
   await purge("session", expired, [keep.sessionDays]);
   await purge("session_auth", `NOT EXISTS (SELECT 1 FROM session s WHERE s.id = session_id)`, []);
   await purge("verification", expired, [keep.tokenDays]);
-  await purge("oauth_access_token", expired, [keep.tokenDays]);
-  await purge("oauth_refresh_token", expired, [keep.tokenDays]);
+  // While its session lives, a token row is how sign-out knows which apps to tell.
+  const spent = (table: string) => `${expired}
+    AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = ${table}.session_id AND s.expires_at > now())`;
+  await purge("oauth_access_token", spent("oauth_access_token"), [keep.tokenDays]);
+  await purge("oauth_refresh_token", spent("oauth_refresh_token"), [keep.tokenDays]);
   await purge("oauth_client_assertion", expired, [keep.tokenDays]);
   await purge("rate_counter", `expires_at < now() - interval '2 days'`, []);
   await purge("sign_in_attempt", `at < now() - interval '92 days'`, []);
@@ -106,6 +109,7 @@ export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>
      WHERE at < now() - interval '30 days' AND ip_hash <> ''`,
   );
   await purge("sent_alert", `at < now() - interval '1 year'`, []);
+  await purge("api_key_use", `at < now() - interval '30 days'`, []);
   await purge("view_as", `expires_at < now()`, []);
   await purge("job_run", `finished_at < now() - interval '30 days'`, []);
   if (keep.analyticsDays) {

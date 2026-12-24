@@ -10,6 +10,8 @@ names are `@lifesmart-financial-literacy/<name>`. Apps that prefer the short
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `@lifesmart-financial-literacy/analytics`      | Consent-gated GA4 / Cloudflare analytics                                                                            |
 | `@lifesmart-financial-literacy/auth-client`    | Client helpers for talking to the accounts service                                                                  |
+| `@lifesmart-financial-literacy/auth-server`    | Server SDK for accounts: sessions, tokens, permissions, tools, sign-out, webhooks, API keys                         |
+| `@lifesmart-financial-literacy/accounts-ui`    | Web components: sign-in button, account menu, organisation switcher, no-access page                                 |
 | `@lifesmart-financial-literacy/money-core`     | Shared money / Life Balance maths                                                                                   |
 | `@lifesmart-financial-literacy/tokens`         | Design tokens (including a Tailwind v3 preset, springs, and `motion.css` utilities; `ls-` prefixed families)        |
 | `@lifesmart-financial-literacy/motion-react`   | React helpers on top of Motion and the tokens (Reveal, PageTransition, Skeleton, reduced-motion hook)               |

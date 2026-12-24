@@ -24,6 +24,16 @@ Shared contract: the bot spec `analytics-api-v1.md` (Central key management).
 
 Do **not** run migrations, deploy, or set production secrets from the PR agent.
 
+## Limits and use
+
+Open a key at `/admin/keys` to limit where it works from (addresses or networks), how often (checks
+a minute) and until when. Replacing a key keeps its limits. The page also lists the last 30 days of
+checks: when, from which address, for which endpoint, and why any were refused. Owners are emailed
+14 and 3 days before a key ends.
+
+Apps get these for free when they check keys with
+[`checkApiKey`](developers/README.md#check-an-api-key) and pass the caller's address and endpoint.
+
 ## CLI usage
 
 From the repo root (needs Node 22.18+, accounts DB URL for DB commands):

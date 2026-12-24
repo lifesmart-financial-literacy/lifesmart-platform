@@ -343,6 +343,8 @@
   cursor: pointer;
 }
 .nav-search kbd {
+  border-color: currentcolor;
+  background: transparent;
   margin-left: auto;
   font: var(--text-xs) / 1 var(--font);
 }

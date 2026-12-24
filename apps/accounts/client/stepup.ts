@@ -1,13 +1,11 @@
-import { api, messageFor } from "./api";
+import { call, messageFor } from "./api";
 import { modal } from "./dialogs";
 import { h } from "./dom";
 import { passkeysSupported, usePasskey, wasCancelled } from "./webauthn";
 
-type Methods = { password: boolean; totp: boolean; passkey: boolean; email: boolean };
-
 /** "Confirm it's you" before something sensitive. True when the server accepted the proof. */
 export async function stepUp(): Promise<boolean> {
-  const { ok, data } = await api<{ methods: Methods }>("/api/me/step-up");
+  const { ok, data } = await call("GET", "/api/me/step-up");
   if (!ok) return false;
   const { methods } = data;
   const value = await modal("Confirm it is you", (close) => {
@@ -74,8 +72,9 @@ export async function stepUp(): Promise<boolean> {
             submit: async (event) => {
               event.preventDefault();
               if (!input.value) return fail(`Enter ${label.toLowerCase()}.`);
-              const res = await api("/api/me/step-up", {
-                body: { method: kind, value: input.value },
+              const res = await call("POST", "/api/me/step-up", {
+                method: kind,
+                value: input.value,
               });
               if (res.ok) return close("yes");
               fail(messageFor(res));
@@ -90,7 +89,7 @@ export async function stepUp(): Promise<boolean> {
                   class: "link-btn",
                   type: "button",
                   click: async () => {
-                    const res = await api("/api/me/step-up", { body: { method: "send-code" } });
+                    const res = await call("POST", "/api/me/step-up", { method: "send-code" });
                     if (!res.ok) fail(messageFor(res));
                     else fail("We have emailed you a code. It works for 10 minutes.");
                   },

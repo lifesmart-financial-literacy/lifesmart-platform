@@ -179,7 +179,7 @@ export function registerClientRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       scopes: f.scopes,
       askFirst: f.askFirst,
     });
-    return c.json({ ok: true, clientId, secret }, 201);
+    return c.json({ ok: true, clientId, secret, open: `/admin/clients/${clientId}` }, 201);
   });
 
   app.post("/api/admin/clients/:id", async (c) => {
@@ -248,7 +248,7 @@ export function registerClientRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     await log(c, g.access, g.user, "client.secret_replaced", clientId, {
       overlapHours: now ? 0 : OVERLAP_HOURS,
     });
-    return c.json({ ok: true, clientId, secret });
+    return c.json({ ok: true, clientId, secret, open: `/admin/clients/${clientId}` });
   });
 
   for (const action of ["disable", "enable"] as const) {

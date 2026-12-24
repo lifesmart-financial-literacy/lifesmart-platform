@@ -11,6 +11,7 @@ import { neonKeyStore, revokeApiKey, type KeyStore } from "./keys";
 import type { AccessStore } from "./access";
 import { isAlwaysOwnerEmail, isProtectedAdminEmail } from "./rbac";
 import { cutStagingAccess } from "./cloudflare-access";
+import { endUserSessions } from "./sessions";
 import { log } from "./observability";
 import type { Env } from "./env";
 
@@ -152,7 +153,7 @@ export async function closeAccount(
     banExpires: null,
     updatedAt: new Date(),
   });
-  await ctx.internalAdapter.deleteUserSessions(target.id);
+  await endUserSessions(deps.auth, target.id);
   const oidc = await revokeOidcTokensForUser(deps.auth, target.id);
   const apiKeysRevoked = await revokeApiKeysCreatedBy(
     (deps.keys ?? neonKeyStore)(deps.env),

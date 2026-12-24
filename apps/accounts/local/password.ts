@@ -1,2 +1,2 @@
-/** Everyone in the local dataset signs in with this. It only ever exists on your machine. */
-export const LOCAL_PASSWORD = "local-development-only";
+/** Every sample account has it. Previews are on the internet, so each gets a random one. */
+export const LOCAL_PASSWORD = process.env.PREVIEW_PASSWORD || "local-development-only";

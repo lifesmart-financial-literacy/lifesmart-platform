@@ -1,3 +1,4 @@
+import type { Answer } from "./contracts";
 import type { Rules } from "./orgs/security";
 import {
   ACCESS_LEVELS,
@@ -314,8 +315,23 @@ export function guardRoleAssignment(opts: {
   return null;
 }
 
-export function identityClaims(effective: EffectivePermissions): Record<string, unknown> {
-  const claims: Record<string, unknown> = { principal: effective.principal };
+/** The part of a session answer that says who someone is and where they belong. */
+type IdentityClaims = Pick<
+  Answer<"session">,
+  | "principal"
+  | "access_level"
+  | "org"
+  | "org_id"
+  | "org_slug"
+  | "org_name"
+  | "org_kind"
+  | "org_role"
+  | "entitlements"
+  | "organisations"
+>;
+
+export function identityClaims(effective: EffectivePermissions): IdentityClaims {
+  const claims: IdentityClaims = { principal: effective.principal };
   if (effective.principal === "external") {
     claims.access_level = null;
     claims.entitlements = effective.entitlements;

@@ -1,0 +1,136 @@
+# A working copy of the accounts app for each pull request: its own Worker, its own database and
+# made-up people. Closing the pull request deletes both.
+#
+# Needs a Neon project used for nothing else, so a preview can never see real data. In repository
+# settings: secrets NEON_PREVIEW_API_KEY, CLOUDFLARE_PREVIEW_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
+# and variables NEON_PREVIEW_PROJECT_ID and WORKERS_DEV_SUBDOMAIN. Until then it does nothing.
+name: Accounts preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - "apps/accounts/**"
+      - ".github/workflows/accounts-preview.yml"
+
+concurrency:
+  group: accounts-preview-${{ github.event.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  NAME: lifesmart-accounts-pr-${{ github.event.number }}
+  BRANCH: pr-${{ github.event.number }}
+  NEON: https://console.neon.tech/api/v2/projects/${{ vars.NEON_PREVIEW_PROJECT_ID }}
+  NEON_API_KEY: ${{ secrets.NEON_PREVIEW_API_KEY }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/accounts
+
+jobs:
+  deploy:
+    # Pull requests from forks and from Dependabot get no secrets.
+    if: >-
+      github.event.action != 'closed' && vars.NEON_PREVIEW_PROJECT_ID != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ACCOUNTS_URL: https://lifesmart-accounts-pr-${{ github.event.number }}.${{ vars.WORKERS_DEV_SUBDOMAIN }}.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/accounts/package-lock.json
+      - run: npm ci
+
+      # A new database for every push: migrations and sample data may have changed.
+      - name: Make the database
+        run: |
+          api() { curl -sSf -H "authorization: Bearer $NEON_API_KEY" -H "content-type: application/json" "$@"; }
+          old=$(api "$NEON/branches" | jq -r --arg n "$BRANCH" '.branches[] | select(.name == $n) | .id')
+          if [[ -n "$old" ]]; then api -X DELETE "$NEON/branches/$old" > /dev/null; fi
+          expires=$(date -u -d '+14 days' +%Y-%m-%dT%H:%M:%SZ)
+          url=$(api -X POST "$NEON/branches" -d "$(jq -n --arg n "$BRANCH" --arg e "$expires" \
+            '{branch: {name: $n, expires_at: $e}, endpoints: [{type: "read_write"}]}')" |
+            jq -r '.connection_uris[0].connection_uri')
+          password=$(openssl rand -hex 12)
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$url"
+          echo "::add-mask::$secret"
+          {
+            echo "DATABASE_URL=$url"
+            echo "BETTER_AUTH_SECRET=$secret"
+            echo "PREVIEW_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
+      - name: Migrate and fill it
+        run: |
+          for _ in 1 2 3 4 5; do npm run db:migrate && break; sleep 5; done
+          node scripts/local.mjs preview
+
+      - name: Deploy
+        run: |
+          node scripts/write-app-version.mjs
+          npx wrangler deploy --env preview --name "$NAME" --var "ACCOUNTS_URL:$ACCOUNTS_URL"
+          jq -n '{DATABASE_URL: env.DATABASE_URL, BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET}' |
+            npx wrangler secret bulk --env preview --name "$NAME"
+
+      - name: Check it
+        run: |
+          for _ in 1 2 3 4 5 6 7 8; do
+            if curl -sf "$ACCOUNTS_URL/api/health/ready"; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::The preview did not become ready"; exit 1
+
+      - name: Say where it is
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues
+          PR: ${{ github.event.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          body=$(cat <<TEXT
+          <!-- accounts-preview -->
+          **Preview:** $ACCOUNTS_URL (at ${SHA:0:7})
+
+          Sign in as \`owner@staff.example\` for the admin console or \`priya@oakfield.example\` for a school, with the password \`$PREVIEW_PASSWORD\`. Everyone in it is made up. It sends no email and is deleted when this closes.
+          TEXT
+          )
+          id=$(gh api "$COMMENTS/$PR/comments?per_page=100" \
+            --jq 'map(select(.body | startswith("<!-- accounts-preview -->")))[0].id // empty')
+          if [[ -n "$id" ]]; then
+            gh api -X PATCH "$COMMENTS/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api -X POST "$COMMENTS/$PR/comments" -f body="$body" > /dev/null
+          fi
+
+  remove:
+    if: github.event.action == 'closed' && vars.NEON_PREVIEW_PROJECT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+      - name: Delete the Worker
+        # The name always ends in the pull request number, so this cannot reach another Worker.
+        run: npx --yes wrangler@4 delete --env preview --name "$NAME" --force || echo "::notice::No Worker to delete"
+      - name: Delete the database
+        if: always()
+        run: |
+          auth="authorization: Bearer $NEON_API_KEY"
+          id=$(curl -sSf -H "$auth" "$NEON/branches" | jq -r --arg n "$BRANCH" '.branches[] | select(.name == $n) | .id')
+          if [[ -n "$id" ]]; then curl -sSf -X DELETE -H "$auth" "$NEON/branches/$id" > /dev/null; fi

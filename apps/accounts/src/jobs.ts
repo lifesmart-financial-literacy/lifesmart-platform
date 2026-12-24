@@ -6,6 +6,8 @@ import { maybeSendInviteReminders } from "./onboarding-flow";
 import { purgeExpiredData } from "./retention";
 import { checkAuditLog, copyAuditLog } from "./governance/audit-chain";
 import { runReviews } from "./governance/reviews";
+import { warnKeysEnding } from "./developer/alerts";
+import { deliverWebhooks } from "./developer/webhooks";
 import { closeLeavers } from "./admin/leavers";
 import { recheckDomains } from "./orgs/domains";
 import { warnSeats, warnToolsEnding, watchDelivery } from "./admin/reminders";
@@ -84,6 +86,18 @@ export const JOBS: Job[] = [
     title: "Start access reviews and chase late ones",
     everyHours: 24,
     run: runReviews,
+  },
+  {
+    name: "webhooks",
+    title: "Send webhooks that are waiting",
+    everyHours: 1,
+    run: deliverWebhooks,
+  },
+  {
+    name: "keys-ending",
+    title: "Warn before an API key stops working",
+    everyHours: 24,
+    run: warnKeysEnding,
   },
   {
     name: "log-retention",

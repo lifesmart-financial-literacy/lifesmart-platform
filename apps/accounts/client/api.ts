@@ -1,3 +1,5 @@
+import type { AnswerAt, BodyAt, Method, PathFor } from "../src/contracts";
+
 /** Every call to our own JSON endpoints. Failures come back as values, never as exceptions. */
 export interface ApiResult<T = Record<string, unknown>> {
   ok: boolean;
@@ -35,6 +37,15 @@ export async function api<T = Record<string, unknown>>(
       data: { error: "OFFLINE", message: OFFLINE } as ApiResult<T>["data"],
     };
   }
+}
+
+/** For endpoints in src/contracts.ts: the path, the body and the answer are all checked. */
+export function call<M extends Method, P extends PathFor<M>>(
+  method: M,
+  path: P,
+  ...[body]: BodyAt<P, M> extends undefined ? [] : [body: BodyAt<P, M>]
+): Promise<ApiResult<AnswerAt<P, M>>> {
+  return api<AnswerAt<P, M>>(path, { method, body });
 }
 
 /** What went wrong and what to do about it, for codes whose server message is written for programs. */

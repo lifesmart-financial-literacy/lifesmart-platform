@@ -5,6 +5,7 @@ import type { Auth } from "../auth";
 import type { Row, Sql } from "../db";
 import { sendAndLogMail } from "../email";
 import type { Env } from "../env";
+import { endUserSessions } from "../sessions";
 import { recordEvent } from "./events";
 import { hashLinkToken, newLinkToken } from "./tokens";
 
@@ -187,9 +188,8 @@ export async function stopEmailChange(deps: Deps, token: string, headers: Header
   const user = { id: String(row.user_id), email: String(row.old_email) };
   const undone = row.status === "done";
   await deps.sql.query(`UPDATE email_change SET status = 'cancelled' WHERE id = $1`, [row.id]);
-  const ctx = await deps.auth.$context;
   if (undone) await setEmail(deps.auth, user.id, user.email);
-  await ctx.internalAdapter.deleteUserSessions(user.id);
+  await endUserSessions(deps.auth, user.id);
   await deps.access.audit({
     actorId: user.id,
     actorEmail: user.email,

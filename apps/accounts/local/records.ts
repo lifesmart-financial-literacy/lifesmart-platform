@@ -185,4 +185,30 @@ export async function seedRecords(sql: Sql, ids: Record<string, string>, schoolI
       revoked_at: revoked,
     });
   }
+  const hook = id();
+  await add("webhook_endpoint", {
+    id: hook,
+    name: "Home",
+    url: "https://home.example/webhooks/accounts",
+    secret: "seed-only-not-a-secret",
+    events: ["user.disabled", "user.roles_changed", "organisation.tool_changed"],
+    created_at: ago(30),
+  });
+  for (const [kind, status, code, error] of [
+    ["user.roles_changed", "delivered", 200, null],
+    ["organisation.tool_changed", "failed", 500, "Answered 500"],
+  ] as const) {
+    const event = id();
+    await add("webhook_event", { id: event, type: kind, data: "{}", created_at: ago(1) });
+    await add("webhook_delivery", {
+      id: id(),
+      event_id: event,
+      endpoint_id: hook,
+      status,
+      attempts: status === "delivered" ? 1 : 7,
+      response_status: code,
+      error,
+      last_at: ago(1),
+    });
+  }
 }

@@ -15,6 +15,7 @@ import { neonLinkStore } from "../src/links";
 import { neonMfaStore } from "../src/mfa";
 import { oidcSchema } from "../src/oidcSchema";
 import { schema } from "../src/schema";
+import { withContracts } from "./contract";
 import { ACCOUNTS, BREACH_URL, cookieFrom, json, makeEnv } from "./helpers";
 
 export interface SentMail {
@@ -117,8 +118,9 @@ export function usePgApp(overrides: Partial<Env> = {}) {
     fetch: fakeFetch,
   });
 
+  const checked = withContracts(app);
   const request = (path: string, init: RequestInit = {}, e: Env = env) =>
-    app.request(new URL(path, ACCOUNTS).toString(), init, e);
+    checked.request(new URL(path, ACCOUNTS).toString(), init, e);
 
   /** Signs up through the real endpoint. `roles` are staff access levels, set directly. */
   async function person(

@@ -1,5 +1,7 @@
 # Add LifeSmart SSO to a new app
 
+The step by step for registering an app. Start with the [developer guide](developers/README.md).
+
 "Continue with your LifeSmart account" lets people use one LifeSmart account
 (accounts.lifesmartfinance.com) in any tool. It is always **added next to** the app's existing
 login, never instead of it, and it is behind an on/off flag per environment.

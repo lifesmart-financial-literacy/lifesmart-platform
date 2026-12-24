@@ -94,3 +94,23 @@ head_sampling_rate = 1
 name = "EDGE_LIMITER"
 namespace_id = "2165"
 simple = { limit = 120, period = 60 }
+
+# One Worker per pull request, named and pointed at its own empty database by
+# .github/workflows/accounts-preview.yml. No email, no Google, no schedule and no real data.
+[env.preview]
+name = "lifesmart-accounts-preview"
+workers_dev = true
+routes = []
+
+[env.preview.vars]
+COOKIE_PREFIX = "lifesmart-preview"
+OIDC_PROVIDER_ENABLED = "true"
+SIGNUP_MODE = "invite"
+
+[env.preview.triggers]
+crons = []
+
+[[env.preview.ratelimits]]
+name = "EDGE_LIMITER"
+namespace_id = "2166"
+simple = { limit = 120, period = 60 }

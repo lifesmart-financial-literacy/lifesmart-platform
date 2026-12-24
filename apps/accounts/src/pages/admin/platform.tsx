@@ -25,6 +25,7 @@ import {
   Time,
 } from "../../ui/kit";
 import { BarChart, BarList } from "./charts";
+import { KeyLimitFields } from "./developer";
 import type { AdminBase } from "./frame";
 import { AdminPage, ExportButton, SecretDialog } from "./frame";
 import type { Tool } from "./orgs";
@@ -492,6 +493,8 @@ export interface ApiKey {
   expiresAt: string | null;
   revokedAt: string | null;
   status: string;
+  allowedNetworks: string[];
+  maxPerMinute: number | null;
 }
 
 export function keysPage(p: AdminBase & { keys: ApiKey[]; apps: string[] }) {
@@ -532,7 +535,7 @@ export function keysPage(p: AdminBase & { keys: ApiKey[]; apps: string[] }) {
               label: "Key",
               render: (k) => (
                 <span class="cell-2">
-                  <strong>{k.label}</strong>
+                  <a href={`/admin/keys/${k.id}`}>{k.label}</a>
                   <small>
                     {k.app}, starts {k.keyPrefix}
                   </small>
@@ -613,6 +616,7 @@ export function keysPage(p: AdminBase & { keys: ApiKey[]; apps: string[] }) {
             maxlength={80}
             placeholder="Weekly report"
           />
+          <KeyLimitFields />
           <div class="form-actions">
             <Button variant="primary" type="submit">
               Make key

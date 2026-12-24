@@ -105,6 +105,8 @@ import { errorCopy } from "./error-copy";
 import { CLIENT_ASSETS } from "./generated/client";
 import * as authPages from "./pages/auth";
 import { toHtml } from "./ui/document";
+import type { Answer } from "./contracts";
+import { deliverWebhooks, webhooksDue } from "./developer/webhooks";
 import { neonAnalyticsQuery, registerAnalyticsApi, type AnalyticsQuery } from "./analytics-api";
 import { introspectKey, neonKeyStore, verifyIntrospectCaller, type KeyStore } from "./keys";
 import {
@@ -112,7 +114,6 @@ import {
   neonMfaStore,
   resolveMfa,
   withholdWhenBlocked,
-  type MfaStatus,
   type MfaStore,
 } from "./mfa";
 import { isTotpUri, totpQrSvg } from "./qr";
@@ -162,29 +163,6 @@ function analyticsIds(env: Env) {
 type AppEnv = { Bindings: Env };
 
 /** Session shape returned by GET /api/session (and mirrored in @lifesmart-financial-literacy/auth-client). */
-export interface SessionResponse {
-  authenticated: boolean;
-  user: {
-    id: string;
-    email: string;
-    name: string;
-    image: string | null;
-    emailVerified: boolean;
-  } | null;
-  expiresAt: string | null;
-  /** Effective SSO permissions; present when authenticated. */
-  permissions?: string[];
-  roles?: { id: string; name: string }[];
-  principal?: "employee" | "external";
-  org?: Record<string, unknown> | null;
-  entitlements?: string[];
-  /** Strong sign-in policy for this person (ENG-35). */
-  mfa?: MfaStatus;
-  /** How this session signed in: amr values, an acr and whether it was multi-factor. */
-  auth?: { amr: string[]; acr: string; mfa: boolean };
-  organisations?: { id: string; name: string; slug: string; role: string }[];
-}
-
 export function createApp(overrides: Partial<Deps> = {}) {
   const deps: Deps = { ...defaultDeps, ...overrides };
   const app = new Hono<AppEnv>();
@@ -203,6 +181,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return { effective: withholdWhenBlocked(raw, mfa), mfa };
   }
 
+  async function sendWaitingWebhooks(env: Env) {
+    const sql = deps.sql(env);
+    if (!(await webhooksDue(sql))) return;
+    await deliverWebhooks({ sql, env, access: deps.access(env), fetch: deps.fetch });
+  }
+
   // Outermost: gives every request an id, logs it once, and lets background work outlive it.
   app.use("*", (c, next) => {
     const requestId = requestIdFrom(c.req.raw.headers);
@@ -217,6 +201,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return withRequestContext({ requestId, env: c.env, waitUntil }, async () => {
       await next();
       c.res.headers.set("x-request-id", requestId);
+      // A change may have written webhook events. Send them now instead of on the next cron.
+      if (c.req.method !== "GET" || c.req.path === "/sign-out") {
+        background("webhooks", sendWaitingWebhooks(c.env));
+      }
       if (c.req.path.startsWith("/assets/") || c.req.path.startsWith("/brand/")) return;
       log(c.res.status >= 500 ? "error" : "info", "request", {
         method: c.req.method,
@@ -314,7 +302,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     cors({
       origin: (origin) => (isTrustedOrigin(c.env, origin) ? origin : null),
       credentials: true,
-      allowMethods: ["GET", "POST", "OPTIONS"],
+      allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
       allowHeaders: ["content-type"],
       maxAge: 600,
     })(c, next),
@@ -477,7 +465,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       query: { disableCookieCache: true },
     });
     if (!session) {
-      return c.json<SessionResponse>({ authenticated: false, user: null, expiresAt: null }, 401);
+      return c.json({ authenticated: false, user: null, expiresAt: null }, 401);
     }
     const u = session.user;
     const { effective, mfa } = await selfAccess(c.env, {
@@ -491,10 +479,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
       headers: c.req.raw.headers,
     });
     if (!live.some((row) => row.id === session.session.id)) {
-      return c.json<SessionResponse>({ authenticated: false, user: null, expiresAt: null }, 401);
+      return c.json({ authenticated: false, user: null, expiresAt: null }, 401);
     }
     const amr = await deps.mfa(c.env).sessionAuth(session.session.id);
-    return c.json<SessionResponse>({
+    return c.json<Answer<"session">>({
       authenticated: true,
       user: {
         id: u.id,
@@ -672,7 +660,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const gate = verifyIntrospectCaller(c.req.raw.headers, c.env.KEYS_INTROSPECT_SECRET);
     if (gate === "disabled") return c.json({ error: "introspect_disabled" }, 503);
     if (gate === "unauthorized") return c.json({ error: "unauthorized" }, 401);
-    let body: { token?: unknown; app?: unknown } = {};
+    let body: { token?: unknown; app?: unknown; ip?: unknown; endpoint?: unknown } = {};
     try {
       body = (await c.req.json()) as typeof body;
     } catch {
@@ -681,7 +669,16 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const token = typeof body.token === "string" ? body.token.trim() : "";
     if (!token) return c.json({ active: false });
     const expectedApp = typeof body.app === "string" ? body.app.trim() : undefined;
-    const result = await introspectKey(deps.keys(c.env), token, { expectedApp });
+    const text = (v: unknown, max: number) =>
+      typeof v === "string" ? v.trim().slice(0, max) || null : null;
+    const result = await introspectKey(deps.keys(c.env), token, {
+      expectedApp,
+      ip: text(body.ip, 45),
+      // A path and a method only: query strings can carry personal data.
+      endpoint: text(body.endpoint, 120)?.split("?")[0] ?? null,
+      hit: (keyId, max) =>
+        hitRateLimit(deps.sql(c.env), { scope: "api-key", max, windowSec: 60 }, keyId),
+    });
     return c.json(result);
   });
 

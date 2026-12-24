@@ -114,7 +114,7 @@ export function registerAccountApi(app: App, shared: Shared) {
       { id: viewer.session.id, userId: viewer.id },
       body,
     );
-    return result.ok ? c.json({ ok: true }) : c.json(result, 400);
+    return result.ok ? c.json({ ok: true }) : refuse(c, 400, result.error, result.message);
   });
 
   // Password for someone who has only used Google or a passkey.

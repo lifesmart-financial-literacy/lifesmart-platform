@@ -12,6 +12,11 @@ import * as people from "../pages/admin/people";
 import * as orgs from "../pages/admin/orgs";
 import * as records from "../pages/admin/records";
 import * as platform from "../pages/admin/platform";
+import * as developer from "../pages/admin/developer";
+import type { Delivery, Webhook } from "../developer/webhooks";
+import type { KeyUse } from "../keys";
+import { openApi } from "../openapi";
+import { apiReferencePage } from "../pages/admin/api-reference";
 import * as governance from "../pages/admin/governance";
 import type { AuditSafety } from "../governance/audit-chain";
 import * as settings from "../pages/admin/settings";
@@ -379,6 +384,26 @@ export function registerAdminPages(app: App, shared: Shared) {
     ]);
     return platform.keysPage({ ...base, ...list, ...apps });
   });
+  page("/admin/keys/:id", async (base, read, c) => {
+    const found = await read.get<{ key: platform.ApiKey; uses: KeyUse[] }>(
+      `/api/admin/keys/${encodeURIComponent(c.req.param("id")!)}`,
+    );
+    return developer.keyPage({ ...base, apiKey: found.key, uses: found.uses });
+  });
+  page("/admin/webhooks", async (base, read) => {
+    const list = await read.get<{ webhooks: Webhook[] }>("/api/admin/webhooks");
+    return developer.webhooksPage({ ...base, ...list });
+  });
+  page("/admin/webhooks/:id", async (base, read, c) => {
+    const found = await read.get<{ webhook: Webhook; deliveries: Delivery[] }>(
+      `/api/admin/webhooks/${encodeURIComponent(c.req.param("id")!)}`,
+    );
+    return developer.webhookPage({ ...base, ...found });
+  });
+  page("/admin/api", async (base, _read, c) =>
+    apiReferencePage({ ...base, doc: openApi(), origin: new URL(c.env.ACCOUNTS_URL).origin }),
+  );
+  page("/admin/api/openapi.json", async (_base, _read, c) => c.json(openApi()));
   page("/admin/flags", async (base, read) => {
     const [list, organisations] = await Promise.all([
       read.get<{ flags: Flag[] }>("/api/admin/flags"),

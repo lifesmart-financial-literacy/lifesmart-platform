@@ -1,10 +1,13 @@
-import type { AdminApp, AdminRouteCtx } from "./context";
+import type { AdminApp, AdminRouteCtx, AppEnv } from "./context";
 
+import type { Context } from "hono";
 import type { Env } from "../env";
+import { isNetwork } from "../orgs/security";
 import {
   APP_IDS,
   createApiKey,
   isAppId,
+  type KeyLimits,
   neonKeyStore,
   revokeApiKey,
   rotateApiKey,
@@ -50,6 +53,62 @@ export function registerKeyRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     });
   });
 
+  app.get("/api/admin/keys/:id", async (c) => {
+    const g = await guard(c, false, "api_keys.manage");
+    if ("error" in g) return g.error;
+    const store = keysFor(c.env);
+    const key = await store.getById(c.req.param("id"));
+    if (!key) return c.json({ error: "NOT_FOUND" }, 404);
+    return c.json({ key: toPublicKey(key), uses: await store.listUse(key.id) });
+  });
+
+  function limits(c: Context<AppEnv>, b: Record<string, unknown>): KeyLimits | Response {
+    const bad = (field: string, message: string) =>
+      c.json({ error: "INVALID", field, message }, 400);
+    const allowedNetworks = [
+      ...new Set(
+        String(b.networks ?? "")
+          .split(/[\s,]+/)
+          .filter(Boolean),
+      ),
+    ];
+    const wrong = allowedNetworks.find((n) => !isNetwork(n));
+    if (wrong) return bad("networks", `"${wrong}" is not an address or range we can use.`);
+    if (allowedNetworks.length > 50) return bad("networks", "Use 50 lines or fewer.");
+    const max = String(b.maxPerMinute ?? "").trim();
+    if (max && (!/^\d+$/.test(max) || Number(max) < 1 || Number(max) > 10_000)) {
+      return bad("maxPerMinute", "Use a whole number from 1 to 10,000.");
+    }
+    const day = String(b.expiresAt ?? "").trim();
+    const at = day ? Date.parse(`${day}T23:59:59Z`) : null;
+    if (at !== null && !(at > Date.now())) return bad("expiresAt", "Choose a day in the future.");
+    return {
+      allowedNetworks,
+      maxPerMinute: max ? Number(max) : null,
+      expiresAt: at === null ? null : new Date(at),
+    };
+  }
+
+  app.post("/api/admin/keys/:id/limits", async (c) => {
+    const g = await guard(c, true, "api_keys.manage");
+    if ("error" in g) return g.error;
+    const next = limits(c, await body(c));
+    if (next instanceof Response) return next;
+    const store = keysFor(c.env);
+    const was = await store.getById(c.req.param("id"));
+    // Its end date is set by the replacement. Moving it would keep the old key alive.
+    if (was?.replacedBy) next.expiresAt = was.expiresAt;
+    const key = await store.setLimits(c.req.param("id"), next);
+    if (!key) return c.json({ error: "NOT_FOUND" }, 404);
+    await log(c, g.access, g.user, "api_key.limits", key.app, {
+      keyId: key.id,
+      networks: next.allowedNetworks,
+      maxPerMinute: next.maxPerMinute,
+      expiresAt: next.expiresAt?.toISOString() ?? null,
+    });
+    return c.json({ key: toPublicKey(key) });
+  });
+
   app.post("/api/admin/keys", async (c) => {
     const g = await guard(c, true, "api_keys.manage");
     if ("error" in g) return g.error;
@@ -60,9 +119,12 @@ export function registerKeyRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const label = String(b.label ?? "analytics")
       .trim()
       .slice(0, 80);
+    const set = limits(c, b);
+    if (set instanceof Response) return set;
     const { record, plaintext } = await createApiKey(keysFor(c.env), {
       app: appId,
       label,
+      ...set,
       createdBy: g.user.email,
     });
     await log(c, g.access, g.user, "api_key.created", appId, {

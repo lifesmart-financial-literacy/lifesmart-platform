@@ -7,10 +7,14 @@ on:
     branches: [main]
     paths:
       - "apps/accounts/**"
+      - "packages/auth-server/**"
+      - "docs/developers/openapi.json"
       - ".github/workflows/accounts.yml"
   pull_request:
     paths:
       - "apps/accounts/**"
+      - "packages/auth-server/**"
+      - "docs/developers/openapi.json"
       - ".github/workflows/accounts.yml"
 
 concurrency:
@@ -33,6 +37,8 @@ jobs:
     uses: ./.github/workflows/ci-node.yml
     with:
       working-directory: apps/accounts
+      # The tests run our server package against the app, and it takes jose from the root project.
+      install-command: npm ci --prefix ../.. --ignore-scripts && npm ci
       # Covered by the lint job above.
       lint-script: ""
       typecheck-script: typecheck

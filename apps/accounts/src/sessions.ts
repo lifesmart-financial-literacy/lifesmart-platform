@@ -53,7 +53,7 @@ export interface PublicSession {
   ipAddress?: string;
 }
 
-export type SessionAdapter = {
+export type SessionStore = {
   findMany: (opts: {
     model: string;
     where: { field: string; value: string }[];
@@ -63,7 +63,11 @@ export type SessionAdapter = {
     where: { field: string; value: string }[];
     update: Record<string, unknown>;
   }) => Promise<unknown>;
-  delete: (opts: { model: string; where: { field: string; value: string }[] }) => Promise<unknown>;
+};
+
+export type SessionAdapter = SessionStore & {
+  /** Deletes the session and tells the apps it signed in to. */
+  endSession: (token: string) => Promise<unknown>;
 };
 
 function asDate(value: Date | string | null | undefined): Date | null {
@@ -258,7 +262,7 @@ export function toPublicSession(
 }
 
 export async function listUserSessions(
-  adapter: SessionAdapter,
+  adapter: SessionStore,
   userId: string,
 ): Promise<StoredSession[]> {
   return adapter
@@ -271,7 +275,11 @@ export async function deleteSessionById(
   sessionId: string,
 ): Promise<boolean> {
   try {
-    await adapter.delete({ model: "session", where: [{ field: "id", value: sessionId }] });
+    const [row] = await adapter.findMany({
+      model: "session",
+      where: [{ field: "id", value: sessionId }],
+    });
+    if (row?.token) await adapter.endSession(row.token);
     return true;
   } catch {
     return false;
@@ -360,7 +368,7 @@ export async function finishNewSession(opts: {
   env: Env;
   access: AccessStore;
   fetchImpl: typeof fetch;
-  adapter: SessionAdapter;
+  adapter: SessionStore;
   session: StoredSession & { userId: string };
   user: { id: string; email: string; name?: string | null; role?: string | null };
   permissions?: readonly string[];
@@ -448,5 +456,15 @@ export async function finishNewSession(opts: {
 
 export async function sessionAdapter(auth: Auth): Promise<SessionAdapter> {
   const ctx = await auth.$context;
-  return ctx.adapter as SessionAdapter;
+  const adapter = ctx.adapter as SessionStore;
+  return {
+    findMany: (opts) => adapter.findMany(opts),
+    update: (opts) => adapter.update(opts),
+    endSession: (token) => auth.api.endSession({ body: { token } }),
+  };
+}
+
+/** Ends every session someone has, here and in the apps they signed in to. */
+export async function endUserSessions(auth: Auth, userId: string): Promise<void> {
+  await auth.api.endUserSessions({ body: { userId } });
 }
