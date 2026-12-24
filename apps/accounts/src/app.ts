@@ -43,10 +43,16 @@ import {
 import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { isTrustedOrigin, safeRedirect } from "./origins";
+import { readJson, sameSiteRequest } from "./lib/http";
+import { rememberActiveOrg } from "./active-org";
+import { loadViewer } from "./viewer";
+import { registerAccountApi } from "./routes/account-api";
+import { registerAccountPages } from "./routes/account";
+import type { Shared } from "./routes/context";
 import type { AccessStore } from "./access";
 import { hashInviteToken, inviteForToken, isEmail, neonAccessStore, signupMode } from "./access";
 import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
-import { canOpenAccountsAdmin, hasKey, identityClaims } from "./rbac";
+import { canOpenAccountsAdmin, identityClaims } from "./rbac";
 import { isOrgRuleError } from "./orgs";
 import {
   loadPublicProfile,
@@ -55,6 +61,7 @@ import {
   persistProfilePatch,
   resolveProfileUser,
   storeAvatarInR2,
+  withoutWorkFields,
 } from "./profile";
 import {
   appNameFor,
@@ -65,17 +72,14 @@ import {
   type OrgEntitlementSnapshot,
 } from "./apps";
 import { ACCOUNT_JS, ADMIN_JS, ADMIN_PAGE_SCRIPTS, ANALYTICS_BOOT_JS } from "./client";
-import { listConnectedApps, revokeConnectedApp } from "./connected-apps";
+import { listConnectedApps } from "./connected-apps";
 import {
-  deleteSessionById,
-  listUserSessions,
   sessionAdapter,
   sessionLifetimeCopy,
   sessionPolicy,
   sweepIdleSessions,
   toPublicSession,
   usesAdminSessionPolicy,
-  verifyNotMeToken,
 } from "./sessions";
 import { LIFESMART_ANALYTICS_JS } from "./analytics-vendor";
 import {
@@ -648,36 +652,6 @@ export function createApp(overrides: Partial<Deps> = {}) {
     });
   });
 
-  app.post("/api/me/sessions/revoke", async (c) => {
-    c.header("cache-control", "no-store");
-    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
-    const g = await requireLiveSession(c);
-    if ("error" in g) return g.error;
-    const body = await readJson<{ id?: unknown }>(c);
-    const id = typeof body.id === "string" ? body.id.trim() : "";
-    if (!id) return c.json({ error: "INVALID", message: "Choose a device to sign out." }, 400);
-    const row = g.live.find((s) => s.id === id);
-    if (!row)
-      return c.json({ error: "NOT_FOUND", message: "That device is already signed out." }, 404);
-    const ok = await deleteSessionById(g.adapter, id);
-    if (!ok)
-      return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that device." }, 500);
-    return c.json({ ok: true, current: id === g.session.session.id });
-  });
-
-  app.post("/api/me/sessions/revoke-others", async (c) => {
-    c.header("cache-control", "no-store");
-    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
-    const g = await requireLiveSession(c);
-    if ("error" in g) return g.error;
-    let count = 0;
-    for (const row of g.live) {
-      if (row.id === g.session.session.id) continue;
-      if (await deleteSessionById(g.adapter, row.id)) count += 1;
-    }
-    return c.json({ ok: true, count });
-  });
-
   app.get("/api/me/connected-apps", async (c) => {
     c.header("cache-control", "no-store");
     const g = await requireLiveSession(c);
@@ -685,19 +659,6 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!oidcEnabled(c.env)) return c.json({ apps: [] });
     const apps = await listConnectedApps(g.auth, g.user.id);
     return c.json({ apps });
-  });
-
-  app.post("/api/me/connected-apps/revoke", async (c) => {
-    c.header("cache-control", "no-store");
-    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
-    const g = await requireLiveSession(c);
-    if ("error" in g) return g.error;
-    if (!oidcEnabled(c.env)) return c.json({ error: "OIDC_DISABLED" }, 404);
-    const body = await readJson<{ clientId?: unknown }>(c);
-    const clientId = typeof body.clientId === "string" ? body.clientId.trim() : "";
-    const result = await revokeConnectedApp(g.auth, g.user.id, clientId);
-    if (!result) return c.json({ error: "NOT_FOUND", message: "That app is not connected." }, 404);
-    return c.json({ ok: true, ...result });
   });
 
   // Launcher tiles for Home, plus any apps this person has already signed in to.
@@ -910,7 +871,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
       return c.json({ error: parsed.error, ...(parsed.field ? { field: parsed.field } : {}) }, 400);
     }
     const access = deps.access(c.env);
-    const result = await persistProfilePatch(auth, access, user.id, parsed);
+    const external = (await access.orgs.getPrincipal(user.id)) === "external";
+    const patch = external ? withoutWorkFields(parsed) : parsed;
+    const result = await persistProfilePatch(auth, access, user.id, patch);
     if (!result.ok) {
       const status = (result.status === 404 ? 404 : 400) as 400 | 404;
       return c.json({ error: result.error }, status);
@@ -1049,6 +1012,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       }
       throw error;
     }
+    rememberActiveOrg(c, organisationId);
     return c.json({ ok: true });
   });
 
@@ -1145,6 +1109,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const token = c.req.query("token") ?? "";
     const invite = await inviteForToken(deps.access(c.env), token);
     if (!invite) return errorPage(c, "invite_invalid", 410, { token });
+    const ctx = await deps.auth(c.env).$context;
+    if (await ctx.internalAdapter.findUserByEmail(invite.email)) {
+      return c.redirect(`/invite/accept?token=${encodeURIComponent(token)}`);
+    }
     const org = invite.organisationId
       ? await deps.access(c.env).orgs.get(invite.organisationId)
       : null;
@@ -1191,185 +1159,18 @@ export function createApp(overrides: Partial<Deps> = {}) {
       }),
     );
   });
-  const NOTICES: Record<string, string> = {
-    verified: "Thanks, your email is confirmed.",
-    "email-changed": "Your email address has been changed and confirmed.",
-    linked: "Google is now connected to your account.",
-    welcome: "Welcome to LifeSmart! Your account is ready.",
+  const shared: Shared = {
+    deps,
+    site: (c) => authContext(c, "").site,
+    send,
+    errorPage,
+    selfAccess,
+    launcher: launcherPayload,
+    viewer: (c) => loadViewer({ deps, selfAccess })(c),
+    authContext,
   };
-  async function loadAccountOpts(c: Context<AppEnv>, path: string) {
-    const session = await deps
-      .auth(c.env)
-      .api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
-    if (!session) return null;
-    const user = session.user as typeof session.user & {
-      role?: string | null;
-      banned?: boolean | null;
-    };
-    const access = deps.access(c.env);
-    const staff = await access.getStaffProfile(user.id);
-    const { effective, mfa } = await selfAccess(c.env, user);
-    return {
-      ...common(c, ""),
-      path,
-      mfa,
-      email: user.email,
-      name: user.name,
-      emailVerified: user.emailVerified,
-      isAdmin: canOpenAccountsAdmin(
-        effective.permissions,
-        isAdmin(user) && mfa.state !== "blocked",
-      ),
-      image: user.image ?? null,
-      jobTitle: staff.jobTitle ?? undefined,
-      employeeType: staff.employeeType ?? undefined,
-      organisation: effective.organisationName ?? staff.organisation,
-      organisations: effective.memberships.length > 1 ? effective.memberships : undefined,
-      activeOrganisationId: effective.org?.id,
-      timezone: staff.timezone,
-      themePreference: staff.themePreference,
-      notifyEmailProduct: staff.notifyEmailProduct,
-      notifyEmailSecurity: staff.notifyEmailSecurity,
-      roleNames: effective.roles.map((r) => r.name),
-      permissions: effective.permissionsClaim ?? effective.permissions,
-    };
-  }
-  app.get("/", async (c) => {
-    const error = c.req.query("error");
-    if (error) return errorPage(c, error);
-    const opts = await loadAccountOpts(c, "/");
-    if (!opts) return c.redirect("/sign-in");
-    const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
-    return render(c, "account", {
-      ...opts,
-      ...(notice ? { notice: NOTICES[notice] } : {}),
-    });
-  });
-  app.get("/apps", async (c) => {
-    const opts = await loadAccountOpts(c, "/apps");
-    if (!opts) return c.redirect("/sign-in?redirect=%2Fapps");
-    return render(c, "apps", opts);
-  });
-  app.get("/security", async (c) => {
-    const opts = await loadAccountOpts(c, "/security");
-    if (!opts) return c.redirect("/sign-in?redirect=%2Fsecurity");
-    return render(c, "security", {
-      ...opts,
-      sessionLifetime: sessionLifetimeCopy(Boolean(opts.isAdmin)),
-    });
-  });
-  app.get("/security/not-me", async (c) => {
-    const token = c.req.query("token") ?? "";
-    const parsed = await verifyNotMeToken(c.env.BETTER_AUTH_SECRET, token);
-    if (!parsed) return errorPage(c, "invalid_token");
-    const auth = deps.auth(c.env);
-    const adapter = await sessionAdapter(auth);
-    const rows = await listUserSessions(adapter, parsed.userId);
-    const row = rows.find((s) => s.id === parsed.sessionId);
-    if (row) await deleteSessionById(adapter, parsed.sessionId);
-    const ctx = await auth.$context;
-    const user = await ctx.internalAdapter.findUserById(parsed.userId);
-    if (user?.email && emailEnabled(c.env)) {
-      try {
-        await auth.api.requestPasswordReset({
-          body: {
-            email: user.email,
-            redirectTo: new URL("/reset-password", c.env.ACCOUNTS_URL).toString(),
-          },
-        });
-      } catch (error) {
-        log("error", "not-me_password_reset_failed", { ...errorFields(error) });
-      }
-    }
-    return errorPage(c, "not_me");
-  });
-  app.get("/privacy", async (c) => {
-    const opts = await loadAccountOpts(c, "/privacy");
-    if (!opts) return c.redirect("/sign-in?redirect=%2Fprivacy");
-    return render(c, "privacy", opts);
-  });
-  app.get("/access", async (c) => {
-    const opts = await loadAccountOpts(c, "/access");
-    if (!opts) return c.redirect("/sign-in?redirect=%2Faccess");
-    return render(c, "access", {
-      ...opts,
-      permissions: opts.isAdmin ? opts.permissions : undefined,
-    });
-  });
-  // Backwards-compatible deep links for emails and bookmarks.
-  app.get("/account", (c) => c.redirect("/", 302));
-  app.get("/security/2fa", (c) => c.redirect("/security#2fa", 302));
-  app.get("/security/password", (c) => c.redirect("/security#password", 302));
-  app.get("/privacy/delete", (c) => c.redirect("/privacy#delete", 302));
-  app.get("/permissions", (c) => c.redirect("/access", 302));
-  app.get("/profile", async (c) => {
-    const error = c.req.query("error");
-    if (error) return errorPage(c, error);
-    const auth = deps.auth(c.env);
-    const actor = await sessionUser(auth, c.req.raw.headers);
-    if (!actor) return c.redirect("/sign-in?redirect=%2Fprofile");
-    const access = deps.access(c.env);
-    const { effective: actorEffective, mfa: actorMfa } = await selfAccess(c.env, actor);
-    const targetId = (c.req.query("user") ?? "").trim();
-    const ctx = await auth.$context;
-    let subjectId = actor.id;
-    let editingOther = false;
-    if (targetId && targetId !== actor.id) {
-      const claim = actorEffective.permissionsClaim ?? actorEffective.permissions;
-      if (!hasKey(claim, "accounts.users.staff")) return errorPage(c, "not_found", 404);
-      const found = await ctx.internalAdapter.findUserById(targetId);
-      if (!found) return errorPage(c, "not_found", 404);
-      subjectId = found.id;
-      editingOther = true;
-    }
-    const subjectRow = await ctx.internalAdapter.findUserById(subjectId);
-    if (!subjectRow) return errorPage(c, "not_found", 404);
-    const staff = await access.getStaffProfile(subjectRow.id);
-    const effective = await access.effectivePermissions(subjectRow.id, {
-      email: subjectRow.email,
-      legacyAdmin: (subjectRow as { role?: string | null }).role === "admin",
-    });
-    const audience = audienceFromIdentity({
-      principal: effective.principal,
-      roleNames: effective.roles.map((r) => r.name),
-      permissions: effective.permissions,
-    });
-    const isPupil = audience === "pupil";
-    const organisationLocked = !editingOther && (isPupil || Boolean(effective.organisationName));
-    const jobTitleLocked = !editingOther && isPupil;
-    const workLockReason = editingOther
-      ? undefined
-      : isPupil
-        ? "Your school sets organisation and job title. Ask a teacher if something looks wrong."
-        : organisationLocked
-          ? "This organisation comes from your membership, so it cannot be edited here."
-          : undefined;
-    return render(c, "profile", {
-      ...common(c, ""),
-      path: editingOther ? `/profile?user=${encodeURIComponent(subjectRow.id)}` : "/profile",
-      email: subjectRow.email,
-      name: subjectRow.name,
-      emailVerified: subjectRow.emailVerified,
-      image: subjectRow.image ?? null,
-      isAdmin: canOpenAccountsAdmin(
-        actorEffective.permissions,
-        isAdmin(actor) && actorMfa.state !== "blocked",
-      ),
-      jobTitle: staff.jobTitle ?? undefined,
-      employeeType: staff.employeeType ?? undefined,
-      organisation: effective.organisationName ?? staff.organisation,
-      timezone: staff.timezone,
-      themePreference: staff.themePreference,
-      notifyEmailProduct: staff.notifyEmailProduct,
-      notifyEmailSecurity: staff.notifyEmailSecurity,
-      roleNames: effective.roles.map((r) => r.name),
-      profileUserId: editingOther ? subjectRow.id : undefined,
-      profileEditingOther: editingOther,
-      jobTitleLocked,
-      organisationLocked,
-      workLockReason,
-    });
-  });
+  registerAccountApi(app, shared);
+  registerAccountPages(app, shared);
   async function requireAdminPage(c: Context<AppEnv>, redirectPath: string) {
     const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
     if (!user) {
@@ -1570,14 +1371,6 @@ export function createApp(overrides: Partial<Deps> = {}) {
   return app;
 }
 
-/**
- * Cookie-authenticated POSTs must come from a trusted origin (CSRF guard). Browsers
- * always send Origin on cross-origin and same-origin POSTs made with fetch.
- */
-function sameSiteRequest(c: Context<AppEnv>): boolean {
-  return isTrustedOrigin(c.env, c.req.header("origin"));
-}
-
 function slugId(value: string): string {
   return value
     .toLowerCase()
@@ -1608,13 +1401,4 @@ function clientIdFromOAuthQuery(raw: unknown): string | null {
 function oidcApi(auth: Auth) {
   return auth as unknown as Parameters<typeof oauthProviderOpenIdConfigMetadata>[0] &
     Parameters<typeof oauthProviderAuthServerMetadata>[0];
-}
-
-async function readJson<T>(c: Context<AppEnv>): Promise<Partial<T>> {
-  try {
-    const body = await c.req.json();
-    return body && typeof body === "object" ? (body as Partial<T>) : {};
-  } catch {
-    return {};
-  }
 }

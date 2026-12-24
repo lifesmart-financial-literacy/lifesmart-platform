@@ -68,9 +68,11 @@ export async function createPasskey(name: string): Promise<ApiResult> {
 export async function usePasskey(
   verifyPath: string,
   extra: Json = {},
-  opts: { conditional?: boolean; signal?: AbortSignal } = {},
+  opts: { conditional?: boolean; signal?: AbortSignal; optionsPath?: string } = {},
 ): Promise<ApiResult> {
-  const options = await api<Json>("/api/auth/passkey/generate-authenticate-options");
+  const options = opts.optionsPath
+    ? await api<Json>(opts.optionsPath, { method: "POST", body: {} })
+    : await api<Json>("/api/auth/passkey/generate-authenticate-options");
   if (!options.ok) return options;
   const o = options.data;
   const cred = (await navigator.credentials.get({

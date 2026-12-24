@@ -237,3 +237,43 @@ a.stat:hover .stat-label {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.faq details {
+  border-top: 1px solid var(--line);
+}
+.faq details:first-child {
+  border-top: 0;
+}
+.faq summary::before {
+  content: "+";
+  display: inline-block;
+  width: 1.5rem;
+  color: var(--accent);
+}
+.faq [open] summary::before {
+  content: "-";
+}
+.faq summary {
+  list-style: none;
+  padding: var(--space-3) 0;
+  min-height: var(--tap);
+  font-weight: 700;
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq details p {
+  padding-left: 1.5rem;
+  padding-bottom: var(--space-4);
+  color: var(--muted);
+}
+.card > * + *:not(.day) {
+  margin-top: var(--space-4);
+}
+.card > .card-head + .rows {
+  margin-top: 0;
+}
+.card > .rows:last-child {
+  margin-bottom: calc(var(--space-3) * -1);
+}

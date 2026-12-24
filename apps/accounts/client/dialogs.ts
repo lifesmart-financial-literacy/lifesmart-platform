@@ -88,7 +88,10 @@ export function openDialog(id: string) {
 }
 
 export function bindDialogs() {
-  on("click", "[data-open]", (_event, el) => {
+  on("click", "[data-open]", (event, el) => {
+    // A link here is the fallback for when scripts are off.
+    event.preventDefault();
+    el.closest("dialog")?.close();
     closeMenus();
     openDialog(el.dataset.open!);
   });

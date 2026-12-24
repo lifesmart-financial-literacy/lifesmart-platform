@@ -27,6 +27,13 @@ export const RATE_LIMITS = {
   inviteRequestMail: { scope: "invite-request:mail", max: 20, windowSec: 3600 },
   passwordResetIp: { scope: "password-reset:ip", max: 10, windowSec: 3600 },
   passwordResetEmail: { scope: "password-reset:email", max: 5, windowSec: 3600 },
+  stepUpUser: { scope: "step-up:user", max: 15, windowSec: 900 },
+  securityCodeUser: { scope: "security-code:user", max: 5, windowSec: 900 },
+  emailChangeUser: { scope: "email-change:user", max: 5, windowSec: 3600 },
+  recoveryIp: { scope: "recovery:ip", max: 10, windowSec: 3600 },
+  recoveryEmail: { scope: "recovery:email", max: 3, windowSec: 3600 },
+  supportUser: { scope: "support:user", max: 5, windowSec: 3600 },
+  exportUser: { scope: "export:user", max: 5, windowSec: 3600 },
   accessRequestUser: { scope: "access-request:user", max: 10, windowSec: 3600 },
 } as const satisfies Record<string, RateLimit>;
 

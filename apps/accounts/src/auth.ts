@@ -26,7 +26,13 @@ import {
   withholdWhenBlocked,
 } from "./mfa";
 import { mfaPlugin } from "./mfa-plugin";
+import { accountPlugin } from "./account/plugin";
+import type { EventDeps } from "./account/events";
+import { recordEvent } from "./account/events";
+import type { Sql } from "./db";
+import { connect } from "./db";
 import { emailEnabled, sendAndLogMail } from "./email";
+import { TRUST_DAYS } from "./mfa";
 import { background, errorFields, log } from "./observability";
 import { afterInvitedSignup } from "./onboarding-flow";
 import { hashClientSecret } from "./oidc";
@@ -74,6 +80,7 @@ export interface AuthDeps {
   access?: AccessStore;
   analytics?: AnalyticsStore;
   mfa?: MfaStore;
+  sql?: Sql;
   fetch?: typeof fetch;
   /** Tests turn this off; the limiter is per-isolate memory and shared across test cases. */
   rateLimit?: boolean;
@@ -86,6 +93,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
   const analytics = deps.analytics;
   const mfa = deps.mfa ?? neonMfaStore(env);
   const fetchImpl = deps.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const sql = deps.sql ?? connect(env);
+  const events: EventDeps = { env, sql, access, fetch: fetchImpl };
   const domain = (env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
   const google =
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
@@ -106,6 +115,10 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
   const accountsOrigin = new URL(env.ACCOUNTS_URL);
   const twoFactorPlugin = twoFactor({
     issuer: "LifeSmart",
+    // People who only use Google or a passkey can have an authenticator app too. The step-up
+    // check in account/plugin.ts stands in for the password they do not have.
+    allowPasswordless: true,
+    trustDeviceMaxAge: 60 * 60 * 24 * TRUST_DAYS,
     totpOptions: { digits: 6, period: 30 },
     backupCodeOptions: { amount: 10, length: 10 },
   });
@@ -119,6 +132,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     access,
     legacyAdmin: (user) => user.role === "admin",
   });
+  const activityPlugin = accountPlugin(events);
   const mail = emailEnabled(env);
   /**
    * Authentication context for tokens. Better Auth's OIDC provider owns the reserved `acr`
@@ -190,6 +204,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       // Home users keep signing in exactly as before. Apps that need a proven email (Buzzer,
       // Firebase email matching) check emailVerified / the email_verified claim.
       requireEmailVerification: false,
+      onPasswordReset: async ({ user }, request) =>
+        recordEvent(events, user, "password_reset", { headers: request?.headers }),
       ...(mail
         ? {
             resetPasswordTokenExpiresIn: 60 * 60,
@@ -243,8 +259,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       : {}),
     ...(google ? { socialProviders: google } : {}),
     user: {
-      // New address must be confirmed (link sent to it) before it replaces the old one.
-      changeEmail: { enabled: mail },
+      // Email changes go through account/email-change.ts, which also warns the old address.
       deleteUser: { enabled: true },
     },
     // Errors from Google sign-in etc. land on our friendly page (/error?error=CODE).
@@ -302,11 +317,32 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           },
         },
       },
+      account: {
+        create: {
+          after: async (row, ctx) => {
+            if (row.providerId !== "google") return;
+            const user = await ctx?.context.internalAdapter.findUserById(row.userId);
+            // Signing up with Google creates both at once; only linking later is news.
+            if (!user || Date.now() - new Date(user.createdAt).getTime() < 60_000) return;
+            await recordEvent(events, user, "google_linked", {
+              headers: ctx?.headers ?? ctx?.request?.headers ?? null,
+            });
+          },
+        },
+      },
       session: {
         create: {
           after: async (session, ctx) => {
             const userId = (session as { userId?: string }).userId;
-            if (userId) await access.acceptExternalInvites(userId);
+            const headers = ctx?.headers ?? ctx?.request?.headers;
+            const lastOrg = /(?:^|;\s*)ls_org=([\w-]{1,64})/.exec(
+              headers?.get("cookie") ?? "",
+            )?.[1];
+            const newId = (session as { id?: string }).id;
+            if (userId && newId && lastOrg) {
+              // Someone in two organisations comes back to the one this browser used last.
+              await access.orgs.setActive(userId, lastOrg, newId).catch(() => undefined);
+            }
             const path = ctx?.path ?? "";
             // How this session proved who it is (for amr/acr). Failing to record it must
             // never block a sign-in: an unrecorded session simply counts as basic.
@@ -327,7 +363,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                     email: user.email,
                     legacyAdmin: (user as { role?: string }).role === "admin",
                   });
-                  await finishNewSession({
+                  const { newDevice } = await finishNewSession({
                     env,
                     access,
                     fetchImpl,
@@ -344,6 +380,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                     request: ctx?.request ?? null,
                     headers: ctx?.headers ?? ctx?.request?.headers ?? null,
                   });
+                  if (!path.includes("sign-up")) {
+                    await recordEvent(events, user, newDevice ? "sign_in_new_device" : "sign_in", {
+                      headers: ctx?.headers ?? ctx?.request?.headers ?? null,
+                      sessionId,
+                    });
+                  }
                 }
               } catch (error) {
                 log("error", "session_enrichment_failed", errorFields(error));
@@ -360,14 +402,18 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       },
     },
     account: {
+      // Linking and unlinking have their own step-up rule, for every session age.
       accountLinking: { enabled: true, trustedProviders: ["google"] },
     },
     session: {
       expiresIn: MEMBER_SESSION_EXPIRES_SEC,
       updateAge: 60 * 15,
+      // Replaced by step-up (account/step-up.ts), which knows about passkeys and codes.
+      freshAge: 0,
       additionalFields: {
         city: { type: "string", required: false, input: false },
         country: { type: "string", required: false, input: false },
+        deviceName: { type: "string", required: false, input: false },
       },
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
@@ -391,6 +437,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             twoFactorPlugin,
             passkeyPlugin,
             strongAuthPlugin,
+            activityPlugin,
             passwordPlugin(fetchImpl),
             jwt({ disableSettingJwtHeader: true }),
             oauthProvider({
@@ -471,6 +518,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             twoFactorPlugin,
             passkeyPlugin,
             strongAuthPlugin,
+            activityPlugin,
             passwordPlugin(fetchImpl),
           ],
         }),

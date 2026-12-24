@@ -1,0 +1,374 @@
+import type { Child } from "hono/jsx";
+import { inviteForToken, normalizeEmail } from "../access";
+import { findEmailChange } from "../account/email-change";
+import { listEvents } from "../account/events";
+import { findRecovery } from "../account/recovery";
+import { loadSecurity } from "../account/security";
+import { markActivitySeen, markSetupFinished } from "../account/settings";
+import { oidcEnabled } from "../auth";
+import { listConnectedApps } from "../connected-apps";
+import { emailEnabled } from "../email";
+import { errorFields, log } from "../observability";
+import { homePage } from "../pages/account/home";
+import * as other from "../pages/account/other";
+import * as security from "../pages/account/security";
+import * as auth from "../pages/auth";
+import {
+  deleteSessionById,
+  listUserSessions,
+  sessionAdapter,
+  sessionLifetimeCopy,
+  toPublicSession,
+  verifyNotMeToken,
+} from "../sessions";
+import type { Viewer } from "../viewer";
+import type { App, Ctx, Shared } from "./context";
+
+const NOTICES: Record<string, string> = {
+  verified: "Thanks, your email is confirmed.",
+  "email-changed": "Your email address has been changed and confirmed.",
+  linked: "Google is now connected to your account.",
+  welcome: "Welcome to LifeSmart! Your account is ready.",
+};
+const ACTIVITY_PAGE = 30;
+
+export function registerAccountPages(app: App, shared: Shared) {
+  const { deps, site, send, errorPage } = shared;
+
+  /** A page for the signed-in person. Anyone else signs in first and comes back. */
+  const page = (
+    path: string,
+    render: (c: Ctx, viewer: Viewer) => Promise<Child | Response> | Child | Response,
+  ) =>
+    app.get(path, async (c) => {
+      const viewer = await shared.viewer(c);
+      if (!viewer) {
+        const url = new URL(c.req.url);
+        return c.redirect(`/sign-in?redirect=${encodeURIComponent(url.pathname + url.search)}`);
+      }
+      const out = await render(c, viewer);
+      return out instanceof Response ? out : send(c, out as { toString(): string });
+    });
+
+  const asUser = (viewer: Viewer) => ({
+    id: viewer.id,
+    email: viewer.email,
+    name: viewer.name,
+    role: viewer.role,
+  });
+  const pendingInvite = async (c: Ctx, viewer: Viewer) => {
+    if (!viewer.emailVerified) return null;
+    const access = deps.access(c.env);
+    const invite = await access.findPendingInviteByEmail(normalizeEmail(viewer.email));
+    if (!invite?.organisationId) return null;
+    if (invite.principal === "external" && viewer.principal === "employee") return null;
+    return { invite, organisation: (await access.orgs.get(invite.organisationId))?.name ?? null };
+  };
+
+  app.get("/", async (c) => {
+    const error = c.req.query("error");
+    if (error) return errorPage(c, error);
+    const viewer = await shared.viewer(c);
+    if (!viewer) return c.redirect("/sign-in");
+    const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
+    const access = deps.access(c.env);
+    const sql = deps.sql(c.env);
+    const settings = await access.getOnboardingSettings();
+    const setup = settings.checklist && !viewer.settings.setupFinished;
+    // Straight after creating the account, setup comes first. Later it is only a suggestion.
+    if (notice === "welcome" && setup) return c.redirect("/setup");
+    const [{ apps }, state, events, invite] = await Promise.all([
+      shared.launcher(c.env, asUser(viewer)),
+      loadSecurity(c.env, sql, viewer),
+      listEvents(sql, viewer.id, { limit: 4 }),
+      pendingInvite(c, viewer),
+    ]);
+    return send(
+      c,
+      homePage({
+        site: site(c),
+        viewer,
+        notice: notice && NOTICES[notice],
+        apps: [...apps].sort((a, b) => Number(a.locked) - Number(b.locked)),
+        security: state,
+        events,
+        invite,
+        // These are LifeSmart's own staff documents.
+        links: viewer.principal === "employee" ? settings.resourceLinks : [],
+        setup,
+      }),
+    );
+  });
+  app.get("/apps", (c) => c.redirect("/", 302));
+
+  page("/setup", async (c, viewer) =>
+    other.setupPage({
+      site: site(c),
+      viewer,
+      step: other.setupStep(c.req.query("step")),
+      apps: (await shared.launcher(c.env, asUser(viewer))).apps,
+      security: await loadSecurity(c.env, deps.sql(c.env), viewer),
+    }),
+  );
+  page("/setup/done", async (c, viewer) => {
+    await markSetupFinished(deps.sql(c.env), viewer.id);
+    return c.redirect("/");
+  });
+
+  page("/security", async (c, viewer) => {
+    // Google sends people back here when connecting an account goes wrong.
+    const error = c.req.query("error");
+    if (error) return errorPage(c, error);
+    if (c.req.query("mfa") === "required") return c.redirect("/security/two-step");
+    const sql = deps.sql(c.env);
+    return security.overviewPage({
+      site: site(c),
+      viewer,
+      security: await loadSecurity(c.env, sql, viewer),
+      events: await listEvents(sql, viewer.id, { limit: 5 }),
+      devices: viewer.sessions.length,
+    });
+  });
+  page("/security/sign-in", async (c, viewer) =>
+    security.signInMethodsPage({
+      site: site(c),
+      viewer,
+      security: await loadSecurity(c.env, deps.sql(c.env), viewer),
+    }),
+  );
+  page("/security/two-step", async (c, viewer) =>
+    security.twoStepPage({
+      site: site(c),
+      viewer,
+      security: await loadSecurity(c.env, deps.sql(c.env), viewer),
+    }),
+  );
+  page("/security/devices", (c, viewer) =>
+    security.devicesPage({
+      site: site(c),
+      viewer,
+      sessions: viewer.sessions
+        .map((row) => toPublicSession(row, { currentId: viewer.session.id }))
+        .sort(
+          (a, b) =>
+            Number(b.current) - Number(a.current) || (a.lastActiveAt < b.lastActiveAt ? 1 : -1),
+        ),
+      policy: sessionLifetimeCopy(viewer.adminPolicy),
+    }),
+  );
+  page("/security/apps", async (c, viewer) =>
+    security.connectedAppsPage({
+      site: site(c),
+      viewer,
+      apps: oidcEnabled(c.env) ? await listConnectedApps(viewer.auth, viewer.id) : [],
+    }),
+  );
+  page("/security/activity", async (c, viewer) => {
+    const sql = deps.sql(c.env);
+    const raw = c.req.query("before") ?? "";
+    const before = raw && !Number.isNaN(Date.parse(raw)) ? new Date(raw).toISOString() : null;
+    const events = await listEvents(sql, viewer.id, { limit: ACTIVITY_PAGE + 1, before });
+    const shown = events.slice(0, ACTIVITY_PAGE);
+    if (!before && viewer.unseen) await markActivitySeen(sql, viewer.id);
+    return security.activityPage({
+      site: site(c),
+      viewer: { ...viewer, unseen: 0 },
+      events: shown,
+      first: !before,
+      next:
+        events.length > ACTIVITY_PAGE
+          ? `/security/activity?before=${encodeURIComponent(shown.at(-1)!.at)}`
+          : null,
+    });
+  });
+
+  // Links in emails open these without a session. Each asks before it does anything.
+  const token = (c: Ctx) => {
+    c.header("referrer-policy", "no-referrer");
+    return c.req.query("token") ?? "";
+  };
+  app.get("/security/email", async (c) => {
+    const t = token(c);
+    const change = await findEmailChange(deps.sql(c.env), t, "confirm");
+    if (!change) return errorPage(c, "invalid_token", 410);
+    return send(
+      c,
+      auth.linkPage(shared.authContext(c, ""), {
+        title: "Confirm your new email",
+        text: `Use ${String(change.new_email)} to sign in to LifeSmart from now on.`,
+        path: "/api/email-change/confirm",
+        token: t,
+        button: "Confirm email",
+        done: {
+          title: "Email changed",
+          text: `Sign in with ${String(change.new_email)} next time.`,
+          href: "/?email-changed=1",
+          label: "Continue",
+        },
+      }),
+    );
+  });
+  app.get("/security/email/stop", async (c) => {
+    const t = token(c);
+    const change = await findEmailChange(deps.sql(c.env), t, "cancel");
+    if (!change) return errorPage(c, "invalid_token", 410);
+    const undo = change.status === "done";
+    return send(
+      c,
+      auth.linkPage(shared.authContext(c, ""), {
+        title: undo ? "Put your old email back?" : "Stop this email change?",
+        text: `Your account ${undo ? "goes back to" : "keeps"} ${String(change.old_email)}. Every device is signed out, and we email you a link to set a new password.`,
+        path: "/api/email-change/stop",
+        token: t,
+        button: undo ? "Put it back" : "Stop the change",
+        done: {
+          title: "Your account is safe",
+          text: "Every device is signed out. Check your inbox for a link to set a new password.",
+          href: "/sign-in",
+          label: "Sign in",
+        },
+      }),
+    );
+  });
+  app.get("/recover", (c) => {
+    if (!emailEnabled(c.env)) return c.redirect("/sign-in");
+    return send(c, auth.recoverPage(shared.authContext(c, "")));
+  });
+  app.get("/recover/start", async (c) => {
+    const t = token(c);
+    const request = await findRecovery(deps.sql(c.env), t);
+    if (!request) return errorPage(c, "invalid_token", 410);
+    const readyAt = request.ready_at ? new Date(request.ready_at as string) : null;
+    return send(c, auth.recoverStartPage(shared.authContext(c, ""), { token: t, readyAt }));
+  });
+  app.get("/recover/stop", async (c) => {
+    const t = token(c);
+    const request = await findRecovery(deps.sql(c.env), t, "cancel");
+    if (!request) return errorPage(c, "invalid_token", 410);
+    return send(
+      c,
+      auth.linkPage(shared.authContext(c, ""), {
+        title: "Stop this recovery?",
+        text: "Nothing on your account changes. If you did not start it, change your password too.",
+        path: "/api/recovery/stop",
+        token: t,
+        button: "Stop recovery",
+        done: {
+          title: "Recovery stopped",
+          text: "Your sign-in methods are as they were.",
+          href: "/security/activity",
+          label: "Check your account",
+        },
+      }),
+    );
+  });
+  app.get("/security/not-me", async (c) => {
+    const parsed = await verifyNotMeToken(c.env.BETTER_AUTH_SECRET, token(c));
+    if (!parsed) return errorPage(c, "invalid_token");
+    const instance = deps.auth(c.env);
+    const adapter = await sessionAdapter(instance);
+    const rows = await listUserSessions(adapter, parsed.userId);
+    if (rows.some((s) => s.id === parsed.sessionId)) {
+      await deleteSessionById(adapter, parsed.sessionId);
+    }
+    const ctx = await instance.$context;
+    const user = await ctx.internalAdapter.findUserById(parsed.userId);
+    if (user?.email && emailEnabled(c.env)) {
+      try {
+        await instance.api.requestPasswordReset({
+          body: {
+            email: user.email,
+            redirectTo: new URL("/reset-password", c.env.ACCOUNTS_URL).toString(),
+          },
+        });
+      } catch (error) {
+        log("error", "not-me_password_reset_failed", { ...errorFields(error) });
+      }
+    }
+    return errorPage(c, "not_me");
+  });
+
+  // An invitation for someone who already has an account: sign in, then accept.
+  app.get("/invite/accept", async (c) => {
+    const t = token(c);
+    const access = deps.access(c.env);
+    const invite = await inviteForToken(access, t);
+    if (!invite) return errorPage(c, "invite_invalid", 410, { token: t });
+    const viewer = await shared.viewer(c);
+    const org = invite.organisationId ? await access.orgs.get(invite.organisationId) : null;
+    return send(
+      c,
+      auth.joinPage(shared.authContext(c, ""), {
+        token: t,
+        email: invite.email,
+        organisation: org?.name ?? "LifeSmart",
+        signedInAs: viewer?.email ?? null,
+      }),
+    );
+  });
+
+  page("/profile", async (c, viewer) => {
+    const error = c.req.query("error");
+    if (error) return errorPage(c, error);
+    const targetId = (c.req.query("user") ?? "").trim();
+    if (!targetId || targetId === viewer.id) return other.profilePage({ site: site(c), viewer });
+    if (!viewer.can("accounts.users.staff")) return errorPage(c, "not_found", 404);
+    const ctx = await viewer.auth.$context;
+    const person = await ctx.internalAdapter.findUserById(targetId);
+    if (!person) return errorPage(c, "not_found", 404);
+    const access = deps.access(c.env);
+    const effective = await access.effectivePermissions(person.id, {
+      email: person.email,
+      legacyAdmin: (person as { role?: string | null }).role === "admin",
+    });
+    return other.staffProfilePage({
+      site: site(c),
+      viewer,
+      person: {
+        id: person.id,
+        name: person.name,
+        email: person.email,
+        image: person.image ?? null,
+      },
+      profile: await access.getStaffProfile(person.id),
+      employee: effective.principal === "employee",
+      organisation: effective.organisationName,
+    });
+  });
+  page("/privacy", async (c, viewer) => {
+    const accounts = await (await viewer.auth.$context).internalAdapter.findAccounts(viewer.id);
+    return other.privacyPage({
+      site: site(c),
+      viewer,
+      password: accounts.some((a) => a.providerId === "credential" && a.password),
+    });
+  });
+  page("/access", async (c, viewer) =>
+    other.accessPage({
+      site: site(c),
+      viewer,
+      apps: (await shared.launcher(c.env, asUser(viewer))).apps,
+    }),
+  );
+  page("/help", (c, viewer) =>
+    other.helpPage({
+      site: site(c),
+      viewer,
+      topic: c.req.query("topic")?.slice(0, 40),
+      errorCode: c.req.query("code")?.slice(0, 80),
+      reference: c.req.query("reference")?.slice(0, 80),
+      from: c.req.query("from")?.slice(0, 200),
+    }),
+  );
+
+  // Backwards-compatible deep links for emails and bookmarks.
+  for (const [from, to] of [
+    ["/account", "/"],
+    ["/security/2fa", "/security/two-step"],
+    ["/security/password", "/security/sign-in#password"],
+    ["/privacy/delete", "/privacy#delete"],
+    ["/permissions", "/access"],
+  ] as const) {
+    app.get(from, (c) => c.redirect(to, 302));
+  }
+}

@@ -28,7 +28,11 @@ export async function stepUp(): Promise<boolean> {
             type: "button",
             click: async () => {
               try {
-                const res = await usePasskey("/api/me/step-up", { method: "passkey" });
+                const res = await usePasskey(
+                  "/api/me/step-up",
+                  { method: "passkey" },
+                  { optionsPath: "/api/me/step-up/passkey" },
+                );
                 if (res.ok) close("yes");
                 else fail(messageFor(res));
               } catch (e) {

@@ -198,21 +198,11 @@ describe("/profile page", () => {
     const res = await app.request("/profile", { headers: { cookie } }, env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('data-page="profile"');
-    expect(html).toContain("profile-form");
-    expect(html).toContain("How you appear");
-    expect(html).toContain("Photo and name");
-    expect(html).toContain("Work details");
-    expect(html).toContain("Appearance");
-    expect(html).toContain("Notifications");
-    expect(html).toContain('id="profile-save-bar"');
-    expect(html).toContain('id="tz-search"');
-    expect(html).toContain("Use this device's timezone");
-    expect(html).toContain('capture="user"');
-    expect(html).toContain("Take a photo");
-    expect(html).not.toContain("Upload photo");
-    expect(html).toContain("Advanced");
-    expect(html).toContain("Photo URL");
+    for (const label of ["Photo", "Full name", "Job title", "Time zone", "Theme", "Text size"]) {
+      expect(html).toContain(label);
+    }
+    expect(html).toContain("Security alerts");
+    expect(html).toContain('value="Europe/London"');
     expect(html.includes(String.fromCharCode(0x2014))).toBe(false);
   });
 

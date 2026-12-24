@@ -32,13 +32,16 @@ export interface StoredSession {
   userAgent?: string | null;
   city?: string | null;
   country?: string | null;
+  deviceName?: string | null;
 }
 
 export interface PublicSession {
   id: string;
   current: boolean;
   deviceKind: DeviceKind;
+  /** The person's own name for it, or a description from the browser. */
   deviceLabel: string;
+  named: boolean;
   lastActiveAt: string;
   lastActiveLabel: string;
   location: string;
@@ -239,7 +242,8 @@ export function toPublicSession(
     id: row.id,
     current: row.id === opts.currentId,
     deviceKind: deviceKindFromUa(row.userAgent),
-    deviceLabel: deviceLabelFromUa(row.userAgent),
+    deviceLabel: row.deviceName || deviceLabelFromUa(row.userAgent),
+    named: Boolean(row.deviceName),
     lastActiveAt: last.toISOString(),
     lastActiveLabel: relativeTimeUk(last.toISOString(), opts.now),
     location: formatLocation(row.city ?? null, row.country ?? null),
@@ -360,7 +364,7 @@ export async function finishNewSession(opts: {
   path: string;
   request?: Request | null;
   headers?: Headers | null;
-}): Promise<{ emailed: boolean; adminPolicy: boolean }> {
+}): Promise<{ emailed: boolean; adminPolicy: boolean; newDevice: boolean }> {
   const geo = (() => {
     const fromReq = locationFromRequest(opts.request ?? null);
     if (fromReq.city || fromReq.country) return fromReq;
@@ -386,56 +390,57 @@ export async function finishNewSession(opts: {
     log("error", "session_geo_update_failed", { ...errorFields(error) });
   }
 
-  const signup = opts.path.includes("sign-up");
   let emailed = false;
-  if (!signup && emailEnabled(opts.env)) {
+  let newDevice = false;
+  if (!opts.path.includes("sign-up")) {
+    const others = (await listUserSessions(opts.adapter, opts.user.id)).filter(
+      (row) => row.id !== opts.session.id,
+    );
+    const mine = sessionFingerprint({
+      userAgent: opts.session.userAgent,
+      city: geo.city,
+      country: geo.country,
+    });
+    const seen = others.some(
+      (row) =>
+        sessionFingerprint({
+          userAgent: row.userAgent,
+          city: row.city,
+          country: row.country,
+        }) === mine,
+    );
+    newDevice = !seen;
+  }
+  if (newDevice && emailEnabled(opts.env)) {
     try {
       const profile = await opts.access.getStaffProfile(opts.user.id);
       if (profile.notifyEmailSecurity) {
-        const others = (await listUserSessions(opts.adapter, opts.user.id)).filter(
-          (row) => row.id !== opts.session.id,
+        const device = deviceLabelFromUa(opts.session.userAgent);
+        const token = await signNotMeToken(
+          opts.env.BETTER_AUTH_SECRET,
+          opts.user.id,
+          opts.session.id,
         );
-        const mine = sessionFingerprint({
-          userAgent: opts.session.userAgent,
-          city: geo.city,
-          country: geo.country,
-        });
-        const seen = others.some(
-          (row) =>
-            sessionFingerprint({
-              userAgent: row.userAgent,
-              city: row.city,
-              country: row.country,
-            }) === mine,
+        const notMeUrl = `${opts.env.ACCOUNTS_URL.replace(/\/$/, "")}/security/not-me?token=${encodeURIComponent(token)}`;
+        await sendAndLogMail(
+          opts.env,
+          newSignInMail({
+            to: opts.user.email,
+            deviceLabel: device,
+            location: formatLocation(geo.city, geo.country),
+            notMeUrl,
+          }),
+          opts.fetchImpl,
+          opts.access,
+          { userId: opts.user.id, sessionId: opts.session.id },
         );
-        if (!seen) {
-          const device = deviceLabelFromUa(opts.session.userAgent);
-          const token = await signNotMeToken(
-            opts.env.BETTER_AUTH_SECRET,
-            opts.user.id,
-            opts.session.id,
-          );
-          const notMeUrl = `${opts.env.ACCOUNTS_URL.replace(/\/$/, "")}/security/not-me?token=${encodeURIComponent(token)}`;
-          await sendAndLogMail(
-            opts.env,
-            newSignInMail({
-              to: opts.user.email,
-              deviceLabel: device,
-              location: formatLocation(geo.city, geo.country),
-              notMeUrl,
-            }),
-            opts.fetchImpl,
-            opts.access,
-            { userId: opts.user.id, sessionId: opts.session.id },
-          );
-          emailed = true;
-        }
+        emailed = true;
       }
     } catch (error) {
       log("error", "new_device_email_failed", { ...errorFields(error) });
     }
   }
-  return { emailed, adminPolicy };
+  return { emailed, adminPolicy, newDevice };
 }
 
 export async function sessionAdapter(auth: Auth): Promise<SessionAdapter> {

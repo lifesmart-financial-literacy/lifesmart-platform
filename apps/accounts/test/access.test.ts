@@ -454,19 +454,13 @@ describe("account pages", () => {
     expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(1000);
     const acct = await (await app.request("/", { headers: { cookie: admin } }, invite)).text();
     expect(acct).toContain('href="/admin"');
-    expect(acct).toContain('href="/apps"');
     expect(acct).toContain('href="/security"');
     expect(acct).toContain('href="/profile"');
     expect(acct).toContain('href="/privacy"');
-    const security = await (
-      await app.request("/security", { headers: { cookie: admin } }, invite)
-    ).text();
-    expect(security).toContain("Where you're signed in");
-    expect(security).not.toContain("Effective permissions");
     const accessPage = await (
       await app.request("/access", { headers: { cookie: admin } }, invite)
     ).text();
-    expect(accessPage).toContain("Effective permissions");
+    expect(accessPage).toContain("What you can do");
     expect(accessPage).toContain("accounts.users.view");
   });
 

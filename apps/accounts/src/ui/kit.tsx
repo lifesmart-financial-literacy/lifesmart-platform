@@ -21,6 +21,7 @@ export type ButtonProps = PropsWithChildren<{
   type?: "button" | "submit";
   /** Id of a dialog this opens. */
   opens?: string;
+  disabled?: boolean;
   /** Accessible name when the visible label alone is ambiguous ("Remove", ten times over). */
   label?: string;
   attrs?: Attrs;
@@ -48,7 +49,14 @@ export function Button(props: ButtonProps) {
     );
   }
   return (
-    <button class={className} type={type} data-open={opens} aria-label={label} {...props.attrs}>
+    <button
+      class={className}
+      type={type}
+      data-open={opens}
+      disabled={props.disabled}
+      aria-label={label}
+      {...props.attrs}
+    >
       {inner}
     </button>
   );
@@ -609,8 +617,9 @@ export function MenuItem(
     href?: string;
     opens?: string;
     danger?: boolean;
-    action?: ActionProps;
-  }>,
+    attrs?: Attrs;
+  }> &
+    Partial<ActionProps>,
 ) {
   const className = cx("menu-item", props.danger && "menu-item-danger");
   if (props.href) {
@@ -626,7 +635,8 @@ export function MenuItem(
       class={className}
       type="button"
       data-open={props.opens}
-      {...(props.action ? actionAttrs(props.action) : {})}
+      {...(props.action ? actionAttrs({ ...props, action: props.action }) : {})}
+      {...props.attrs}
     >
       <Icon name={props.icon} />
       {props.children}

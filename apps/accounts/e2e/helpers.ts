@@ -65,14 +65,22 @@ export async function virtualPasskeys(page: Page): Promise<CDPSession> {
   return cdp;
 }
 
-/** No accessibility violations, and nothing wider than the screen. */
+/** No accessibility violations or repeated ids, and nothing wider than the screen. */
 export async function expectSound(page: Page) {
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
-  expect(
-    violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
-  ).toEqual([]);
+  const problems = violations.map(
+    (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
+  );
+  // axe skips hidden dialogs, where a repeated id points a label at the wrong field.
+  const repeated = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+    return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+  });
+  problems.push(...repeated.map((id) => `repeated id: ${id}`));
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  expect(extra, "page is wider than the screen").toBeLessThanOrEqual(0);
+  if (extra > 0) problems.push(`page is ${extra}px wider than the screen`);
+  // Soft, so one run lists the problems on every page.
+  expect.soft(problems, page.url()).toEqual([]);
 }

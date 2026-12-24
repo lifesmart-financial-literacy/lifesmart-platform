@@ -153,7 +153,9 @@ time,
 .nowrap {
   white-space: nowrap;
 }
-.stack {
+.stack,
+.stack-sm,
+.stack-lg {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
@@ -164,7 +166,8 @@ time,
 .stack-lg {
   gap: var(--space-6);
 }
-.cluster {
+.cluster,
+.cluster-between {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

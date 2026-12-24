@@ -15,6 +15,11 @@ export type EmailTemplate =
   | "access_request"
   | "invite_request"
   | "new_sign_in"
+  | "security_alert"
+  | "security_code"
+  | "email_change"
+  | "recovery"
+  | "support"
   | "other";
 
 export interface Mail {

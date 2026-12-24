@@ -1,9 +1,11 @@
 import type { Child, PropsWithChildren } from "hono/jsx";
 import type { AuthErrorCopy } from "../error-copy";
+import { TRUST_DAYS } from "../mfa";
 import { PASSWORD_MIN } from "../passwords";
 import type { DocumentProps, Site } from "../ui/document";
 import { Document, FooterLinks, HELP_URL, Wordmark } from "../ui/document";
 import { Button, Checkbox, EmptyState, Field, FormError, Note } from "../ui/kit";
+import { ukDay, ukTime } from "../ui/format";
 import { Icon } from "../ui/icons";
 
 /** What every signed-out page knows. */
@@ -181,9 +183,17 @@ export function signInPage(ctx: AuthContext, opts: { notice?: string; email?: st
             inputmode="numeric"
             autocomplete="one-time-code"
           />
+          <Checkbox
+            name="trustDevice"
+            label={`Do not ask again on this device for ${TRUST_DAYS} days`}
+            hint="Only on a device nobody else uses. Some staff roles are always asked."
+          />
           <button class="link-btn" type="button" data-backup-toggle>
             Use a backup code
           </button>
+          <p class="hint">
+            Lost both? <a href="/recover">Recover your account</a>.
+          </p>
         </AuthForm>
       </div>
       <p class="center">
@@ -572,6 +582,174 @@ export function errorPage(
           Still stuck? <a href={HELP_URL}>Contact LifeSmart</a>
         </p>
       )}
+    </AuthPage>
+  );
+}
+
+/** One question from a link in an email. The answer is a button, so opening it is harmless. */
+export function linkPage(
+  ctx: AuthContext,
+  page: {
+    title: string;
+    text: string;
+    path: string;
+    token: string;
+    button: string;
+    done: { title: string; text: string; href: string; label: string };
+  },
+) {
+  return (
+    <AuthPage ctx={ctx} meta={{ title: page.title, description: page.title }}>
+      <div class="auth-card" data-before>
+        <Heading title={page.title}>{page.text}</Heading>
+        <AuthForm
+          name="link"
+          submit={page.button}
+          attrs={{ "data-path": page.path, "data-token": page.token }}
+        >
+          {null}
+        </AuthForm>
+      </div>
+      <div class="auth-card" data-after hidden>
+        <Heading title={page.done.title}>{page.done.text}</Heading>
+        <Button href={page.done.href} variant="primary" block>
+          {page.done.label}
+        </Button>
+      </div>
+    </AuthPage>
+  );
+}
+
+export function recoverPage(ctx: AuthContext) {
+  return (
+    <AuthPage
+      ctx={ctx}
+      meta={{
+        title: "Recover your account",
+        description: "Get back into LifeSmart without your phone or backup codes.",
+      }}
+    >
+      <div class="auth-card" data-before>
+        <Heading title="Recover your account">
+          For when you have lost your phone, passkey and backup codes. If you only forgot your
+          password, <a href="/forgot-password">reset it</a> instead.
+        </Heading>
+        <AuthForm name="link" submit="Email me a link" attrs={{ "data-path": "/api/recovery" }}>
+          <Field name="email" label="Email" type="email" autocomplete="username" required />
+        </AuthForm>
+        <p class="hint">
+          There is a 24 hour wait before anything changes, and we tell every address on the account.
+          That keeps other people from doing this to you.
+        </p>
+      </div>
+      <div class="auth-card" data-after hidden>
+        <Heading title="Check your email">
+          If that address has a LifeSmart account, a link is on its way. It works for one hour.
+        </Heading>
+        <Button href="/sign-in" block>
+          Back to sign in
+        </Button>
+      </div>
+    </AuthPage>
+  );
+}
+
+export function recoverStartPage(ctx: AuthContext, opts: { token: string; readyAt: Date | null }) {
+  const { token, readyAt } = opts;
+  if (!readyAt) {
+    return linkPage(ctx, {
+      title: "Start account recovery",
+      text: "In 24 hours you can remove two-step sign-in and passkeys, then choose a new password. Until then you or anyone on the account can stop it.",
+      path: "/api/recovery/start",
+      token,
+      button: "Start the 24 hour wait",
+      done: {
+        title: "The wait has started",
+        text: "Keep the email. Open the same link again after 24 hours to finish.",
+        href: "/sign-in",
+        label: "Back to sign in",
+      },
+    });
+  }
+  if (readyAt.getTime() > Date.now()) {
+    return (
+      <AuthPage
+        ctx={ctx}
+        meta={{ title: "Recovery is waiting", description: "Account recovery is waiting." }}
+      >
+        <div class="auth-card">
+          <Heading title="Not quite yet">
+            You can finish from {ukDay(readyAt)} at {ukTime(readyAt)}. Open the link in your email
+            again then.
+          </Heading>
+          <Button href="/sign-in" block>
+            Back to sign in
+          </Button>
+        </div>
+      </AuthPage>
+    );
+  }
+  return linkPage(ctx, {
+    title: "Finish recovering your account",
+    text: "This removes two-step sign-in and every passkey, and signs out every device. We then email you a link to choose a new password.",
+    path: "/api/recovery/finish",
+    token,
+    button: "Finish recovery",
+    done: {
+      title: "Almost there",
+      text: "Check your inbox for a link to choose a new password. Then add a passkey, so this does not happen again.",
+      href: "/sign-in",
+      label: "Sign in",
+    },
+  });
+}
+
+/** An invitation to an organisation, for someone who already has a LifeSmart account. */
+export function joinPage(
+  ctx: AuthContext,
+  invite: { token: string; email: string; organisation: string; signedInAs: string | null },
+) {
+  const here = `/invite/accept?token=${encodeURIComponent(invite.token)}`;
+  const right = invite.signedInAs?.toLowerCase() === invite.email.toLowerCase();
+  return (
+    <AuthPage
+      ctx={ctx}
+      meta={{ title: `Join ${invite.organisation}`, description: "Accept your invitation." }}
+    >
+      <div class="auth-card">
+        <Heading title={`Join ${invite.organisation}`}>
+          {right
+            ? `You will join as ${invite.email}. Your other organisations and apps stay as they are.`
+            : invite.signedInAs
+              ? `This invitation is for ${invite.email}, but you are signed in as ${invite.signedInAs}.`
+              : `You already have a LifeSmart account for ${invite.email}. Sign in to accept.`}
+        </Heading>
+        {right ? (
+          <AuthForm
+            name="link"
+            submit={`Join ${invite.organisation}`}
+            attrs={{
+              "data-path": "/api/me/invites/accept",
+              "data-token": invite.token,
+              "data-next": "/",
+            }}
+          >
+            {null}
+          </AuthForm>
+        ) : (
+          <Button
+            variant="primary"
+            block
+            href={
+              invite.signedInAs
+                ? `/sign-out?redirect=${encodeURIComponent(here)}`
+                : `/sign-in?redirect=${encodeURIComponent(here)}`
+            }
+          >
+            {invite.signedInAs ? "Use a different account" : "Sign in"}
+          </Button>
+        )}
+      </div>
     </AuthPage>
   );
 }

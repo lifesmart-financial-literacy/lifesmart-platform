@@ -77,6 +77,7 @@ export function makeApp(fetchImpl?: typeof fetch) {
         analytics,
         mfa,
         rateLimit: false,
+        sql: emptySql,
         ...(fetchImpl ? { fetch: fetchImpl } : {}),
       }),
     links: () => links,

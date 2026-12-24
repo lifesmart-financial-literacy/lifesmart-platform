@@ -84,6 +84,9 @@ export async function seed(app: ReturnType<typeof createApp>, env: Env, sql: Sql
     const id = await person(name, email);
     ids[email] = id;
     await access.orgs.setPrincipal(id, "external");
+    // A new account starts as staff, in LifeSmart's own organisation.
+    await sql.query(`DELETE FROM organisation_member WHERE user_id = $1`, [id]);
+    await sql.query(`DELETE FROM user_org_context WHERE user_id = $1`, [id]);
     await access.orgs.addMember(org, id, role, ids.owner!);
   }
   // One person in two organisations, for the switcher.

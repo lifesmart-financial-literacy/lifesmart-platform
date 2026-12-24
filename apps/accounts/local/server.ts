@@ -68,6 +68,7 @@ const app = createApp({
       mfa: neonMfaStore(e),
       access: neonAccessStore(e),
       rateLimit: false,
+      sql: sql as Sql,
       fetch: offline,
     }),
   sql: () => sql as Sql,

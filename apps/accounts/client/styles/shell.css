@@ -59,8 +59,22 @@
   padding: var(--space-5) var(--space-4) calc(var(--dock-height) + var(--space-7));
   min-width: 0;
 }
+/* One rhythm for everything on a page; the head brings its own margin. */
+.main > * + * {
+  margin-top: var(--space-5);
+}
+.main > .page-head,
+.main > .crumbs {
+  margin-top: 0;
+}
+.main > .note {
+  margin-bottom: var(--space-5);
+}
 .main-narrow {
   max-width: 50rem;
+}
+.page-head + * {
+  margin-top: 0;
 }
 .page-head {
   display: flex;
@@ -86,6 +100,7 @@
 }
 .crumbs ol {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   margin-bottom: var(--space-2);
@@ -101,7 +116,7 @@
   display: inline-block;
   padding: var(--space-1) 0;
 }
-.foot {
+.main > .foot {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-5);
@@ -212,7 +227,7 @@
 .org-button::-webkit-details-marker {
   display: none;
 }
-.org-button > span:nth-of-type(1) {
+.org-button > span:not(.avatar) {
   flex: 1;
   min-width: 0;
   line-height: 1.25;
@@ -298,4 +313,49 @@
 .banner-critical {
   background: var(--ls-color-rust-600);
   color: var(--ls-color-paper);
+}
+.nav-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--rail-line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--rail-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-search kbd {
+  margin-left: auto;
+  font: var(--text-xs) / 1 var(--font);
+}
+.topbar .btn {
+  position: relative;
+  color: inherit;
+}
+.dot {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  overflow: hidden;
+  border: 2px solid var(--rail-bg);
+  border-radius: 50%;
+  background: var(--accent);
+  text-indent: 2rem;
+}
+/* The same links as the rail, in a dialog on a light surface. */
+.more-menu {
+  --rail-text: var(--text);
+  --rail-muted: var(--muted);
+  --rail-line: var(--line);
+  --rail-active: var(--accent-soft);
+  --rail-active-text: var(--accent);
+}
+.more-menu .nav-link {
+  min-height: var(--tap);
 }

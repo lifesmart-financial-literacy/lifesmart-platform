@@ -1,4 +1,5 @@
 /** Signed-in pages. The server renders everything; this makes it quicker and kinder to use. */
+import { bindAccount } from "./account";
 import { bindActions } from "./actions";
 import { bindDialogs } from "./dialogs";
 import { $, $$, on } from "./dom";
@@ -12,6 +13,7 @@ bindDialogs();
 bindActions();
 bindPalette();
 bindTooltips();
+bindAccount();
 showPendingToast();
 
 /** Tick boxes in a table: "select all" and the bar that acts on the selection. */

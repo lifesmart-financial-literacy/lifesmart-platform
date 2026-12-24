@@ -205,54 +205,30 @@ describe("account pages (ENG-32)", () => {
     return { app, cookie: cookieFrom(res) };
   }
 
-  it("keeps home free of security settings and raw permission keys", async () => {
+  it("keeps home free of security forms and raw permission keys", async () => {
     const { app, cookie } = await signedIn();
     const html = await (await app.request("/", { headers: { cookie } }, env)).text();
-    expect(html).toContain("Hi, Test");
-    expect(html).toContain('id="apps-grid"');
-    expect(html).toContain('id="welcome-checklist"');
+    expect(html).toContain("Hello, Test");
     expect(html).toContain('href="/security"');
-    expect(html).not.toContain('id="password-form"');
-    expect(html).not.toContain('id="delete-form"');
+    expect(html).not.toContain('type="password"');
     expect(html).not.toContain("accounts.users.view");
-    expect(html).not.toContain("Effective permissions");
-    expect(html).not.toContain('href="/sign-out"');
   });
 
-  it("puts password, sessions and 2FA on security, and sign out on profile", async () => {
+  it("offers sign out here and everywhere from every page", async () => {
     const { app, cookie } = await signedIn();
-    const security = await (await app.request("/security", { headers: { cookie } }, env)).text();
-    expect(security).toContain('id="password"');
-    expect(security).toContain('id="2fa"');
-    expect(security).toContain('id="sessions"');
-    expect(security).toContain('id="sign-out-others"');
-    expect(security).toContain("Connected apps");
-    expect(security).toContain("Sign out this device");
-    expect(security).toContain('class="skeleton"');
-    expect(security).not.toContain("Effective permissions");
-    const profile = await (await app.request("/profile", { headers: { cookie } }, env)).text();
-    expect(profile).toContain('id="sign-out-here"');
-    expect(profile).toContain('id="account-confirm"');
-    expect(profile).not.toContain('href="/sign-out"');
-    const privacy = await (await app.request("/privacy", { headers: { cookie } }, env)).text();
-    expect(privacy).toContain('id="delete"');
-    expect(privacy).toContain('id="consents"');
-    const access = await (await app.request("/access", { headers: { cookie } }, env)).text();
-    expect(access).toContain("What you can do");
-    expect(access).not.toContain("Effective permissions");
-    expect(access).not.toContain("accounts.users.view");
+    for (const path of ["/", "/security/devices", "/profile"]) {
+      const html = await (await app.request(path, { headers: { cookie } }, env)).text();
+      expect(html).toContain("Sign out here");
+      expect(html).toContain("Sign out everywhere");
+    }
   });
 
-  it("docks Home, Apps, Security and Profile, with Admin only for staff", async () => {
+  it("docks the main pages, and the admin console only for staff who can use it", async () => {
     const { app, cookie } = await signedIn();
     const html = await (await app.request("/", { headers: { cookie } }, env)).text();
-    expect(html).toMatch(
-      /<nav class="dock" aria-label="Account">[\s\S]*Home[\s\S]*Apps[\s\S]*Security[\s\S]*Profile/,
-    );
-    expect(html).not.toMatch(/<nav class="dock"[\s\S]*Sign out/);
-    expect(html).not.toContain(">Admin</span>");
-    expect(html).toContain('class="app-who"');
-    expect(html).toContain("app-who-name");
+    const dock = html.slice(html.indexOf('id="dock"'));
+    for (const label of ["Home", "Security", "Profile", "More"]) expect(dock).toContain(label);
+    expect(html).not.toContain('href="/admin"');
   });
 });
 

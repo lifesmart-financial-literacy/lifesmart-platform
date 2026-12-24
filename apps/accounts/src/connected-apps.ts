@@ -28,6 +28,8 @@ export interface ConnectedApp {
   name: string;
   scopes: string[];
   grantedAt: string | null;
+  /** When the app last got a new token for this person. */
+  lastUsedAt: string | null;
 }
 
 async function adapterOf(auth: Auth): Promise<AuthAdapter> {
@@ -43,6 +45,9 @@ export async function listConnectedApps(auth: Auth, userId: string): Promise<Con
   const tokens = await adapter
     .findMany({ model: "oauthAccessToken", where: [{ field: "userId", value: userId }] })
     .catch(() => [] as AdapterRow[]);
+  const refreshTokens = await adapter
+    .findMany({ model: "oauthRefreshToken", where: [{ field: "userId", value: userId }] })
+    .catch(() => [] as AdapterRow[]);
   const byClient = new Map<string, ConnectedApp>();
 
   const remember = (row: AdapterRow, grantedAt: Date | string | null | undefined) => {
@@ -56,6 +61,7 @@ export async function listConnectedApps(auth: Auth, userId: string): Promise<Con
         name: clientId,
         scopes: Array.isArray(row.scopes) ? row.scopes : [],
         grantedAt: iso,
+        lastUsedAt: null,
       });
       return;
     }
@@ -66,9 +72,12 @@ export async function listConnectedApps(auth: Auth, userId: string): Promise<Con
   };
 
   for (const row of consents) remember(row, row.createdAt);
-  for (const row of tokens) {
+  for (const row of [...tokens, ...refreshTokens]) {
     if (row.revoked) continue;
     remember(row, row.createdAt);
+    const app = byClient.get((row.clientId || "").trim());
+    const at = row.createdAt ? new Date(row.createdAt).toISOString() : null;
+    if (app && at && (!app.lastUsedAt || at > app.lastUsedAt)) app.lastUsedAt = at;
   }
 
   const clients = await adapter.findMany({ model: "oauthClient" }).catch(() => [] as AdapterRow[]);

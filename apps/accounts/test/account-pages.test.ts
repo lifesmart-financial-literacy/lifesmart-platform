@@ -18,9 +18,15 @@ async function signedIn() {
 
 describe("account home split into focused pages (ENG-32)", () => {
   it.each([
-    ["/apps", "Search apps"],
-    ["/security", "Where you're signed in"],
-    ["/privacy", "Privacy and data"],
+    ["/", "Your apps"],
+    ["/security", "Where you are signed in"],
+    ["/security/sign-in", "How you sign in"],
+    ["/security/two-step", "Authenticator app"],
+    ["/security/devices", "This device"],
+    ["/security/apps", "Connected apps"],
+    ["/security/activity", "Activity"],
+    ["/help", "Common questions"],
+    ["/privacy", "Delete"],
     ["/profile", "Profile"],
     ["/access", "What you can do"],
   ])("serves %s to a signed-in user", async (path, marker) => {
@@ -30,7 +36,7 @@ describe("account home split into focused pages (ENG-32)", () => {
     expect(await res.text()).toContain(marker);
   });
 
-  it.each(["/apps", "/security", "/privacy", "/profile", "/access"])(
+  it.each(["/security", "/privacy", "/profile", "/access", "/help", "/setup"])(
     "sends a signed-out visitor from %s to sign-in and back",
     async (path) => {
       const { app } = makeApp();
@@ -43,7 +49,7 @@ describe("account home split into focused pages (ENG-32)", () => {
   it("links the home page to every section", async () => {
     const { app, cookie } = await signedIn();
     const html = await (await app.request("/", { headers: { cookie } }, env)).text();
-    for (const href of ["/apps", "/security", "/profile", "/privacy", "/access"]) {
+    for (const href of ["/help", "/security", "/profile", "/privacy", "/access"]) {
       expect(html).toContain(`href="${href}"`);
     }
   });
@@ -52,8 +58,9 @@ describe("account home split into focused pages (ENG-32)", () => {
     const { app } = makeApp();
     const expected: Record<string, string> = {
       "/account": "/",
-      "/security/2fa": "/security#2fa",
-      "/security/password": "/security#password",
+      "/apps": "/",
+      "/security/2fa": "/security/two-step",
+      "/security/password": "/security/sign-in#password",
       "/privacy/delete": "/privacy#delete",
       "/permissions": "/access",
     };
@@ -66,24 +73,14 @@ describe("account home split into focused pages (ENG-32)", () => {
 });
 
 describe("app launcher (ENG-34)", () => {
-  it("renders the searchable launcher with pinned and recent, plus install copy", async () => {
-    const { app, cookie } = await signedIn();
-    const html = await (await app.request("/apps", { headers: { cookie } }, env)).text();
-    expect(html).toContain('id="app-search"');
-    expect(html).toContain('id="apps-shortcuts"');
-    expect(html).toContain("Pinned and recent");
-    expect(html).toContain('id="a2hs"');
-    expect(html).toContain("Add to home screen");
-    expect(html).toContain('id="apps-view-toggle"');
-    expect(html).toContain("Request access");
-  });
-
-  it("puts the tile grid on Home so an available app is one tap away", async () => {
+  it("puts every app on Home, one tap away, with search", async () => {
     const { app, cookie } = await signedIn();
     const html = await (await app.request("/", { headers: { cookie } }, env)).text();
-    expect(html).toContain('id="apps-grid"');
-    expect(html).toContain("Your apps");
-    expect(html).toContain("Tap an app to open it already signed in.");
+    for (const entry of APP_REGISTRY) {
+      expect(html).toContain(entry.name);
+      expect(html).toContain(`href="/go/${entry.id}"`);
+    }
+    expect(html).toContain("Find an app");
   });
 
   it("loads the launcher list from /api/me/apps, for signed-in users only", async () => {
@@ -101,8 +98,6 @@ describe("app launcher (ENG-34)", () => {
     expect(body.apps.every((a) => a.url.startsWith("https://") && a.status === "Included")).toBe(
       true,
     );
-    const html = await (await app.request("/apps", { headers: { cookie } }, env)).text();
-    expect(html).toContain('id="apps-grid"');
   });
 
   it("adds a newly registered SSO client as a tile", async () => {

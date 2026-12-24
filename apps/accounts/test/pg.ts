@@ -102,6 +102,7 @@ export function usePgApp(overrides: Partial<Env> = {}) {
       analytics: neonAnalyticsStore(e),
       mfa: neonMfaStore(e),
       rateLimit: false,
+      sql: db.sql as Sql,
       fetch: fakeFetch,
     });
   const app = createApp({

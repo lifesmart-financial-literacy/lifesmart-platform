@@ -201,3 +201,6 @@ select.input {
 .field .check {
   font: inherit;
 }
+.input-search {
+  max-width: 16rem;
+}

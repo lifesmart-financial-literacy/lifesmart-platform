@@ -19,6 +19,8 @@ import type { EffectivePermissions } from "./rbac";
  * OIDC and Firebase claims) until it has a factor.
  */
 export const MFA_GRACE_DAYS = 14;
+/** How long a browser can skip the second step, for people whose role does not require one. */
+export const TRUST_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const STRONG_LEVELS = new Set(["owner", "admin", "leadership"]);
@@ -150,6 +152,8 @@ type Row = Record<string, unknown>;
 export interface AuthContext {
   adapter: {
     findOne<T>(args: Record<string, unknown>): Promise<T | null>;
+    findMany<T>(args: Record<string, unknown>): Promise<T[]>;
+    delete(args: Record<string, unknown>): Promise<unknown>;
     count(args: Record<string, unknown>): Promise<number>;
     deleteMany(args: Record<string, unknown>): Promise<number>;
     update<T>(args: Record<string, unknown>): Promise<T | null>;
@@ -289,6 +293,29 @@ export async function wouldLeaveWithout(
   return !totp && passkeys <= 0;
 }
 
+interface TrustedDevice {
+  id: string;
+  identifier: string;
+  expiresAt: Date | string;
+}
+/** Browsers that skip the second step. Better Auth keeps them as short-lived verification rows. */
+export async function trustedDevices(ctx: AuthContext, userId: string): Promise<TrustedDevice[]> {
+  const rows = await ctx.adapter.findMany<TrustedDevice>({
+    model: "verification",
+    where: [{ field: "value", value: userId }],
+  });
+  return rows.filter(
+    (r) => r.identifier.startsWith("trust-device-") && new Date(r.expiresAt).getTime() > Date.now(),
+  );
+}
+export async function forgetTrustedDevices(ctx: AuthContext, userId: string): Promise<number> {
+  const rows = await trustedDevices(ctx, userId);
+  for (const row of rows) {
+    await ctx.adapter.delete({ model: "verification", where: [{ field: "id", value: row.id }] });
+  }
+  return rows.length;
+}
+
 /** Support-assisted recovery: forget every factor and sign the person out everywhere. */
 export async function resetFactors(ctx: AuthContext, userId: string) {
   const before = await factorsFor(ctx, userId);
@@ -299,6 +326,7 @@ export async function resetFactors(ctx: AuthContext, userId: string) {
     where: [{ field: "id", value: userId }],
     update: { twoFactorEnabled: false },
   });
+  await forgetTrustedDevices(ctx, userId);
   await ctx.adapter.deleteMany({ model: "session", where: [{ field: "userId", value: userId }] });
   return before;
 }

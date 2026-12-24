@@ -204,7 +204,12 @@ export interface AccessStore {
   /** Pending (not accepted, revoked or expired) invite for this email, newest first. */
   findPendingInviteByEmail(email: string): Promise<Invite | null>;
   /** Mark matching invites accepted; returns the invites that were accepted. */
-  acceptInvites(email: string, userId: string): Promise<AcceptedInviteSummary[]>;
+  acceptInvites(
+    email: string,
+    userId: string,
+    /** Only this one. Left out: every open invitation for the address (new accounts). */
+    inviteId?: string,
+  ): Promise<AcceptedInviteSummary[]>;
   listInvites(limit?: number, cursor?: string): Promise<Invite[]>;
   countPendingInvites(): Promise<number>;
   markInviteReminded(id: string, when?: Date): Promise<Invite | null>;
@@ -327,7 +332,6 @@ export interface AccessStore {
    */
   provisionDomainOrganisation(userId: string, email: string): Promise<void>;
   /** Existing external accounts pick up a pending organisation invite on sign-in. */
-  acceptExternalInvites(userId: string): Promise<void>;
   orgs: OrgApi;
 }
 
@@ -679,13 +683,14 @@ export function neonAccessStore(env: Env): AccessStore {
          AND expires_at > now() ORDER BY created_at DESC LIMIT 1`,
         [email],
       ),
-    async acceptInvites(email, userId) {
+    async acceptInvites(email, userId, inviteId) {
       const accepted = (await sql.query(
         `UPDATE invite SET accepted_at = now(), accepted_user_id = $2
          WHERE email = $1 AND accepted_at IS NULL AND revoked_at IS NULL
+           AND ($3::text IS NULL OR id = $3)
          RETURNING id, email, name, invited_by, job_title, employee_type, created_at,
                    organisation_id, org_role, principal`,
-        [email, userId],
+        [email, userId, inviteId ?? null],
       )) as Row[];
       if (!accepted.length) return [];
       await sql.query(
@@ -1699,14 +1704,6 @@ export function neonAccessStore(env: Env): AccessStore {
     async provisionDomainOrganisation(userId, email) {
       await provisionOnStore(this, userId, email);
     },
-    async acceptExternalInvites(userId) {
-      if ((await orgs.getPrincipal(userId)) !== "external") return;
-      const email = await this.emailForUser(userId);
-      if (!email) return;
-      const pending = await this.findPendingInviteByEmail(email);
-      if (!pending || pending.principal !== "external" || !pending.organisationId) return;
-      await this.acceptInvites(email, userId);
-    },
   };
 }
 
@@ -1825,12 +1822,17 @@ export function memoryAccessStore() {
     async findPendingInviteByEmail(email) {
       return [...invites].reverse().find((x) => x.email === email && pending(x)) ?? null;
     },
-    async acceptInvites(email, userId) {
+    async acceptInvites(email, userId, inviteId) {
       let applied: StaffProfile | null = null;
       const roleIds: string[] = [];
       const accepted: AcceptedInviteSummary[] = [];
       for (const i of invites)
-        if (i.email === email && !i.acceptedAt && !i.revokedAt) {
+        if (
+          i.email === email &&
+          !i.acceptedAt &&
+          !i.revokedAt &&
+          (!inviteId || i.id === inviteId)
+        ) {
           i.acceptedAt = new Date();
           i.acceptedUserId = userId;
           if (i.jobTitle || i.employeeType) {
@@ -2381,15 +2383,6 @@ export function memoryAccessStore() {
         banned: userMeta.get(userId)?.banned,
       });
       await provisionOnStore(this, userId, email);
-    },
-    async acceptExternalInvites(userId) {
-      if ((await orgs.getPrincipal(userId)) !== "external") return;
-      const email = await this.emailForUser(userId);
-      if (!email) return;
-      const pendingInvite = await this.findPendingInviteByEmail(email);
-      if (!pendingInvite || pendingInvite.principal !== "external" || !pendingInvite.organisationId)
-        return;
-      await this.acceptInvites(email, userId);
     },
   };
   const now = new Date();

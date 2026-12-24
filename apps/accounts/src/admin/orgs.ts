@@ -67,14 +67,16 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           ),
         };
       }
-      await g.access.orgs.addMember(organisationId, account.id, role, g.user.id);
-      await g.access.orgs.setActive(account.id, organisationId, null).catch(() => undefined);
-      await log(c, g.access, g.user, "org.member.added", email, {
-        organisationId,
-        userId: account.id,
-        role,
-      });
-      return { member: { userId: account.id, email, role } };
+      const members = await g.access.orgs.listMembers(organisationId);
+      if (members.some((m) => m.userId === account.id)) {
+        return {
+          error: c.json(
+            { error: "ALREADY_MEMBER", message: "This person is already in the organisation." },
+            409,
+          ),
+        };
+      }
+      // Someone with an account is asked like anyone else. Nobody joins without agreeing to it.
     }
     await g.access.orgs.assertCapacity(organisationId);
     const token = newInviteToken();

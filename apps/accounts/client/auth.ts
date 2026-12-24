@@ -121,12 +121,17 @@ handle(
 
 handle(
   "form[data-form=second-step]",
-  ({ code }, form) =>
+  ({ code, trustDevice }, form) =>
     api(
       form.dataset.backup === "true"
         ? "/api/auth/two-factor/verify-backup-code"
         : "/api/auth/two-factor/verify-totp",
-      { body: withOAuth({ code: String(code).replace(/\s+/g, "") }) },
+      {
+        body: withOAuth({
+          code: String(code).replace(/\s+/g, ""),
+          trustDevice: Boolean(trustDevice),
+        }),
+      },
     ),
   ({ data }) => {
     track("login", { method: "password" });
@@ -205,6 +210,18 @@ handle(
     });
   },
   () => step("second"),
+);
+handle(
+  "form[data-form=link]",
+  (body, form) => api(form.dataset.path!, { body: { ...body, token: form.dataset.token } }),
+  (_result, _body, form) => {
+    if (form.dataset.next) return location.assign(form.dataset.next);
+    $("[data-before]")!.hidden = true;
+    const after = $("[data-after]")!;
+    after.hidden = false;
+    $<HTMLElement>("h1", after)?.setAttribute("tabindex", "-1");
+    $<HTMLElement>("h1", after)?.focus();
+  },
 );
 handle(
   "form[data-form=reset]",
