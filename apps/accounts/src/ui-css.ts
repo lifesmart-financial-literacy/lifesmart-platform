@@ -364,6 +364,8 @@ html.sheet-open,body.sheet-open{overflow:hidden;overscroll-behavior:none}
 /* Pull-to-refresh cue */
 .ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted);font:700 .875rem var(--ui);transition:height var(--duration-fast) var(--ease-out)}
 .ptr.is-shown{height:32px}
+.list-fresh{margin:0 0 8px;color:var(--muted);font-size:.8125rem}
+.list-pad{display:block;width:100%;pointer-events:none}
 
 /* Admin panels: one section at a time on small screens */
 body.admin main > .panel{display:none}

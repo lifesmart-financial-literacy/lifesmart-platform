@@ -1,5 +1,6 @@
 import type { Context, Hono } from "hono";
 import type { AccessStore, EmailLog } from "./access";
+import { ADMIN_LIST_PAGE, encodeListCursor } from "./access";
 import type { EmployeeType } from "./staff";
 import {
   hashInviteToken,
@@ -188,17 +189,16 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const user = await sessionUser(auth, c.req.raw.headers);
     if (!user) return { error: c.json({ error: "UNAUTHENTICATED" }, 401) };
     const access = deps.access(c.env);
-    const effective = await access.effectivePermissions(user.id, {
-      email: user.email,
-      legacyAdmin: user.role === "admin",
-    });
+    const [effective, ctx] = await Promise.all([
+      access.effectivePermissions(user.id, {
+        email: user.email,
+        legacyAdmin: user.role === "admin",
+      }),
+      auth.$context,
+    ]);
     // Strong sign-in policy: a required account past its grace period with no second step
     // keeps its sign-in but loses the whole admin API until it enrols (see mfa.ts).
-    const mfaStatus = await resolveMfa(
-      { ctx: await auth.$context, mfa: deps.mfa(c.env) },
-      user.id,
-      effective,
-    );
+    const mfaStatus = await resolveMfa({ ctx, mfa: deps.mfa(c.env) }, user.id, effective);
     if (mfaStatus.state === "blocked") {
       deps.onPermissionDenied?.(c.env, "mfa");
       return {
@@ -258,6 +258,12 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     });
   }
 
+  function pageQuery(c: C, fallback = ADMIN_LIST_PAGE) {
+    const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") ?? fallback) || fallback));
+    const cursor = (c.req.query("cursor") ?? "").trim().slice(0, 200) || undefined;
+    return { limit, cursor };
+  }
+
   async function body(c: C): Promise<Record<string, unknown>> {
     try {
       const b = await c.req.json();
@@ -299,7 +305,11 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
       actorEmail: g.user.email,
     });
-    return c.json({ invites: (await g.access.listInvites(200)).map(publicInvite) });
+    const { limit, cursor } = pageQuery(c);
+    const rows = await g.access.listInvites(limit + 1, cursor);
+    const nextCursor =
+      rows.length > limit ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id) : null;
+    return c.json({ invites: rows.slice(0, limit).map(publicInvite), nextCursor });
   });
 
   app.post("/api/admin/invites", async (c) => {
@@ -543,6 +553,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
         raw = raw.slice(offset, offset + limit);
       }
       const ids = raw.map((u) => u.id);
+      // Independent lookups: staff profiles, role ids, role catalogue, overrides.
       const [profiles, roleMap, roleRecords, overridesByUser] = await Promise.all([
         directory
           ? Promise.resolve(
@@ -1064,7 +1075,11 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/emails", async (c) => {
     const g = await guard(c, false, "accounts.email_log.view");
     if ("error" in g) return g.error;
-    return c.json({ emails: (await g.access.listEmails(200)).map(publicEmail) });
+    const { limit, cursor } = pageQuery(c);
+    const rows = await g.access.listEmails(limit + 1, cursor);
+    const nextCursor =
+      rows.length > limit ? encodeListCursor(rows[limit - 1]!.sentAt, rows[limit - 1]!.id) : null;
+    return c.json({ emails: rows.slice(0, limit).map(publicEmail), nextCursor });
   });
 
   async function refreshOne(env: Env, access: AccessStore, id: string) {
@@ -1096,7 +1111,17 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
       const next = await refreshOne(c.env, g.access, row.id);
       if (next && next.status !== row.status) updated += 1;
     }
-    return c.json({ ok: true, updated, emails: (await g.access.listEmails(200)).map(publicEmail) });
+    const rowsAfter = await g.access.listEmails(ADMIN_LIST_PAGE + 1);
+    const nextCursor =
+      rowsAfter.length > ADMIN_LIST_PAGE
+        ? encodeListCursor(rowsAfter[ADMIN_LIST_PAGE - 1]!.sentAt, rowsAfter[ADMIN_LIST_PAGE - 1]!.id)
+        : null;
+    return c.json({
+      ok: true,
+      updated,
+      emails: rowsAfter.slice(0, ADMIN_LIST_PAGE).map(publicEmail),
+      nextCursor,
+    });
   });
 
   app.post("/api/admin/emails/:id/refresh", async (c) => {
@@ -1112,8 +1137,83 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   app.get("/api/admin/audit", async (c) => {
     const g = await guard(c, false, "accounts.audit.view");
     if ("error" in g) return g.error;
-    const rows = await g.access.listAudit(100);
-    return c.json({ entries: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })) });
+    const { limit, cursor } = pageQuery(c);
+    const rows = await g.access.listAudit(limit + 1, cursor);
+    const nextCursor =
+      rows.length > limit ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id) : null;
+    return c.json({
+      entries: rows.slice(0, limit).map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+      nextCursor,
+    });
+  });
+
+  app.get("/api/admin/summary", async (c) => {
+    const g = await guard(c, false);
+    if ("error" in g) return g.error;
+    const perms = g.effective.permissionsClaim ?? g.effective.permissions;
+    const out: {
+      usersTotal?: number;
+      pendingInvites?: number;
+      invites?: ReturnType<typeof publicInvite>[];
+      emails?: ReturnType<typeof publicEmail>[];
+      audit?: { action: string; actorEmail: string | null; target: string | null; createdAt: string }[];
+    } = {};
+    const jobs: Promise<void>[] = [];
+    if (hasKey(perms, "accounts.users.view")) {
+      jobs.push(
+        (async () => {
+          const directory = await g.access.listDirectoryUsers?.({
+            q: "",
+            offset: 0,
+            limit: 1,
+            status: "all",
+          });
+          if (directory) {
+            out.usersTotal = directory.total;
+            return;
+          }
+          const result = await g.auth.api.listUsers({
+            headers: c.req.raw.headers,
+            query: { limit: 1, offset: 0 },
+          });
+          const listed = result as { total?: number; users?: unknown[] } | null;
+          out.usersTotal = listed?.total ?? listed?.users?.length ?? 0;
+        })(),
+      );
+    }
+    if (hasKey(perms, "accounts.invites.view")) {
+      jobs.push(
+        (async () => {
+          const [invites, pending] = await Promise.all([
+            g.access.listInvites(5),
+            g.access.countPendingInvites(),
+          ]);
+          out.invites = invites.map(publicInvite);
+          out.pendingInvites = pending;
+        })(),
+      );
+    }
+    if (hasKey(perms, "accounts.email_log.view")) {
+      jobs.push(
+        (async () => {
+          out.emails = (await g.access.listEmails(5)).map(publicEmail);
+        })(),
+      );
+    }
+    if (hasKey(perms, "accounts.audit.view")) {
+      jobs.push(
+        (async () => {
+          out.audit = (await g.access.listAudit(5)).map((r) => ({
+            action: r.action,
+            actorEmail: r.actorEmail,
+            target: r.target ?? null,
+            createdAt: r.createdAt.toISOString(),
+          }));
+        })(),
+      );
+    }
+    await Promise.all(jobs);
+    return c.json(out);
   });
 
   app.get("/api/admin/me", async (c) => {

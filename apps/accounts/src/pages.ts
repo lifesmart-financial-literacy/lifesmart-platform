@@ -1182,6 +1182,7 @@ function adminBody(): string {
   <p id="admin-status" class="toast" role="status" hidden></p>
   <section id="home" class="panel" aria-labelledby="h-home">
     <h2 id="h-home" class="panel-title">Overview</h2>
+    <p class="list-fresh" id="home-fresh" hidden></p>
     <div class="stat-grid" id="home-stats"></div>
     <div class="home-block" data-can="invitesView">
       <div class="panel-head"><h3>Pending invites</h3><a href="#invites">See all</a></div>
@@ -1247,6 +1248,8 @@ function adminBody(): string {
       </div>
     </form>
     <div id="user-active-filters" class="chips filter-chips" hidden></div>
+    <p class="list-fresh" id="users-fresh" hidden></p>
+    <div class="ptr" id="users-ptr" aria-hidden="true">Release to refresh</div>
     <p id="user-count" class="hint user-count" aria-live="polite" hidden></p>
     <div id="users-bulk" class="users-bulk" hidden>
       <p id="users-bulk-count" class="hint">0 selected</p>
@@ -1267,6 +1270,8 @@ function adminBody(): string {
       <h2 id="h-invites-list">Invites</h2>
       <button type="button" class="btn btn-primary btn-small" id="open-invite" data-can="invitesSend">New invite</button>
     </div>
+    <p class="list-fresh" id="invites-fresh" hidden></p>
+    <div class="ptr" id="invite-ptr" aria-hidden="true">Release to refresh</div>
     <div class="chips" id="invite-filters" role="toolbar" aria-label="Filter invites">
       <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
       <button type="button" class="chip" data-filter="pending" aria-pressed="false">Pending</button>
@@ -1278,6 +1283,8 @@ function adminBody(): string {
     <div id="invite-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
+    <div id="invites-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
+    <p class="users-foot"><button type="button" id="invites-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>
   <section id="roles" class="panel" aria-labelledby="h-roles">
     <div class="panel-head">
@@ -1301,6 +1308,7 @@ function adminBody(): string {
       <button type="button" id="refresh-emails" class="btn btn-secondary btn-small">Refresh</button>
     </div>
     <p class="hint panel-hint">Every email this site sends. Pull or tap Refresh to update statuses from Resend.</p>
+    <p class="list-fresh" id="emails-fresh" hidden></p>
     <div class="ptr" id="email-ptr" aria-hidden="true">Release to refresh</div>
     <div class="chips" id="email-filters" role="toolbar" aria-label="Filter emails">
       <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
@@ -1314,6 +1322,8 @@ function adminBody(): string {
     <div id="email-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
+    <div id="emails-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
+    <p class="users-foot"><button type="button" id="emails-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>
   <section id="domains" class="panel" aria-labelledby="h-domains">
     <div class="panel-head"><h2 id="h-domains">Allowed email domains</h2></div>
@@ -1330,11 +1340,14 @@ function adminBody(): string {
       <h2 id="h-audit">Audit log</h2>
       <button type="button" id="refresh-audit" class="btn btn-secondary btn-small">Refresh</button>
     </div>
+    <p class="list-fresh" id="audit-fresh" hidden></p>
     <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
     <div class="colhead colhead-log" aria-hidden="true"><span>Action</span><span>When</span></div>
     <div id="audit-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
+    <div id="audit-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
+    <p class="users-foot"><button type="button" id="audit-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>
   <section id="onboarding" class="panel" aria-labelledby="h-onboarding" data-can="onboardingManage">
     <div class="panel-head"><h2 id="h-onboarding">Onboarding</h2></div>
