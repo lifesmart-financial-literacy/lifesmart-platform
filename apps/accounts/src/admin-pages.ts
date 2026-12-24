@@ -1,4 +1,5 @@
 import { esc, field, employeeTypeField, ICONS, WORDMARK } from "./markup";
+import { pictureForUser } from "./staff";
 
 export const ADMIN_SECTIONS = [
   { id: "home", path: "/admin", title: "Admin Home", can: true, group: "home" },
@@ -51,29 +52,23 @@ function navLink(
 }
 
 export function adminNav(section: string): string {
-  const people = section === "users" || section === "user" || section === "invites";
   const access = section === "roles" || section === "role" || section === "domains";
   const orgs = section === "orgs" || section === "org" || section === "org-new";
-  const system =
-    section === "audit" || section === "emails" || section === "keys" || section === "onboarding";
   return `
   <nav class="dock" aria-label="Admin">
     <a class="rail-brand wordmark" href="/admin"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
     ${navLink("/admin", true, ICONS.home, "Home", "", section === "home")}
     ${navLink("/admin/users", "usersView", ICONS.users, "Users", "", section === "users" || section === "user")}
+    ${navLink("/admin/invites", "invitesView", ICONS.invites, "Invites", "", section === "invites")}<span class="nav-badge" id="dock-invites-badge" hidden></span>
     ${navLink("/admin/orgs", "orgsView", ICONS.globe, "Organisations", "", orgs)}
-    <p class="nav-group rail-only">People</p>
-    ${navLink("/admin/invites", "invitesView", ICONS.invites, "Invites", "rail-only nav-sub", section === "invites")}
-    <p class="nav-group rail-only">Access</p>
-    ${navLink("/admin/roles", "rolesManage", ICONS.roles, "Roles", "rail-only nav-sub", access && section !== "domains")}
-    ${navLink("/admin/domains", "domains", ICONS.globe, "Domains", "rail-only nav-sub", section === "domains")}
-    <p class="nav-group rail-only">System</p>
-    ${navLink("/admin/audit", "audit", ICONS.list, "Audit log", "rail-only nav-sub", section === "audit")}
-    ${navLink("/admin/emails", "emailsView", ICONS.mail, "Email log", "rail-only nav-sub", section === "emails")}
-    ${navLink("/admin/keys", "apiKeysManage", ICONS.keys, "API keys", "rail-only nav-sub", section === "keys")}
-    ${navLink("/admin/onboarding", "onboardingManage", ICONS.spark, "Onboarding", "rail-only nav-sub", section === "onboarding")}
+    ${navLink("/admin/roles", "rolesManage", ICONS.roles, "Roles", "rail-only", access && section !== "domains")}
+    ${navLink("/admin/onboarding", "onboardingManage", ICONS.spark, "Onboarding", "rail-only", section === "onboarding")}
+    ${navLink("/admin/keys", "apiKeysManage", ICONS.keys, "API keys", "rail-only", section === "keys")}
+    ${navLink("/admin/domains", "domains", ICONS.globe, "Domains", "rail-only", section === "domains")}
+    ${navLink("/admin/emails", "emailsView", ICONS.mail, "Email log", "rail-only", section === "emails")}
+    ${navLink("/admin/audit", "audit", ICONS.list, "Audit log", "rail-only", section === "audit")}
     <a href="/" class="rail-only" data-tooltip="Your account">${ICONS.profile}<span>My account</span></a>
-    <button type="button" id="dock-more" data-tooltip="More admin sections">${ICONS.more}<span>More</span></button>
+    <button type="button" id="dock-more" data-tooltip="More admin sections" aria-haspopup="dialog" aria-controls="more-sheet">${ICONS.more}<span>More</span><span class="nav-badge" id="dock-more-badge" hidden></span></button>
   </nav>`;
 }
 
@@ -84,17 +79,17 @@ function moreSheet(): string {
     <button type="button" class="icon-btn sheet-close" data-close-sheet data-tooltip="Close" aria-label="Close">${ICONS.close}</button>
     <h2 id="h-more">More</h2>
     <nav class="list" aria-label="More admin sections">
-      <p class="nav-group">People</p>
+      <p class="more-heading">People</p>
       <a href="/admin/users" data-can="usersView" class="item-card" data-close-sheet><span class="item-title">Users</span><span class="item-meta">Find a person</span></a>
       <a href="/admin/invites" data-can="invitesView" class="item-card" data-close-sheet><span class="item-title">Invites</span><span class="item-meta">Pending and sent invitations</span></a>
-      <p class="nav-group">Access</p>
+      <p class="more-heading">Access</p>
       <a href="/admin/roles" data-can="rolesManage" class="item-card" data-close-sheet><span class="item-title">Roles and permissions</span><span class="item-meta">Who can do what</span></a>
       <a href="/admin/domains" data-can="domains" class="item-card" data-close-sheet><span class="item-title">Domains</span><span class="item-meta">Allowed sign-up email domains</span></a>
-      <p class="nav-group">Organisations</p>
+      <p class="more-heading">Organisations</p>
       <a href="/admin/orgs" data-can="orgsView" class="item-card" data-close-sheet><span class="item-title">Organisations</span><span class="item-meta">Schools, businesses and their tools</span></a>
-      <p class="nav-group">System</p>
+      <p class="more-heading">System</p>
       <a href="/admin/audit" data-can="audit" class="item-card" data-close-sheet><span class="item-title">Audit log</span><span class="item-meta">Recent admin actions</span></a>
-      <a href="/admin/emails" data-can="emailsView" class="item-card" data-close-sheet><span class="item-title">Email log</span><span class="item-meta">Invites, confirmation, password reset</span></a>
+      <a href="/admin/emails" data-can="emailsView" class="item-card" data-close-sheet><span class="item-title">Email log</span><span class="item-meta">Invites, confirmation, password reset</span><span class="nav-badge" id="more-emails-badge" hidden></span></a>
       <a href="/admin/keys" data-can="apiKeysManage" class="item-card" data-close-sheet><span class="item-title">API keys</span><span class="item-meta">Analytics keys for every app</span></a>
       <a href="/admin/onboarding" data-can="onboardingManage" class="item-card" data-close-sheet><span class="item-title">Onboarding</span><span class="item-meta">Welcome email, checklist, invite reminders</span></a>
       <a href="/" class="item-card"><span class="item-title">My account</span><span class="item-meta">Profile, password, sign out</span></a>
@@ -154,6 +149,7 @@ function homePanel(): string {
   return `
   <section id="home" class="panel is-current" aria-labelledby="h-home">
     <h2 id="h-home" class="panel-title">Overview</h2>
+    <p class="list-fresh" id="home-fresh" hidden></p>
     <div class="stat-grid" id="home-stats"></div>
     <div class="home-block" data-can="invitesView">
       <div class="panel-head"><h3>Pending invites to chase</h3><a href="/admin/invites">See all</a></div>
@@ -173,7 +169,11 @@ function homePanel(): string {
 function usersPanel(): string {
   return `
   <section id="users" class="panel is-current" aria-labelledby="h-users">
-    <h2 id="h-users" class="sr">Users</h2>
+    <div class="panel-head">
+      <h2 id="h-users">Users</h2>
+      <button type="button" class="btn btn-primary btn-small" id="open-invite-users" data-can="invitesSend" data-tooltip="Send an invitation">Invite</button>
+    </div>
+    <div class="ptr" id="users-ptr" aria-hidden="true">Release to refresh</div>
     <form id="user-search" class="filters" role="search">
       <div class="search-inline">
         <label for="f-q" class="sr">Search users</label>
@@ -230,7 +230,6 @@ function usersPanel(): string {
     <div id="users-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
     <p class="users-foot"><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button><button type="button" id="users-top" class="btn btn-secondary btn-small" data-tooltip="Jump to the top of the list" hidden>Back to top</button></p>
   </section>
-  <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>
   <div id="user-actions-sheet" class="sheet" role="dialog" aria-labelledby="user-actions-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <button type="button" class="icon-btn sheet-close" data-close-sheet data-tooltip="Close" aria-label="Close">${ICONS.close}</button>
@@ -266,10 +265,12 @@ function invitesPanel(): string {
       <button type="button" class="chip" data-filter="expired" aria-pressed="false">Expired</button>
       <button type="button" class="chip" data-filter="revoked" aria-pressed="false">Revoked</button>
     </div>
+    <div class="ptr" id="invite-ptr" aria-hidden="true">Release to refresh</div>
     <div class="colhead" aria-hidden="true"><span></span><span>Invitation</span><span>Status</span></div>
     <div id="invite-rows" class="card-list" aria-busy="true">${SKELETON}</div>
-  </section>
-  <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>`;
+    <div id="invites-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
+    <p class="users-foot"><button type="button" id="invites-more" class="btn btn-outline" hidden>Load more</button></p>
+  </section>`;
 }
 
 function rolesPanel(): string {
@@ -434,11 +435,36 @@ function auditPanel(): string {
   <section id="audit" class="panel is-current" aria-labelledby="h-audit">
     <div class="panel-head">
       <h2 id="h-audit">Audit log</h2>
-      <button type="button" id="refresh-audit" class="btn btn-secondary btn-small" data-tooltip="Reload the log">Refresh</button>
+      <button type="button" id="refresh-audit" class="btn btn-secondary btn-small" data-tooltip="Reload the audit log">Refresh</button>
     </div>
+    <p class="hint panel-hint">Admin and CLI actions. Tap a row for before and after values. Pull to refresh.</p>
+    <p class="list-fresh" id="audit-fresh" hidden></p>
     <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
+    <form id="audit-search" class="filters" role="search">
+      <div class="search-inline">
+        <label for="audit-q" class="sr">Search audit log</label>
+        <input id="audit-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search actor, action or target" maxlength="200">
+        <button type="submit" class="icon-btn" data-tooltip="Search the audit log" aria-label="Search the audit log">${ICONS.search}</button>
+      </div>
+    </form>
+    <div class="chips" id="audit-filters" role="toolbar" aria-label="Filter audit log">
+      <button type="button" class="chip is-on" data-range="all" data-tooltip="Any date" aria-pressed="true">Any time</button>
+      <button type="button" class="chip" data-range="7d" data-tooltip="Only the last 7 days" aria-pressed="false">Last 7 days</button>
+      <button type="button" class="chip" id="audit-open-filters" data-tooltip="Actor, action and date filters">Filters</button>
+      <button type="button" class="chip" id="audit-export" data-can="auditExport" data-tooltip="Download this filter as CSV">Export CSV</button>
+    </div>
+    <div id="audit-active-filters" class="chips filter-chips" hidden></div>
+    <form id="audit-retention" class="log-retention" data-can="auditExport" hidden>
+      <label for="audit-keep-days">Keep audit rows (days)</label>
+      <input id="audit-keep-days" type="number" min="30" max="3650" step="1" value="365">
+      <label for="email-keep-days">Keep email rows (days)</label>
+      <input id="email-keep-days" type="number" min="30" max="3650" step="1" value="180">
+      <button type="submit" class="btn btn-secondary btn-small" data-tooltip="Save how long logs are kept">Save retention</button>
+    </form>
     <div class="colhead colhead-log" aria-hidden="true"><span>Action</span><span>When</span></div>
     <div id="audit-rows" class="card-list" aria-busy="true">${SKELETON}</div>
+    <div id="audit-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
+    <p class="users-foot"><button type="button" id="audit-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>`;
 }
 
@@ -447,21 +473,106 @@ function emailsPanel(): string {
   <section id="emails" class="panel is-current" aria-labelledby="h-emails">
     <div class="panel-head">
       <h2 id="h-emails">Email log</h2>
-      <button type="button" id="refresh-emails" class="btn btn-secondary btn-small" data-tooltip="Update statuses from Resend">Refresh</button>
+      <button type="button" id="refresh-emails" class="btn btn-secondary btn-small" data-tooltip="Pull latest status from Resend">Refresh</button>
     </div>
-    <p class="hint panel-hint">Every email this site sends. Pull or tap Refresh to update statuses from Resend.</p>
+    <p class="hint panel-hint">Every email this site sends. Pull or tap Refresh to update statuses from Resend. Tap a row for details.</p>
+    <p class="list-fresh" id="emails-fresh" hidden></p>
     <div class="ptr" id="email-ptr" aria-hidden="true">Release to refresh</div>
+    <form id="email-search" class="filters" role="search">
+      <div class="search-inline">
+        <label for="email-q" class="sr">Search emails</label>
+        <input id="email-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search address or subject" maxlength="200">
+        <button type="submit" class="icon-btn" data-tooltip="Search emails" aria-label="Search emails">${ICONS.search}</button>
+      </div>
+    </form>
     <div class="chips" id="email-filters" role="toolbar" aria-label="Filter emails">
-      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Delivered</button>
-      <button type="button" class="chip" data-filter="delayed" aria-pressed="false">Delayed</button>
-      <button type="button" class="chip" data-filter="sent" aria-pressed="false">Sent</button>
-      <button type="button" class="chip" data-filter="bounced" aria-pressed="false">Bounced</button>
-      <button type="button" class="chip" data-filter="failed" aria-pressed="false">Failed</button>
+      <button type="button" class="chip is-on" data-filter="all" data-tooltip="Show every email" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-filter="bounced" data-tooltip="Only bounced mail" aria-pressed="false">Bounced</button>
+      <button type="button" class="chip" data-filter="delayed" data-tooltip="Only delayed mail" aria-pressed="false">Delayed</button>
+      <button type="button" class="chip" data-filter="complained" data-tooltip="Only complaints" aria-pressed="false">Complained</button>
+      <button type="button" class="chip" id="email-open-filters" data-filter="" data-tooltip="More email filters">Filters</button>
+      <button type="button" class="chip" id="email-export" data-can="emailsExport" data-tooltip="Download this filter as CSV">Export CSV</button>
     </div>
+    <div id="email-active-filters" class="chips filter-chips" hidden></div>
     <div class="colhead colhead-log" aria-hidden="true"><span>Message</span><span>When</span></div>
     <div id="email-rows" class="card-list" aria-busy="true">${SKELETON}</div>
+    <div id="emails-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
+    <p class="users-foot"><button type="button" id="emails-more" class="btn btn-outline" hidden>Load more</button></p>
   </section>`;
+}
+
+function auditFilterSheet(): string {
+  return `
+  <div id="audit-filter-sheet" class="sheet" role="dialog" aria-labelledby="audit-filter-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tooltip="Close this panel" aria-label="Close">${ICONS.close}</button>
+    <h2 id="audit-filter-title">Audit filters</h2>
+    <form id="audit-filter-form" class="invite-form" novalidate>
+      <div class="field">
+        <label for="audit-filter-actor">Actor</label>
+        <input id="audit-filter-actor" name="actor" type="text" autocomplete="off" maxlength="254" placeholder="Email or user id">
+      </div>
+      <div class="field">
+        <label for="audit-filter-action">Action type</label>
+        <select id="audit-filter-action" name="action">
+          <option value="">Any action</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="audit-filter-target">Target person or organisation</label>
+        <input id="audit-filter-target" name="target" type="text" autocomplete="off" maxlength="254" placeholder="Email, user id or organisation">
+      </div>
+      <div class="field">
+        <label for="audit-filter-from">From</label>
+        <input id="audit-filter-from" name="from" type="datetime-local">
+      </div>
+      <div class="field">
+        <label for="audit-filter-to">To</label>
+        <input id="audit-filter-to" name="to" type="datetime-local">
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-secondary" id="audit-filter-clear" data-tooltip="Clear every audit filter">Clear</button>
+        <button type="submit" class="btn btn-primary" data-tooltip="Apply these audit filters">Apply filters</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+function emailFilterSheet(): string {
+  return `
+  <div id="email-filter-sheet" class="sheet" role="dialog" aria-labelledby="email-filter-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tooltip="Close this panel" aria-label="Close">${ICONS.close}</button>
+    <h2 id="email-filter-title">Email filters</h2>
+    <form id="email-filter-form" class="invite-form" novalidate>
+      <div class="field">
+        <label for="email-filter-to">To address</label>
+        <input id="email-filter-to" name="to" type="email" autocomplete="off" maxlength="254" placeholder="person@school.org.uk">
+      </div>
+      <div class="field">
+        <label for="email-filter-from">From</label>
+        <input id="email-filter-from" name="from" type="datetime-local">
+      </div>
+      <div class="field">
+        <label for="email-filter-until">To</label>
+        <input id="email-filter-until" name="until" type="datetime-local">
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-secondary" id="email-filter-clear" data-tooltip="Clear every email filter">Clear</button>
+        <button type="submit" class="btn btn-primary" data-tooltip="Apply these email filters">Apply filters</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+function logDetailSheet(): string {
+  return `
+  <div id="log-detail-sheet" class="sheet" role="dialog" aria-labelledby="log-detail-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tooltip="Close this panel" aria-label="Close">${ICONS.close}</button>
+    <h2 id="log-detail-title">Entry</h2>
+    <div id="log-detail-body"></div>
+  </div>`;
 }
 
 function keysPanel(): string {
@@ -549,7 +660,7 @@ export function adminPageScripts(section: string): string[] {
     keys: "/assets/admin-keys.js",
     onboarding: "/assets/admin-onboarding.js",
   };
-  return ["/assets/admin-shell.js", page[section] || "/assets/admin-home.js"];
+  return [page[section] || "/assets/admin-home.js"];
 }
 
 export function adminBody(opts: {
@@ -557,9 +668,27 @@ export function adminBody(opts: {
   adminTitle?: string;
   adminEntityId?: string;
   adminOrgTab?: string;
+  name?: string;
+  email?: string;
+  image?: string | null;
+  organisations?: { id: string; name: string; role: string }[];
+  activeOrganisationId?: string;
 }): string {
   const section = opts.adminSection || "home";
   const title = opts.adminTitle || "Home";
+  const picture = pictureForUser({ image: opts.image, name: opts.name, email: opts.email });
+  const first = (opts.name || "").trim().split(/\s+/)[0];
+  const whoLabel = first || opts.email || "You";
+  const orgSwitch =
+    opts.organisations && opts.organisations.length > 1
+      ? `<label class="sr" for="org-switch">Organisation</label>
+    <select id="org-switch" class="app-org" data-tooltip="Switch organisation">${opts.organisations
+      .map(
+        (org) =>
+          `<option value="${esc(org.id)}"${org.id === opts.activeOrganisationId ? " selected" : ""}>${esc(org.name)}</option>`,
+      )
+      .join("")}</select>`
+      : "";
   const panels: Record<string, () => string> = {
     home: homePanel,
     users: usersPanel,
@@ -580,12 +709,18 @@ export function adminBody(opts: {
   const sheets =
     confirmSheet() +
     moreSheet() +
-    (section === "users" || section === "invites" || section === "home" ? inviteSheet() : "");
+    (section === "users" || section === "invites" || section === "home" ? inviteSheet() : "") +
+    (section === "audit" ? auditFilterSheet() + logDetailSheet() : "") +
+    (section === "emails" ? emailFilterSheet() + logDetailSheet() : "");
   return `
   <header class="app-bar">
     ${WORDMARK}
     <p class="app-title" id="admin-title">${esc(title)}</p>
-    <button type="button" class="icon-btn" id="open-more" aria-haspopup="dialog" aria-controls="more-sheet" aria-label="More" data-tooltip="More admin sections">${ICONS.more}</button>
+    ${orgSwitch}
+    <a class="app-who" href="/profile" data-tooltip="Your account">
+      <img class="app-who-avatar" src="${esc(picture)}" width="32" height="32" alt="">
+      <span class="app-who-name">${esc(whoLabel)}</span>
+    </a>
   </header>
   <p id="admin-status" class="toast" role="status" hidden></p>
   ${panel}

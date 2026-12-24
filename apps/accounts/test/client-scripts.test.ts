@@ -27,7 +27,7 @@ describe("browser scripts served by accounts", () => {
     expect(html).toContain('id="users-bulk"');
     expect(html).toContain('value="last-active"');
     expect(html).toContain('id="user-actions-sheet"');
-    expect(ADMIN_JS).toContain("setTimeout(function () { loadUsers(false); }, 250)");
+    expect(ADMIN_JS).toContain("setTimeout(function () { loadUsers(false, true); }, 250)");
     expect(ADMIN_JS).toContain("IntersectionObserver");
     expect(ADMIN_JS).toContain('params.push("status=" + encodeURIComponent(userFilter))');
     expect(ADMIN_JS).toContain("unconfirmed=1");
@@ -35,6 +35,48 @@ describe("browser scripts served by accounts", () => {
     expect(ADMIN_JS).toContain("userSelectMode");
     expect(ADMIN_JS).toContain("shown + \" of \" + total");
     expect(ADMIN_JS).not.toContain("renderOverrides(); renderAudit(); renderEmails");
+  });
+
+  it("pages audit and email logs with filters, day groups and a detail sheet", () => {
+    const audit = page("admin", { redirect: "/", google: false, adminSection: "audit" });
+    const emails = page("admin", { redirect: "/", google: false, adminSection: "emails" });
+    expect(audit).toContain('id="audit-filter-sheet"');
+    expect(emails).toContain('id="email-filter-sheet"');
+    expect(audit).toContain('id="log-detail-sheet"');
+    expect(audit).toContain('id="audit-open-filters"');
+    expect(emails).toContain('id="email-open-filters"');
+    expect(emails).toContain('data-filter="complained"');
+    expect(audit).toContain('id="audit-export"');
+    expect(ADMIN_JS).toContain("function loadAudit(append, force)");
+    expect(ADMIN_JS).toContain("function loadEmails(append, force)");
+    expect(ADMIN_JS).toContain("openLogDetail");
+    expect(ADMIN_JS).toContain("showPersonAudit");
+    expect(ADMIN_JS).toContain("/api/admin/audit/export");
+    expect(ADMIN_JS).toContain("appendDayGroups");
+    expect(ADMIN_JS).toContain("limit: LIST_PAGE");
+  });
+
+  it("loads the visible admin section only, with a home summary and paged lists", () => {
+    const home = page("admin", { redirect: "/", google: false, adminSection: "home" });
+    const users = page("admin", { redirect: "/", google: false, adminSection: "users" });
+    const invites = page("admin", { redirect: "/", google: false, adminSection: "invites" });
+    const emails = page("admin", { redirect: "/", google: false, adminSection: "emails" });
+    const audit = page("admin", { redirect: "/", google: false, adminSection: "audit" });
+    expect(home).toContain('id="home-fresh"');
+    expect(users).toContain('id="users-ptr"');
+    expect(invites).toContain('id="invite-ptr"');
+    expect(invites).toContain('id="invites-more"');
+    expect(emails).toContain('id="emails-more"');
+    expect(audit).toContain('id="audit-more"');
+    expect(home).not.toContain('id="users-ptr"');
+    expect(ADMIN_JS).toContain("/api/admin/summary");
+    expect(ADMIN_JS).not.toContain("function ensureSection");
+    expect(ADMIN_JS).toContain('"/api/admin/invites?limit=" + LIST_PAGE');
+    expect(ADMIN_JS).toContain("limit: LIST_PAGE");
+    expect(ADMIN_JS).toContain("var STALE_MS = 30000");
+    expect(ADMIN_JS).toContain("Updated just now");
+    expect(ADMIN_JS).not.toContain("if (can.emailsView !== false) loadEmails()");
+    expect(ADMIN_JS).not.toContain("if (can.audit !== false) loadAudit()");
   });
 
   it("opens a role in a sheet instead of an inline form", () => {
@@ -96,6 +138,17 @@ describe("browser scripts served by accounts", () => {
       expect(source).not.toMatch(/\bwindow\.(alert|confirm|prompt)\s*\(/);
       expect(source).not.toMatch(/(?<![\w$.])(alert|confirm|prompt)\s*\(/);
     }
+  });
+
+  it("confirms account sign-out and keeps admin section history", () => {
+    expect(ACCOUNT_JS).toContain("sign-out-here");
+    expect(ACCOUNT_JS).toContain("Sign out of this browser on every LifeSmart tool?");
+    expect(ADMIN_JS).toContain("sectionScroll");
+    expect(ADMIN_JS).toContain('moreBtn.setAttribute("aria-current", "page")');
+    expect(ADMIN_JS).toContain("history.scrollRestoration");
+    expect(ADMIN_JS).toContain('addEventListener("popstate"');
+    expect(ADMIN_JS).toContain("updateNavBadges");
+    expect(ADMIN_JS).toContain("open-invite-users");
   });
 
   it("analytics-boot.js parses as a module", async () => {

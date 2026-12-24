@@ -73,7 +73,7 @@ export const ADMIN_USERS_BODY = String.raw`  var userSort = "newest";
     });
     root.hidden = !root.childNodes.length;
   }
-  loadUsers = function (append) {
+  loadUsers = function (append, force) {
     if (append && userInFlight) return;
     if (!append) { userOffset = 0; userCache = []; }
     if (!append && $("user-rows") && !$("user-rows").querySelector(".item-card") && !$("user-rows").querySelector(".user-swipe")) showSkeleton($("user-rows"), 6);
@@ -311,7 +311,7 @@ export const ADMIN_USERS_BODY = String.raw`  var userSort = "newest";
     qInput.addEventListener("input", function () {
       syncClearBtn();
       if (userSearchTimer) clearTimeout(userSearchTimer);
-      userSearchTimer = setTimeout(function () { loadUsers(false); }, 250);
+      userSearchTimer = setTimeout(function () { loadUsers(false, true); }, 250);
     });
   }
   if (qClear && qInput) {

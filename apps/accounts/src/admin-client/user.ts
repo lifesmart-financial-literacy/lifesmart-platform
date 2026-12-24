@@ -97,6 +97,9 @@ export const ADMIN_USER_BODY = String.raw`
       activity.forEach(function (a) {
         list.appendChild(logRow(actionLabel(a.action), peopleLine(a.actorEmail, a.target), null, a.createdAt));
       });
+      var moreAudit = el("a", "btn btn-secondary btn-small", "Full audit log");
+      moreAudit.href = "/admin/audit?target=" + encodeURIComponent(u.email);
+      act.appendChild(moreAudit);
       act.appendChild(list);
       body.appendChild(act);
     }
@@ -124,6 +127,9 @@ export const ADMIN_USER_BODY = String.raw`
       body.appendChild(zone);
     }
     if (can.usersRoles || (u.permissions && u.permissions.length)) body.appendChild(userPermsPanel(u));
+  }
+  function showPersonAudit(u) {
+    window.location.assign("/admin/audit?target=" + encodeURIComponent(u.email));
   }
 
   bootAdmin(function () {

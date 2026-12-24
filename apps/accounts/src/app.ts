@@ -1256,7 +1256,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       };
     }
     const staff = await deps.access(c.env).getStaffProfile(user.id);
-    return { staff };
+    return { staff, user };
   }
   function adminPage(
     c: Context<AppEnv>,
@@ -1276,7 +1276,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.get("/admin", async (c) => {
     const gate = await requireAdminPage(c, "/admin");
     if ("error" in gate && gate.error) return gate.error;
-    return adminPage(c, "home", "Admin Home", { themePreference: gate.staff!.themePreference });
+    return adminPage(c, "home", "Admin Home", {
+      themePreference: gate.staff!.themePreference,
+      name: gate.user!.name,
+      email: gate.user!.email,
+      image: gate.user!.image ?? null,
+    });
   });
   const ADMIN_LIST: { path: string; section: string; title: string }[] = [
     { path: "/admin/users", section: "users", title: "Users" },
@@ -1294,7 +1299,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
     app.get(route.path, async (c) => {
       const gate = await requireAdminPage(c, route.path);
       if ("error" in gate && gate.error) return gate.error;
-      return adminPage(c, route.section, route.title, { themePreference: gate.staff!.themePreference });
+      return adminPage(c, route.section, route.title, {
+        themePreference: gate.staff!.themePreference,
+        name: gate.user!.name,
+        email: gate.user!.email,
+        image: gate.user!.image ?? null,
+      });
     });
   }
   app.get("/admin/users/:id", async (c) => {
@@ -1304,6 +1314,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return adminPage(c, "user", "Person", {
       themePreference: gate.staff!.themePreference,
       adminEntityId: c.req.param("id"),
+      name: gate.user!.name,
+      email: gate.user!.email,
+      image: gate.user!.image ?? null,
     });
   });
   app.get("/admin/roles/:id", async (c) => {
@@ -1313,6 +1326,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return adminPage(c, "role", "Role", {
       themePreference: gate.staff!.themePreference,
       adminEntityId: c.req.param("id"),
+      name: gate.user!.name,
+      email: gate.user!.email,
+      image: gate.user!.image ?? null,
     });
   });
   app.get("/admin/orgs/:id", async (c) => {
@@ -1326,6 +1342,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
       themePreference: gate.staff!.themePreference,
       adminEntityId: id,
       adminOrgTab: tab,
+      name: gate.user!.name,
+      email: gate.user!.email,
+      image: gate.user!.image ?? null,
     });
   });
   const script = (body: string) => (c: Context<AppEnv>) => {

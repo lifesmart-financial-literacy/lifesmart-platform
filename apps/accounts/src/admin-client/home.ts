@@ -37,6 +37,11 @@ export const ADMIN_HOME_BODY = String.raw`
     }), "Everyone has a role", "People without a role will appear here.", function (row) { return "/admin/users/" + encodeURIComponent(row.id); });
   }
   bootAdmin(function () {
+    get("/api/admin/summary").then(function (d) {
+      homeSummary = d;
+      updateNavBadges();
+      setFresh("home-fresh", Date.now());
+    }, function () {});
     get("/api/admin/home").then(renderHomeCards, function () { say("Could not load the admin home."); });
   });
 `;

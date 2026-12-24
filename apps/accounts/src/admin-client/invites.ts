@@ -29,13 +29,28 @@ export const ADMIN_INVITES_BODY = String.raw`  function inviteActions(i) {
     }
     return actions.childNodes.length ? actions : null;
   }
-  loadInvites = function () {
-    if ($("invite-rows") && !$("invite-rows").querySelector(".item-card")) showSkeleton($("invite-rows"), 4);
-    get("/api/admin/invites").then(function (d) {
-      inviteCache = d.invites || [];
+  loadInvites = function (append, force) {
+    if (append && (inviteInFlight || !inviteCursor)) return;
+    if (!append && inviteCache.length && !force && isFresh(inviteFetchedAt)) {
       renderInvites();
-
-    }, denied);
+      return;
+    }
+    if (!append) { inviteCursor = null; inviteCache = []; }
+    if (!append && $("invite-rows") && !$("invite-rows").querySelector(".item-card")) showSkeleton($("invite-rows"), 4);
+    inviteInFlight = true;
+    var path = "/api/admin/invites?limit=" + LIST_PAGE;
+    if (append && inviteCursor) path += "&cursor=" + encodeURIComponent(inviteCursor);
+    get(path).then(function (d) {
+      inviteInFlight = false;
+      var incoming = d.invites || [];
+      inviteCache = append ? inviteCache.concat(incoming) : incoming;
+      inviteCursor = d.nextCursor || null;
+      inviteFetchedAt = Date.now();
+      renderInvites();
+      updateNavBadges();
+      var more = $("invites-more");
+      if (more) more.hidden = !inviteCursor;
+    }, function (e) { inviteInFlight = false; denied(e); });
   }
   function renderInvites() {
     var root = $("invite-rows"); if (!root) return; root.textContent = ""; root.removeAttribute("aria-busy");
@@ -68,7 +83,9 @@ export const ADMIN_INVITES_BODY = String.raw`  function inviteActions(i) {
     });
 
   }
-  bindChips("invite-filters", function (f) { inviteFilter = f; renderInvites(); renderHome(); });
+  bindChips("invite-filters", function (f) { inviteFilter = f; renderInvites(); });
+  if ($("invites-more")) $("invites-more").addEventListener("click", function () { loadInvites(true); });
+  attachPull("invites", "invite-ptr", function () { loadInvites(false, true); });
   if ($("invite-form")) $("invite-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var f = e.target, email = f.inviteEmail.value.trim(), name = f.inviteName.value.trim();

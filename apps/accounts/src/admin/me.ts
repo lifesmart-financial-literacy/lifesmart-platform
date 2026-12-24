@@ -3,17 +3,143 @@ import type { AdminApp, AdminRouteCtx } from "./context";
 import { maybeSendInviteReminders } from "../onboarding-flow";
 import { ACCESS_LEVELS, ACCESS_LEVEL_IDS, actorAccessLevel, hasKey } from "../rbac";
 import { USERS_DISABLE_PERMISSION } from "../disable-user";
+import { auditCsv, filterSummary, parseAuditFilter } from "../log-query";
+import { csvFile, maybePurgeLogs, publicAudit } from "./context";
 
 
 export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
+  const { deps, guard, log, body, publicInvite, publicEmail } = ctx;
   type C = Parameters<AdminRouteCtx["guard"]>[0];
   // ---- audit
   app.get("/api/admin/audit", async (c) => {
     const g = await guard(c, false, "accounts.audit.view");
     if ("error" in g) return g.error;
-    const rows = await g.access.listAudit(100);
-    return c.json({ entries: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })) });
+    await maybePurgeLogs(g.access);
+    const filter = parseAuditFilter(new URL(c.req.url));
+    const page = await g.access.listAuditPage(filter);
+    return c.json({
+      entries: page.rows.map(publicAudit),
+      nextCursor: page.nextCursor,
+      hasMore: Boolean(page.nextCursor),
+    });
+  });
+
+  app.post("/api/admin/audit/export", async (c) => {
+    const g = await guard(c, true, "accounts.audit.export");
+    if ("error" in g) return g.error;
+    const filter = parseAuditFilter(new URL(c.req.url), { export: true });
+    const page = await g.access.listAuditPage(filter);
+    await log(c, g.access, g.user, "audit.exported", "audit_log", {
+      count: page.rows.length,
+      filter: filterSummary(filter),
+    });
+    return csvFile(c, "audit-log.csv", auditCsv(page.rows));
+  });
+
+  app.get("/api/admin/logs/settings", async (c) => {
+    const g = await guard(c, false, "accounts.audit.view");
+    if ("error" in g) return g.error;
+    const settings = await g.access.getLogSettings();
+    return c.json({
+      settings: {
+        auditRetentionDays: settings.auditRetentionDays,
+        emailRetentionDays: settings.emailRetentionDays,
+        lastPurgedAt: settings.lastPurgedAt?.toISOString() ?? null,
+      },
+    });
+  });
+
+  app.post("/api/admin/logs/settings", async (c) => {
+    const g = await guard(c, true, "accounts.audit.export");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const settings = await g.access.setLogSettings(
+      {
+        ...(b.auditRetentionDays != null ? { auditRetentionDays: Number(b.auditRetentionDays) } : {}),
+        ...(b.emailRetentionDays != null ? { emailRetentionDays: Number(b.emailRetentionDays) } : {}),
+      },
+      g.user.id,
+    );
+    await log(c, g.access, g.user, "logs.retention_updated", "log_settings", {
+      auditRetentionDays: settings.auditRetentionDays,
+      emailRetentionDays: settings.emailRetentionDays,
+    });
+    return c.json({
+      settings: {
+        auditRetentionDays: settings.auditRetentionDays,
+        emailRetentionDays: settings.emailRetentionDays,
+        lastPurgedAt: settings.lastPurgedAt?.toISOString() ?? null,
+      },
+    });
+  });
+
+  app.get("/api/admin/summary", async (c) => {
+    const g = await guard(c, false);
+    if ("error" in g) return g.error;
+    const perms = g.effective.permissionsClaim ?? g.effective.permissions;
+    const out: {
+      usersTotal?: number;
+      pendingInvites?: number;
+      invites?: ReturnType<typeof publicInvite>[];
+      emails?: ReturnType<typeof publicEmail>[];
+      audit?: { action: string; actorEmail: string | null; target: string | null; createdAt: string }[];
+    } = {};
+    const jobs: Promise<void>[] = [];
+    if (hasKey(perms, "accounts.users.view")) {
+      jobs.push(
+        (async () => {
+          const directory = await g.access.listDirectoryUsers?.({
+            q: "",
+            offset: 0,
+            limit: 1,
+            status: "all",
+          });
+          if (directory) {
+            out.usersTotal = directory.total;
+            return;
+          }
+          const result = await g.auth.api.listUsers({
+            headers: c.req.raw.headers,
+            query: { limit: 1, offset: 0 },
+          });
+          const listed = result as { total?: number; users?: unknown[] } | null;
+          out.usersTotal = listed?.total ?? listed?.users?.length ?? 0;
+        })(),
+      );
+    }
+    if (hasKey(perms, "accounts.invites.view")) {
+      jobs.push(
+        (async () => {
+          const [invites, pending] = await Promise.all([
+            g.access.listInvites(5),
+            g.access.countPendingInvites(),
+          ]);
+          out.invites = invites.map(publicInvite);
+          out.pendingInvites = pending;
+        })(),
+      );
+    }
+    if (hasKey(perms, "accounts.email_log.view")) {
+      jobs.push(
+        (async () => {
+          out.emails = (await g.access.listEmails(5)).map(publicEmail);
+        })(),
+      );
+    }
+    if (hasKey(perms, "accounts.audit.view")) {
+      jobs.push(
+        (async () => {
+          out.audit = (await g.access.listAudit(5)).map((r) => ({
+            action: r.action,
+            actorEmail: r.actorEmail,
+            target: r.target ?? null,
+            createdAt: r.createdAt.toISOString(),
+          }));
+        })(),
+      );
+    }
+    await Promise.all(jobs);
+    return c.json(out);
   });
 
   app.get("/api/admin/me", async (c) => {
@@ -52,6 +178,8 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         audit: hasKey(perms, "accounts.audit.view"),
         emailsView: hasKey(perms, "accounts.email_log.view"),
         emailsRefresh: hasKey(perms, "accounts.email_log.refresh"),
+        emailsExport: hasKey(perms, "accounts.email_log.export"),
+        auditExport: hasKey(perms, "accounts.audit.export"),
         rolesManage: hasKey(perms, "accounts.roles.manage"),
         apiKeysManage: hasKey(perms, "api_keys.manage"),
         onboardingManage: hasKey(perms, "accounts.onboarding.manage"),

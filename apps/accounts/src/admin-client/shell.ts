@@ -8,11 +8,21 @@ export const ADMIN_SHELL_BODY = String.raw`
     }
   }
   if (history.scrollRestoration) history.scrollRestoration = "auto";
+  var sectionScroll = {};
+  window.addEventListener("popstate", function () { closeSheets({ force: true }); });
   function openInvite() { if ($("invite-sheet")) openSheet("invite-sheet"); }
-  if ($("fab-invite")) $("fab-invite").addEventListener("click", openInvite);
   if ($("open-invite")) $("open-invite").addEventListener("click", openInvite);
+  if ($("open-invite-users")) $("open-invite-users").addEventListener("click", openInvite);
   function openMore() { openSheet("more-sheet"); }
-  if ($("open-more")) $("open-more").addEventListener("click", openMore);
   if ($("dock-more")) $("dock-more").addEventListener("click", openMore);
-  bootAdmin(function () {});
+  var moreBtn = $("dock-more");
+  if (moreBtn) {
+    var path = location.pathname;
+    var onDock = path === "/admin" || path.indexOf("/admin/users") === 0 || path.indexOf("/admin/invites") === 0 || path.indexOf("/admin/orgs") === 0;
+    if (!onDock) {
+      moreBtn.classList.add("is-active");
+      moreBtn.setAttribute("aria-current", "page");
+    }
+  }
+  bootAdmin(function () { updateNavBadges(); });
 `;

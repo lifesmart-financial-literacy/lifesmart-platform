@@ -9,7 +9,7 @@ describe("admin console routes (ENG-33)", () => {
     const users = page("admin", { redirect: "/", google: false, adminSection: "users", adminTitle: "Users" });
     expect(users).toContain('href="/admin/users"');
     expect(users).toContain("/assets/admin-users.js");
-    expect(users).toContain("/assets/admin-shell.js");
+    expect(users).not.toContain("/assets/admin-roles.js");
     expect(users).not.toContain('id="role-cards"');
     expect(users).toContain('data-admin-section="users"');
 
@@ -52,7 +52,7 @@ describe("admin console routes (ENG-33)", () => {
   });
 
   it("keeps /admin/users JS under 25 KB gzip", () => {
-    const gzip = gzipSync(Buffer.from(ADMIN_SHELL_JS + ADMIN_USERS_JS)).length;
+    const gzip = gzipSync(Buffer.from(ADMIN_USERS_JS)).length;
     expect(gzip).toBeLessThan(25 * 1024);
   });
 });

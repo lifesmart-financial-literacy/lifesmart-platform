@@ -1,6 +1,7 @@
 import type { Context, Hono } from "hono";
 import type { AccessStore, EmailLog } from "../access";
-import { inviteMail, inviteStatus, inviteUrl } from "../access";
+import { ADMIN_LIST_PAGE, encodeListCursor, inviteMail, inviteStatus, inviteUrl } from "../access";
+import { inviteIdFromMeta, type AuditRow } from "../log-query";
 import type { Auth } from "../auth";
 import { resolveMfa } from "../mfa";
 import type { MfaStore } from "../mfa";
@@ -75,9 +76,38 @@ export const publicEmail = (e: EmailLog) => ({
   messageId: e.messageId,
   status: e.status,
   error: e.error,
+  inviteId: inviteIdFromMeta(e.meta),
   sentAt: e.sentAt.toISOString(),
   updatedAt: e.updatedAt.toISOString(),
 });
+
+export const publicAudit = (r: AuditRow) => ({
+  ...r,
+  createdAt: r.createdAt.toISOString(),
+});
+
+export async function maybePurgeLogs(access: AccessStore) {
+  const settings = await access.getLogSettings();
+  if (settings.lastPurgedAt && Date.now() - settings.lastPurgedAt.getTime() < 12 * 60 * 60 * 1000) {
+    return;
+  }
+  await access.purgeExpiredLogs();
+}
+
+export function csvFile(c: Context<AppEnv>, filename: string, body: string) {
+  c.header("content-type", "text/csv; charset=utf-8");
+  c.header("content-disposition", `attachment; filename="${filename}"`);
+  c.header("cache-control", "no-store");
+  return c.body(body);
+}
+
+export function pageQuery(c: Context<AppEnv>, fallback = ADMIN_LIST_PAGE) {
+  const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") ?? fallback) || fallback));
+  const cursor = (c.req.query("cursor") ?? "").trim().slice(0, 200) || undefined;
+  return { limit, cursor };
+}
+
+export { encodeListCursor, ADMIN_LIST_PAGE };
 
 export type GuardOk = {
   user: SessionUser;

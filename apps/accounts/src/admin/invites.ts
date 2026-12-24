@@ -3,6 +3,7 @@ import type { AdminApp, AdminRouteCtx } from "./context";
 import { emailEnabled } from "../email";
 import { maybeSendInviteReminders, resolveInviteTtlSeconds } from "../onboarding-flow";
 import { hashInviteToken, isEmail, newInviteToken, normalizeEmail } from "../access";
+import { encodeListCursor, pageQuery } from "./context";
 import { parseEmployeeType, parseJobTitle } from "../staff";
 import {
   actorAccessLevel,
@@ -25,7 +26,11 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
       actorEmail: g.user.email,
     });
-    return c.json({ invites: (await g.access.listInvites(200)).map(publicInvite) });
+    const { limit, cursor } = pageQuery(c);
+    const rows = await g.access.listInvites(limit + 1, cursor);
+    const nextCursor =
+      rows.length > limit ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id) : null;
+    return c.json({ invites: rows.slice(0, limit).map(publicInvite), nextCursor });
   });
 
   app.post("/api/admin/invites", async (c) => {

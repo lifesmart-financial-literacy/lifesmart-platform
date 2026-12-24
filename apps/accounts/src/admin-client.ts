@@ -1,5 +1,4 @@
 import { wrapAdminPage } from "./admin-client/wrap";
-import { ADMIN_SHELL_BODY } from "./admin-client/shell";
 import { ADMIN_HOME_BODY } from "./admin-client/home";
 import { ADMIN_USERS_BODY } from "./admin-client/users";
 import { ADMIN_USER_BODY } from "./admin-client/user";
@@ -15,7 +14,7 @@ import { ADMIN_EMAILS_BODY } from "./admin-client/emails";
 import { ADMIN_KEYS_BODY } from "./admin-client/keys";
 import { ADMIN_ONBOARDING_BODY } from "./admin-client/onboarding";
 
-export const ADMIN_SHELL_JS = wrapAdminPage(ADMIN_SHELL_BODY);
+export const ADMIN_SHELL_JS = wrapAdminPage("");
 export const ADMIN_HOME_JS = wrapAdminPage(ADMIN_HOME_BODY);
 export const ADMIN_USERS_JS = wrapAdminPage(ADMIN_USERS_BODY);
 export const ADMIN_USER_JS = wrapAdminPage(ADMIN_USER_BODY);

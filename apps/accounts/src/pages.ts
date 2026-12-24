@@ -167,6 +167,56 @@ export function pathFor(kind: Kind): string {
   return `/${kind}`;
 }
 
+function orgSwitcher(opts: PageOptions): string {
+  if (!opts.organisations || opts.organisations.length < 2) return "";
+  return `<label class="sr" for="org-switch">Organisation</label>
+    <select id="org-switch" class="app-org" data-tooltip="Switch organisation">${opts.organisations
+      .map(
+        (org) =>
+          `<option value="${esc(org.id)}"${org.id === opts.activeOrganisationId ? " selected" : ""}>${esc(org.name)}</option>`,
+      )
+      .join("")}</select>`;
+}
+
+function whoChip(opts: PageOptions, href: string): string {
+  const picture = pictureForUser({
+    image: opts.image,
+    name: opts.name,
+    email: opts.email,
+  });
+  const first = greetingName(opts.name);
+  const label = first === "there" ? opts.email || "You" : first;
+  return `<a class="app-who" href="${esc(href)}" data-tooltip="Your account">
+      <img class="app-who-avatar" src="${esc(picture)}" width="32" height="32" alt="">
+      <span class="app-who-name">${esc(label)}</span>
+    </a>`;
+}
+
+function signedInAppBar(opts: PageOptions, title: string, extra = ""): string {
+  return `<header class="app-bar">
+    ${WORDMARK}
+    <p class="app-title"${extra}>${esc(title)}</p>
+    ${orgSwitcher(opts)}
+    ${whoChip(opts, "/profile")}
+  </header>`;
+}
+
+function moreLink(opts: {
+  href: string;
+  can?: string;
+  icon: string;
+  title: string;
+  meta: string;
+  badgeId?: string;
+}): string {
+  const can = opts.can ? ` data-can="${opts.can}"` : "";
+  const close = opts.href.startsWith("#") ? " data-close-sheet" : "";
+  const badge = opts.badgeId
+    ? `<span class="nav-badge" id="${opts.badgeId}" hidden></span>`
+    : "";
+  return `<a href="${opts.href}" class="item-card more-link"${can}${close} data-tip="${esc(opts.title)}"><span class="avatar more-ico" aria-hidden="true">${opts.icon}</span><span class="item-main"><span class="item-title">${esc(opts.title)}</span><span class="item-meta">${esc(opts.meta)}</span></span>${badge}</a>`;
+}
+
 function authAside(kind: Kind): string {
   const scenes: Partial<Record<Kind, { title: string; points: string[] }>> = {
     "sign-in": {
@@ -559,6 +609,11 @@ function body(kind: Kind, opts: PageOptions): string {
         adminTitle: opts.adminTitle,
         adminEntityId: opts.adminEntityId,
         adminOrgTab: opts.adminOrgTab,
+        name: opts.name,
+        email: opts.email,
+        image: opts.image,
+        organisations: opts.organisations,
+        activeOrganisationId: opts.activeOrganisationId,
       });
   }
 }
@@ -671,7 +726,7 @@ function profileBody(opts: PageOptions): string {
     </form>
   </section>
   <p class="switch"><a href="/" data-tooltip="Account home">Home</a> · <a href="/privacy" data-tooltip="Privacy settings">Privacy and data</a>${opts.isAdmin ? ` · <a href="/admin" data-tooltip="Staff admin">Admin</a>` : ""}</p>
-  ${opts.profileEditingOther ? "" : `<section class="card-section" aria-labelledby="h-signout"><h2 id="h-signout">Session</h2><p><a class="btn btn-outline" href="/sign-out" data-tooltip="Sign out of this device">Sign out</a></p></section>`}
+  ${opts.profileEditingOther ? "" : `<section class="card-section" aria-labelledby="h-signout"><h2 id="h-signout">Session</h2><p><button type="button" class="btn btn-outline" id="sign-out-here" data-tooltip="Sign out of this browser">Sign out</button></p></section>`}
   ${confirmSheet()}
   ${accountDock("profile", opts.isAdmin)}`;
 }
@@ -791,17 +846,6 @@ function accountBody(opts: PageOptions): string {
         <p class="hint">Your LifeSmart account</p>
       </div>
     </div>
-    ${
-      opts.organisations && opts.organisations.length > 1
-        ? `<label class="field" for="org-switch">Organisation
-        <select id="org-switch">${opts.organisations
-          .map(
-            (org) =>
-              `<option value="${esc(org.id)}"${org.id === opts.activeOrganisationId ? " selected" : ""}>${esc(org.name)}</option>`,
-          )
-          .join("")}</select></label>`
-        : ""
-    }
   </section>
   <section id="welcome-checklist" class="card-section onboarding-card" hidden aria-labelledby="h-checklist">
     <div class="panel-head">
@@ -1075,7 +1119,7 @@ export function page(kind: Kind, opts: PageOptions): string {
     access: "What you can do",
   };
   const appBar = isAccountShell
-    ? `<header class="app-bar">${WORDMARK}<p class="app-title">${esc(appBarTitles[kind] ?? "Account")}</p></header>`
+    ? signedInAppBar(opts, appBarTitles[kind] ?? "Account")
     : kind === "admin"
       ? ""
       : `<header class="top">${WORDMARK}</header>`;
