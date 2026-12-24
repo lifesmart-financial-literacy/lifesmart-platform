@@ -180,7 +180,7 @@ describe("account home split (ENG-32)", () => {
 
     const profile = await app.request("/profile", { headers: { cookie } }, env);
     expect(profile.status).toBe(200);
-    expect(await profile.text()).toContain('href="/sign-out"');
+    expect(await profile.text()).toContain('id="sign-out-here"');
 
     const privacy = await app.request("/privacy", { headers: { cookie } }, env);
     expect(privacy.status).toBe(200);
