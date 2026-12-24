@@ -688,6 +688,8 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
           .filter((row) => row.status === "active")
           .flatMap((row) => {
             const own = { name: String(row.name), security: readSecurity(row.security) };
+            // If their provider breaks, an owner still has to be able to get in and fix it.
+            if (row.role === "owner") own.security.sso = false;
             const trust = {
               name: String(row.parent_name),
               security: readSecurity(row.parent_security),

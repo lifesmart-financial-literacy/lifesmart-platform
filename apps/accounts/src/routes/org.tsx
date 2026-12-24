@@ -2,12 +2,15 @@ import type { Child } from "hono/jsx";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
 import { type Wording, variables, WORDINGS } from "../email-wording";
 import { loadBrand } from "../orgs/brand";
+import { certificateEnds, connectionOf } from "../orgs/connections";
 import { toolLabel } from "../orgs/core";
+import { directoryOf } from "../orgs/directory";
 import { orgHistory } from "../orgs/history";
 import { openPortal, ORG_WORDINGS, type Portal } from "../orgs/portal";
 import { listAccessRequests, listOrgRequests } from "../orgs/requests";
 import { seatCounts } from "../orgs/seats";
 import * as org from "../pages/org";
+import { directoryPage, signOnPage } from "../pages/org-directory";
 import { clientIp } from "../rate-limit";
 import type { Viewer } from "../viewer";
 import { organisationAgreement } from "../governance/policies";
@@ -233,6 +236,26 @@ export function registerOrgPages(app: App, shared: Shared) {
       ip: clientIp(c.req.raw.headers),
       without: Number(row?.without ?? 0),
     });
+  });
+
+  page("/sign-on", async (base, c) => {
+    const connection = await connectionOf(deps.sql(c.env), base.portal.org.id);
+    return signOnPage({
+      ...base,
+      connection,
+      kind: c.req.query("kind") === "saml" ? "saml" : "oidc",
+      certificateEnds: await certificateEnds(connection?.config.metadata),
+      origin: c.env.ACCOUNTS_URL,
+      tried: c.req.query("tried") === "1",
+    });
+  });
+
+  page("/directory", async (base, c) => {
+    const [directory, groups] = await Promise.all([
+      directoryOf(deps.sql(c.env), base.portal.org.id),
+      groupsOf(c, base.portal),
+    ]);
+    return directoryPage({ ...base, directory, groups, choice: c.req.query("from") ?? null });
   });
 
   page("/branding", async (base, c) => {

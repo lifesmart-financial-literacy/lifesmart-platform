@@ -1,6 +1,14 @@
 import { lastDay } from "./orgs/core";
 import { loadBrand, readLogo, themeCss } from "./orgs/brand";
 import { registerOrgApi } from "./orgs/portal";
+import {
+  connectionForEmail,
+  connectionIdIn,
+  connectionOf,
+  noteSsoFailure,
+} from "./orgs/connections";
+import { beginSignIn } from "./orgs/portal-directory";
+import { registerScim } from "./orgs/scim";
 import { saveAccessRequest } from "./orgs/requests";
 import { readSecurity } from "./orgs/security";
 import { registerOrgPages } from "./routes/org";
@@ -60,7 +68,14 @@ import { registerAccountPages } from "./routes/account";
 import { registerAdminPages } from "./routes/admin-pages";
 import type { Shared } from "./routes/context";
 import type { AccessStore } from "./access";
-import { hashInviteToken, inviteForToken, isEmail, neonAccessStore, signupMode } from "./access";
+import {
+  hashInviteToken,
+  inviteForToken,
+  isEmail,
+  neonAccessStore,
+  normalizeEmail,
+  signupMode,
+} from "./access";
 import { registerAdminRoutes, sessionUser } from "./admin";
 import { identityClaims } from "./rbac";
 import { isOrgRuleError } from "./orgs";
@@ -352,6 +367,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     ["/api/analytics", "analytics"],
     ["/api/invite-request", "invite-request"],
     ["/api/auth/sign-in/*", "sign-in"],
+    ["/api/sso/start", "sign-in"],
     ["/api/auth/sign-up/*", "sign-up"],
     ["/api/auth/request-password-reset", "password-reset"],
     ["/api/keys/introspect", "introspect"],
@@ -604,6 +620,25 @@ export function createApp(overrides: Partial<Deps> = {}) {
           : null;
     }
     const res = await deps.auth(c.env).handler(c.req.raw);
+
+    // Keep why an organisation's own sign-in failed where its admins can see it.
+    const connection = connectionIdIn(path.replace("/api/auth", ""));
+    if (connection) {
+      const went = res.headers.get("location");
+      const query = went ? new URL(went, c.env.ACCOUNTS_URL).searchParams : null;
+      const reason = query?.get("error_description") ?? query?.get("error");
+      if (reason || res.status >= 400) {
+        background(
+          "sso-failure",
+          noteSsoFailure(
+            { sql: deps.sql(c.env), access: deps.access(c.env) },
+            connection,
+            (reason ?? `Refused (${res.status})`).replace(/_/g, " "),
+            clientIp(c.req.raw.headers),
+          ),
+        );
+      }
+    }
 
     // First-party: OIDC consent allow/deny (clients without skip_consent).
     if (consentBody && res.ok) {
@@ -1216,6 +1251,32 @@ export function createApp(overrides: Partial<Deps> = {}) {
         : undefined;
     return send(c, authPages.signInPage(authContext(c, returnTo(c)), { notice }));
   });
+  // For people whose school or company has its own sign-in.
+  app.get("/sign-in/organisation", (c) =>
+    send(c, authPages.organisationSignInPage(authContext(c, returnTo(c)))),
+  );
+  app.post("/api/sso/start", async (c) => {
+    c.header("cache-control", "no-store");
+    if (c.req.header("origin") !== new URL(c.env.ACCOUNTS_URL).origin) {
+      return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    }
+    const body = await readJson<{ email: string; organisation: string; redirect: string }>(c);
+    const sql = deps.sql(c.env);
+    const email = String(body.email ?? "");
+    const found = body.organisation
+      ? await connectionOf(sql, String(body.organisation))
+      : await connectionForEmail(sql, email);
+    if (!found?.enabled) {
+      const message = "We do not know an organisation sign-in for that address. Use another way.";
+      return c.json({ error: "NOT_FOUND", field: "email", message }, 404);
+    }
+    const url = await beginSignIn(c, deps.auth(c.env), c.env, {
+      connection: found.id,
+      back: safeRedirect(c.env, String(body.redirect ?? ""), home(c.env)),
+      email: isEmail(normalizeEmail(email)) ? email : undefined,
+    });
+    return c.json({ url });
+  });
   app.get("/sign-up", (c) => send(c, authPages.signUpPage(authContext(c, returnTo(c)))));
   // Signs out of this browser, then goes back to the app that asked or says that it is done.
   app.get("/sign-out", (c) => {
@@ -1244,9 +1305,16 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!org) return c.redirect("/sign-in");
     if (await sessionUser(deps.auth(c.env), c.req.raw.headers))
       return c.redirect(returnTo(c) || "/");
-    const { google, password } = readSecurity(row!.security);
+    const { google, password, sso } = readSecurity(row!.security);
     const ctx = branded(authContext(c, returnTo(c)), org);
-    return send(c, authPages.signInPage({ ...ctx, google: ctx.google && google, password }));
+    const own = (await connectionOf(deps.sql(c.env), String(row!.id)))?.enabled;
+    return send(
+      c,
+      authPages.signInPage(
+        { ...ctx, google: ctx.google && google, password },
+        { own: own ? { id: String(row!.id), only: sso } : undefined },
+      ),
+    );
   });
   // Invitation link: name and email prefilled; the token goes with the sign-up request.
   app.get("/invite", async (c) => {
@@ -1318,6 +1386,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
   registerAccountPages(app, shared);
   registerAdminPages(app, shared);
   registerOrgApi(app, shared);
+  registerScim(app, shared);
   registerOrgPages(app, shared);
   const script = (body: string) => (c: Context<AppEnv>) => {
     c.header("content-type", "text/javascript; charset=utf-8");

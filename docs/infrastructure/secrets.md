@@ -23,6 +23,15 @@ workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,
 `ACCOUNTS_BETTER_AUTH_SECRET`, `ACCOUNTS_GOOGLE_CLIENT_ID`,
 `ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
 
+Optional: `SAML_PRIVATE_KEY` and `SAML_CERTIFICATE` (PEM), only for an organisation whose provider
+insists on signed SAML requests. See [ORGANISATION-SIGN-IN.md](../ORGANISATION-SIGN-IN.md).
+
+**Changing `BETTER_AUTH_SECRET` loses more than sessions.** It also encrypts webhook signing
+secrets, organisations' single sign-on client secrets and the credentials for their staff lists.
+After a change those cannot be read: make new webhook secrets, and ask each organisation using
+OpenID Connect, Google Workspace, Microsoft 365 or Wonde to enter its secret again. SAML and SCIM
+are not affected.
+
 Local: `apps/accounts/.dev.vars` (from `.dev.vars.example`).
 
 `LEGACY_FIREBASE_WEB_API_KEY` is a **public** Firebase web API key stored as

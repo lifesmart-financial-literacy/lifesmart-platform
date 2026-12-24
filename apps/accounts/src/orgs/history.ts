@@ -21,7 +21,7 @@ export const HISTORY_GROUPS: Record<string, { label: string; actions: string }> 
   settings: {
     label: "Settings and security",
     actions:
-      "^org[.](security|domain|brand|email|contacts|agreement|trust_access|updated|suspended|activated|created)",
+      "^org[.](security|sso|directory|domain|brand|email|contacts|agreement|trust_access|updated|suspended|activated|created)",
   },
   support: { label: "LifeSmart support", actions: "^org[.]support" },
 };

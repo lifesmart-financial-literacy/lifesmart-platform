@@ -14,6 +14,8 @@ export interface OrgSecurity {
   /** Passkeys are always allowed, so nobody can be left with no way in. */
   password: boolean;
   google: boolean;
+  /** Everyone but the owners must come through the organisation's own sign-in. */
+  sso: boolean;
   /** A trust's rules also cover its schools. */
   schools: boolean;
 }
@@ -26,6 +28,7 @@ export const NO_RULES: OrgSecurity = {
   networks: [],
   password: true,
   google: true,
+  sso: false,
   schools: false,
 };
 
@@ -45,6 +48,8 @@ export interface Rules {
   google: boolean;
   /** Organisations that limit how people sign in, to name in messages. */
   names: string[];
+  /** Organisations that insist on their own sign-in. */
+  sso: string[];
 }
 
 /** Whether an organisation asks for more than LifeSmart does. */
@@ -55,7 +60,8 @@ export const hasRules = (r: Rules) =>
     r.idleMinutes ||
     r.passwordMin ||
     r.networks.length ||
-    r.names.length,
+    r.names.length ||
+    r.sso.length,
   );
 
 const least = (values: (number | null)[]) => {
@@ -81,6 +87,7 @@ export function strictest(all: { name: string; security: OrgSecurity }[]): Rules
     password: password || clash,
     google: google || clash,
     names: all.filter((o) => !o.security.password || !o.security.google).map((o) => o.name),
+    sso: all.filter((o) => o.security.sso).map((o) => o.name),
   };
 }
 
@@ -133,14 +140,19 @@ export function inNetworks(ip: string | null | undefined, list: string[]): boole
 
 // ---- Enforcing
 
+export type SignInWay = "password" | "google" | "passkey" | "sso";
+
 /** Why this sign-in is not allowed, or null. `way` is how they proved who they are. */
 export function whyNotSignIn(
   rules: Rules,
-  attempt: { way: "password" | "google" | "passkey" | null; ip: string | null },
+  attempt: { way: SignInWay | null; ip: string | null },
 ): string | null {
   const outside = rules.networks.find((n) => !inNetworks(attempt.ip, n.list));
   if (outside) {
     return `${outside.name} only allows signing in from its own network. Connect to it, then try again.`;
+  }
+  if (rules.sso.length && (attempt.way === "password" || attempt.way === "google")) {
+    return `${rules.sso.join(" and ")} has its own sign-in. Choose "Sign in with your organisation", or use a passkey.`;
   }
   const who = rules.names.join(" and ");
   if (attempt.way === "password" && !rules.password) {

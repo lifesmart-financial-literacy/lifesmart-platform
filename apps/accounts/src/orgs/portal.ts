@@ -32,6 +32,7 @@ import { acceptPolicies } from "../governance/policies";
 import { domainSnapshot, restoreDomain, restoreInvite } from "./undo";
 import { hasRecord } from "./domains";
 import { orgHistory } from "./history";
+import { registerDirectoryApi } from "./portal-directory";
 import type { Actor } from "./people";
 import { inviteToOrg, sendOrgInvite } from "./people";
 import type { RequestKind } from "./requests";
@@ -168,6 +169,8 @@ const text = (value: unknown, max: number): Text =>
 export function readSecurityForm(
   b: Record<string, unknown>,
   ip: string,
+  /** Set on the single sign-on page, so this form leaves it alone. */
+  sso = false,
 ): { security: OrgSecurity } | { field: string; message: string } {
   const number = (field: string, min: number, max: number, unit: string) => {
     const raw = b[field];
@@ -214,6 +217,7 @@ export function readSecurityForm(
       networks,
       password,
       google,
+      sso,
       schools: b.schools === true,
     },
   };
@@ -225,7 +229,7 @@ const GROUP_KINDS = ["department", "team", "class", "year"];
 const CHANGES_PER_MINUTE = 60;
 const MAX_INVITES = 50;
 
-type Guarded = {
+export type Guarded = {
   portal: Portal;
   actor: Actor;
   auth: Auth;
@@ -236,9 +240,12 @@ type Guarded = {
   audit: (action: string, target: string, detail?: Record<string, unknown>) => Promise<unknown>;
 };
 
-export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
-  type Need = "manage" | "owner" | "groups";
+type Need = "manage" | "owner" | "groups";
+type Handler = (c: Ctx, g: Guarded, b: Record<string, unknown>) => Promise<Response>;
+/** Adds one change to the portal's API. `fresh`: only straight after proving who they are. */
+export type Change = (path: string, need: Need, handler: Handler, fresh?: boolean) => unknown;
 
+export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   async function guard(c: Ctx, need: Need, fresh = false): Promise<Guarded | Response> {
     c.header("cache-control", "no-store");
     if (c.req.header("origin") !== new URL(c.env.ACCOUNTS_URL).origin) {
@@ -311,9 +318,8 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     return c.json({ error: error.code, message: error.message }, status);
   };
 
-  type Handler = (c: Ctx, g: Guarded, b: Record<string, unknown>) => Promise<Response>;
   /** Every change goes through here: who, may they, is it recent, then what the rules say. */
-  const change = (path: string, need: Need, handler: Handler, fresh = false) =>
+  const change: Change = (path, need, handler, fresh = false) =>
     app.post(`/api/orgs/:id/${path}`, async (c) => {
       const g = await guard(c, need, fresh);
       if (g instanceof Response) return g;
@@ -767,7 +773,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     "security",
     "owner",
     async (c, g, b) => {
-      const read = readSecurityForm(b, g.ip);
+      const read = readSecurityForm(b, g.ip, g.portal.settings.security.sso);
       if ("field" in read) return bad(c, read.field, read.message);
       const before = g.portal.settings.security;
       const changed = (Object.keys(read.security) as (keyof OrgSecurity)[]).filter(
@@ -848,6 +854,8 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     await g.audit(words ? "org.email.saved" : "org.email.reset", id, { words });
     return c.json({ ok: true });
   });
+
+  registerDirectoryApi(change, { bad, jobs: mailDeps });
 
   // ---- History
   app.post("/api/orgs/:id/history/export", async (c) => {

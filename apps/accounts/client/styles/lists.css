@@ -78,6 +78,16 @@ a.row:hover .strong {
 .facts dd {
   overflow-wrap: anywhere;
 }
+/* Something long to copy needs the whole width on a phone. */
+@media (max-width: 40rem) {
+  .facts:has(.copy) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  .facts:has(.copy) dd + dt {
+    margin-top: var(--space-3);
+  }
+}
 .day {
   padding: var(--space-4) 0 var(--space-1);
   color: var(--muted);

@@ -71,8 +71,17 @@ test("a browser without passkeys is not offered one", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeHidden();
 });
 
+test("an address with no organisation sign-in is told so beside the field", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByRole("link", { name: "Sign in with your organisation" }).click();
+  await page.getByLabel("Work or school email").fill("someone@nowhere.example");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("We do not know an organisation sign-in")).toBeVisible();
+});
+
 for (const path of [
   "/sign-in",
+  "/sign-in/organisation",
   "/sign-up",
   "/invite?token=invite-school",
   "/check-email",

@@ -50,6 +50,7 @@
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.29",
     "@better-auth/passkey": "^1.7.31",
+    "@better-auth/sso": "^1.7.31",
     "@neondatabase/serverless": "^1.0.2",
     "@simplewebauthn/server": "13.3.3",
     "better-auth": "^1.7.29",

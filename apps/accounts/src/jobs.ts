@@ -10,6 +10,7 @@ import { warnKeysEnding } from "./developer/alerts";
 import { deliverWebhooks } from "./developer/webhooks";
 import { closeLeavers } from "./admin/leavers";
 import { recheckDomains } from "./orgs/domains";
+import { syncDirectories } from "./orgs/rosters";
 import { warnSeats, warnToolsEnding, watchDelivery } from "./admin/reminders";
 import type { Auth } from "./auth";
 
@@ -62,6 +63,12 @@ export const JOBS: Job[] = [
     title: "Check that organisations still own their domains",
     everyHours: 24,
     run: recheckDomains,
+  },
+  {
+    name: "directories",
+    title: "Keep organisations' people in step with their own lists",
+    everyHours: 1,
+    run: syncDirectories,
   },
   {
     name: "email-delivery",

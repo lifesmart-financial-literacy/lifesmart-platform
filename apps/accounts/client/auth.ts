@@ -173,6 +173,24 @@ on("click", "[data-google]", async (_event, button) => {
   failed("Google sign-in is not available right now. Use another way to sign in.");
 });
 
+// An organisation's own sign-in. An app waiting for an answer gets it once they are back here.
+const afterSso = () => (oauthQuery ? `/api/auth/oauth2/authorize${location.search}` : redirect);
+handle(
+  "form[data-form=organisation]",
+  (body) => api("/api/sso/start", { body: { ...body, redirect: afterSso() } }),
+  ({ data }) => location.assign(String(data.url)),
+);
+on("click", "[data-sso]", async (_event, button) => {
+  if (isBusy(button)) return;
+  setBusy(button, true);
+  const res = await api<{ url?: string }>("/api/sso/start", {
+    body: { organisation: button.dataset.sso, redirect: afterSso() },
+  });
+  if (res.ok && res.data.url) return location.assign(res.data.url);
+  setBusy(button, false);
+  failed("Your organisation's sign-in is not available right now. Use another way.");
+});
+
 async function passkey(conditional: boolean) {
   waiting?.abort();
   waiting = new AbortController();

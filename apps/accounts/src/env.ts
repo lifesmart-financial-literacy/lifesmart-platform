@@ -94,6 +94,9 @@ export interface Env {
   AUDIT_STREAM_URL?: string;
   /** Signs those requests: x-lifesmart-signature is t=<seconds>,v1=<HMAC-SHA256 of "t.body"> (secret). */
   AUDIT_STREAM_SECRET?: string;
+  /** Proves our SAML requests, for providers that insist. PEM, made with openssl. */
+  SAML_PRIVATE_KEY?: string;
+  SAML_CERTIFICATE?: string;
   /** Optional R2 bucket for a write-once copy of the audit log (binding). Give it a bucket lock. */
   AUDIT_ARCHIVE?: R2Bucket;
   /** Public base URL for objects in PROFILE_AVATARS (var), e.g. https://avatars.example.com */

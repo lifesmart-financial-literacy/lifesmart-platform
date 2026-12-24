@@ -48,6 +48,7 @@ export function amrForPath(path: string | undefined | null): Amr | null {
   if (p.startsWith("/two-factor/verify-totp") || p.startsWith("/two-factor/verify-backup-code")) {
     return ["pwd", "otp", "mfa"];
   }
+  if (p.startsWith("/sso/saml2/sp/acs")) return ["fed"];
   if (p.includes("/callback/") || p.startsWith("/sign-in/social")) return ["fed"];
   if (p.startsWith("/sign-in/email") || p.startsWith("/sign-up/email")) return ["pwd"];
   return null;

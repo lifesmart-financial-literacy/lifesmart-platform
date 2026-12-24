@@ -68,7 +68,7 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   },
   account_not_linked: {
     title: "Sign in with your password first",
-    body: "There's already a LifeSmart account with this email. Sign in with your email and password, confirm your email, then connect Google from your account page.",
+    body: "There's already a LifeSmart account with this email. Sign in with your email and password, confirm your email, then try this way again.",
     action: SIGN_IN,
   },
   social_account_already_linked: {
@@ -283,6 +283,37 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     body: "Ask the app team to use the LifeSmart authorization-code flow.",
     action: CONTACT,
   },
+  sso_not_found: {
+    title: "That way of signing in is off",
+    body: "Your organisation has changed how it signs in. Sign in another way, or ask whoever looks after your organisation's account.",
+    action: SIGN_IN,
+  },
+  sso_wrong_domain: {
+    title: "That account is not at your organisation",
+    body: "You signed in with an email address your organisation has not proven is its own. Try again with your work or school account.",
+    action: { label: "Try again", href: "/sign-in/organisation" },
+  },
+  sso_staff: {
+    title: "Sign in with LifeSmart",
+    body: "This address belongs to someone who works at LifeSmart, so an organisation's own sign-in cannot open it.",
+    action: SIGN_IN,
+  },
+  invalid_provider: {
+    title: "Your organisation's sign-in did not work",
+    body: "Its provider sent back something we could not trust. Try again, and if it keeps happening ask whoever looks after your organisation's account.",
+    action: { label: "Try again", href: "/sign-in/organisation" },
+  },
+  invalid_saml_response: {
+    title: "Your organisation's sign-in did not work",
+    body: "Its provider sent back something we could not trust. Try again, and if it keeps happening ask whoever looks after your organisation's account.",
+    action: { label: "Try again", href: "/sign-in/organisation" },
+  },
+  org_rules: {
+    title: "Your organisation has its own rules",
+    body: "It limits how or where you can sign in. Try your organisation's own sign-in, a passkey, or connect to its network.",
+    action: SIGN_IN,
+    secondary: { label: "Use your organisation's sign-in", href: "/sign-in/organisation" },
+  },
   not_me: {
     title: "That device was signed out",
     body: "We've signed that device out of your LifeSmart account. If email is set up, check your inbox for a link to choose a new password.",
@@ -296,7 +327,10 @@ export function knownAuthErrorCodes(): string[] {
 
 /** Friendly copy for /error?error=CODE (Better Auth and our own codes, any case). */
 export function errorCopy(code: string): AuthErrorCopy {
-  const c = code.trim().toLowerCase().replace(/-/g, "_");
+  const c = code
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, "_");
   return (
     AUTH_ERROR_COPY[c] ?? {
       title: "Something went wrong",

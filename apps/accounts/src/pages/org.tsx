@@ -81,7 +81,7 @@ const apiOf = (p: Portal) => `/api/orgs/${p.org.id}`;
 const baseOf = (p: Portal) => `/org/${p.org.slug}`;
 const isTrust = (p: Portal) => p.org.kind === "trust";
 
-function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
+export function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
   const { portal } = props;
   const base = baseOf(portal);
   const item = (path: string, label: string, icon: IconName, more?: Partial<NavItem>): NavItem => ({
@@ -113,6 +113,8 @@ function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
             items: [
               item("/domains", "Domains", "globe"),
               item("/security", "Sign-in rules", "shield"),
+              item("/sign-on", "Single sign-on", "key"),
+              item("/directory", "Directory", "download"),
               item("/branding", "Branding", "palette"),
               item("/settings", "Settings", "edit"),
               item("/history", "History", "clock"),

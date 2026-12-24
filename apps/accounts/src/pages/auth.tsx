@@ -159,7 +159,16 @@ function Agree({ site }: { site: Site }) {
 const going = (ctx: AuthContext, otherwise: string) =>
   ctx.appName ? `to continue to ${ctx.appName}` : otherwise;
 
-export function signInPage(ctx: AuthContext, opts: { notice?: string; email?: string } = {}) {
+export function signInPage(
+  ctx: AuthContext,
+  opts: {
+    notice?: string;
+    email?: string;
+    /** This organisation signs people in itself. `only`: and wants everyone to use that. */
+    own?: { id: string; only: boolean };
+  } = {},
+) {
+  const others = !opts.own?.only;
   return (
     <AuthPage
       ctx={ctx}
@@ -179,13 +188,28 @@ export function signInPage(ctx: AuthContext, opts: { notice?: string; email?: st
           {going(ctx, "One account for every LifeSmart tool.")}
         </Heading>
         <div class="stack" data-other-ways>
+          {opts.own ? (
+            <Button variant="primary" block icon="building" attrs={{ "data-sso": opts.own.id }}>
+              {`Continue with ${ctx.brand?.name ?? "your organisation"}`}
+            </Button>
+          ) : null}
           <Button block icon="fingerprint" attrs={{ "data-passkey": true, "data-way": "passkey" }}>
             Sign in with a passkey
           </Button>
-          {ctx.google ? <GoogleButton>Continue with Google</GoogleButton> : null}
-          {ctx.password === false ? null : <p class="divider">or use your email</p>}
+          {ctx.google && others ? <GoogleButton>Continue with Google</GoogleButton> : null}
+          {opts.own ? null : (
+            <a
+              class="btn btn-block"
+              href={withRedirect("/sign-in/organisation", ctx)}
+              data-keep-query
+            >
+              <Icon name="building" />
+              <span class="btn-label">Sign in with your organisation</span>
+            </a>
+          )}
+          {ctx.password === false || !others ? null : <p class="divider">or use your email</p>}
         </div>
-        <AuthForm name="sign-in" submit="Sign in" hidden={ctx.password === false}>
+        <AuthForm name="sign-in" submit="Sign in" hidden={ctx.password === false || !others}>
           <Field
             name="email"
             label="Email"
@@ -235,10 +259,49 @@ export function signInPage(ctx: AuthContext, opts: { notice?: string; email?: st
           </p>
         </AuthForm>
       </div>
+      {others ? (
+        <p class="center">
+          New to LifeSmart?{" "}
+          <a href={withRedirect("/sign-up", ctx)} data-keep-query>
+            Create an account
+          </a>
+        </p>
+      ) : (
+        <p class="center">
+          <a href={withRedirect("/sign-in", ctx)}>Owners can sign in another way</a>
+        </p>
+      )}
+    </AuthPage>
+  );
+}
+
+export function organisationSignInPage(ctx: AuthContext) {
+  return (
+    <AuthPage
+      ctx={ctx}
+      meta={{
+        title: "Sign in with your organisation",
+        description: "Use the account your school or company gave you.",
+      }}
+    >
+      <div class="auth-card">
+        <Heading title="Sign in with your organisation">
+          We will send you to your school or company to sign in, then bring you back.
+        </Heading>
+        <AuthForm name="organisation" submit="Continue">
+          <Field
+            name="email"
+            label="Work or school email"
+            type="email"
+            required
+            autocomplete="email"
+            attrs={{ autofocus: true }}
+          />
+        </AuthForm>
+      </div>
       <p class="center">
-        New to LifeSmart?{" "}
-        <a href={withRedirect("/sign-up", ctx)} data-keep-query>
-          Create an account
+        <a href={withRedirect("/sign-in", ctx)} data-keep-query>
+          Sign in another way
         </a>
       </p>
     </AuthPage>

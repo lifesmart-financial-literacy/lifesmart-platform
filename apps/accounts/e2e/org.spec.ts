@@ -17,6 +17,10 @@ for (const scheme of ["light", "dark"] as const) {
       "/requests",
       "/domains",
       "/security",
+      "/sign-on",
+      "/sign-on?kind=saml",
+      "/directory",
+      "/directory?from=google",
       "/branding",
       "/settings",
       "/history",
@@ -54,6 +58,32 @@ test("an owner invites someone and shares a tool with a new group", async ({ pag
   await page.getByRole("checkbox", { name: /Grace Okoro/ }).check();
   await page.getByRole("button", { name: "Add to group" }).click();
   await expect(page.locator("table")).toContainText("Grace Okoro");
+});
+
+test("an owner connects a directory, and sees its token once", async ({ page }, { project }) => {
+  // Both sizes run at once on one server, and an organisation has one directory.
+  const [who, where] =
+    project.name === "phone"
+      ? ["priya@oakfield.example", SCHOOL]
+      : ["marcus@harbour.example", "/org/harbour-credit-union"];
+  await signIn(page, who!);
+  await page.goto(`${where}/directory`);
+  await page.getByRole("button", { name: "Connect with SCIM" }).click();
+  const box = page.getByRole("dialog", { name: "Copy your token now" });
+  await expect(box.locator("code")).toHaveText(/^lsscim_/);
+  const token = await box.locator("code").textContent();
+  await box.getByRole("button", { name: "I have copied it" }).click();
+  await expect(page.getByText("People on the list")).toBeVisible();
+  expect(await page.content()).not.toContain(token);
+  await expectSound(page);
+  const mine = await page.request.get("/api/scim/v2/Users", {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(await mine.json()).toMatchObject({ totalResults: 0 });
+
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByText("Where is your list?")).toBeVisible();
 });
 
 test("a logo is made smaller, then shown", async ({ page }) => {

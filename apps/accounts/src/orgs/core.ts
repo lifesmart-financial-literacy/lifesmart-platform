@@ -305,6 +305,23 @@ export async function applyAcceptedOrgInvites(
 }
 
 /**
+ * Marks an account as a customer's. Every new account starts as "employee", so anything that makes
+ * one for an organisation has to call this. Check `STAFF_SQL` first for an account that exists.
+ */
+export async function makeExternal(orgs: OrgApi, userId: string): Promise<void> {
+  if ((await orgs.getPrincipal(userId)) === "external") return;
+  await orgs.setPrincipal(userId, "external");
+  const internal = await orgs.get(LIFESMART_ORG_ID);
+  if (internal?.members.some((member) => member.userId === userId)) {
+    await orgs.removeMember(LIFESMART_ORG_ID, userId);
+  }
+}
+
+/** Whether the "user" row `u` works for LifeSmart: a staff account that has been given something. */
+export const STAFF_SQL = `(u.principal = 'employee' AND (coalesce(u.role, '') = 'admin'
+  OR EXISTS (SELECT 1 FROM user_role r WHERE r.user_id = u.id)))`;
+
+/**
  * Joins the organisation that owns this email's domain, if it lets people in that way. Returns true
  * when it did (the caller clears staff roles). Typing an address proves nothing, so until it is
  * confirmed the account belongs to no organisation. This runs again once it is.
@@ -321,11 +338,7 @@ export async function provisionDomainOrganisation(
   if (hasAccessLevel || matchesDomainDefault(email)) return false;
   const org = await customerDomainOrg(orgs, email);
   if (!org) return false;
-  await orgs.setPrincipal(userId, "external");
-  const internal = await orgs.get(LIFESMART_ORG_ID);
-  if (internal?.members.some((member) => member.userId === userId)) {
-    await orgs.removeMember(LIFESMART_ORG_ID, userId);
-  }
+  await makeExternal(orgs, userId);
   if (!confirmed) return true;
   try {
     await orgs.addMember(org.id, userId, "member", null);

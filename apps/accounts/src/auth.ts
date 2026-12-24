@@ -31,14 +31,16 @@ import { attemptsPlugin } from "./account/attempts";
 import { accountPlugin } from "./account/plugin";
 import type { EventDeps } from "./account/events";
 import { recordEvent } from "./account/events";
-import { sessionPlugin } from "./account/session-plugin";
+import { LISTED_PATH, sessionPlugin } from "./account/session-plugin";
 import type { Sql } from "./db";
 import { connect } from "./db";
 import { emailEnabled, sendAndLogMail } from "./email";
 import { TRUST_DAYS } from "./mfa";
 import { background, errorFields, log } from "./observability";
 import { afterInvitedSignup } from "./onboarding-flow";
-import { whyNotSignIn } from "./orgs/security";
+import { isSsoPath, organisationSignIn, SSO_DISABLED_PATHS } from "./orgs/connections";
+import { directoryKnows } from "./orgs/directory";
+import { type SignInWay, whyNotSignIn } from "./orgs/security";
 import { AGREED_HEADER, acceptPolicies } from "./governance/policies";
 import { noteEmergencySignIn } from "./governance/reviews";
 import { clientIp } from "./rate-limit";
@@ -66,7 +68,8 @@ export function oidcEnabled(env: Env): boolean {
   return env.OIDC_PROVIDER_ENABLED?.trim().toLowerCase() === "true";
 }
 
-function signInWay(path: string): "password" | "google" | "passkey" | null {
+function signInWay(path: string): SignInWay | null {
+  if (isSsoPath(path)) return "sso";
   const amr = amrForPath(path);
   if (amr?.includes("hwk")) return "passkey";
   if (amr?.includes("fed")) return "google";
@@ -113,6 +116,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
   const mfa = deps.mfa ?? neonMfaStore(env);
   const fetchImpl = deps.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const sql = deps.sql ?? connect(env);
+  const orgSignIn = organisationSignIn({ env, sql, access });
   const events: EventDeps = { env, sql, access, fetch: fetchImpl };
   const domain = (env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
   const google =
@@ -270,6 +274,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     user: {
       // Email changes go through account/email-change.ts, which also warns the old address.
       deleteUser: { enabled: true },
+      // Better Auth asks before a provider creates, links or signs in to an account.
+      validateUserInfo: async ({ user, source }) => {
+        if (!source.sso) return;
+        const no = await orgSignIn.whyNot(source.sso.providerId, String(user.email ?? ""));
+        if (no) return { error: no.code, errorDescription: no.message };
+      },
     },
     // Errors from Google sign-in etc. land on our friendly page (/error?error=CODE).
     onAPIError: { errorURL: new URL("/error", env.ACCOUNTS_URL).toString() },
@@ -279,6 +289,10 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           // Restricted sign-up: the one place every new account passes through.
           before: async (user, ctx) => {
             const headers = ctx?.headers ?? ctx?.request?.headers;
+            // validateUserInfo has already said yes: the domain is theirs and proven.
+            if (isSsoPath(ctx?.path)) return { data: { ...user, emailVerified: true } };
+            // Their organisation's directory put them here.
+            if (await directoryKnows(sql, user.email)) return { data: user };
             const decision = await signupDecision(access, env, {
               email: user.email,
               path: ctx?.path,
@@ -298,6 +312,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               : { data: user };
           },
           after: async (user, ctx) => {
+            // Made for an organisation's list, which says itself what they get (orgs/directory.ts).
+            // Only the essentials, because one sync can make many of these.
+            if (ctx?.path === LISTED_PATH) {
+              await access.orgs.setPrincipal(user.id, "external");
+              return;
+            }
             const accepted = await access.acceptInvites(normalizeEmail(user.email), user.id);
             await access.applyAccessDefaults(user.id, normalizeEmail(user.email));
             await access.provisionDomainOrganisation(
@@ -481,7 +501,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     // browser never gets a session JWT signed with the same key.
     ...(oidc
       ? {
-          disabledPaths: ["/token"],
+          disabledPaths: ["/token", ...SSO_DISABLED_PATHS],
           plugins: [
             adminPlugin,
             twoFactorPlugin,
@@ -491,6 +511,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             sessionPlugin,
             attempts,
             passwordPlugin(fetchImpl, access),
+            ...orgSignIn.plugins,
             jwt({ disableSettingJwtHeader: true }),
             oauthProvider({
               loginPage: "/sign-in",
@@ -565,6 +586,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           ],
         }
       : {
+          disabledPaths: SSO_DISABLED_PATHS,
           plugins: [
             adminPlugin,
             twoFactorPlugin,
@@ -574,6 +596,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             sessionPlugin,
             attempts,
             passwordPlugin(fetchImpl, access),
+            ...orgSignIn.plugins,
           ],
         }),
   });

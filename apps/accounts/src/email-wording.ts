@@ -362,6 +362,20 @@ export const WORDINGS = entry({
     button: "Open your domains",
     sample: { domain: "oakfield.sch.uk", organisation: "Oakfield School" },
   },
+  directory_check: {
+    template: "other",
+    title: "People list needs a look",
+    when: "A daily sync of an organisation's people failed or would remove a lot of them, sent to owners and admins",
+    subject: "Your list of people from {{source}} needs a look",
+    heading: "Your list of people needs a look",
+    body: "{{what}} Nobody at {{organisation}} loses access until you decide.",
+    button: "Open your directory",
+    sample: {
+      organisation: "Oakfield School",
+      source: "Google Workspace",
+      what: "The latest list would remove 24 people, so we have not changed anything yet.",
+    },
+  },
   delivery_alert: {
     template: "other",
     title: "Emails are not arriving",
