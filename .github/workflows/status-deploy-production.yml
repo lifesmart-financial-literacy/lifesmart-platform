@@ -1,0 +1,86 @@
+# Production ships only when someone runs this workflow from the Actions tab
+# and types deploy. Worker secrets already on the Worker are left in place.
+name: Status production deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type deploy to ship status.lifesmartfinance.com
+        required: true
+        type: string
+
+concurrency:
+  group: status-deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy status (production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://status.lifesmartfinance.com
+    defaults:
+      run:
+        working-directory: apps/status
+    steps:
+      - name: Require the word deploy
+        working-directory: .
+        env:
+          CONFIRM: ${{ github.event.inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "deploy" ]; then
+            echo "::error::Type deploy in the confirmation box to ship production."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/status/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/status/package-lock.json
+
+      - name: Preflight (names only, never values)
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing secret $name in the production environment"; missing=1; fi
+          done
+          exit $missing
+
+      - run: npm ci
+
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy:production
+
+      - name: Check the production host
+        shell: bash
+        run: |
+          url="https://status.lifesmartfinance.com/"
+          code=000
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -A "lifesmart-deploy-check" "$url" || echo 000)
+            echo "Attempt $i: HTTP $code"
+            [[ "$code" =~ ^2 ]] && exit 0
+            sleep $((i * 5))
+          done
+          if [[ "$code" == "302" || "$code" == "403" ]]; then
+            echo "::warning::$url returned $code (Access or a challenge). The Worker answered."
+            exit 0
+          fi
+          echo "::error::$url did not answer (last HTTP $code)"
+          exit 1

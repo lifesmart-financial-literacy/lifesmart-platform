@@ -31,6 +31,8 @@ EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 SIGNUP_MODE = "invite"
 # Linked from the sign-up consent checkbox.
 PRIVACY_URL = "https://lifesmartfinance.com/privacy"
+# The status page (apps/status). Linked from the footer. Deploy that app before this one.
+STATUS_URL = "https://status.lifesmartfinance.com"
 TERMS_URL = "https://lifesmartfinance.com/terms"
 # Consent-gated GA4 (suite helper). Stream "Accounts" in the LifeSmart Suite property
 # (properties/566218074, stream 16458701260, accounts.lifesmartfinance.com).
@@ -78,6 +80,7 @@ EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 SIGNUP_MODE = "invite"
 # Linked from the sign-up consent checkbox.
 PRIVACY_URL = "https://lifesmartfinance.com/privacy"
+STATUS_URL = "https://status-staging.lifesmartfinance.com"
 TERMS_URL = "https://lifesmartfinance.com/terms"
 # Same as production: leave blank until a staging/production GA4 stream is assigned.
 GA_MEASUREMENT_ID = ""

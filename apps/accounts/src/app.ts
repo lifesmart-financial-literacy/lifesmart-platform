@@ -139,6 +139,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
         origin: c.env.ACCOUNTS_URL,
         path: c.req.path,
         privacyUrl: c.env.PRIVACY_URL || "https://lifesmartfinance.com/privacy",
+        statusUrl: c.env.STATUS_URL || undefined,
         termsUrl: c.env.TERMS_URL,
         ga4: ids.ga4 || undefined,
         cfBeacon: ids.cfBeacon || undefined,

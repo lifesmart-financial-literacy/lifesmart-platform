@@ -24,12 +24,12 @@ Keep the apps out of the workspaces, and deal with the drift directly.
 - **The apps do not depend on the packages through npm.** They read the few files they share by
   path, so a workspace would link nothing.
 - **Shared dependencies stay on the same major version.** `npm run lint` fails when they do not.
-- **Dependabot reads all three lockfiles.** Its merges reach staging only. Production releases are
+- **Dependabot reads every lockfile.** Its merges reach staging only. Production releases are
   started by a person.
 - **Each app has its own checks** on pull requests that touch it.
 
 ## Consequences
 
 Working on an app still needs an install in its folder, which `npm run setup` does. A dependency
-that all three use gets three pull requests, not one. Look at this again if an app starts to import
+that several use gets several pull requests, not one. Look at this again if an app starts to import
 the packages by name.

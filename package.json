@@ -29,6 +29,8 @@
     "deploy:accounts:staging": "node scripts/deploy.mjs accounts staging",
     "deploy:analytics": "node scripts/deploy.mjs analytics",
     "deploy:analytics:staging": "node scripts/deploy.mjs analytics staging",
+    "deploy:status": "node scripts/deploy.mjs status",
+    "deploy:status:staging": "node scripts/deploy.mjs status staging",
     "build": "node scripts/run-workspaces.mjs build",
     "typecheck": "npm run build -w @lifesmart-financial-literacy/tokens && node scripts/run-workspaces.mjs typecheck",
     "lint": "eslint . && npm run lint:dashes && npm run lint:versions",

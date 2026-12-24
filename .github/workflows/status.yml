@@ -1,0 +1,46 @@
+# CI for apps/status (status.lifesmartfinance.com), a standalone npm project like accounts.
+name: Status app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/status/**"
+      - "packages/tokens/**"
+      - ".github/workflows/status.yml"
+  pull_request:
+    paths:
+      - "apps/status/**"
+      - "packages/tokens/**"
+      - ".github/workflows/status.yml"
+
+concurrency:
+  group: status-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      working-directory: apps/status
+      typecheck-script: typecheck
+      test-script: test
+      build-script: build
+
+  tokens:
+    name: Design tokens are current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @lifesmart-financial-literacy/tokens
+      - run: node packages/tokens/scripts/vendor.mjs apps/status/public --vars --check

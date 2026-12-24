@@ -94,6 +94,24 @@ npx wrangler deployments list --env production   # or --env staging, or --env= f
 npx wrangler rollback <VERSION> --env production
 ```
 
+### The status page says Accounts is down
+
+You get a message within about two minutes, with the reason. [apps/status](../../apps/status/README.md)
+says how it checks.
+
+1. Open <https://accounts.lifesmartfinance.com/api/health/ready>. It names what is wrong.
+   - **database:** look at Neon's own status page, and whether the project is paused or out of its
+     allowance.
+   - **schema:** a release went out without its migrations. Run them, or roll back.
+   - **config:** a setting is missing. Admin, System says which.
+   - **No answer at all:** look at Cloudflare's status page, then at the last deploy.
+2. If a release went out in the last hour, roll back first and find out why afterwards.
+3. Say something on the status page. People wait more calmly when they know.
+4. When it is over, take the notice down and write down what happened.
+
+If the message only says "wrong issuer", people can still open Accounts, but no app will let them in.
+Somebody changed `ACCOUNTS_URL`.
+
 ### Turn SSO off quickly
 
 Set the app flag to `"false"` and redeploy (rebuild Home). Or disable the

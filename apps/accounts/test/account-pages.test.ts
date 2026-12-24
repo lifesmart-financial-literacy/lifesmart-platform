@@ -222,6 +222,16 @@ describe("app launcher (ENG-34)", () => {
     expect(made.access.auditRows.some((e) => e.action === "app.access.requested")).toBe(true);
   });
 
+  it("links the status page from the footer when there is one", async () => {
+    const { app } = await signedIn();
+    const at = async (extra: object) =>
+      (await app.request("/sign-in", {}, { ...env, ...extra })).text();
+    expect(await at({ STATUS_URL: "https://status.example" })).toContain(
+      '<a href="https://status.example">Status</a>',
+    );
+    expect(await at({ STATUS_URL: "" })).not.toContain(">Status</a>");
+  });
+
   it("opens an available app from Home in one redirect", async () => {
     const { app, cookie } = await signedIn();
     const res = await app.request("/go/home", { headers: { cookie } }, env);

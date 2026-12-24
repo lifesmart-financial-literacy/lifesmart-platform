@@ -55,6 +55,8 @@ export interface Env {
   SIGNUP_MODE?: string;
   /** Privacy policy and (optional) terms pages linked from sign-up (vars). */
   PRIVACY_URL?: string;
+  /** Linked from the footer. Not linked when it is not set. */
+  STATUS_URL?: string;
   TERMS_URL?: string;
   /**
    * GA4 measurement ID for consent-gated suite analytics (var, public). Blank by default:

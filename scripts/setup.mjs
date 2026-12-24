@@ -18,7 +18,7 @@ const CONFIG = {
   title: "LifeSmart Platform (packages + Accounts + Analytics)",
   packageJson: "package.json",
   nvmrcCandidates: [".nvmrc", "apps/accounts/.nvmrc", "apps/analytics/.nvmrc"],
-  installs: [".", "apps/accounts", "apps/analytics"],
+  installs: [".", "apps/accounts", "apps/analytics", "apps/status"],
   envFiles: [
     {
       from: "apps/accounts/.dev.vars.example",
@@ -27,6 +27,10 @@ const CONFIG = {
     {
       from: "apps/analytics/.dev.vars.example",
       to: "apps/analytics/.dev.vars",
+    },
+    {
+      from: "apps/status/.dev.vars.example",
+      to: "apps/status/.dev.vars",
     },
   ],
   prepare: [],
