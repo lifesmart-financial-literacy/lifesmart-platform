@@ -435,7 +435,7 @@ body.admin .panel-hint{margin:0 0 8px}
   .profile-hero{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px 18px;align-items:center}
   .profile-stage .profile-avatar{width:112px;height:112px;border-radius:28px;grid-row:1 / span 2}
   #profile-form{grid-template-columns:1fr 1fr}
-  #profile-form .appearance,#profile-form fieldset.field,#profile-form .btn-primary,#profile-form .form-status{grid-column:1 / -1}
+  #profile-form .form-block,#profile-form .appearance,#profile-form fieldset.field,#profile-form .profile-save-bar,#profile-form .form-status{grid-column:1 / -1}
   #profile-form .btn-primary{justify-self:start}
   body.admin main > #home.is-current{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px 20px;align-items:start}
   body.admin #home .stat-grid,body.admin #home > .panel-title{grid-column:1 / -1}
@@ -476,7 +476,6 @@ body.admin .panel-hint{margin:0 0 8px}
   .profile-stage{display:grid;grid-template-columns:240px minmax(0,1fr);gap:12px 36px;align-items:start}
   .profile-hero{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
   .profile-stage .profile-avatar{width:120px;height:120px;grid-row:auto}
-  #profile-avatar-form{grid-column:1;grid-row:2}
   #profile-form{grid-column:2;grid-row:1 / span 2}
   body.admin main > #home.is-current{grid-template-columns:repeat(3,minmax(0,1fr))}
   body.admin #home .home-block:last-child{grid-column:auto}
@@ -607,7 +606,18 @@ select{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns=
 .file-slot{position:relative;display:flex;align-items:center;gap:10px;min-height:64px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:600 .875rem var(--ui)}
 .file-slot input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .file-slot:focus-within{border-color:var(--focus);box-shadow:0 0 0 3px color-mix(in srgb, var(--focus) 28%, transparent)}
-#profile-form .choice-set,#profile-form .file-slot{grid-column:1 / -1}
+#profile-form .choice-set,#profile-form .file-slot,#profile-form .photo-actions,#profile-form .advanced-photo,#profile-form .tz-picker,#profile-form .profile-save-bar{grid-column:1 / -1;min-width:0}
+.photo-actions{display:flex;flex-direction:column;gap:8px;min-width:0}
+.photo-actions .file-slot{width:100%;max-width:100%;box-sizing:border-box}
+.advanced-photo{margin:4px 0 8px}
+.advanced-photo summary{min-height:var(--tap);cursor:pointer;font:700 .875rem var(--ui);color:var(--link)}
+.tz-picker{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%}
+.tz-picker .tz-select,.tz-picker .slot,#tz-search{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.tz-picker #tz-device{width:auto;align-self:flex-start;margin:0}
+.profile-save-bar{position:sticky;bottom:calc(var(--dock) + var(--safe-bottom));z-index:16;display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:10px 0 calc(8px + var(--safe-bottom));background:color-mix(in srgb, var(--surface) 94%, transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+.profile-save-bar .btn{flex:1 1 140px;margin:0;width:auto}
+body.account .profile-stage,#profile-form,.form-block,.choices,.choice{min-width:0;overflow-x:clip}
+body.account main{min-width:0}
 .form-block{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px;padding:16px 0 4px;border-top:1px solid var(--line)}
 .form-block:first-child{border-top:0;padding-top:0}
 .form-block h3{margin:0 0 10px;font:700 1rem var(--ui);letter-spacing:-.02em}
@@ -630,6 +640,7 @@ html[data-ls-consent-banner="open"] body.auth footer{padding-bottom:calc(var(--l
   body.admin #ls-consent-settings{left:calc(12px + var(--safe-left))!important;right:auto!important;bottom:calc(var(--dock) + var(--safe-bottom) + 12px)!important;max-width:calc(100vw - 84px)}
 }
 @media (min-width:960px){
+  .profile-save-bar{bottom:0;padding-bottom:10px}
   body.account #ls-consent-settings,
   body.admin #ls-consent-settings{left:260px!important;right:auto!important;bottom:12px!important;max-width:220px}
   html[data-ls-consent-banner="open"] body.account .fab,
