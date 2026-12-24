@@ -363,7 +363,7 @@ export function bindAccount() {
     } else if (el.dataset.download) {
       event.preventDefault();
       download(String(data.filename), JSON.stringify(data.file, null, 2), "application/json");
-      toast("Downloaded.");
+      toast(el.dataset.done ?? "Downloaded.");
     } else if (el.dataset.thenOpen) {
       event.preventDefault();
       el.closest("dialog")?.close();

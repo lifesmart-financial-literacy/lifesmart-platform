@@ -24,6 +24,7 @@ export const ACCOUNT = [
   "/security/activity",
   "/profile",
   "/privacy",
+  "/privacy/data",
   "/access",
   "/help",
   "/setup",

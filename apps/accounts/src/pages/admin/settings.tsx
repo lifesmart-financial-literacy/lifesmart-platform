@@ -1,3 +1,4 @@
+import type { DataRetention } from "../../retention";
 import type { BackupState } from "../../governance/backups";
 import { ukDate } from "../../ui/format";
 import type { IconName } from "../../ui/icons";
@@ -133,7 +134,7 @@ export interface SystemInfo {
     | null;
   limits: { scope: string; requests: number; blocked: number; sources: number }[] | null;
   backups: BackupState | null;
-  retention: { analyticsDays: number | null; sessionDays: number; tokenDays: number } | null;
+  retention: DataRetention | null;
 }
 /** The time and a badge for the daily backup and the quarterly test. */
 function BackupsCard({ state }: { state: BackupState }) {
@@ -259,6 +260,14 @@ export function systemPage(p: AdminBase & { info: SystemInfo; safety: AuditSafet
                 label="Used tokens"
                 required
                 value={info.retention.tokenDays}
+              />
+              <Field
+                name="closedAccountDays"
+                type="number"
+                label="Accounts of people who left"
+                optional
+                value={info.retention.closedAccountDays}
+                placeholder="Keep all"
               />
               <Button type="submit">Save</Button>
             </div>

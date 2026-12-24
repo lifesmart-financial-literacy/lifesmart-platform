@@ -35,7 +35,7 @@ import { AccountPage, ORG_ROLE_LABELS } from "../../ui/layout";
 import type { Viewer } from "../../viewer";
 import { AppTile, MfaBanner } from "./home";
 
-interface Base {
+export interface Base {
   site: Site;
   viewer: Viewer;
 }
@@ -355,7 +355,8 @@ export function privacyPage(props: Base & { password: boolean }) {
         </ActionButton>
         <p class="hint">
           The file is JSON, which other services can read. For a copy of data held by an app,{" "}
-          <a href="/help?topic=privacy#contact">ask us</a>.
+          <a href="/help?topic=privacy#contact">ask us</a>. See also{" "}
+          <a href="/privacy/data">what we hold, and for how long</a>.
         </p>
       </Card>
       <Card

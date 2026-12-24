@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { RECORDS, STAFF } from "./pages";
-import { expectSound, freshEmail, mailTo, signIn } from "./helpers";
+import { expectSound, freshEmail, mailTo, signIn, signUp } from "./helpers";
 
 const OWNER = "owner@staff.example";
 
@@ -40,6 +40,37 @@ test("a person and an organisation have sound pages on every tab", async ({ page
       });
     }
   }
+});
+
+test("take a copy of someone's data, then delete them", async ({ page, browser }) => {
+  const theirs = await browser.newContext();
+  const email = await signUp(await theirs.newPage());
+  await theirs.close();
+  await signIn(page, OWNER);
+  await page.goto(`/admin/users?q=${encodeURIComponent(email)}`);
+  await page.locator('main a[href^="/admin/users/"]').first().click();
+  const pick = async (name: string) => {
+    await page.locator("summary[aria-label^='Actions for']").click();
+    await page.getByRole("button", { name, exact: true }).click();
+  };
+  const file = page.waitForEvent("download");
+  await pick("Download their data");
+  expect((await file).suggestedFilename()).toBe("lifesmart-account.json");
+  await pick("Disable account");
+  await page.locator("#disable").getByRole("button", { name: "Disable account" }).click();
+  await expect(page.getByText("Account disabled.")).toBeVisible();
+  await pick("Delete for good");
+  const box = page.locator("#erase");
+  await expectSound(page);
+  await box.getByLabel("Why, and who asked").fill("They emailed us today");
+  await box.getByLabel("Type their email address").fill("someone@else.example");
+  await box.getByRole("button", { name: "Delete for good" }).click();
+  await expect(box.getByText("Type their email address exactly.")).toBeVisible();
+  await box.getByLabel("Type their email address").fill(email);
+  await box.getByRole("button", { name: "Delete for good" }).click();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await page.goto(`/admin/users?q=${encodeURIComponent(email)}`);
+  await expect(page.locator('main a[href^="/admin/users/"]')).toHaveCount(0);
 });
 
 test("invite someone, see them listed, then take it back", async ({ page }) => {

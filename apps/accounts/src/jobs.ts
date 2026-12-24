@@ -6,6 +6,7 @@ import type { Env } from "./env";
 import { errorFields, log, reportError } from "./observability";
 import { maybeSendInviteReminders } from "./onboarding-flow";
 import { purgeExpiredData } from "./retention";
+import { eraseLeavers } from "./governance/erase";
 import { checkAuditLog, copyAuditLog } from "./governance/audit-chain";
 import { runReviews } from "./governance/reviews";
 import { warnKeysEnding } from "./developer/alerts";
@@ -137,6 +138,12 @@ export const JOBS: Job[] = [
     title: "Remove expired sessions, tokens and events",
     everyHours: 24,
     run: ({ sql }) => purgeExpiredData(sql),
+  },
+  {
+    name: "closed-accounts",
+    title: "Delete the accounts of people who left long ago",
+    everyHours: 24,
+    run: eraseLeavers,
   },
 ];
 

@@ -1,7 +1,7 @@
 import { wordedMail } from "../email-wording";
 import { inviteForToken, isEmail, normalizeEmail } from "../access";
 import { rememberActiveOrg } from "../active-org";
-import { exportAccount } from "../account/export";
+import { exportPerson } from "../account/export";
 import type { EventType } from "../account/events";
 import { recordEvent } from "../account/events";
 import {
@@ -417,7 +417,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     async (c, viewer) => {
       const slow = await limited(c, RATE_LIMITS.exportUser, viewer.id);
       if (slow) return slow;
-      const file = await exportAccount(viewer.auth, deps.sql(c.env), viewer);
+      const file = await exportPerson(viewer.auth, deps.sql(c.env), viewer.id);
       await deps.access(c.env).audit({
         actorId: viewer.id,
         actorEmail: viewer.email,

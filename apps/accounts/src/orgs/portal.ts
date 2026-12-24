@@ -44,6 +44,7 @@ export const CONTACT_KINDS = {
   main: "Main contact",
   billing: "Billing",
   privacy: "Data protection",
+  safeguarding: "Safeguarding lead",
 } as const;
 export type ContactKind = keyof typeof CONTACT_KINDS;
 export interface Contact {

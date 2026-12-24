@@ -31,6 +31,7 @@ import {
 import { mfaPlugin } from "./mfa-plugin";
 import { attemptsPlugin } from "./account/attempts";
 import { accountPlugin } from "./account/plugin";
+import { prepareToErase, whyNotErase } from "./governance/erase";
 import type { EventDeps } from "./account/events";
 import { recordEvent } from "./account/events";
 import { LISTED_PATH, sessionPlugin } from "./account/session-plugin";
@@ -274,7 +275,25 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     ...(google ? { socialProviders: google } : {}),
     user: {
       // Email changes go through account/email-change.ts, which also warns the old address.
-      deleteUser: { enabled: true },
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (user) => {
+          const person = { ...user, role: (user as { role?: string }).role };
+          const no = await whyNotErase(access, sql, person);
+          if (no) throw new APIError("CONFLICT", no);
+          const deps = { auth: instance, access, sql, env, fetch: fetchImpl };
+          await prepareToErase(deps, person, person.email);
+        },
+        afterDelete: async (user) =>
+          access.audit({
+            actorId: user.id,
+            // The entry outlives the account, so it does not hold the address.
+            actorEmail: null,
+            action: "account.deleted",
+            target: user.id,
+            detail: null,
+          }),
+      },
       // Better Auth asks before a provider creates, links or signs in to an account.
       validateUserInfo: async ({ user, source }) => {
         if (!source.sso) return;

@@ -1,3 +1,5 @@
+import { getRetention } from "../retention";
+import { dataPage } from "../pages/account/data";
 import { currentSecret, olderSecrets } from "../secrets";
 import type { Child } from "hono/jsx";
 import { inviteForToken, normalizeEmail } from "../access";
@@ -397,6 +399,18 @@ export function registerAccountPages(app: App, shared: Shared) {
       viewer,
       password: accounts.some((a) => a.providerId === "credential" && a.password),
     });
+  });
+  page("/privacy/data", async (c, viewer) => {
+    const [kept, logs] = await Promise.all([
+      getRetention(deps.sql(c.env)),
+      deps.access(c.env).getLogSettings(),
+    ]);
+    const periods = {
+      ...kept,
+      emailDays: logs.emailRetentionDays,
+      auditDays: logs.auditRetentionDays,
+    };
+    return dataPage({ site: site(c), viewer, periods });
   });
   page("/access", async (c, viewer) =>
     other.accessPage({

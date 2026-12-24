@@ -1,3 +1,5 @@
+import { exportPerson } from "../account/export";
+import { isFresh, STEP_UP_REQUIRED } from "../account/step-up";
 import { SUPPORT_TOPICS } from "../account/support";
 import type { Auth } from "../auth";
 import type { Sql } from "../db";
@@ -8,6 +10,8 @@ import { factorsFor, forgetTrustedDevices, trustedDevices } from "../mfa";
 import type { AuthContext } from "../mfa";
 import { listConnectedApps } from "../connected-apps";
 import { USERS_DISABLE_PERMISSION } from "../disable-user";
+import { erasePerson } from "../governance/erase";
+import { hasKey } from "../rbac";
 import { sessionAdapter, deleteSessionById, listUserSessions } from "../sessions";
 import type { AdminApp, AdminRouteCtx, AppEnv } from "./context";
 import { csvFile } from "./context";
@@ -205,6 +209,81 @@ export function registerPeopleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     await log(c, g.access, g.user, "user.offboarded", target.email, {
       userId: target.id,
       ...removed,
+    });
+    return c.json({ ok: true });
+  });
+
+  // What the law calls a subject access request, for somebody who cannot sign in to do it.
+  app.post("/api/admin/users/:id/data", async (c) => {
+    const g = await guard(c, true, "accounts.users.export");
+    if ("error" in g) return g.error;
+    if (!hasKey(g.effective.permissionsClaim, "accounts.roles.manage")) {
+      return c.json({ error: "FORBIDDEN", message: "Only an admin or an owner can do that." }, 403);
+    }
+    const sql = deps.sql(c.env);
+    const id = c.req.param("id");
+    const file = await exportPerson(g.auth, sql, id);
+    if (!file) return c.json({ error: "NOT_FOUND" }, 404);
+    const [notes, labels] = await Promise.all([
+      sql.query(
+        `SELECT body, created_at FROM staff_note WHERE entity = 'user' AND entity_id = $1`,
+        [id],
+      ),
+      sql.query(`SELECT tag FROM entity_tag WHERE entity = 'user' AND entity_id = $1`, [id]),
+    ]);
+    await log(c, g.access, g.user, "user.data_exported", file.account.email, { userId: id });
+    return c.json({
+      filename: "lifesmart-account.json",
+      file: {
+        ...file,
+        checkBeforeSending: {
+          why: "Staff wrote these. Take out anything about somebody else before you send the file.",
+          notes,
+          labels: labels.map((row) => row.tag),
+        },
+      },
+    });
+  });
+
+  // Deleting for good. The account has to be closed first, so one wrong click is never enough.
+  app.post("/api/admin/users/:id/erase", async (c) => {
+    const g = await guard(c, true, USERS_DISABLE_PERMISSION);
+    if ("error" in g) return g.error;
+    if (!hasKey(g.effective.permissionsClaim, "accounts.roles.manage")) {
+      return c.json({ error: "FORBIDDEN", message: "Only an admin or an owner can do that." }, 403);
+    }
+    const sql = deps.sql(c.env);
+    if (!(await isFresh(sql, g.user.session))) return c.json(STEP_UP_REQUIRED, 403);
+    const target = await find(c, g.auth);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    if (!(target as { banned?: boolean | null }).banned) {
+      return c.json(
+        { error: "STILL_OPEN", message: "Disable or offboard the account before deleting it." },
+        409,
+      );
+    }
+    const b = await body(c);
+    const why = String(b.reason ?? "")
+      .trim()
+      .slice(0, 200);
+    if (
+      String(b.confirm ?? "")
+        .trim()
+        .toLowerCase() !== target.email.toLowerCase()
+    ) {
+      const message = "Type their email address exactly.";
+      return c.json({ error: "INVALID", field: "confirm", message }, 400);
+    }
+    if (why.length < 5) {
+      const message = "Say why, for example who asked and when.";
+      return c.json({ error: "INVALID", field: "reason", message }, 400);
+    }
+    const parts = { auth: g.auth, access: g.access, sql, env: c.env, fetch: deps.fetch };
+    await erasePerson(parts, target, {
+      id: g.user.id,
+      email: g.user.email,
+      why,
+      ip: c.req.header("cf-connecting-ip") ?? null,
     });
     return c.json({ ok: true });
   });

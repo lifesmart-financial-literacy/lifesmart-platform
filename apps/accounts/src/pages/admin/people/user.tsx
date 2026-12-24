@@ -119,6 +119,8 @@ export function userPage(
   const { user, viewer, support: s } = p;
   const base = `/api/admin/users/${user.id}`;
   const self = user.id === viewer.id;
+  // The API asks for the same: these two reach everything about a person.
+  const fullAdmin = viewer.can("accounts.roles.manage");
   const may = {
     disable: viewer.can("accounts.users.disable") && !self && !user.alwaysOwner,
     roles: viewer.can("accounts.users.roles"),
@@ -126,6 +128,8 @@ export function userPage(
     reset: viewer.can("accounts.users.mfa_reset"),
     viewAs: viewer.can("accounts.users.view_as") && !self,
     invite: viewer.can("accounts.invites.send"),
+    data: fullAdmin && viewer.can("accounts.users.export"),
+    erase: fullAdmin && viewer.can("accounts.users.disable") && !self && user.disabled,
   };
   const [stateTone, stateLabel] = STATE[s.lifecycle.state];
   const name = user.name || user.email;
@@ -166,9 +170,24 @@ export function userPage(
                 Reset two-step sign-in
               </MenuItem>
             ) : null}
+            {may.data ? (
+              <MenuItem
+                icon="download"
+                action={`${base}/data`}
+                done="Downloaded. Check the staff notes in it before you send it on."
+                attrs={{ "data-download": true }}
+              >
+                Download their data
+              </MenuItem>
+            ) : null}
             {may.disable && user.disabled ? (
               <MenuItem icon="check" action={`${base}/enable`} done="Account enabled.">
                 Enable account
+              </MenuItem>
+            ) : null}
+            {may.erase ? (
+              <MenuItem icon="trash" opens="erase" danger>
+                Delete for good
               </MenuItem>
             ) : null}
             {may.disable && !user.disabled ? (
@@ -272,6 +291,36 @@ export function userPage(
             <div class="form-actions">
               <Button variant="danger-solid" type="submit">
                 Reset two-step sign-in
+              </Button>
+            </div>
+          </Form>
+        </Dialog>
+      ) : null}
+      {may.erase ? (
+        <Dialog
+          id="erase"
+          title={`Delete ${name} for good?`}
+          text="Their account, organisations, activity and emails are deleted straight away. What staff did stays in the audit log until its time is up. This cannot be undone."
+        >
+          <Form action={`${base}/erase`} next="/admin/users" done="Account deleted.">
+            <Field
+              name="reason"
+              id="erase-reason"
+              label="Why, and who asked"
+              required
+              maxlength={200}
+              hint="For example: they emailed us on 3 May."
+            />
+            <Field
+              name="confirm"
+              label="Type their email address to confirm"
+              autocomplete="off"
+              required
+              maxlength={254}
+            />
+            <div class="form-actions">
+              <Button variant="danger-solid" type="submit">
+                Delete for good
               </Button>
             </div>
           </Form>
