@@ -356,6 +356,10 @@ html.sheet-open,body.sheet-open{overflow:hidden;overscroll-behavior:none}
 #confirm-reason{width:100%;min-height:72px;resize:vertical;font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
 #confirm-reason:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .toast{position:sticky;top:calc(var(--bar) + var(--safe-top));z-index:25;background:var(--note-bg);border:1px solid color-mix(in srgb, var(--ok) 25%, var(--line));border-radius:var(--radius-lg);padding:8px 12px;margin:0 0 8px;font-size:.875rem;animation:ls-toast-in var(--duration-fast) var(--ease-out) both}
+.toast[hidden],.form-error[hidden]{display:none}
+.session-icon svg{width:18px;height:18px}
+#sessions .item-card{grid-template-columns:32px minmax(0,1fr) auto}
+#sessions .item-card .badge{width:auto;justify-self:end}
 
 /* Pull-to-refresh cue */
 .ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted);font:700 .875rem var(--ui);transition:height var(--duration-fast) var(--ease-out)}

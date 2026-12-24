@@ -35,6 +35,12 @@ import { LIFESMART_PROFILE_CLAIM } from "./profile";
 import { identityClaims } from "./rbac";
 import { pictureForUser, toLifeSmartProfileClaim } from "./staff";
 import { schema } from "./schema";
+import {
+  finishNewSession,
+  MEMBER_SESSION_EXPIRES_SEC,
+  type SessionAdapter,
+  type StoredSession,
+} from "./sessions";
 
 export type Database = NonNullable<BetterAuthOptions["database"]>;
 
@@ -310,6 +316,38 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                 });
               }
             }
+            if (userId && sessionId) {
+              try {
+                const user = await ctx?.context.internalAdapter.findUserById(userId);
+                if (user?.email) {
+                  const effective = await access.effectivePermissions(userId, {
+                    email: user.email,
+                    legacyAdmin: (user as { role?: string }).role === "admin",
+                  });
+                  await finishNewSession({
+                    env,
+                    access,
+                    fetchImpl,
+                    adapter: ctx?.context.adapter as SessionAdapter,
+                    session: session as StoredSession & { userId: string },
+                    user: {
+                      id: user.id,
+                      email: user.email,
+                      name: user.name,
+                      role: (user as { role?: string | null }).role,
+                    },
+                    permissions: effective.permissionsClaim ?? effective.permissions,
+                    path,
+                    request: ctx?.request ?? null,
+                    headers: ctx?.headers ?? ctx?.request?.headers ?? null,
+                  });
+                }
+              } catch (error) {
+                console.error("session enrichment failed", {
+                  message: error instanceof Error ? error.message : "unknown",
+                });
+              }
+            }
             // Opportunistic invite reminders on sign-in (not on the sign-up session).
             if (!path.includes("sign-up")) {
               void maybeSendInviteReminders(env, access, fetchImpl);
@@ -328,8 +366,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       accountLinking: { enabled: true, trustedProviders: ["google"] },
     },
     session: {
-      expiresIn: 60 * 60 * 24 * 30, // 30 days
-      updateAge: 60 * 60 * 24, // refresh expiry at most daily
+      expiresIn: MEMBER_SESSION_EXPIRES_SEC,
+      updateAge: 60 * 15,
+      additionalFields: {
+        city: { type: "string", required: false, input: false },
+        country: { type: "string", required: false, input: false },
+      },
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     advanced: {

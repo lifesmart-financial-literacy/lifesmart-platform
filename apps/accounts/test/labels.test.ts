@@ -15,6 +15,7 @@ describe("action and status labels", () => {
     expect(actionLabel("invite.created")).toBe("Invite sent");
     expect(actionLabel("invite.staff-set")).toBe("Staff details updated");
     expect(actionLabel("roles.updated")).toBe("Roles updated");
+    expect(actionLabel("session.revoked")).toBe("Session signed out");
   });
 
   it("maps email statuses from dotted or underscored codes", () => {

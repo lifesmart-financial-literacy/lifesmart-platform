@@ -50,7 +50,7 @@ import {
   type SessionResponse,
 } from "@/lib/api";
 import { applyTheme, themeMode } from "@/lib/theme";
-import { cn, deviceLabel, signedInLabel } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 function canOpenAdmin(permissions: readonly string[]): boolean {
   if (permissions.includes("*") || permissions.includes("accounts.roles.manage")) return true;
@@ -149,7 +149,7 @@ export function App() {
         setApps(nextApps);
         setSessions(
           [...nextSessions.sessions].sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+            (a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime(),
           ),
         );
         setCurrentId(nextSessions.currentId);
@@ -165,7 +165,7 @@ export function App() {
     const next = await loadSessions();
     setSessions(
       [...next.sessions].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        (a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime(),
       ),
     );
     setCurrentId(next.currentId);
@@ -190,8 +190,14 @@ export function App() {
     });
   }
 
-  async function revoke(token: string) {
-    await postJson("/api/auth/revoke-session", { token });
+  async function revoke(id: string) {
+    const res = await postJson("/api/me/sessions/revoke", { id });
+    if (!res.ok) throw new Error("Could not sign out that device.");
+    const body = (await res.json().catch(() => ({}))) as { current?: boolean };
+    if (body.current) {
+      window.location.assign("/sign-in");
+      return;
+    }
     await refreshSessions();
   }
 
@@ -423,8 +429,7 @@ export function App() {
                   <CardContent>
                     <ul className="grid gap-3">
                       {sessions.map((row) => {
-                        const mobile = /iPhone|iPad|Android/.test(row.userAgent ?? "");
-                        const here = row.id === currentId;
+                        const here = row.current || row.id === currentId;
                         return (
                           <li
                             key={row.id}
@@ -432,11 +437,15 @@ export function App() {
                           >
                             <AnimateIcon animateOnHover asChild>
                               <span className="flex items-center gap-2">
-                                {mobile ? <Smartphone size={18} /> : <PanelTop size={18} />}
+                                {row.deviceKind === "laptop" ? (
+                                  <PanelTop size={18} />
+                                ) : (
+                                  <Smartphone size={18} />
+                                )}
                                 <span>
-                                  {deviceLabel(row.userAgent)}
+                                  {row.deviceLabel}
                                   <span className="mt-0.5 block text-muted-foreground">
-                                    {signedInLabel(row.createdAt)}
+                                    {row.lastActiveLabel} · {row.location}
                                   </span>
                                 </span>
                               </span>
@@ -451,7 +460,7 @@ export function App() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => void revoke(row.token)}
+                                  onClick={() => void revoke(row.id)}
                                 >
                                   <LogOut size={14} />
                                   Sign out

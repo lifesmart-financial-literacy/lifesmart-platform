@@ -14,6 +14,7 @@ export type EmailTemplate =
   | "password_reset"
   | "access_request"
   | "invite_request"
+  | "new_sign_in"
   | "other";
 
 export interface Mail {
@@ -56,6 +57,7 @@ export function templateFromSubject(subject: string): EmailTemplate {
   if (s.includes("invited") || s.includes("invite")) return "invite";
   if (s.includes("confirm")) return "verification";
   if (s.includes("reset")) return "password_reset";
+  if (s.includes("new sign-in") || s.includes("wasn't me")) return "new_sign_in";
   return "other";
 }
 
