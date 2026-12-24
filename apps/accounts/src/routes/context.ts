@@ -40,7 +40,7 @@ export interface Shared {
     effective: EffectivePermissions;
   }>;
   /** The signed-in person and everything the frame around a page shows. Null: signed out. */
-  viewer: (c: Ctx) => Promise<Viewer | null>;
+  viewer: (c: Ctx, own?: boolean) => Promise<Viewer | null>;
   /** What a signed-out page needs to know. */
   authContext: (c: Ctx, redirect: string) => AuthContext;
 }

@@ -359,3 +359,14 @@
 .more-menu .nav-link {
   min-height: var(--tap);
 }
+
+/* The cookie choice sits at the bottom of the screen until it is made: leave it room, and keep the
+   button that reopens it clear of the dock. */
+body {
+  padding-bottom: var(--ls-consent-reserve, 0);
+}
+@media (max-width: 959px) {
+  #ls-consent-settings {
+    bottom: calc(var(--dock-height) + var(--space-3)) !important;
+  }
+}

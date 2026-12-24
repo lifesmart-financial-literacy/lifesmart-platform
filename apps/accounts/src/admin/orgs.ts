@@ -1,3 +1,6 @@
+import { csvCell } from "../log-query";
+import { csvFile } from "./context";
+import { cleanTag } from "./records";
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { AccessStore } from "../access";
@@ -11,7 +14,7 @@ import type { CreateOrgInput, EntitlementInput, OrgDetail } from "../orgs";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
 
 export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { guard, log, body, send, publicInvite } = ctx;
+  const { deps, guard, log, body, send, publicInvite } = ctx;
   type C = Parameters<AdminRouteCtx["guard"]>[0];
   function publicOrg(org: OrgDetail) {
     return {
@@ -99,7 +102,8 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     let emailed = false;
     if (emailEnabled(c.env)) {
       try {
-        await send(c, g.access, g.user, email, name, token, invite.id);
+        const org = await g.access.orgs.get(organisationId);
+        await send(c, g.access, g.user, email, name, token, invite.id, org);
         emailed = true;
       } catch {
         return {
@@ -128,10 +132,47 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   app.get("/api/admin/orgs", async (c) => {
     const g = await guard(c, false, "accounts.orgs.view");
     if ("error" in g) return g.error;
-    const orgs = await g.access.orgs.list(c.req.query("q") ?? "");
+    let orgs = await g.access.orgs.list(c.req.query("q") ?? "");
+    const tag = cleanTag(c.req.query("tag"));
+    if (tag) {
+      const tagged = await deps
+        .sql(c.env)
+        .query(`SELECT entity_id FROM entity_tag WHERE entity = 'org' AND tag = $1`, [tag]);
+      const ids = new Set(tagged.map((r) => r.entity_id));
+      orgs = orgs.filter((org) => ids.has(org.id));
+    }
     return c.json({
       organisations: orgs.map((org) => ({ ...org, createdAt: org.createdAt.toISOString() })),
     });
+  });
+
+  app.post("/api/admin/orgs/export", async (c) => {
+    const g = await guard(c, true, "accounts.users.export");
+    if ("error" in g) return g.error;
+    const orgs = await g.access.orgs.list(c.req.query("q") ?? "");
+    const names = new Map(orgs.map((o) => [o.id, o.name]));
+    const kind = c.req.query("kind");
+    const status = c.req.query("status");
+    const rows = orgs.filter((o) => (!kind || o.kind === kind) && (!status || o.status === status));
+    await log(c, g.access, g.user, "org.exported", "organisations", { count: rows.length });
+    const lines = [
+      ["Name", "Kind", "Status", "Part of", "Country", "People", "Domains", "Added"],
+      ...rows.map((o) => [
+        o.name,
+        o.kind,
+        o.status,
+        (o.parentId && names.get(o.parentId)) || "",
+        o.country ?? "",
+        String(o.memberCount),
+        String(o.domainCount),
+        o.createdAt.toISOString().slice(0, 10),
+      ]),
+    ];
+    return csvFile(
+      c,
+      "lifesmart-organisations.csv",
+      lines.map((l) => l.map(csvCell).join(",")).join("\r\n"),
+    );
   });
 
   app.post("/api/admin/orgs", async (c) => {
@@ -146,7 +187,7 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           .filter(Boolean);
     const entitlements = Array.isArray(b.entitlements)
       ? (b.entitlements as EntitlementInput[])
-      : String(b.tools ?? "")
+      : String(b.toolList ?? b.tools ?? "")
           .split(/[,\s]+/)
           .map((toolId) => toolId.trim())
           .filter(Boolean)
@@ -178,12 +219,13 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       domains: org.domains.map((domain) => domain.domain),
       tools: org.entitlements.map((entitlement) => entitlement.toolId),
     });
-    const first = b.firstUser;
+    const first = b.firstUser ?? { email: b.firstEmail, name: b.firstName };
     const firstUser =
       first && typeof first === "object" ? (first as Record<string, unknown>) : null;
+    const next = `/admin/orgs/${org.id}`;
     if (firstUser && typeof firstUser.email === "string" && firstUser.email.trim()) {
       const email = normalizeEmail(firstUser.email);
-      const role = isOrgRole(String(firstUser.role ?? "owner")) ? String(firstUser.role) : "owner";
+      const role = String(firstUser.role ?? "owner");
       if (!isOrgRole(role)) {
         return c.json({ organisation: publicOrg(org), error: "INVALID_ROLE" }, 400);
       }
@@ -200,12 +242,12 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         );
         if ("error" in invited && invited.error) return invited.error;
         const saved = (await g.access.orgs.get(org.id)) ?? org;
-        return c.json({ organisation: publicOrg(saved), ...invited }, 201);
+        return c.json({ organisation: publicOrg(saved), ...invited, next }, 201);
       } catch (error) {
         return orgError(c, error);
       }
     }
-    return c.json({ organisation: publicOrg(org) }, 201);
+    return c.json({ organisation: publicOrg(org), next }, 201);
   });
 
   app.get("/api/admin/orgs/:id", async (c) => {

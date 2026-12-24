@@ -31,6 +31,63 @@ export const ACTION_LABELS: Record<string, string> = {
   "email_log.exported": "Email log exported",
   "logs.purged": "Old logs removed",
   "logs.retention_updated": "Log retention updated",
+  "account.exported": "Own data downloaded",
+  "api_key.created": "API key made",
+  "api_key.revoked": "API key revoked",
+  "api_key.rotated": "API key replaced",
+  "client.created": "App connected",
+  "client.disabled": "App turned off",
+  "client.enabled": "App turned on",
+  "client.removed": "App removed",
+  "client.secret_replaced": "App secret replaced",
+  "client.updated": "App updated",
+  "data.retention_updated": "Data retention updated",
+  "email.blocked": "Stopped emailing an address",
+  "email.unblocked": "Started emailing an address again",
+  "email_wording.reset": "Email wording put back",
+  "email_wording.saved": "Email wording changed",
+  "email_wording.tested": "Test email sent",
+  "flag.created": "Feature flag made",
+  "flag.removed": "Feature flag removed",
+  "flag.updated": "Feature flag changed",
+  "insights.exported": "Insights exported",
+  "invite.accepted": "Invite accepted",
+  "invite.declined": "Invite declined",
+  "maintenance.ended": "Maintenance ended",
+  "maintenance.started": "Maintenance started",
+  "mfa.reset": "Two-step sign-in reset",
+  "note.added": "Note added",
+  "note.removed": "Note removed",
+  "notice.ended": "Notice taken down",
+  "notice.published": "Notice published",
+  "org.activated": "Organisation turned back on",
+  "org.created": "Organisation created",
+  "org.domain.added": "Organisation domain added",
+  "org.domain.removed": "Organisation domain removed",
+  "org.entitlement.removed": "Tool taken away",
+  "org.entitlement.saved": "Tool changed",
+  "org.exported": "Organisations exported",
+  "org.invite.created": "Invited to an organisation",
+  "org.member.added": "Added to an organisation",
+  "org.member.removed": "Removed from an organisation",
+  "org.member.role": "Organisation role changed",
+  "org.support.closed": "Support session ended",
+  "org.support.opened": "Support session started",
+  "org.suspended": "Organisation suspended",
+  "org.updated": "Organisation updated",
+  "support.closed": "Support request closed",
+  "support.opened": "Support request opened again",
+  "tag.added": "Tag added",
+  "tag.removed": "Tag removed",
+  "user.leaving_cancelled": "Leaving date removed",
+  "user.leaving_scheduled": "Leaving date set",
+  "user.offboarded": "Leaver's access removed",
+  "user.signed_out": "Signed out everywhere",
+  "user.trust_cleared": "Trusted devices cleared",
+  "user.verification_resent": "Confirmation email sent again",
+  "users.exported": "People exported",
+  "view_as.ended": "Stopped viewing an account",
+  "view_as.started": "Started viewing an account",
 };
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -70,7 +127,7 @@ export function titleCaseUnknown(code: string): string {
 
 function lookup(map: Record<string, string>, code: string): string | undefined {
   const key = normalizeCode(code);
-  return map[key] ?? map[code] ?? map[key.replace(/^delivery\./, "")];
+  return map[code] ?? map[key] ?? map[key.replace(/^delivery\./, "")];
 }
 
 export function actionLabel(code: string): string {
@@ -79,40 +136,6 @@ export function actionLabel(code: string): string {
 
 export function statusLabel(code: string): string {
   return lookup(STATUS_LABELS, code) ?? titleCaseUnknown(code);
-}
-
-export type BadgeTone =
-  "delivered" | "delayed" | "bounced" | "sent" | "pending" | "active" | "disabled";
-
-export function statusTone(code: string): BadgeTone {
-  const key = normalizeCode(code).replace(/^delivery\./, "");
-  if (["delivered", "opened", "clicked", "accepted", "active", "ok"].includes(key))
-    return "delivered";
-  if (key === "delayed" || key.includes("delay")) return "delayed";
-  if (["bounced", "failed", "complained", "suppressed", "error"].includes(key)) return "bounced";
-  if (key === "pending") return "pending";
-  if (["disabled", "expired", "revoked"].includes(key)) return "disabled";
-  return "sent";
-}
-
-export function personLabel(
-  value: string | null | undefined,
-  directory: { email?: string | null; name?: string | null; id?: string | null }[] = [],
-): string {
-  if (!value || !String(value).trim()) return "System";
-  const v = String(value).trim();
-  if (/^system$/i.test(v)) return "System";
-  const cli = v.match(/^cli:(.*)$/i);
-  if (cli) return cli[1] ? `CLI (${cli[1]})` : "CLI";
-  const needle = v.toLowerCase();
-  const hit = directory.find((p) => {
-    const email = (p.email || "").toLowerCase();
-    const id = (p.id || "").toLowerCase();
-    return (email && email === needle) || (id && id === needle);
-  });
-  if (hit && hit.name && hit.name.trim()) return hit.name.trim();
-  if (hit && hit.email && hit.email.trim()) return hit.email.trim();
-  return v;
 }
 
 const LONDON = "Europe/London";

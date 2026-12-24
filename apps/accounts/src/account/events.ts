@@ -1,3 +1,4 @@
+import { wordedMail } from "../email-wording";
 import type { AccessStore } from "../access";
 import type { Sql } from "../db";
 import { emailEnabled, sendAndLogMail } from "../email";
@@ -20,6 +21,18 @@ export const EVENT_KINDS = {
   sign_in: { title: "Signed in", icon: "laptop" },
   // The email for this one has its own "This wasn't me" link: see sessions.ts.
   sign_in_new_device: { title: "Signed in on a new device", icon: "laptop", notable: true },
+  sign_in_far_away: {
+    title: "Signed in from two countries close together",
+    icon: "globe",
+    notable: true,
+    email: "always",
+  },
+  sign_in_attack: {
+    title: "Many wrong passwords tried",
+    icon: "alert",
+    notable: true,
+    email: true,
+  },
   password_changed: { title: "Password changed", icon: "key", notable: true, email: true },
   password_reset: { title: "Password reset by email", icon: "key", notable: true, email: true },
   email_change_requested: { title: "Email change started", icon: "mail", notable: true },
@@ -116,17 +129,11 @@ export async function recordEvent(
     const from = [device, location].filter(Boolean).join(", ");
     await sendAndLogMail(
       deps.env,
-      {
+      wordedMail("security_alert", {
         to: user.email,
-        subject: `${kind.title} on your LifeSmart account`,
-        heading: kind.title,
-        body: `This just happened on your LifeSmart account${from ? ` from ${from}` : ""}. If it was you, there is nothing to do. If it was not, change your password and check your devices now.`,
-        action: {
-          label: "Check your account",
-          url: new URL("/security/activity", deps.env.ACCOUNTS_URL).toString(),
-        },
-        template: "security_alert",
-      },
+        url: new URL("/security/activity", deps.env.ACCOUNTS_URL).toString(),
+        vars: { what: kind.title, from: from ? ` from ${from}` : "" },
+      }),
       deps.fetch,
       deps.access,
       { userId: user.id, event: type },

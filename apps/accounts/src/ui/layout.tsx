@@ -1,5 +1,7 @@
 import type { Child, PropsWithChildren } from "hono/jsx";
+import { noticesFor } from "../platform";
 import type { Viewer } from "../viewer";
+import { ukTime } from "./format";
 import type { Site } from "./document";
 import { Document, FooterLinks, Wordmark } from "./document";
 import type { IconName } from "./icons";
@@ -168,6 +170,7 @@ export function Shell(
       script="app.js"
       area={props.area}
       search={props.search}
+      notices={noticesFor(site.notices, viewer)}
       prefs={{
         theme: viewer.profile.themePreference,
         text: viewer.settings.textSize,
@@ -220,6 +223,22 @@ export function Shell(
           </div>
         </aside>
         <main class={props.narrow ? "main main-narrow" : "main"} id="main" tabindex={-1}>
+          {viewer.viewedBy ? (
+            <div class="viewing" role="status">
+              <Icon name="users" />
+              <p>
+                <strong>You are viewing {viewer.name || viewer.email}'s account.</strong> You cannot
+                change anything. This ends at {ukTime(viewer.viewedBy.until)}.
+              </p>
+              <ActionButton
+                size="sm"
+                action="/api/admin/view-as/stop"
+                next={`/admin/users/${viewer.id}`}
+              >
+                Stop viewing
+              </ActionButton>
+            </div>
+          ) : null}
           {props.banner}
           <PageHead {...props} />
           {props.children}

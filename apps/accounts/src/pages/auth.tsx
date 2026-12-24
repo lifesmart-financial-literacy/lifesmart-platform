@@ -1,6 +1,7 @@
 import type { Child, PropsWithChildren } from "hono/jsx";
 import type { AuthErrorCopy } from "../error-copy";
 import { TRUST_DAYS } from "../mfa";
+import { noticesFor } from "../platform";
 import { PASSWORD_MIN } from "../passwords";
 import type { DocumentProps, Site } from "../ui/document";
 import { Document, FooterLinks, HELP_URL, Wordmark } from "../ui/document";
@@ -25,7 +26,12 @@ type Meta = Pick<DocumentProps, "title" | "description" | "index">;
 
 function AuthPage(props: PropsWithChildren<{ ctx: AuthContext; meta: Meta }>) {
   return (
-    <Document {...props.meta} site={props.ctx.site} script="auth.js">
+    <Document
+      {...props.meta}
+      site={props.ctx.site}
+      script="auth.js"
+      notices={noticesFor(props.ctx.site.notices, null)}
+    >
       <div class="auth" data-auth data-redirect={props.ctx.redirect || "/"}>
         <header class="auth-bar">
           <Wordmark />

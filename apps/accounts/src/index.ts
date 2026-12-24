@@ -1,5 +1,6 @@
 import { neonAccessStore } from "./access";
 import { createApp } from "./app";
+import { createAuth } from "./auth";
 import { connect } from "./db";
 import type { Env } from "./env";
 import { runDueJobs } from "./jobs";
@@ -19,6 +20,7 @@ export default {
             sql: connect(env),
             access: neonAccessStore(env),
             fetch: (...args) => fetch(...args),
+            auth: createAuth(env),
           }),
       ),
     );

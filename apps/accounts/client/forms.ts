@@ -101,6 +101,9 @@ export function values(form: HTMLFormElement): Record<string, unknown> {
       if (el.checked) out[name] = el.value;
     } else if (el.type === "number") {
       out[name] = el.value === "" ? null : Number(el.value);
+    } else if (el.type === "datetime-local") {
+      // Typed in this person's time, stored in one everyone agrees on.
+      out[name] = el.value ? new Date(el.value).toISOString() : null;
     } else {
       const value = el.type === "password" ? el.value : el.value.trim();
       out[name] = value === "" && !el.required ? null : value;

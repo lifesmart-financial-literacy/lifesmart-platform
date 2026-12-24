@@ -1,0 +1,222 @@
+/* What only the staff console uses. */
+.notices {
+  display: grid;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--info-soft);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.notice .icon {
+  flex: none;
+  color: var(--info);
+}
+.notice-warning {
+  background: var(--warn-soft);
+}
+.notice-warning .icon {
+  color: var(--warn);
+}
+.notice-incident {
+  background: var(--danger-soft);
+}
+.notice-incident .icon {
+  color: var(--danger);
+}
+.viewing {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--pop);
+  color: var(--pop-text);
+}
+
+.note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bullets {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.scroll-list {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.menu-form {
+  padding: var(--space-4);
+}
+.input-sm {
+  min-height: 2.5rem;
+  padding-block: var(--space-1);
+  font-size: var(--text-sm);
+}
+/* On the dark bar every button takes the bar's own colours. */
+.bulk-bar .btn {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+.cell-2 {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cell-2 small {
+  color: var(--muted);
+}
+
+.log details[open] {
+  background: var(--surface-2);
+}
+.log summary {
+  cursor: pointer;
+  list-style: none;
+}
+.log summary::-webkit-details-marker {
+  display: none;
+}
+.log-detail {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.chart {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.chart-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  height: 10rem;
+}
+.chart-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  /* Lines the numbers up with the lines, not just inside them. */
+  margin-block: -0.6em;
+  text-align: right;
+}
+.chart-axis,
+.chart-ends {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.chart-ends {
+  display: flex;
+  justify-content: space-between;
+  padding-left: var(--space-6);
+}
+.chart svg {
+  width: 100%;
+  height: 100%;
+}
+.chart-line {
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+.chart-hit {
+  fill: transparent;
+}
+.chart-bar {
+  fill: var(--accent);
+}
+.chart-bar-danger {
+  fill: var(--danger);
+}
+.chart-track {
+  fill: var(--surface-2);
+}
+.chart g:hover .chart-hit {
+  fill: var(--surface-2);
+}
+.bar-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bar-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+}
+.bar-list svg {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.375rem;
+  border-radius: var(--radius-sm);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.editor {
+  display: grid;
+  gap: var(--space-5);
+}
+@media (min-width: 1100px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.mail-preview {
+  display: block;
+  width: 100%;
+  height: 34rem;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.mail-preview[data-as="phone"] {
+  max-width: 22.5rem;
+}
+.mail-text {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.icon-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+.icon-list small {
+  display: block;
+  color: var(--muted);
+}

@@ -1,3 +1,4 @@
+import { wordedMail } from "../email-wording";
 import { inviteForToken, isEmail, normalizeEmail } from "../access";
 import { rememberActiveOrg } from "../active-org";
 import { exportAccount } from "../account/export";
@@ -72,7 +73,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     app.post(path, async (c) => {
       c.header("cache-control", "no-store");
       if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
-      const viewer = await shared.viewer(c);
+      const viewer = await shared.viewer(c, true);
       if (!viewer) return c.json({ error: "UNAUTHENTICATED" }, 401);
       if (opts.fresh && !(await isFresh(deps.sql(c.env), viewer.session))) {
         return c.json(STEP_UP_REQUIRED, 403);
@@ -89,7 +90,7 @@ export function registerAccountApi(app: App, shared: Shared) {
   // Confirm it is you.
   app.get("/api/me/step-up", async (c) => {
     c.header("cache-control", "no-store");
-    const viewer = await shared.viewer(c);
+    const viewer = await shared.viewer(c, true);
     if (!viewer) return c.json({ error: "UNAUTHENTICATED" }, 401);
     return c.json({ methods: await methodsFor(viewer.auth, c.env, viewer.id) });
   });
@@ -457,17 +458,11 @@ export function registerAccountApi(app: App, shared: Shared) {
       for (const to of await access.listAdminEmails()) {
         await sendAndLogMail(
           c.env,
-          {
+          wordedMail("support_request", {
             to,
-            subject: `Support request: ${topic.label}`,
-            heading: topic.label,
-            body: `${viewer.name || viewer.email} asked for help. Read it and reply from the admin console.`,
-            action: {
-              label: "Open request",
-              url: new URL("/admin/support", c.env.ACCOUNTS_URL).toString(),
-            },
-            template: "support",
-          },
+            url: new URL("/admin/support", c.env.ACCOUNTS_URL).toString(),
+            vars: { topic: topic.label, who: viewer.name || viewer.email },
+          }),
           deps.fetch,
           access,
           { supportRequestId: id },

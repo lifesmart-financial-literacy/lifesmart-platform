@@ -17,7 +17,8 @@ The always-applied rule is `.cursor/rules/lifesmart-ui.mdc`.
 - The accounts app is server-rendered HTML on a Hono Worker. Do not turn
   it into a React or Vue SPA. Apply the standard with tokens, CSS motion
   utilities, page enters, micro-interactions and skeletons, and keep the
-  CSP (`script-src 'self'`) intact.
+  CSP (`script-src 'self'`) intact. Its components are in
+  `apps/accounts/src/ui/kit.tsx`, and `/admin/design` shows them all.
 
 Respect `prefers-reduced-motion`, animate only `transform` and `opacity`,
 and do not invent a one-off duration or colour.

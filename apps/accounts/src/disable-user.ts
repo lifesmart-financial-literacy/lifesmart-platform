@@ -7,7 +7,12 @@
  */
 import type { Auth } from "./auth";
 import { normalizeEmail } from "./access";
-import { revokeApiKey, type KeyStore } from "./keys";
+import { neonKeyStore, revokeApiKey, type KeyStore } from "./keys";
+import type { AccessStore } from "./access";
+import { isAlwaysOwnerEmail, isProtectedAdminEmail } from "./rbac";
+import { cutStagingAccess } from "./cloudflare-access";
+import { log } from "./observability";
+import type { Env } from "./env";
 
 export const DEFAULT_DISABLE_REASON = "Disabled by LifeSmart staff";
 export const USERS_DISABLE_PERMISSION = "accounts.users.disable";
@@ -100,4 +105,66 @@ export async function revokeApiKeysCreatedBy(
 export function resolveDisableReason(reason: string | null | undefined): string {
   const t = (reason ?? "").trim();
   return t ? t.slice(0, 200) : DEFAULT_DISABLE_REASON;
+}
+
+export interface CloseTarget {
+  id: string;
+  email: string;
+  role?: string | null;
+}
+
+/** Why this account must stay open, or null when it can be disabled. */
+export async function whyNotDisable(access: AccessStore, target: CloseTarget) {
+  if (isProtectedAdminEmail(target.email) || isAlwaysOwnerEmail(target.email)) {
+    return { error: "PROTECTED", message: "This account can't be disabled." };
+  }
+  const effective = await access.effectivePermissions(target.id, {
+    email: target.email,
+    legacyAdmin: target.role === "admin",
+  });
+  const owner = effective.owner || effective.roleIds.includes("owner");
+  if (owner && (await access.countOwners()) <= 1) {
+    return { error: "LAST_OWNER", message: "The last owner can't be removed." };
+  }
+  if (
+    (owner || effective.roleIds.includes("admin") || effective.legacyAdmin) &&
+    (await access.countAdmins()) <= 1
+  ) {
+    return { error: "LAST_ADMIN", message: "The last admin can't be removed." };
+  }
+  return null;
+}
+
+/**
+ * Closes every way in: sign-in, live sessions, tokens other apps hold (refresh tokens outlive a
+ * session), API keys they made, and staging. The caller checks `whyNotDisable` and audits.
+ */
+export async function closeAccount(
+  deps: { auth: Auth; env: Env; keys?: (env: Env) => KeyStore; fetch: typeof fetch },
+  target: CloseTarget,
+  reason: string,
+  actorEmail: string | null,
+) {
+  const ctx = await deps.auth.$context;
+  await ctx.internalAdapter.updateUser(target.id, {
+    banned: true,
+    banReason: reason,
+    banExpires: null,
+    updatedAt: new Date(),
+  });
+  await ctx.internalAdapter.deleteUserSessions(target.id);
+  const oidc = await revokeOidcTokensForUser(deps.auth, target.id);
+  const apiKeysRevoked = await revokeApiKeysCreatedBy(
+    (deps.keys ?? neonKeyStore)(deps.env),
+    target.email,
+    actorEmail,
+  );
+  const cloudflareAccess = await cutStagingAccess(deps.env, target.email, deps.fetch);
+  if (!cloudflareAccess.skipped && cloudflareAccess.error) {
+    log("error", "cloudflare_access.cut_failed", {
+      userId: target.id,
+      error: cloudflareAccess.error,
+    });
+  }
+  return { oidc, apiKeysRevoked, cloudflareAccess };
 }

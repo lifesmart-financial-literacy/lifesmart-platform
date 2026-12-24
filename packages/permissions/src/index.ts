@@ -220,6 +220,41 @@ export const PERMISSIONS: PermissionDef[] = [
   {
     group: "accounts",
     groupLabel: "Accounts",
+    key: "accounts.users.view_as",
+    label: "View as someone",
+    description: "See the portal as another person sees it, read only and time limited. Audited.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.users.export",
+    label: "Export people",
+    description: "Download the people list as a file.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.support.manage",
+    label: "Answer support requests",
+    description: "Read and answer the questions people send from the help page.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.platform.manage",
+    label: "Manage platform settings",
+    description: "Feature flags, notices, maintenance mode and email wording.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.clients.manage",
+    label: "Manage connected apps",
+    description: "Register apps that sign people in with LifeSmart, and rotate their secrets.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
     key: "api_keys.manage",
     label: "Manage API keys",
     description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app.",
@@ -443,6 +478,10 @@ export const SENSITIVE_PERMISSIONS = [
   "accounts.roles.manage",
   "api_keys.manage",
   "accounts.domains.manage",
+  "accounts.users.view_as",
+  "accounts.users.export",
+  "accounts.platform.manage",
+  "accounts.clients.manage",
   "buzzer.billing.manage",
   "buzzer.data.export",
   "buzzer.schools.link",
@@ -464,6 +503,10 @@ export const ADMIN_ONLY_PERMISSIONS = [
   "accounts.orgs.members",
   "accounts.orgs.entitlements",
   "accounts.orgs.support",
+  "accounts.users.view_as",
+  "accounts.users.export",
+  "accounts.platform.manage",
+  "accounts.clients.manage",
 ] as const;
 
 /** Own (non-inherited) grants per level. Higher levels also inherit everything below. */

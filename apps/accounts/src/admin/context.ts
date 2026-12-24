@@ -10,6 +10,9 @@ import type { Sql } from "../db";
 import type { Env } from "../env";
 import { resolveInviteTtlSeconds } from "../onboarding-flow";
 import { canOpenAccountsAdmin, hasKey } from "../rbac";
+import { isFresh, STEP_UP_REQUIRED } from "../account/step-up";
+import { isBatched, pageMemo } from "./internal";
+import { adminIsOpen, markAdminSeen } from "./presence";
 import type { KeyStore } from "../keys";
 
 export type AppEnv = { Bindings: Env };
@@ -25,6 +28,20 @@ export interface AdminDeps {
 }
 
 export const ADMIN_RATE_LIMIT = 30;
+
+/** Changes that decide who can get in, or take data out, ask for proof first. */
+const NEEDS_PROOF = new Set([
+  "accounts.users.roles",
+  "accounts.users.mfa_reset",
+  "accounts.users.view_as",
+  "accounts.users.export",
+  "accounts.roles.manage",
+  "accounts.audit.export",
+  "accounts.email_log.export",
+  "accounts.orgs.support",
+  "accounts.clients.manage",
+  "api_keys.manage",
+]);
 
 function slugResource(permission: string): string {
   return (
@@ -45,9 +62,14 @@ export type SessionUser = {
   banned?: boolean | null;
 };
 
-export async function sessionUser(auth: Auth, headers: Headers): Promise<SessionUser | null> {
-  const session = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
-  return session ? (session.user as SessionUser) : null;
+export type AdminSession = { id: string; createdAt: Date | string };
+
+export async function sessionUser(
+  auth: Auth,
+  headers: Headers,
+): Promise<(SessionUser & { session: AdminSession }) | null> {
+  const found = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
+  return found ? { ...(found.user as SessionUser), session: found.session } : null;
 }
 
 export function isAdmin(user: SessionUser | null): boolean {
@@ -104,7 +126,7 @@ export function pageQuery(c: Context<AppEnv>, fallback = ADMIN_LIST_PAGE) {
 export { encodeListCursor, ADMIN_LIST_PAGE };
 
 export type GuardOk = {
-  user: SessionUser;
+  user: SessionUser & { session: AdminSession };
   auth: Auth;
   access: AccessStore;
   effective: Awaited<ReturnType<AccessStore["effectivePermissions"]>>;
@@ -136,6 +158,7 @@ export type AdminRouteCtx = {
     name: string | null,
     token: string,
     inviteId: string,
+    organisation?: { id: string; name: string } | null,
   ) => Promise<void>;
   publicInvite: typeof publicInvite;
   publicEmail: typeof publicEmail;
@@ -144,15 +167,8 @@ export type AdminRouteCtx = {
 export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
   type C = Context<AppEnv>;
 
-  async function guard(
-    c: C,
-    change: boolean,
-    permission?: string | string[],
-  ): Promise<GuardResult> {
-    c.header("cache-control", "no-store");
-    if (change && c.req.header("origin") !== new URL(c.env.ACCOUNTS_URL).origin) {
-      return { error: c.json({ error: "FORBIDDEN_ORIGIN" }, 403) };
-    }
+  /** Who is asking, and whether they may be in the console at all. */
+  async function identify(c: C): Promise<GuardResult> {
     const auth = deps.auth(c.env);
     const user = await sessionUser(auth, c.req.raw.headers);
     if (!user) return { error: c.json({ error: "UNAUTHENTICATED" }, 401) };
@@ -184,6 +200,26 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
       deps.onPermissionDenied?.(c.env, "admin");
       return { error: c.json({ error: "FORBIDDEN" }, 403) };
     }
+    const sql = deps.sql(c.env);
+    if (!(await adminIsOpen(sql, user.session))) return { error: c.json(STEP_UP_REQUIRED, 403) };
+    await markAdminSeen(sql, user.session.id);
+    return { user, auth, access, effective };
+  }
+
+  async function guard(
+    c: C,
+    change: boolean,
+    permission?: string | string[],
+  ): Promise<GuardResult> {
+    c.header("cache-control", "no-store");
+    if (change && c.req.header("origin") !== new URL(c.env.ACCOUNTS_URL).origin) {
+      return { error: c.json({ error: "FORBIDDEN_ORIGIN" }, 403) };
+    }
+    const memo = change ? undefined : pageMemo(c.req.raw);
+    const who = (memo?.ok as GuardOk | undefined) ?? (await identify(c));
+    if ("error" in who) return who;
+    if (memo) memo.ok = who;
+    const { user, access, effective } = who;
     if (permission) {
       const need = Array.isArray(permission) ? permission : [permission];
       const claim = effective.permissionsClaim ?? effective.permissions;
@@ -199,12 +235,21 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
         };
       }
     }
-    if (change && (await access.countRecentActions(user.id, 60)) >= ADMIN_RATE_LIMIT) {
+    if (
+      change &&
+      permission &&
+      NEEDS_PROOF.has([permission].flat()[0]!) &&
+      !(await isFresh(deps.sql(c.env), user.session))
+    ) {
+      return { error: c.json(STEP_UP_REQUIRED, 403) };
+    }
+    const batched = isBatched(c.req.raw);
+    if (change && !batched && (await access.countRecentActions(user.id, 60)) >= ADMIN_RATE_LIMIT) {
       return {
         error: c.json({ error: "RATE_LIMITED", message: "Too many changes. Wait a minute." }, 429),
       };
     }
-    return { user, auth, access, effective };
+    return who;
   }
 
   function log(
@@ -220,7 +265,7 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
       actorEmail: user.email,
       action,
       target,
-      detail: detail ?? null,
+      detail: isBatched(c.req.raw) ? { ...detail, bulk: true } : (detail ?? null),
       ip: c.req.header("cf-connecting-ip") ?? null,
     });
   }
@@ -242,6 +287,7 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
     name: string | null,
     token: string,
     inviteId: string,
+    organisation?: { id: string; name: string } | null,
   ) {
     const ttl = await resolveInviteTtlSeconds(access);
     await sendAndLogMail(
@@ -252,6 +298,7 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
         inviter: user.name || user.email,
         url: inviteUrl(c.env, token),
         days: Math.round(ttl / 86400),
+        organisation,
       }),
       deps.fetch,
       access,

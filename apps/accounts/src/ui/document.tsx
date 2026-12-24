@@ -1,6 +1,8 @@
 import type { PropsWithChildren } from "hono/jsx";
 import { CLIENT_ASSETS } from "../generated/client";
 import type { ThemePreference } from "../staff";
+import type { Notice } from "../platform";
+import { Icon } from "./icons";
 
 /** Things about this deployment that every page needs. */
 export interface Site {
@@ -15,6 +17,8 @@ export interface Site {
   ga4?: string;
   cfBeacon?: string;
   consentDomain?: string;
+  /** Live notices. Each page shows the ones meant for whoever is looking. */
+  notices?: Notice[];
 }
 
 export interface Preferences {
@@ -38,6 +42,8 @@ export interface DocumentProps {
   prefs?: Preferences;
   /** Endpoint the command palette asks for people and organisations. */
   search?: string;
+  /** Shown above everything, on every page. */
+  notices?: Notice[];
 }
 
 export function Document(props: PropsWithChildren<DocumentProps>) {
@@ -111,6 +117,19 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
         <a class="skip" href="#main">
           Skip to content
         </a>
+        {props.notices?.length ? (
+          <section class="notices" aria-label="Notices">
+            {props.notices.map((n) => (
+              <p class={`notice notice-${n.kind}`}>
+                <Icon name={n.kind === "info" ? "info" : "alert"} />
+                <span>
+                  {n.kind === "incident" ? <strong>Incident: </strong> : null}
+                  {n.message} {n.link ? <a href={n.link}>Find out more</a> : null}
+                </span>
+              </p>
+            ))}
+          </section>
+        ) : null}
         {props.children}
         <noscript>
           <p class="banner">This page needs JavaScript to save changes and sign you in.</p>

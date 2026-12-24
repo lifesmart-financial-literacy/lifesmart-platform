@@ -10,6 +10,12 @@ import { registerRoleRoutes } from "./admin/roles";
 import { registerKeyRoutes } from "./admin/keys";
 import { registerOrgRoutes } from "./admin/orgs";
 import { registerSystemRoutes } from "./admin/system";
+import { registerPeopleRoutes } from "./admin/people";
+import { registerRecordRoutes } from "./admin/records";
+import { registerClientRoutes } from "./admin/clients";
+import { registerInsightRoutes } from "./admin/insights";
+import { registerPlatformRoutes } from "./admin/platform";
+import { registerViewAsRoutes } from "./admin/view-as";
 
 export { ADMIN_RATE_LIMIT, isAdmin, sessionUser, type AdminDeps } from "./admin/context";
 
@@ -25,4 +31,10 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   registerKeyRoutes(app, ctx);
   registerOrgRoutes(app, ctx);
   registerSystemRoutes(app, ctx);
+  registerPeopleRoutes(app, ctx);
+  registerRecordRoutes(app, ctx);
+  registerViewAsRoutes(app, ctx);
+  registerPlatformRoutes(app, ctx);
+  registerClientRoutes(app, ctx);
+  registerInsightRoutes(app, ctx);
 }

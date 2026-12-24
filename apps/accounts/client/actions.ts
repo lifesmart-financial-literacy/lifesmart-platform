@@ -65,6 +65,7 @@ async function run(el: HTMLElement, body: Record<string, unknown>, form: HTMLFor
   if (isBusy(trigger)) return;
   setBusy(trigger, true);
   const payload = el.dataset.payload ? JSON.parse(el.dataset.payload) : {};
+  if (el.dataset.withQuery) payload[el.dataset.withQuery] = location.search.slice(1);
   const result = await send(action!, { ...body, ...payload }, method);
   setBusy(trigger, false);
   if (result.abandoned) return;

@@ -3,6 +3,7 @@ import { hashInviteToken, neonAccessStore } from "../src/access";
 import type { Sql } from "../src/db";
 import type { Env } from "../src/env";
 import { LOCAL_PASSWORD } from "./password";
+import { seedRecords } from "./records";
 
 const STAFF = [
   ["Olive Owner", "owner", "owner"],
@@ -131,5 +132,12 @@ export async function seed(app: ReturnType<typeof createApp>, env: Env, sql: Sql
       error: status === "failed" ? "Mailbox not found" : null,
     });
   }
+  for (const [name, kind] of [
+    ["Riverside Schools Trust", "trust"],
+    ["Bright Futures CIC", "partner"],
+  ] as const) {
+    await access.orgs.create({ name, kind, country: "GB" });
+  }
+  await seedRecords(sql, ids, school.id);
   return { ids, school, trial, paused };
 }

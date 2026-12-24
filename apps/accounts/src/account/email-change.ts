@@ -1,3 +1,4 @@
+import { wordedMail } from "../email-wording";
 import type { AccessStore } from "../access";
 import { normalizeEmail } from "../access";
 import type { Auth } from "../auth";
@@ -91,14 +92,11 @@ export async function startEmailChange(
   if (!(await taken(deps.auth, to))) {
     await sendAndLogMail(
       deps.env,
-      {
+      wordedMail("email_change_confirm", {
         to,
-        subject: "Confirm your new LifeSmart email",
-        heading: "Confirm your new email",
-        body: `Use this address to sign in to LifeSmart from now on. Until you confirm it, the old address keeps working. The link works for ${CONFIRM_HOURS} hours.`,
-        action: { label: "Confirm email", url: link(deps.env, "/security/email", confirm.token) },
-        template: "email_change",
-      },
+        url: link(deps.env, "/security/email", confirm.token),
+        vars: { hours: String(CONFIRM_HOURS) },
+      }),
       deps.fetch,
       deps.access,
       { userId: user.id },
@@ -106,17 +104,11 @@ export async function startEmailChange(
   }
   await sendAndLogMail(
     deps.env,
-    {
+    wordedMail("email_change_notice", {
       to: user.email,
-      subject: "Your LifeSmart email is about to change",
-      heading: "Your email is about to change",
-      body: `Someone signed in to your account asked to change its email to ${to}. If it was you, there is nothing to do. If not, stop it now: we will also sign out every device. You can still undo this for ${UNDO_DAYS} days after it happens.`,
-      action: {
-        label: "Stop this change",
-        url: link(deps.env, "/security/email/stop", cancel.token),
-      },
-      template: "email_change",
-    },
+      url: link(deps.env, "/security/email/stop", cancel.token),
+      vars: { to, days: String(UNDO_DAYS) },
+    }),
     deps.fetch,
     deps.access,
     { userId: user.id },

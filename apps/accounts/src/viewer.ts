@@ -14,6 +14,7 @@ import { isAdmin } from "./admin/context";
 import type { MfaStatus } from "./mfa";
 import type { StaffProfile } from "./staff";
 import type { Auth } from "./auth";
+import { currentViewAs } from "./admin/view-as";
 
 export interface Viewer {
   id: string;
@@ -45,22 +46,40 @@ export interface Viewer {
   auth: Auth;
   adapter: SessionAdapter;
   can: (key: string) => boolean;
+  /** Set when a staff member is looking at this account. Nothing may be changed. */
+  viewedBy: { id: string; email: string; name: string; until: string } | null;
 }
 
 export const loadViewer =
   ({ deps, selfAccess }: Pick<Shared, "deps" | "selfAccess">) =>
-  async (c: Ctx): Promise<Viewer | null> => {
+  async (c: Ctx, own = false): Promise<Viewer | null> => {
     const auth = deps.auth(c.env);
     const found = await auth.api.getSession({
       headers: c.req.raw.headers,
       query: { disableCookieCache: true },
     });
     if (!found) return null;
-    const user = found.user as typeof found.user & {
-      role?: string | null;
-      twoFactorEnabled?: boolean | null;
-    };
+    type User = typeof found.user & { role?: string | null; twoFactorEnabled?: boolean | null };
+    let user = found.user as User;
     const sql = deps.sql(c.env);
+    // Only the account pages: staff keep using the console as themselves.
+    const looking =
+      !own && !c.req.path.startsWith("/admin")
+        ? await currentViewAs(sql, found.session, user.id)
+        : null;
+    let viewedBy: Viewer["viewedBy"] = null;
+    if (looking) {
+      const target = await (await auth.$context).internalAdapter.findUserById(looking.targetId);
+      if (target) {
+        viewedBy = {
+          id: user.id,
+          email: user.email,
+          name: user.name || user.email,
+          until: looking.expiresAt,
+        };
+        user = target as User;
+      }
+    }
     const [{ effective, mfa }, profile, settings, unseen, adapter] = await Promise.all([
       selfAccess(c.env, user),
       deps.access(c.env).getStaffProfile(user.id),
@@ -71,7 +90,7 @@ export const loadViewer =
     const permissions = effective.permissionsClaim ?? effective.permissions;
     const adminPolicy = usesAdminSessionPolicy({ role: user.role, permissions });
     const sessions = await sweepIdleSessions(adapter, user.id, sessionPolicy(adminPolicy).idleSec);
-    if (!sessions.some((row) => row.id === found.session.id)) return null;
+    if (!viewedBy && !sessions.some((row) => row.id === found.session.id)) return null;
     return {
       id: user.id,
       name: user.name,
@@ -103,5 +122,6 @@ export const loadViewer =
       auth,
       adapter,
       can: (key) => hasKey(permissions, key),
+      viewedBy,
     };
   };

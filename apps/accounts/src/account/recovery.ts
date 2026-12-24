@@ -1,3 +1,4 @@
+import { wordedMail } from "../email-wording";
 import type { AccessStore } from "../access";
 import { normalizeEmail } from "../access";
 import type { Auth } from "../auth";
@@ -61,20 +62,13 @@ export async function requestRecovery(deps: Deps & { auth: Auth }, email: string
     email: user.email,
     legacyAdmin: user.role === "admin",
   });
-  const mail = {
-    to,
-    template: "recovery" as const,
-    subject: "Get back into your LifeSmart account",
-    heading: "Get back into your account",
-  };
   if (mfaRequired(effective)) {
     await sendAndLogMail(
       deps.env,
-      {
-        ...mail,
-        body: "Your LifeSmart role needs two-step sign-in, so an owner or admin has to reset it for you. Contact them another way than email, so they know it is really you.",
-        action: { label: "Open help", url: new URL("/help", deps.env.ACCOUNTS_URL).toString() },
-      },
+      wordedMail("recovery_staff", {
+        to,
+        url: new URL("/help", deps.env.ACCOUNTS_URL).toString(),
+      }),
       deps.fetch,
       deps.access,
       { userId: user.id },
@@ -90,11 +84,11 @@ export async function requestRecovery(deps: Deps & { auth: Auth }, email: string
   );
   await sendAndLogMail(
     deps.env,
-    {
-      ...mail,
-      body: `Use this if you have lost your phone, passkey or backup codes. Once you confirm, there is a ${COOLING_OFF_HOURS} hour wait, so the real owner has time to stop it. The link works for one hour.`,
-      action: { label: "Start recovery", url: url(deps.env, "/recover/start", link.token) },
-    },
+    wordedMail("recovery_start", {
+      to,
+      url: url(deps.env, "/recover/start", link.token),
+      vars: { hours: String(COOLING_OFF_HOURS) },
+    }),
     deps.fetch,
     deps.access,
     { userId: user.id },
@@ -136,14 +130,11 @@ export async function startRecovery(deps: Deps, token: string, headers: Headers)
   for (const to of new Set([user.email, ...(contact?.verified ? [contact.email] : [])])) {
     await sendAndLogMail(
       deps.env,
-      {
+      wordedMail("recovery_waiting", {
         to,
-        subject: "Someone is recovering your LifeSmart account",
-        heading: "Account recovery has started",
-        body: `In ${COOLING_OFF_HOURS} hours, two-step sign-in and passkeys can be removed from your account. If this is you, wait for that time to pass and open the same link again. If not, stop it now.`,
-        action: { label: "Stop recovery", url: url(deps.env, "/recover/stop", cancel.token) },
-        template: "recovery",
-      },
+        url: url(deps.env, "/recover/stop", cancel.token),
+        vars: { hours: String(COOLING_OFF_HOURS) },
+      }),
       deps.fetch,
       deps.access,
       { userId: user.id },

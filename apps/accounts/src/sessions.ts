@@ -1,3 +1,4 @@
+import { wordedMail } from "./email-wording";
 import { errorFields, log } from "./observability";
 import type { AccessStore } from "./access";
 import type { Auth } from "./auth";
@@ -335,22 +336,12 @@ export function newSignInMail(input: {
   deviceLabel: string;
   location: string;
   notMeUrl: string;
-}): {
-  to: string;
-  subject: string;
-  heading: string;
-  body: string;
-  action: { label: string; url: string };
-  template: "new_sign_in";
-} {
-  return {
+}) {
+  return wordedMail("new_sign_in", {
     to: input.to,
-    subject: `New sign-in on ${input.deviceLabel}`,
-    heading: `New sign-in on ${input.deviceLabel}`,
-    body: `Someone just signed in to your LifeSmart account from ${input.location} on ${input.deviceLabel}. If this was you, you can ignore this email. If it was not you, use the button to sign that device out and choose a new password.`,
-    action: { label: "This wasn't me", url: input.notMeUrl },
-    template: "new_sign_in",
-  };
+    url: input.notMeUrl,
+    vars: { device: input.deviceLabel, location: input.location },
+  });
 }
 
 export async function finishNewSession(opts: {

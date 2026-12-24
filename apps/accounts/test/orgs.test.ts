@@ -211,12 +211,12 @@ describe("organisation admin", () => {
     const create = await app.request("/admin/orgs/new", { headers: { cookie: owner } }, invite);
     expect(create.status).toBe(200);
     const html = await create.text();
-    expect(html).toContain('id="org-create"');
+    expect(html).toContain('data-action="/api/admin/orgs"');
     expect(html).toContain("LifeSmart.live");
     expect(html).toContain("Who can join");
     const domains = await app.request("/admin/domains", { headers: { cookie: owner } }, invite);
     expect(domains.status).toBe(200);
-    expect(await domains.text()).toContain("A domain attached to an organisation does not");
+    expect(await domains.text()).toContain("Allowed domains");
   });
 });
 

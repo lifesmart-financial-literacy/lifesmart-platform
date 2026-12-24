@@ -46,10 +46,23 @@ export function registerAccountPages(app: App, shared: Shared) {
         const url = new URL(c.req.url);
         return c.redirect(`/sign-in?redirect=${encodeURIComponent(url.pathname + url.search)}`);
       }
+      await noteLook(c, viewer);
       const out = await render(c, viewer);
       return out instanceof Response ? out : send(c, out as { toString(): string });
     });
 
+  /** Every page a staff member opens as someone else goes in the audit log. */
+  const noteLook = async (c: Ctx, viewer: Viewer) => {
+    if (!viewer.viewedBy) return;
+    await deps.access(c.env).audit({
+      actorId: viewer.viewedBy.id,
+      actorEmail: viewer.viewedBy.email,
+      action: "view_as.page",
+      target: viewer.email,
+      detail: { page: c.req.path, userId: viewer.id },
+      ip: c.req.header("cf-connecting-ip") ?? null,
+    });
+  };
   const asUser = (viewer: Viewer) => ({
     id: viewer.id,
     email: viewer.email,
@@ -70,6 +83,7 @@ export function registerAccountPages(app: App, shared: Shared) {
     if (error) return errorPage(c, error);
     const viewer = await shared.viewer(c);
     if (!viewer) return c.redirect("/sign-in");
+    await noteLook(c, viewer);
     const notice = Object.keys(NOTICES).find((k) => c.req.query(k) !== undefined);
     const access = deps.access(c.env);
     const sql = deps.sql(c.env);
@@ -111,7 +125,7 @@ export function registerAccountPages(app: App, shared: Shared) {
     }),
   );
   page("/setup/done", async (c, viewer) => {
-    await markSetupFinished(deps.sql(c.env), viewer.id);
+    if (!viewer.viewedBy) await markSetupFinished(deps.sql(c.env), viewer.id);
     return c.redirect("/");
   });
 
@@ -169,7 +183,7 @@ export function registerAccountPages(app: App, shared: Shared) {
     const before = raw && !Number.isNaN(Date.parse(raw)) ? new Date(raw).toISOString() : null;
     const events = await listEvents(sql, viewer.id, { limit: ACTIVITY_PAGE + 1, before });
     const shown = events.slice(0, ACTIVITY_PAGE);
-    if (!before && viewer.unseen) await markActivitySeen(sql, viewer.id);
+    if (!before && viewer.unseen && !viewer.viewedBy) await markActivitySeen(sql, viewer.id);
     return security.activityPage({
       site: site(c),
       viewer: { ...viewer, unseen: 0 },
@@ -294,7 +308,7 @@ export function registerAccountPages(app: App, shared: Shared) {
     const access = deps.access(c.env);
     const invite = await inviteForToken(access, t);
     if (!invite) return errorPage(c, "invite_invalid", 410, { token: t });
-    const viewer = await shared.viewer(c);
+    const viewer = await shared.viewer(c, true);
     const org = invite.organisationId ? await access.orgs.get(invite.organisationId) : null;
     return send(
       c,

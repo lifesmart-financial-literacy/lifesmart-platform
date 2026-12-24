@@ -114,6 +114,10 @@
     display: grid;
     grid-template-columns: 7rem minmax(0, 1fr);
     gap: var(--space-3);
+    justify-items: start;
+  }
+  .table td:empty {
+    display: none;
   }
   .table td[data-label]::before {
     content: attr(data-label);
@@ -135,6 +139,10 @@
 }
 .toolbar .field {
   flex: 1 1 10rem;
+}
+/* A filter on its own does not need the whole width. */
+.toolbar .field:only-child {
+  max-width: 20rem;
 }
 .toolbar .field-search {
   flex: 2 1 16rem;

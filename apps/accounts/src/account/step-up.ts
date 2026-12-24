@@ -1,3 +1,4 @@
+import { wordedMail } from "../email-wording";
 import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
@@ -103,14 +104,11 @@ export async function emailCode(
   await putChallenge(deps.sql, user.id, kind, await hashLinkToken(`${user.id}:${code}`));
   await sendAndLogMail(
     deps.env,
-    {
+    wordedMail("security_code", {
       to,
-      subject: `${code} is your LifeSmart code`,
-      heading: `Your code is ${code}`,
-      body: `${why} The code works for ${CODE_MINUTES} minutes. LifeSmart will never ask you to read it out.`,
-      action: { label: "Open LifeSmart", url: deps.env.ACCOUNTS_URL },
-      template: "security_code",
-    },
+      url: deps.env.ACCOUNTS_URL,
+      vars: { code, why, minutes: String(CODE_MINUTES) },
+    }),
     deps.fetch,
     deps.access,
     { userId: user.id },

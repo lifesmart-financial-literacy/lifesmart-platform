@@ -18,6 +18,9 @@
 .card-flush .row {
   padding-inline: var(--space-5);
 }
+.card-flush .rows > :last-child {
+  padding-bottom: var(--space-1);
+}
 .row-main {
   flex: 1;
   min-width: 0;

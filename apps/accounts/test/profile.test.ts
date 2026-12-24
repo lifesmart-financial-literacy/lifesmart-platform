@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
 import { applyProfilePatch, parseProfilePatch, profileImageValue } from "../src/profile";
-import { page } from "../src/old-pages";
 import {
   EMPTY_STAFF_PROFILE,
   FALLBACK_TIMEZONES,
@@ -206,62 +205,11 @@ describe("/profile page", () => {
     expect(html.includes(String.fromCharCode(0x2014))).toBe(false);
   });
 
-  it("locks organisation and job title for pupils with a short note", () => {
-    const html = page("profile", {
-      redirect: "/",
-      google: false,
-      name: "Sam",
-      email: "sam@school.org",
-      jobTitle: "Year 10",
-      organisation: "North School",
-      jobTitleLocked: true,
-      organisationLocked: true,
-      workLockReason:
-        "Your school sets organisation and job title. Ask a teacher if something looks wrong.",
-    });
-    expect(html).toContain("Your school sets organisation and job title");
-    expect(html).toMatch(/name="jobTitle"[^>]*readonly/);
-    expect(html).toMatch(/name="organisation"[^>]*readonly/);
-  });
-
-  it("lists IANA timezones in the searchable picker", () => {
+  it("lists every time zone", () => {
     const zones = listTimeZones();
     expect(zones.length).toBeGreaterThan(1);
     expect(zones.includes("Europe/London")).toBe(true);
     expect(FALLBACK_TIMEZONES.every((zone) => typeof zone === "string")).toBe(true);
-    const html = page("profile", {
-      redirect: "/",
-      google: false,
-      name: "Ada",
-      email: "ada@example.com",
-      timezone: "Europe/London",
-    });
-    expect(html).toContain('name="timezone"');
-    expect(html).toContain('value="Europe/London"');
-    expect(html).not.toContain("IANA name, e.g.");
-  });
-
-  it("does not put an uploaded photo into the URL field", () => {
-    const photo = "data:image/png;base64," + "A".repeat(1200);
-    const html = page("profile", {
-      redirect: "/",
-      google: false,
-      name: "Ada",
-      email: "ada@example.com",
-      image: photo,
-    });
-    const input = html.match(/id="f-image"[^>]*>/)?.[0] ?? "";
-    expect(input).not.toContain("data:image");
-    expect(html).toContain(photo);
-    expect(html).toContain("uploaded photo stays");
-    const linked = page("profile", {
-      redirect: "/",
-      google: false,
-      name: "Ada",
-      email: "ada@example.com",
-      image: "https://cdn.example/face.png",
-    });
-    expect(linked).toContain('value="https://cdn.example/face.png"');
   });
 });
 

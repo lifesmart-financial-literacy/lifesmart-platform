@@ -1,11 +1,13 @@
+import { background } from "../observability";
+import { tellOwners } from "./reminders";
+import { wordedMail } from "../email-wording";
 import { errorFields, log as logEvent } from "../observability";
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { EmployeeType } from "../staff";
 import { hashInviteToken, inviteStatus, newInviteToken } from "../access";
 import type { SessionUser } from "./context";
-import type { Env } from "../env";
-import { neonKeyStore } from "../keys";
+import { cleanTag } from "./records";
 import { evaluateMfa, factorsFor, mfaRequired, resetFactors } from "../mfa";
 import { emailEnabled, sendAndLogMail } from "../email";
 import { resolveInviteTtlSeconds } from "../onboarding-flow";
@@ -30,7 +32,6 @@ import {
 import {
   ACCESS_LEVELS as PERM_ACCESS_LEVELS,
   isPermissionKey,
-  isProtectedAdminEmail,
   isAlwaysOwnerEmail,
   evaluateEffectivePermissions,
   primaryAccessLevel,
@@ -38,16 +39,12 @@ import {
   holdsAllPermissions,
 } from "../../../../packages/permissions/src/index";
 import {
+  closeAccount,
   resolveDisableReason,
-  revokeApiKeysCreatedBy,
-  revokeOidcTokensForUser,
   USERS_DISABLE_PERMISSION,
+  whyNotDisable,
 } from "../disable-user";
-import {
-  cutStagingAccess,
-  eligibleForStaffAccessGroup,
-  restoreStagingAccess,
-} from "../cloudflare-access";
+import { eligibleForStaffAccessGroup, restoreStagingAccess } from "../cloudflare-access";
 import {
   deleteSessionById,
   listUserSessions,
@@ -77,9 +74,10 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         (c.req.query("employeeType") ?? "").trim().slice(0, 40) || undefined;
       const unconfirmed =
         c.req.query("unconfirmed") === "1" || c.req.query("unconfirmed") === "true";
-      const rawSort = (c.req.query("sort") ?? "newest").trim().toLowerCase();
-      const sort: "newest" | "name" | "last-active" =
-        rawSort === "name" || rawSort === "last-active" ? rawSort : "newest";
+      const rawSort = (c.req.query("sort") || "-joined").trim().toLowerCase();
+      // The names this endpoint used first.
+      const sort = { newest: "-joined", "last-active": "-active" }[rawSort] ?? rawSort;
+      const tag = cleanTag(c.req.query("tag")) || undefined;
       const directory = await g.access.listDirectoryUsers?.({
         q,
         offset,
@@ -90,6 +88,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         employeeType: employeeTypeFilter,
         unconfirmed,
         sort,
+        tag,
       });
       let raw: (SessionUser & {
         emailVerified: boolean;
@@ -337,56 +336,26 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       const b = action === "disable" ? await body(c) : {};
       const reason = action === "disable" ? resolveDisableReason(parseReason(b.reason)) : null;
       if (action === "disable") {
-        if (isProtectedAdminEmail(target.email) || isAlwaysOwnerEmail(target.email)) {
-          return c.json({ error: "PROTECTED", message: "This account can't be disabled." }, 400);
-        }
-        const targetEff = await g.access.effectivePermissions(userId, {
-          email: target.email,
-          legacyAdmin: (target as { role?: string }).role === "admin",
-        });
-        if (targetEff.owner || targetEff.roleIds.includes("owner")) {
-          if ((await g.access.countOwners()) <= 1) {
-            return c.json(
-              { error: "LAST_OWNER", message: "The last owner can't be removed." },
-              400,
-            );
-          }
-        }
-        if (
-          targetEff.roleIds.includes("admin") ||
-          targetEff.roleIds.includes("owner") ||
-          targetEff.legacyAdmin
-        ) {
-          if ((await g.access.countAdmins()) <= 1) {
-            return c.json(
-              { error: "LAST_ADMIN", message: "The last admin can't be removed." },
-              400,
-            );
-          }
-        }
-        // Ban + delete browser sessions. Then revoke OIDC tokens (including
-        // offline_access refresh tokens that survive session delete) and any
-        // API keys this person created. Optionally cut Cloudflare Access for staging.
-        await g.auth.api.banUser({
-          headers: c.req.raw.headers,
-          body: { userId, banReason: reason! },
-        });
-        const oidc = await revokeOidcTokensForUser(g.auth, userId);
-        const keyStore = (deps.keys ?? ((env: Env) => neonKeyStore(env)))(c.env);
-        const apiKeys = await revokeApiKeysCreatedBy(keyStore, target.email, g.user.email);
-        const accessCut = await cutStagingAccess(c.env, target.email, deps.fetch);
-        if (!accessCut.skipped && accessCut.error) {
-          logEvent("error", "cloudflare_access.cut_failed", { userId, error: accessCut.error });
-        }
+        const blocked = await whyNotDisable(g.access, target);
+        if (blocked) return c.json(blocked, 400);
+        const closed = await closeAccount(
+          { ...deps, env: c.env, auth: g.auth },
+          target,
+          reason!,
+          g.user.email,
+        );
         await log(c, g.access, g.user, "user.disabled", target.email, {
           userId,
           reason,
-          oidc,
-          apiKeysRevoked: apiKeys,
-          cloudflareAccess: accessCut,
+          ...closed,
         });
       } else {
         await g.auth.api.unbanUser({ headers: c.req.raw.headers, body: { userId } });
+        await deps.sql(c.env).query(
+          `UPDATE user_lifecycle SET offboarded_at = NULL, leaves_at = NULL, updated_at = now()
+             WHERE user_id = $1`,
+          [userId],
+        );
         const staff = await g.access.getStaffProfile(userId);
         const restoreStaffGroup = eligibleForStaffAccessGroup({
           email: target.email,
@@ -568,17 +537,10 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (emailEnabled(c.env)) {
       await sendAndLogMail(
         c.env,
-        {
+        wordedMail("two_step_reset", {
           to: target.email,
-          subject: "Your LifeSmart two-step sign-in was reset",
-          heading: "Two-step sign-in was reset",
-          body: "A LifeSmart administrator removed the authenticator app and passkeys on your account and signed you out everywhere, after a support request. Sign in again and set them up on the Security page. If you did not ask for this, contact LifeSmart straight away.",
-          action: {
-            label: "Open Security",
-            url: new URL("/security", c.env.ACCOUNTS_URL).toString(),
-          },
-          template: "other",
-        },
+          url: new URL("/security", c.env.ACCOUNTS_URL).toString(),
+        }),
         deps.fetch,
         g.access,
         { userId, via: "mfa_reset" },
@@ -779,6 +741,13 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       to: next,
       accessLevel: accessLevel ?? primaryAccessLevel(next),
     });
+    background(
+      "privilege-alert",
+      tellOwners(
+        { sql: deps.sql(c.env), env: c.env, access: g.access, fetch: deps.fetch },
+        { person: target, actor: g.user.name || g.user.email, from: prevForGuard, to: next },
+      ),
+    );
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
       legacyAdmin: next.includes("admin") || next.includes("owner"),

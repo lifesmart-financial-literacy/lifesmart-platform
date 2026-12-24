@@ -1,3 +1,5 @@
+import type { Wording } from "./email-wording";
+import { wordedMail } from "./email-wording";
 import { connect } from "./db";
 import { currentRequestId } from "./observability";
 import type { EmailTemplate } from "./email";
@@ -210,7 +212,7 @@ export interface AccessStore {
     /** Only this one. Left out: every open invitation for the address (new accounts). */
     inviteId?: string,
   ): Promise<AcceptedInviteSummary[]>;
-  listInvites(limit?: number, cursor?: string): Promise<Invite[]>;
+  listInvites(limit?: number, cursor?: string, q?: string): Promise<Invite[]>;
   countPendingInvites(): Promise<number>;
   markInviteReminded(id: string, when?: Date): Promise<Invite | null>;
   getOnboardingSettings(): Promise<OnboardingSettings>;
@@ -250,6 +252,9 @@ export interface AccessStore {
     patch: { auditRetentionDays?: number; emailRetentionDays?: number },
     updatedBy: string | null,
   ): Promise<LogSettings>;
+  /** Staff's own version of an email, if there is one. The organisation's beats the general one. */
+  emailWording?(id: string, organisationId: string | null): Promise<Wording | null>;
+  isSuppressed?(email: string): Promise<boolean>;
   purgeExpiredLogs(): Promise<{ audit: number; emails: number }>;
   updateEmailStatus(
     resendId: string,
@@ -265,7 +270,11 @@ export interface AccessStore {
     organisation?: string;
     employeeType?: string;
     unconfirmed?: boolean;
-    sort?: "newest" | "name" | "last-active";
+    /** Staff who can sign in but have not been given an access level. */
+    withoutLevel?: boolean;
+    /** "-" in front: highest, latest or last in the alphabet first. */
+    sort?: string;
+    tag?: string;
   }): Promise<{
     users: {
       id: string;
@@ -423,19 +432,27 @@ export async function signupDecision(
 /** The branded invitation email (also used by scripts/sso-admin.mjs). */
 export function inviteMail(
   _env: Env,
-  opts: { to: string; name: string | null; inviter: string; url: string; days?: number },
+  opts: {
+    to: string;
+    name: string | null;
+    inviter: string;
+    url: string;
+    days?: number;
+    organisation?: { id: string; name: string } | null;
+  },
 ) {
   const days = Math.max(1, Math.round(opts.days ?? INVITE_TTL_SECONDS / 86400));
-  return {
+  return wordedMail("invite", {
     to: opts.to,
-    subject: "You're invited to LifeSmart",
-    heading: opts.name
-      ? `${opts.name}, you're invited to LifeSmart`
-      : "You're invited to LifeSmart",
-    body: `${opts.inviter} has invited you to create a LifeSmart account: one sign-in for every LifeSmart tool. The link below works for ${days} days.`,
-    action: { label: "Set up your account", url: opts.url },
-    template: "invite" as const,
-  };
+    url: opts.url,
+    organisationId: opts.organisation?.id,
+    vars: {
+      place: opts.organisation?.name ?? "LifeSmart",
+      greeting: opts.name ? `${opts.name}, you're` : "You're",
+      inviter: opts.inviter,
+      days: String(days),
+    },
+  });
 }
 
 export function inviteUrl(env: Env, token: string): string {
@@ -623,6 +640,12 @@ async function finishInvites(
   );
 }
 
+/** What someone wrote on their profile, or else the organisations they belong to. */
+const ORGANISATION = `coalesce(nullif(organisation, ''),
+  (SELECT string_agg(o.name, ', ' ORDER BY o.name) FROM organisation_member m
+   JOIN organisation o ON o.id = m.organisation_id
+   WHERE m.user_id = "user".id AND o.kind <> 'internal'))`;
+
 export function neonAccessStore(env: Env): AccessStore {
   const sql = connect(env);
   const orgs = sqlOrgStore((q, p) => sql.query(q, p ?? []) as Promise<Record<string, unknown>[]>);
@@ -742,12 +765,13 @@ export function neonAccessStore(env: Env): AccessStore {
       await finishInvites(this, userId, email, summaries);
       return summaries;
     },
-    async listInvites(limit = 200, cursor) {
+    async listInvites(limit = 200, cursor, q = "") {
       const cur = decodeListCursor(cursor);
-      const params: unknown[] = [limit];
-      let where = "";
+      const like = `%${q.toLowerCase().replace(/[%_\\]/g, "\\$&")}%`;
+      const params: unknown[] = [limit, like];
+      let where = `WHERE (lower(email) LIKE $2 OR lower(coalesce(name, '')) LIKE $2)`;
       if (cur) {
-        where = `WHERE (created_at, id) < ($2::timestamptz, $3)`;
+        where += ` AND (created_at, id) < ($3::timestamptz, $4)`;
         params.push(cur.at.toISOString(), cur.id);
       }
       const rows = (await sql.query(
@@ -999,7 +1023,8 @@ export function neonAccessStore(env: Env): AccessStore {
     async countRecentActions(actorId, seconds) {
       const rows = (await sql.query(
         `SELECT count(*)::int AS n FROM audit_log
-         WHERE actor_id = $1 AND created_at > now() - make_interval(secs => $2)`,
+         WHERE actor_id = $1 AND created_at > now() - make_interval(secs => $2)
+           AND action <> 'view_as.page' AND coalesce(detail->>'bulk', '') <> 'true'`,
         [actorId, seconds],
       )) as { n: number }[];
       return rows[0]?.n ?? 0;
@@ -1031,6 +1056,23 @@ export function neonAccessStore(env: Env): AccessStore {
           kind: "firebase" as const,
         })),
       ];
+    },
+    async emailWording(id, organisationId) {
+      const rows = await sql.query(
+        `SELECT DISTINCT ON (organisation_id) organisation_id, content FROM email_wording
+         WHERE wording = $1 AND (organisation_id IS NULL OR organisation_id = $2)
+         ORDER BY organisation_id, created_at DESC`,
+        [id, organisationId],
+      );
+      const pick = (own: boolean) =>
+        rows.find((r) => (r.organisation_id !== null) === own)?.content as Wording | null;
+      return pick(true) ?? pick(false) ?? null;
+    },
+    async isSuppressed(email) {
+      const rows = await sql.query(`SELECT 1 FROM email_suppression WHERE email = lower($1)`, [
+        email.trim(),
+      ]);
+      return rows.length > 0;
     },
     async listLauncherClients() {
       const rows = (await sql
@@ -1190,10 +1232,12 @@ export function neonAccessStore(env: Env): AccessStore {
       limit,
       status = "all",
       role,
+      withoutLevel,
       organisation,
       employeeType,
       unconfirmed,
-      sort = "newest",
+      sort = "-joined",
+      tag,
     }) {
       const query = (q || "").trim().toLowerCase();
       const conditions: string[] = [];
@@ -1230,6 +1274,11 @@ export function neonAccessStore(env: Env): AccessStore {
         const p = addParam(employeeType);
         conditions.push(`employee_type = ${p}`);
       }
+      if (withoutLevel) {
+        conditions.push(
+          `principal = 'employee' AND banned IS NOT TRUE AND NOT EXISTS (SELECT 1 FROM user_role ur WHERE ur.user_id = "user".id)`,
+        );
+      }
       if (organisation) {
         const likeOrg =
           "%" +
@@ -1239,21 +1288,28 @@ export function neonAccessStore(env: Env): AccessStore {
             .replace(/[%_\\]/g, "\\$&") +
           "%";
         const p = addParam(likeOrg);
-        conditions.push(`lower(coalesce(organisation, '')) LIKE ${p}`);
+        conditions.push(`lower(coalesce(${ORGANISATION}, '')) LIKE ${p}`);
+      }
+      if (tag) {
+        conditions.push(
+          `EXISTS (SELECT 1 FROM entity_tag t WHERE t.entity = 'user' AND t.entity_id = "user".id AND t.tag = ${addParam(tag)})`,
+        );
       }
       const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
       const lastActiveExpr = `(SELECT MAX(s.updated_at) FROM session s WHERE s.user_id = "user".id)`;
-      const orderBy =
-        sort === "name"
-          ? `ORDER BY lower(coalesce(nullif(name, ''), email)) ASC, created_at DESC`
-          : sort === "last-active"
-            ? `ORDER BY ${lastActiveExpr} DESC NULLS LAST, created_at DESC`
-            : `ORDER BY created_at DESC`;
+      const direction = sort.startsWith("-") ? "DESC" : "ASC";
+      const by: Record<string, string> = {
+        name: `lower(coalesce(nullif(name, ''), email))`,
+        active: lastActiveExpr,
+        joined: "created_at",
+      };
+      const key = by[sort.replace(/^-/, "")] ? sort.replace(/^-/, "") : "joined";
+      const orderBy = `ORDER BY ${by[key]} ${direction} NULLS LAST, created_at DESC, id`;
       const lim = `$${whereParams.length + 1}`;
       const off = `$${whereParams.length + 2}`;
       const [rows, countRows] = (await Promise.all([
         sql.query(
-          `SELECT id, email, name, role, banned, email_verified, job_title, employee_type, organisation, created_at,
+          `SELECT id, email, name, role, banned, email_verified, job_title, employee_type, ${ORGANISATION} AS organisation, created_at,
                   ${lastActiveExpr} AS last_active_at
            FROM "user" ${where}
            ${orderBy}

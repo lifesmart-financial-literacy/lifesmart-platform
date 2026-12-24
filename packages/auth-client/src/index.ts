@@ -81,6 +81,8 @@ export interface AccountsClient {
   signOutUrl(returnTo?: string): string;
   /** Mints a Firebase custom token for `projectId` (needs a session). */
   getFirebaseToken(projectId: string): Promise<FirebaseBridgeToken>;
+  /** Features switched on for the signed-in person. Empty when signed out. A missing flag is off. */
+  getFlags(): Promise<Record<string, boolean>>;
 }
 
 export function resolveAccountsUrl(value: string | AccountsEnvironment | undefined): string {
@@ -135,6 +137,17 @@ export function createAccountsClient(options: AccountsClientOptions = {}): Accou
     signInUrl: (returnTo) => pageUrl("/sign-in", returnTo),
     signUpUrl: (returnTo) => pageUrl("/sign-up", returnTo),
     signOutUrl: (returnTo) => pageUrl("/sign-out", returnTo),
+
+    async getFlags() {
+      const res = await doFetch(`${accountsUrl}/api/me/flags`, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      });
+      if (res.status === 401) return {};
+      if (!res.ok) throw new AccountsError(`Flag check failed (${res.status})`, res.status);
+      return ((await res.json()) as { flags?: Record<string, boolean> }).flags ?? {};
+    },
 
     async getFirebaseToken(projectId) {
       const res = await doFetch(`${accountsUrl}/api/firebase-token`, {

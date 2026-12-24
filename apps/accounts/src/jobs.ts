@@ -4,6 +4,9 @@ import type { Env } from "./env";
 import { errorFields, log, reportError } from "./observability";
 import { maybeSendInviteReminders } from "./onboarding-flow";
 import { purgeExpiredData } from "./retention";
+import { closeLeavers } from "./admin/leavers";
+import { warnToolsEnding, watchDelivery } from "./admin/reminders";
+import type { Auth } from "./auth";
 
 /**
  * Everything that runs on the clock. The Worker cron fires hourly and each job decides whether
@@ -14,6 +17,7 @@ export interface JobContext {
   sql: Sql;
   access: AccessStore;
   fetch: typeof fetch;
+  auth: Auth;
 }
 
 export interface Job {
@@ -29,6 +33,24 @@ export const JOBS: Job[] = [
     title: "Remind people about pending invites",
     everyHours: 6,
     run: ({ env, access, fetch }) => maybeSendInviteReminders(env, access, fetch),
+  },
+  {
+    name: "leavers",
+    title: "Close accounts on their leaving date",
+    everyHours: 1,
+    run: closeLeavers,
+  },
+  {
+    name: "tools-ending",
+    title: "Warn organisations before a tool or trial ends",
+    everyHours: 24,
+    run: warnToolsEnding,
+  },
+  {
+    name: "email-delivery",
+    title: "Check that emails are arriving",
+    everyHours: 6,
+    run: watchDelivery,
   },
   {
     name: "log-retention",

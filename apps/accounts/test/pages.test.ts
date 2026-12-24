@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { errorCopy, knownAuthErrorCodes } from "../src/error-copy";
-import { page } from "../src/old-pages";
 import { cookieFrom, json, makeApp, makeEnv } from "./helpers";
 
 const env = makeEnv();
@@ -48,26 +47,8 @@ describe("pages", () => {
     const res = await app.request("/", {}, env);
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/sign-in");
-    const js = await app.request("/assets/accounts.js", {}, env);
+    const js = await app.request("/assets/app.js", {}, env);
     expect(js.headers.get("content-type")).toContain("javascript");
-  });
-
-  it("lists email log and staff fields in the admin page script", async () => {
-    const { app } = makeApp();
-    const js = await (await app.request("/assets/admin-emails.js", {}, env)).text();
-    const usersJs = await (await app.request("/assets/admin-users.js", {}, env)).text();
-    const userJs = await (await app.request("/assets/admin-user.js", {}, env)).text();
-    const invitesJs = await (await app.request("/assets/admin-invites.js", {}, env)).text();
-    const rolesJs = await (await app.request("/assets/admin-roles.js", {}, env)).text();
-    expect(js).toContain("/api/admin/emails");
-    expect(usersJs).toContain("/api/admin/users/");
-    expect(rolesJs).toContain("/api/admin/roles");
-    expect(userJs).toContain("jobTitle");
-    expect(usersJs).toContain("employeeType");
-    expect(usersJs).toContain("open-invite-users");
-    expect(usersJs).toContain("item-card");
-    expect(js).toContain("relativeTimeUk");
-    expect(invitesJs).toContain("Send a new invite to ");
   });
 
   it("serves a mobile-first shell with safe-area viewport", async () => {
@@ -229,41 +210,6 @@ describe("account pages (ENG-32)", () => {
     const dock = html.slice(html.indexOf('id="dock"'));
     for (const label of ["Home", "Security", "Profile", "More"]) expect(dock).toContain(label);
     expect(html).not.toContain('href="/admin"');
-  });
-});
-
-describe("admin and account mobile nav (ENG-24)", () => {
-  it("puts More in the admin dock, groups the sheet, and keeps Invite in the users header", () => {
-    const html = page("admin", {
-      redirect: "/",
-      google: false,
-      name: "Ada Lovelace",
-      email: "ada@example.com",
-    });
-    const users = page("admin", {
-      redirect: "/",
-      google: false,
-      name: "Ada Lovelace",
-      email: "ada@example.com",
-      adminSection: "users",
-    });
-    expect(html).toContain('id="dock-more"');
-    expect(html).not.toContain('id="open-more"');
-    expect(html).not.toContain('id="fab-invite"');
-    expect(users).not.toContain('id="fab-invite"');
-    expect(users).toContain('id="open-invite-users"');
-    expect(html).toContain('class="more-heading">People');
-    expect(html).toContain('class="more-heading">Access');
-    expect(html).toContain('class="more-heading">System');
-    expect(html).toContain('id="more-emails-badge"');
-    expect(html).toContain('id="dock-invites-badge"');
-    expect(html).toContain('class="app-who"');
-    expect(html).toContain("Ada");
-    const dock = html.match(/<nav class="dock" aria-label="Admin">[\s\S]*?<\/nav>/)?.[0] ?? "";
-    expect(dock).toMatch(/Home[\s\S]*Users[\s\S]*Invites[\s\S]*Organisations[\s\S]*More/);
-    expect(dock).not.toContain("Sign out");
-    expect(dock.match(/<a href="\/admin\/roles"/)?.[0] ?? "").toBeTruthy();
-    expect(dock).toContain('class="rail-only"');
   });
 });
 

@@ -69,6 +69,7 @@ export type OrgEntitlement = {
 export type OrgMember = {
   userId: string;
   email: string | null;
+  name?: string | null;
   role: OrgRole;
   createdAt: Date;
 };

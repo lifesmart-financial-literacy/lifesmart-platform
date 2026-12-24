@@ -15,6 +15,7 @@ const jobContext = () => ({
   sql: pg.sql,
   access: pg.access(),
   fetch: pg.fetch,
+  auth: pg.auth(),
 });
 
 describe("readiness", () => {

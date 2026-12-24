@@ -1,6 +1,7 @@
 /** Signed-in pages. The server renders everything; this makes it quicker and kinder to use. */
 import { bindAccount } from "./account";
 import { bindActions } from "./actions";
+import { bindAdmin } from "./admin";
 import { bindDialogs } from "./dialogs";
 import { $, $$, on } from "./dom";
 import { bindForms } from "./forms";
@@ -14,6 +15,7 @@ bindActions();
 bindPalette();
 bindTooltips();
 bindAccount();
+bindAdmin();
 showPendingToast();
 
 /** Tick boxes in a table: "select all" and the bar that acts on the selection. */
@@ -28,10 +30,10 @@ function syncSelection() {
   const bar = $("[data-bulk-bar]");
   if (!bar) return;
   bar.hidden = chosen.length === 0;
-  const count = $("[data-bulk-count]", bar);
-  if (count) count.textContent = `${chosen.length} selected`;
+  for (const count of $$("[data-bulk-count]")) count.textContent = `${chosen.length} selected`;
   const ids = chosen.map((box) => box.dataset.select!);
-  for (const button of $$("[data-bulk-key]", bar)) {
+  // Some of the actions are in dialogs, outside the bar.
+  for (const button of $$("[data-bulk-key]")) {
     const base = JSON.parse(button.dataset.bulkBase ?? "{}") as Record<string, unknown>;
     button.dataset.payload = JSON.stringify({ ...base, [button.dataset.bulkKey!]: ids });
   }

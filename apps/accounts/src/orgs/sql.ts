@@ -85,7 +85,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       [id],
     );
     const members = await many(
-      `SELECT m.user_id, m.role, m.created_at, u.email
+      `SELECT m.user_id, m.role, m.created_at, u.email, u.name
        FROM organisation_member m JOIN "user" u ON u.id = m.user_id
        WHERE m.organisation_id = $1 ORDER BY u.email`,
       [id],
@@ -111,6 +111,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       members: members.map((m) => ({
         userId: m.user_id as string,
         email: (m.email as string) ?? null,
+        name: (m.name as string) || null,
         role: m.role as OrgRole,
         createdAt: asDate(m.created_at) ?? new Date(),
       })),

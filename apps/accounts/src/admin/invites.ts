@@ -22,7 +22,7 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const g = await guard(c, false, "accounts.invites.view");
     if ("error" in g) return g.error;
     const { limit, cursor } = pageQuery(c);
-    const rows = await g.access.listInvites(limit + 1, cursor);
+    const rows = await g.access.listInvites(limit + 1, cursor, (c.req.query("q") ?? "").trim());
     const nextCursor =
       rows.length > limit
         ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id)

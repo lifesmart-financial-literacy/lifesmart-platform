@@ -99,6 +99,14 @@ export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>
   await purge("oauth_refresh_token", expired, [keep.tokenDays]);
   await purge("oauth_client_assertion", expired, [keep.tokenDays]);
   await purge("rate_counter", `expires_at < now() - interval '2 days'`, []);
+  await purge("sign_in_attempt", `at < now() - interval '92 days'`, []);
+  // After 30 days only the counts matter, so what identifies a device or a typed address goes.
+  await sql.query(
+    `UPDATE sign_in_attempt SET email = '', ip_hash = '', device = NULL
+     WHERE at < now() - interval '30 days' AND ip_hash <> ''`,
+  );
+  await purge("sent_alert", `at < now() - interval '1 year'`, []);
+  await purge("view_as", `expires_at < now()`, []);
   await purge("job_run", `finished_at < now() - interval '30 days'`, []);
   if (keep.analyticsDays) {
     await purge("analytics_event", `created_at < now() - make_interval(days => $1)`, [

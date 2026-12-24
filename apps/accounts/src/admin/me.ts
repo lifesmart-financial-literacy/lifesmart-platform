@@ -190,6 +190,12 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         orgsMembers: hasKey(perms, "accounts.orgs.members"),
         orgsEntitlements: hasKey(perms, "accounts.orgs.entitlements"),
         orgsSupport: hasKey(perms, "accounts.orgs.support"),
+        usersViewAs: hasKey(perms, "accounts.users.view_as"),
+        usersExport: hasKey(perms, "accounts.users.export"),
+        usersMfaReset: hasKey(perms, "accounts.users.mfa_reset"),
+        support: hasKey(perms, "accounts.support.manage"),
+        platform: hasKey(perms, "accounts.platform.manage"),
+        clients: hasKey(perms, "accounts.clients.manage"),
       },
     });
   });
@@ -215,7 +221,8 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       const directory = await g.access.listDirectoryUsers?.({
         q: "",
         offset: 0,
-        limit: 200,
+        limit: 50,
+        withoutLevel: true,
       });
       if (directory) {
         const roleMap = await g.access.getUsersRoleIds(directory.users.map((u) => u.id));

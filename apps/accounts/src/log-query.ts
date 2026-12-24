@@ -99,8 +99,10 @@ function param(url: URL, name: string): string {
   return (url.searchParams.get(name) || "").trim();
 }
 
-function parseWhen(raw: string): Date | null {
+/** A day picked in a form. "Up to" a day includes that day. */
+function parseWhen(raw: string, end = false): Date | null {
   if (!raw) return null;
+  if (end && /^\d{4}-\d{2}-\d{2}$/.test(raw)) raw += "T23:59:59.999Z";
   const t = Date.parse(raw);
   if (Number.isNaN(t)) return null;
   return new Date(t);
@@ -115,7 +117,7 @@ export function parseAuditFilter(url: URL, opts?: { export?: boolean }): AuditLi
     action: param(url, "action").slice(0, 80),
     target: param(url, "target").slice(0, 254),
     from: parseWhen(param(url, "from")),
-    to: parseWhen(param(url, "to")),
+    to: parseWhen(param(url, "to"), true),
     cursor: opts?.export ? null : decodeLogCursor(param(url, "cursor")),
     limit: clampLogLimit(param(url, "limit"), fallback, max),
   };
@@ -129,7 +131,7 @@ export function parseEmailFilter(url: URL, opts?: { export?: boolean }): EmailLi
     status: param(url, "status").slice(0, 80),
     to: param(url, "to").slice(0, 254),
     from: parseWhen(param(url, "from")),
-    toDate: parseWhen(param(url, "until")),
+    toDate: parseWhen(param(url, "until"), true),
     cursor: opts?.export ? null : decodeLogCursor(param(url, "cursor")),
     limit: clampLogLimit(param(url, "limit"), fallback, max),
   };
@@ -241,8 +243,13 @@ export function pageRows<T extends { id: string }>(
   };
 }
 
+/**
+ * One cell. Spreadsheets run a cell that starts like a formula, and people choose their own names,
+ * so those start with a quote mark, which a spreadsheet reads as "this is text".
+ */
 export function csvCell(value: unknown): string {
-  const s = value == null ? "" : String(value);
+  let s = value == null ? "" : String(value);
+  if (typeof value !== "number" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

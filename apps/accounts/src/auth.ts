@@ -1,3 +1,4 @@
+import { wordedMail } from "./email-wording";
 import { betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
 
@@ -26,6 +27,7 @@ import {
   withholdWhenBlocked,
 } from "./mfa";
 import { mfaPlugin } from "./mfa-plugin";
+import { attemptsPlugin } from "./account/attempts";
 import { accountPlugin } from "./account/plugin";
 import type { EventDeps } from "./account/events";
 import { recordEvent } from "./account/events";
@@ -35,12 +37,14 @@ import { emailEnabled, sendAndLogMail } from "./email";
 import { TRUST_DAYS } from "./mfa";
 import { background, errorFields, log } from "./observability";
 import { afterInvitedSignup } from "./onboarding-flow";
-import { hashClientSecret } from "./oidc";
+import { hashClientSecret, verifyClientSecret } from "./oidc";
+import { maintenanceMessage } from "./platform";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
 import { PASSWORD_MAX, PASSWORD_MIN, passwordPlugin } from "./passwords";
 import { LIFESMART_PROFILE_CLAIM } from "./profile";
 import { identityClaims } from "./rbac";
+import { canOpenAccountsAdmin } from "./rbac";
 import { pictureForUser, toLifeSmartProfileClaim } from "./staff";
 import { schema } from "./schema";
 import {
@@ -133,6 +137,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     legacyAdmin: (user) => user.role === "admin",
   });
   const activityPlugin = accountPlugin(events);
+  const attempts = attemptsPlugin(events);
   const mail = emailEnabled(env);
   /**
    * Authentication context for tokens. Better Auth's OIDC provider owns the reserved `acr`
@@ -213,14 +218,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             sendResetPassword: async ({ user, url }) => {
               await sendAndLogMail(
                 env,
-                {
-                  to: user.email,
-                  subject: "Reset your LifeSmart password",
-                  heading: "Reset your password",
-                  body: "Someone asked to reset the password for your LifeSmart account. The link works for one hour.",
-                  action: { label: "Choose a new password", url },
-                  template: "password_reset",
-                },
+                wordedMail("password_reset", { to: user.email, url }),
                 fetchImpl,
                 access,
                 { userId: user.id },
@@ -241,14 +239,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               if (user.emailVerified && request?.url.includes("/sign-up/email")) return;
               await sendAndLogMail(
                 env,
-                {
-                  to: user.email,
-                  subject: "Confirm your LifeSmart email",
-                  heading: "Confirm your email",
-                  body: "Confirm this is your email address so you can use your LifeSmart account across every LifeSmart tool.",
-                  action: { label: "Confirm email", url },
-                  template: "verification",
-                },
+                wordedMail("verification", { to: user.email, url }),
                 fetchImpl,
                 access,
                 { userId: user.id },
@@ -332,6 +323,19 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       },
       session: {
         create: {
+          // Maintenance mode: every way in ends here, so this one check covers them all.
+          before: async (session, ctx) => {
+            const message = await maintenanceMessage(events.sql);
+            const userId = (session as { userId?: string }).userId;
+            if (!message || !userId) return;
+            const user = await ctx?.context.internalAdapter.findUserById(userId);
+            const effective = await access.effectivePermissions(userId, {
+              email: user?.email ?? "",
+              legacyAdmin: (user as { role?: string } | null | undefined)?.role === "admin",
+            });
+            if (canOpenAccountsAdmin(effective.permissions, effective.legacyAdmin)) return;
+            throw new APIError("SERVICE_UNAVAILABLE", { code: "MAINTENANCE", message });
+          },
           after: async (session, ctx) => {
             const userId = (session as { userId?: string }).userId;
             const headers = ctx?.headers ?? ctx?.request?.headers;
@@ -438,13 +442,14 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             passkeyPlugin,
             strongAuthPlugin,
             activityPlugin,
+            attempts,
             passwordPlugin(fetchImpl),
             jwt({ disableSettingJwtHeader: true }),
             oauthProvider({
               loginPage: "/sign-in",
               consentPage: "/consent",
               scopes: ["openid", "profile", "email", "offline_access", "permissions"],
-              storeClientSecret: { hash: hashClientSecret },
+              storeClientSecret: { hash: hashClientSecret, verify: verifyClientSecret },
               allowDynamicClientRegistration: false,
               // Standard claims in the ID token too, so clients that read only the ID token
               // (e.g. Better Auth genericOAuth) get the email without a UserInfo call.
@@ -519,6 +524,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             passkeyPlugin,
             strongAuthPlugin,
             activityPlugin,
+            attempts,
             passwordPlugin(fetchImpl),
           ],
         }),

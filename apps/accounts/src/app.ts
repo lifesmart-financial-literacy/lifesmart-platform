@@ -1,3 +1,4 @@
+import { flagsFor, liveNotices, type Notice } from "./platform";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -46,13 +47,15 @@ import { isTrustedOrigin, safeRedirect } from "./origins";
 import { readJson, sameSiteRequest } from "./lib/http";
 import { rememberActiveOrg } from "./active-org";
 import { loadViewer } from "./viewer";
+import { currentViewAs } from "./admin/view-as";
 import { registerAccountApi } from "./routes/account-api";
 import { registerAccountPages } from "./routes/account";
+import { registerAdminPages } from "./routes/admin-pages";
 import type { Shared } from "./routes/context";
 import type { AccessStore } from "./access";
 import { hashInviteToken, inviteForToken, isEmail, neonAccessStore, signupMode } from "./access";
-import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
-import { canOpenAccountsAdmin, identityClaims } from "./rbac";
+import { registerAdminRoutes, sessionUser } from "./admin";
+import { identityClaims } from "./rbac";
 import { isOrgRuleError } from "./orgs";
 import {
   loadPublicProfile,
@@ -71,7 +74,7 @@ import {
   isStagingAccountsUrl,
   type OrgEntitlementSnapshot,
 } from "./apps";
-import { ACCOUNT_JS, ADMIN_JS, ADMIN_PAGE_SCRIPTS, ANALYTICS_BOOT_JS } from "./client";
+import { ANALYTICS_BOOT_JS } from "./analytics-boot";
 import { listConnectedApps } from "./connected-apps";
 import {
   sessionAdapter,
@@ -94,11 +97,8 @@ import { brandAsset, webManifest } from "./brand-assets";
 import type { AuthErrorCopy } from "./error-copy";
 import { errorCopy } from "./error-copy";
 import { CLIENT_ASSETS } from "./generated/client";
-import type { Kind, PageOptions } from "./old-pages";
-import { page } from "./old-pages";
 import * as authPages from "./pages/auth";
 import { toHtml } from "./ui/document";
-import { adminPageScripts } from "./admin-pages";
 import { neonAnalyticsQuery, registerAnalyticsApi, type AnalyticsQuery } from "./analytics-api";
 import { introspectKey, neonKeyStore, verifyIntrospectCaller, type KeyStore } from "./keys";
 import {
@@ -239,17 +239,68 @@ export function createApp(overrides: Partial<Deps> = {}) {
       scriptSrc.push("https://static.cloudflareinsights.com");
       connectSrc.push("https://cloudflareinsights.com");
     }
+    // Emails style themselves inline, so the preview of one is the only page that may, and it may
+    // do nothing else.
+    const emailPreview = /^\/admin\/templates\/[^/]+\/frame$/.test(c.req.path);
     return secureHeaders({
-      contentSecurityPolicy: {
-        defaultSrc: ["'self'"],
-        scriptSrc,
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", "data:", "https:"],
-        connectSrc,
-        formAction: ["'self'", "https://accounts.google.com"],
-        frameAncestors: ["'none'"],
+      contentSecurityPolicy: emailPreview
+        ? {
+            defaultSrc: ["'none'"],
+            styleSrc: ["'unsafe-inline'"],
+            imgSrc: ["'self'", "https:"],
+            frameAncestors: ["'self'"],
+          }
+        : {
+            defaultSrc: ["'self'"],
+            baseUri: ["'none'"],
+            objectSrc: ["'none'"],
+            scriptSrc,
+            styleSrc: ["'self'"],
+            // Profile photos can be a web address, so images may come from any secure site.
+            imgSrc: ["'self'", "data:", "blob:", "https:"],
+            connectSrc,
+            formAction: ["'self'", "https://accounts.google.com"],
+            frameSrc: ["'self'"],
+            frameAncestors: ["'none'"],
+            reportUri: "/api/csp-report",
+          },
+      xFrameOptions: emailPreview ? "SAMEORIGIN" : "DENY",
+      strictTransportSecurity: "max-age=31536000; includeSubDomains",
+      permissionsPolicy: {
+        accelerometer: [],
+        camera: [],
+        geolocation: [],
+        gyroscope: [],
+        magnetometer: [],
+        microphone: [],
+        payment: [],
+        usb: [],
       },
     })(c, next);
+  });
+
+  // What browsers refused to load. Only the rule and the host: a full address can carry a token.
+  app.post("/api/csp-report", async (c) => {
+    if (await edgeAllows(c.env, c.req.raw.headers, "csp")) {
+      const text = (await c.req.text().catch(() => "")).slice(0, 10_000);
+      try {
+        const report = (JSON.parse(text) as Record<string, Record<string, unknown>>)["csp-report"]!;
+        const blocked = String(report["blocked-uri"] ?? "");
+        log("warn", "csp.blocked", {
+          directive: String(report["effective-directive"] ?? report["violated-directive"]).slice(
+            0,
+            60,
+          ),
+          blocked: URL.canParse(blocked) ? new URL(blocked).host : blocked.slice(0, 20),
+          page: URL.canParse(String(report["document-uri"]))
+            ? new URL(String(report["document-uri"])).pathname.replace(/[^/]{16,}/g, ":id")
+            : undefined,
+        });
+      } catch {
+        // Extensions and scanners post all sorts here.
+      }
+    }
+    return c.body(null, 204);
   });
 
   // Credentialed CORS for every trusted app origin, on the API only.
@@ -262,6 +313,27 @@ export function createApp(overrides: Partial<Deps> = {}) {
       maxAge: 600,
     })(c, next),
   );
+
+  // Someone looking at another person's account can read it and nothing else. Their own account
+  // is off limits meanwhile too, so a click never changes something they did not mean.
+  app.use("/api/*", async (c, next) => {
+    const path = c.req.path;
+    if (
+      ["GET", "HEAD", "OPTIONS"].includes(c.req.method) ||
+      !/^\/api\/(me|profile|auth|org)\//.test(path) ||
+      path === "/api/auth/sign-out" ||
+      path.startsWith("/api/me/step-up") ||
+      !c.req.header("cookie")
+    ) {
+      return next();
+    }
+    const found = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
+    if (found && (await currentViewAs(deps.sql(c.env), found.session, found.user.id))) {
+      const message = "You are viewing someone else's account. Stop viewing to make changes.";
+      return c.json({ error: "READ_ONLY", code: "READ_ONLY", message }, 403);
+    }
+    return next();
+  });
 
   // Liveness: the Worker answers. Readiness: it can sign someone in. Names only, because this is
   // public; staff see the reasons at /api/admin/system.
@@ -337,7 +409,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!(await verifyResendWebhook(secret, c.req.raw.headers, body))) {
       return c.json({ error: "INVALID_SIGNATURE" }, 401);
     }
-    let payload: { type?: unknown; data?: { email_id?: unknown; emailId?: unknown } } = {};
+    let payload: {
+      type?: unknown;
+      data?: { email_id?: unknown; emailId?: unknown; bounce?: { type?: string } };
+    } = {};
     try {
       payload = JSON.parse(body) as typeof payload;
     } catch {
@@ -356,7 +431,35 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (shouldUpdateEmailStatus(row.status, next)) {
       await access.updateEmailStatus(row.resendId, next);
     }
+    // A mailbox that is only full for now is worth trying again. One that does not exist is not.
+    const lasting = payload.data?.bounce?.type?.toLowerCase() !== "transient";
+    if (next === "complained" || (next === "bounced" && lasting)) {
+      await deps
+        .sql(c.env)
+        .query(
+          `INSERT INTO email_suppression (email, reason) VALUES (lower($1), $2) ON CONFLICT DO NOTHING`,
+          [row.toEmail, next],
+        );
+    }
     return c.json({ ok: true });
+  });
+
+  /** Which features are on for the signed-in person. Apps read this through the auth client. */
+  app.get("/api/me/flags", async (c) => {
+    c.header("cache-control", "no-store");
+    const session = await deps.auth(c.env).api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "UNAUTHENTICATED" }, 401);
+    const effective = await deps.access(c.env).effectivePermissions(session.user.id, {
+      email: session.user.email,
+      legacyAdmin: (session.user as { role?: string | null }).role === "admin",
+    });
+    return c.json({
+      flags: await flagsFor(deps.sql(c.env), {
+        id: session.user.id,
+        orgs: effective.memberships.map((m) => m.id),
+        level: effective.accessLevel,
+      }),
+    });
   });
 
   app.get("/api/session", async (c) => {
@@ -1018,28 +1121,14 @@ export function createApp(overrides: Partial<Deps> = {}) {
 
   // Pages. `redirect` is validated against the same origin policy as CORS.
   const home = (env: Env) => new URL("/", env.ACCOUNTS_URL).toString();
-  const common = (c: Context<AppEnv>, redirect: string): PageOptions => {
-    const ids = analyticsIds(c.env);
-    const cookieDomain = (c.env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
-    return {
-      redirect,
-      google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
-      mail: emailEnabled(c.env),
-      inviteOnly: signupMode(c.env) === "invite",
-      privacyUrl: c.env.PRIVACY_URL,
-      termsUrl: c.env.TERMS_URL,
-      appName: appNameFor(redirect, c.req.query("client_id")),
-      siteUrl: c.env.ACCOUNTS_URL,
-      path: c.req.path,
-      ga4MeasurementId: ids.ga4 || undefined,
-      cfBeaconToken: ids.cfBeacon || undefined,
-      consentCookieDomain: cookieDomain ? `.${cookieDomain}` : undefined,
-    };
-  };
-  const render = (c: Context<AppEnv>, kind: Kind, opts: PageOptions, status = 200) => {
-    c.header("cache-control", "no-store");
-    return c.html(page(kind, opts), status as 200);
-  };
+  // Read once per page, before it is drawn, so the pages themselves stay synchronous.
+  const noticesByRequest = new WeakMap<Request, Notice[]>();
+  app.use("*", async (c, next) => {
+    if (c.req.method === "GET" && !/^\/(api|assets|brand|health)|\.\w+$/.test(c.req.path)) {
+      noticesByRequest.set(c.req.raw, await liveNotices(deps.sql(c.env)));
+    }
+    return next();
+  });
   const authContext = (c: Context<AppEnv>, redirect: string): authPages.AuthContext => {
     const ids = analyticsIds(c.env);
     const cookieDomain = (c.env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
@@ -1052,6 +1141,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
         ga4: ids.ga4 || undefined,
         cfBeacon: ids.cfBeacon || undefined,
         consentDomain: cookieDomain ? `.${cookieDomain}` : undefined,
+        notices: noticesByRequest.get(c.req.raw),
       },
       redirect,
       appName: appNameFor(redirect, c.req.query("client_id")),
@@ -1166,130 +1256,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
     errorPage,
     selfAccess,
     launcher: launcherPayload,
-    viewer: (c) => loadViewer({ deps, selfAccess })(c),
+    viewer: loadViewer({ deps, selfAccess }),
     authContext,
   };
   registerAccountApi(app, shared);
   registerAccountPages(app, shared);
-  async function requireAdminPage(c: Context<AppEnv>, redirectPath: string) {
-    const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
-    if (!user) {
-      return {
-        error: c.redirect(
-          `/sign-in?redirect=${encodeURIComponent(redirectPath)}`,
-        ) as unknown as Response,
-      };
-    }
-    const { effective, mfa } = await selfAccess(c.env, user);
-    if (mfa.state === "blocked")
-      return { error: c.redirect("/security?mfa=required") as unknown as Response };
-    if (!canOpenAccountsAdmin(effective.permissions, isAdmin(user))) {
-      background(
-        "analytics",
-        recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" }),
-      );
-      return {
-        error: errorPage(c, "", 403, {
-          copy: {
-            title: "Staff only",
-            body: "The admin area is only for LifeSmart staff.",
-            action: { label: "Your account", href: "/" },
-          },
-        }),
-      };
-    }
-    const staff = await deps.access(c.env).getStaffProfile(user.id);
-    return { staff, user };
-  }
-  function adminPage(
-    c: Context<AppEnv>,
-    section: string,
-    title: string,
-    extra: Partial<PageOptions> = {},
-  ) {
-    return render(c, "admin", {
-      ...common(c, ""),
-      google: false,
-      adminSection: section,
-      adminTitle: title,
-      adminScripts: extra.adminScripts || adminPageScripts(section),
-      ...extra,
-    });
-  }
-  app.get("/admin", async (c) => {
-    const gate = await requireAdminPage(c, "/admin");
-    if ("error" in gate && gate.error) return gate.error;
-    return adminPage(c, "home", "Admin Home", {
-      themePreference: gate.staff!.themePreference,
-      name: gate.user!.name,
-      email: gate.user!.email,
-      image: gate.user!.image ?? null,
-    });
-  });
-  const ADMIN_LIST: { path: string; section: string; title: string }[] = [
-    { path: "/admin/users", section: "users", title: "Users" },
-    { path: "/admin/invites", section: "invites", title: "Invites" },
-    { path: "/admin/roles", section: "roles", title: "Roles and permissions" },
-    { path: "/admin/domains", section: "domains", title: "Domains" },
-    { path: "/admin/orgs", section: "orgs", title: "Organisations" },
-    { path: "/admin/orgs/new", section: "org-new", title: "New organisation" },
-    { path: "/admin/audit", section: "audit", title: "Audit log" },
-    { path: "/admin/emails", section: "emails", title: "Email log" },
-    { path: "/admin/keys", section: "keys", title: "API keys" },
-    { path: "/admin/onboarding", section: "onboarding", title: "Onboarding" },
-  ];
-  for (const route of ADMIN_LIST) {
-    app.get(route.path, async (c) => {
-      const gate = await requireAdminPage(c, route.path);
-      if ("error" in gate && gate.error) return gate.error;
-      return adminPage(c, route.section, route.title, {
-        themePreference: gate.staff!.themePreference,
-        name: gate.user!.name,
-        email: gate.user!.email,
-        image: gate.user!.image ?? null,
-      });
-    });
-  }
-  app.get("/admin/users/:id", async (c) => {
-    const path = `/admin/users/${c.req.param("id")}`;
-    const gate = await requireAdminPage(c, path);
-    if ("error" in gate && gate.error) return gate.error;
-    return adminPage(c, "user", "Person", {
-      themePreference: gate.staff!.themePreference,
-      adminEntityId: c.req.param("id"),
-      name: gate.user!.name,
-      email: gate.user!.email,
-      image: gate.user!.image ?? null,
-    });
-  });
-  app.get("/admin/roles/:id", async (c) => {
-    const path = `/admin/roles/${c.req.param("id")}`;
-    const gate = await requireAdminPage(c, path);
-    if ("error" in gate && gate.error) return gate.error;
-    return adminPage(c, "role", "Role", {
-      themePreference: gate.staff!.themePreference,
-      adminEntityId: c.req.param("id"),
-      name: gate.user!.name,
-      email: gate.user!.email,
-      image: gate.user!.image ?? null,
-    });
-  });
-  app.get("/admin/orgs/:id", async (c) => {
-    const id = c.req.param("id");
-    if (id === "new") return c.notFound();
-    const path = `/admin/orgs/${id}`;
-    const gate = await requireAdminPage(c, path);
-    if ("error" in gate && gate.error) return gate.error;
-    const tab = c.req.query("tab") || "members";
-    return adminPage(c, "org", "Organisation", {
-      themePreference: gate.staff!.themePreference,
-      adminEntityId: id,
-      adminOrgTab: tab,
-      name: gate.user!.name,
-      email: gate.user!.email,
-      image: gate.user!.image ?? null,
-    });
-  });
+  registerAdminPages(app, shared);
   const script = (body: string) => (c: Context<AppEnv>) => {
     c.header("content-type", "text/javascript; charset=utf-8");
     c.header("cache-control", "public, max-age=300");
@@ -1306,11 +1278,6 @@ export function createApp(overrides: Partial<Deps> = {}) {
       );
       return c.body(asset.body);
     });
-  }
-  app.get("/assets/accounts.js", script(ACCOUNT_JS));
-  app.get("/assets/admin.js", script(ADMIN_JS));
-  for (const [path, body] of Object.entries(ADMIN_PAGE_SCRIPTS)) {
-    app.get(path, script(body));
   }
   app.get("/assets/analytics-boot.js", script(ANALYTICS_BOOT_JS));
   app.get("/assets/lifesmart-analytics.js", script(LIFESMART_ANALYTICS_JS));
