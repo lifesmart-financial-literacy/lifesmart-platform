@@ -130,6 +130,35 @@ describe("pages", () => {
     expect(sizes).toContain("512x512:maskable");
   });
 
+  it("polishes auth screens for phones (ENG-22)", async () => {
+    const { app } = makeApp();
+    const signIn = await (await app.request("/sign-in", {}, env)).text();
+    expect(signIn).toContain('autocomplete="username webauthn"');
+    expect(signIn).toContain('autocomplete="current-password"');
+    expect(signIn).toContain('class="helper"');
+    expect(signIn).toContain("Existing LifeSmart Home users can sign in");
+    expect(signIn).toContain('id="f-email-ok"');
+
+    const signUp = await (
+      await app.request("/sign-up", {}, makeEnv({ SIGNUP_MODE: "invite" }))
+    ).text();
+    expect(signUp).toContain("Have an invite link? Open it from your email.");
+    expect(signUp.indexOf("Have an invite link")).toBeLessThan(signUp.indexOf("id=\"auth-form\""));
+    expect(signUp).toContain('class="check-row"');
+    expect(signUp).toContain('class="nowrap"');
+
+    const check = await (await app.request("/check-email?email=a%40b.com", {}, env)).text();
+    expect(check).toContain("Open your email app");
+    expect(check).toContain("mail.google.com");
+    expect(check).toContain("outlook.office.com");
+    expect(check).toContain("Wrong address?");
+    expect(check).toContain("Send the email again");
+    expect(check).toContain('id="resend-countdown"');
+    const lead = check.match(/<p class="lead">[\s\S]*?<\/p>/)?.[0] ?? "";
+    expect(lead).not.toContain("<ul");
+    expect(check.indexOf("Send the email again")).toBeLessThan(check.indexOf("Continue anyway"));
+  });
+
   it("answers health checks", async () => {
     const { app } = makeApp();
     expect(await (await app.request("/api/health", {}, env)).json()).toEqual({

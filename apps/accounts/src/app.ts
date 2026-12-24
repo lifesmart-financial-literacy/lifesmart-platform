@@ -824,7 +824,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!emailEnabled(c.env)) return c.redirect("/sign-in");
     c.header("referrer-policy", "no-referrer");
     const token = c.req.query("error") ? "" : (c.req.query("token") ?? "");
-    return render(c, "reset-password", { ...common(c, ""), google: false, token });
+    const redirect = safeRedirect(c.env, c.req.query("redirect"), home(c.env));
+    return render(c, "reset-password", { ...common(c, redirect), google: false, token });
   });
   // Invitation link: name and email prefilled; the token goes with the sign-up request.
   app.get("/invite", async (c) => {
