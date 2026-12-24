@@ -56,10 +56,7 @@ export type SessionAdapter = {
     where: { field: string; value: string }[];
     update: Record<string, unknown>;
   }) => Promise<unknown>;
-  delete: (opts: {
-    model: string;
-    where: { field: string; value: string }[];
-  }) => Promise<unknown>;
+  delete: (opts: { model: string; where: { field: string; value: string }[] }) => Promise<unknown>;
 };
 
 function asDate(value: Date | string | null | undefined): Date | null {
@@ -162,7 +159,10 @@ export function countryDisplayName(code: string | null | undefined): string | nu
   }
 }
 
-export function formatLocation(city: string | null | undefined, country: string | null | undefined): string {
+export function formatLocation(
+  city: string | null | undefined,
+  country: string | null | undefined,
+): string {
   const place = (city || "").trim();
   const nation = countryDisplayName(country);
   if (place && nation) return `${place}, ${nation}`;
@@ -176,7 +176,11 @@ export function sessionFingerprint(input: {
   city?: string | null;
   country?: string | null;
 }): string {
-  return [deviceLabelFromUa(input.userAgent), (input.city || "").trim().toLowerCase(), (input.country || "").trim().toUpperCase()].join("|");
+  return [
+    deviceLabelFromUa(input.userAgent),
+    (input.city || "").trim().toLowerCase(),
+    (input.country || "").trim().toUpperCase(),
+  ].join("|");
 }
 
 /** True for staff who can open Accounts admin: they get the shorter session. */
@@ -254,7 +258,10 @@ export async function listUserSessions(
     .catch(() => [] as StoredSession[]);
 }
 
-export async function deleteSessionById(adapter: SessionAdapter, sessionId: string): Promise<boolean> {
+export async function deleteSessionById(
+  adapter: SessionAdapter,
+  sessionId: string,
+): Promise<boolean> {
   try {
     await adapter.delete({ model: "session", where: [{ field: "id", value: sessionId }] });
     return true;
@@ -281,7 +288,12 @@ export async function sweepIdleSessions(
   return live;
 }
 
-export async function signNotMeToken(secret: string, userId: string, sessionId: string, now = Date.now()): Promise<string> {
+export async function signNotMeToken(
+  secret: string,
+  userId: string,
+  sessionId: string,
+  now = Date.now(),
+): Promise<string> {
   const exp = Math.floor(now / 1000) + NOT_ME_TTL_SEC;
   const payload = `${userId}:${sessionId}:${exp}`;
   const sig = await hmacSha256(secret, payload);
@@ -399,7 +411,11 @@ export async function finishNewSession(opts: {
         );
         if (!seen) {
           const device = deviceLabelFromUa(opts.session.userAgent);
-          const token = await signNotMeToken(opts.env.BETTER_AUTH_SECRET, opts.user.id, opts.session.id);
+          const token = await signNotMeToken(
+            opts.env.BETTER_AUTH_SECRET,
+            opts.user.id,
+            opts.session.id,
+          );
           const notMeUrl = `${opts.env.ACCOUNTS_URL.replace(/\/$/, "")}/security/not-me?token=${encodeURIComponent(token)}`;
           await sendAndLogMail(
             opts.env,

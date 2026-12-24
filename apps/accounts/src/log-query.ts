@@ -216,7 +216,11 @@ export function emailRowMatches(
   if (filter.toDate && row.sentAt >= filter.toDate) return false;
   if (filter.q) {
     const q = filter.q.toLowerCase();
-    if (!hay([row.toEmail, row.fromEmail, row.subject, row.template, row.status, row.error]).includes(q)) {
+    if (
+      !hay([row.toEmail, row.fromEmail, row.subject, row.template, row.status, row.error]).includes(
+        q,
+      )
+    ) {
       return false;
     }
   }

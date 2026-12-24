@@ -226,7 +226,8 @@ describe("/profile page", () => {
       organisation: "North School",
       jobTitleLocked: true,
       organisationLocked: true,
-      workLockReason: "Your school sets organisation and job title. Ask a teacher if something looks wrong.",
+      workLockReason:
+        "Your school sets organisation and job title. Ask a teacher if something looks wrong.",
     });
     expect(html).toContain("Your school sets organisation and job title");
     expect(html).toMatch(/name="jobTitle"[^>]*readonly/);

@@ -20,10 +20,7 @@ type AuthAdapter = {
     where: { field: string; value: string }[];
     update: Record<string, unknown>;
   }) => Promise<unknown>;
-  delete: (opts: {
-    model: string;
-    where: { field: string; value: string }[];
-  }) => Promise<unknown>;
+  delete: (opts: { model: string; where: { field: string; value: string }[] }) => Promise<unknown>;
 };
 
 export interface ConnectedApp {

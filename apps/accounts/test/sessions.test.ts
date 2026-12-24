@@ -36,11 +36,7 @@ function mailbox() {
   return { sent, fetchImpl };
 }
 
-function authJson(
-  body: unknown,
-  extra: Record<string, string> = {},
-  cookie?: string,
-): RequestInit {
+function authJson(body: unknown, extra: Record<string, string> = {}, cookie?: string): RequestInit {
   const init = json(body, ACCOUNTS, cookie);
   Object.assign(init.headers as Record<string, string>, extra);
   return init;
@@ -48,7 +44,9 @@ function authJson(
 
 describe("session helpers", () => {
   it("classifies devices and formats city and country without an IP", () => {
-    expect(deviceKindFromUa("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe("phone");
+    expect(deviceKindFromUa("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(
+      "phone",
+    );
     expect(deviceKindFromUa("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)")).toBe("tablet");
     expect(deviceKindFromUa("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120")).toBe("laptop");
     expect(deviceLabelFromUa("Mozilla/5.0 (Linux; Android 14) Chrome/120.0.0.0 Mobile")).toBe(
@@ -66,8 +64,17 @@ describe("session helpers", () => {
   });
 
   it("round-trips a This wasn't me token", async () => {
-    const token = await signNotMeToken("secret-secret-secret-secret-012345", "u1", "s1", 1_700_000_000_000);
-    const parsed = await verifyNotMeToken("secret-secret-secret-secret-012345", token, 1_700_000_000_000);
+    const token = await signNotMeToken(
+      "secret-secret-secret-secret-012345",
+      "u1",
+      "s1",
+      1_700_000_000_000,
+    );
+    const parsed = await verifyNotMeToken(
+      "secret-secret-secret-secret-012345",
+      token,
+      1_700_000_000_000,
+    );
     expect(parsed).toEqual({ userId: "u1", sessionId: "s1" });
     expect(await verifyNotMeToken("wrong", token, 1_700_000_000_000)).toBeNull();
   });
@@ -225,12 +232,14 @@ describe("new device email", () => {
   it("does not email when security notifications are off", async () => {
     const box = mailbox();
     const { app, access, db } = makeApp(box.fetchImpl);
-    const res = await app.request(
+    await app.request(
       "/api/auth/sign-up/email",
       authJson({ email: "quiet@example.com", password: "correct horse", name: "Quiet" }),
       mailEnv,
     );
-    const user = (db.user as { id: string; email: string }[]).find((u) => u.email === "quiet@example.com");
+    const user = (db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "quiet@example.com",
+    );
     expect(user).toBeDefined();
     await access.setStaffProfile(user!.id, { ...EMPTY_STAFF_PROFILE, notifyEmailSecurity: false });
     await app.request(
@@ -266,7 +275,9 @@ describe("connected OIDC apps", () => {
       oidcMail,
     );
     const cookie = cookieFrom(signUp);
-    const user = (db.user as { id: string; email: string }[]).find((u) => u.email === "oidc@example.com");
+    const user = (db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "oidc@example.com",
+    );
     (db.oauthConsent as unknown[]).push({
       id: "consent-1",
       clientId: "buzzer-test",
@@ -278,7 +289,9 @@ describe("connected OIDC apps", () => {
     const listed = await app.request("/api/me/connected-apps", { headers: { cookie } }, oidcMail);
     expect(listed.status).toBe(200);
     const apps = (await listed.json()) as { apps: { clientId: string; name: string }[] };
-    expect(apps.apps).toEqual([expect.objectContaining({ clientId: "buzzer-test", name: "Buzzer (test)" })]);
+    expect(apps.apps).toEqual([
+      expect.objectContaining({ clientId: "buzzer-test", name: "Buzzer (test)" }),
+    ]);
     const revoke = await app.request(
       "/api/me/connected-apps/revoke",
       json({ clientId: "buzzer-test" }, ACCOUNTS, cookie),
@@ -318,7 +331,9 @@ describe("admin session revoke", () => {
       open,
     );
     const pupilCookie = cookieFrom(pupilRes);
-    const pupil = (db.user as { id: string; email: string }[]).find((u) => u.email === "pupil@example.com");
+    const pupil = (db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "pupil@example.com",
+    );
     const listed = await app.request(
       `/api/admin/users/${pupil!.id}/sessions`,
       { headers: { cookie: admin } },

@@ -15,10 +15,8 @@ import {
   withAccessLevel,
 } from "../rbac";
 
-
 export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { deps, guard, log, body, send, publicInvite } = ctx;
   // ---- invites
   app.get("/api/admin/invites", async (c) => {
     const g = await guard(c, false, "accounts.invites.view");
@@ -29,7 +27,9 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const { limit, cursor } = pageQuery(c);
     const rows = await g.access.listInvites(limit + 1, cursor);
     const nextCursor =
-      rows.length > limit ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id) : null;
+      rows.length > limit
+        ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id)
+        : null;
     return c.json({ invites: rows.slice(0, limit).map(publicInvite), nextCursor });
   });
 
@@ -163,5 +163,4 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     await log(c, g.access, g.user, "invite.revoked", invite.email, { inviteId: invite.id });
     return c.json({ invite: publicInvite(invite) });
   });
-
 }

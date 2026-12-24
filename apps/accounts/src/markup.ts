@@ -1,8 +1,5 @@
 // Shared HTML helpers for accounts pages and the admin console.
-import {
-  EMPLOYEE_TYPES,
-  EMPLOYEE_TYPE_LABELS,
-} from "./staff";
+import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABELS } from "./staff";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 

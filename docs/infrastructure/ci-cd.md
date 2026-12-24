@@ -53,6 +53,10 @@ Home SSO flags are **build-time**. A wrangler-only Pages upload of an old
 
 ## Dependabot
 
+Two workflow files here look like duplicates and are not. `dependabot-auto-merge.yml` is the
+reusable workflow every repo calls (`on: workflow_call`). `dependabot-automerge.yml` is this
+repo's own thin caller (`on: pull_request_target`). Deleting either one stops auto-merge.
+
 Each app has Dependabot plus an auto-merge workflow (many call the shared
 template in this repo).
 

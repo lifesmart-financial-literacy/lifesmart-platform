@@ -10,9 +10,8 @@ import { isOrgRuleError, isOrgRole } from "../orgs";
 import type { CreateOrgInput, EntitlementInput, OrgDetail } from "../orgs";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
 
-
 export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
+  const { guard, log, body, send, publicInvite } = ctx;
   type C = Parameters<AdminRouteCtx["guard"]>[0];
   function publicOrg(org: OrgDetail) {
     return {
@@ -495,5 +494,4 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     await log(c, g.access, g.user, "org.support.closed", g.user.email, {});
     return c.json({ ok: true });
   });
-
 }

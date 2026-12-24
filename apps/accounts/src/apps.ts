@@ -201,10 +201,7 @@ export function registryFromClients(clients: readonly LauncherClientRecord[]): A
     const id = launcherSlug(client.clientId);
     const existing = byId.get(id);
     const url =
-      client.uri?.trim() ||
-      launchUrlFromRedirects(client.redirectUris) ||
-      existing?.url ||
-      "";
+      client.uri?.trim() || launchUrlFromRedirects(client.redirectUris) || existing?.url || "";
     if (!url) continue;
     const name = (client.name || existing?.name || id).replace(/\s*\(staging\)\s*$/i, "").trim();
     const next: AppRegistryEntry = {
@@ -310,7 +307,11 @@ export function audienceFromIdentity(input: {
   if (/\bpupil\b|\bstudent\b|\blearner\b/.test(names)) return "pupil";
   if (/\bteacher\b|\btutor\b/.test(names)) return "teacher";
   const perms = input.permissions ?? [];
-  if (perms.some((p) => p.startsWith("live.") || p.startsWith("buzzer.") || p.includes("sessions.host"))) {
+  if (
+    perms.some(
+      (p) => p.startsWith("live.") || p.startsWith("buzzer.") || p.includes("sessions.host"),
+    )
+  ) {
     return "teacher";
   }
   if (input.principal === "external") return "pupil";
@@ -332,12 +333,19 @@ export function sortLauncherApps<T extends { id: string }>(
   });
 }
 
-export function trialChip(endsAt: Date | string | null | undefined, now = new Date()): string | null {
+export function trialChip(
+  endsAt: Date | string | null | undefined,
+  now = new Date(),
+): string | null {
   if (!endsAt) return "Trial";
   const end = endsAt instanceof Date ? endsAt : new Date(endsAt);
   if (Number.isNaN(end.getTime())) return "Trial";
   if (end.getTime() <= now.getTime()) return null;
-  const label = end.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const label = end.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
   return `Trial ends ${label}`;
 }
 

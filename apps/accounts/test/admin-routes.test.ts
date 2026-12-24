@@ -6,7 +6,12 @@ import { page } from "../src/pages";
 
 describe("admin console routes (ENG-33)", () => {
   it("renders a dedicated users page and person page with stable URLs", () => {
-    const users = page("admin", { redirect: "/", google: false, adminSection: "users", adminTitle: "Users" });
+    const users = page("admin", {
+      redirect: "/",
+      google: false,
+      adminSection: "users",
+      adminTitle: "Users",
+    });
     expect(users).toContain('href="/admin/users"');
     expect(users).toContain("/assets/admin-users.js");
     expect(users).not.toContain("/assets/admin-roles.js");

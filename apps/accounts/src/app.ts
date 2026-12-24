@@ -560,9 +560,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const id = typeof body.id === "string" ? body.id.trim() : "";
     if (!id) return c.json({ error: "INVALID", message: "Choose a device to sign out." }, 400);
     const row = g.live.find((s) => s.id === id);
-    if (!row) return c.json({ error: "NOT_FOUND", message: "That device is already signed out." }, 404);
+    if (!row)
+      return c.json({ error: "NOT_FOUND", message: "That device is already signed out." }, 404);
     const ok = await deleteSessionById(g.adapter, id);
-    if (!ok) return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that device." }, 500);
+    if (!ok)
+      return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that device." }, 500);
     return c.json({ ok: true, current: id === g.session.session.id });
   });
 
@@ -709,7 +711,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
       }
     }
     if (!recipients.size) {
-      for (const adminEmail of await access.listAdminEmails()) recipients.add(adminEmail.toLowerCase());
+      for (const adminEmail of await access.listAdminEmails())
+        recipients.add(adminEmail.toLowerCase());
     }
     recipients.delete(email.toLowerCase());
     await access.audit({
@@ -1234,11 +1237,14 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
     if (!user) {
       return {
-        error: c.redirect(`/sign-in?redirect=${encodeURIComponent(redirectPath)}`) as unknown as Response,
+        error: c.redirect(
+          `/sign-in?redirect=${encodeURIComponent(redirectPath)}`,
+        ) as unknown as Response,
       };
     }
     const { effective, mfa } = await selfAccess(c.env, user);
-    if (mfa.state === "blocked") return { error: c.redirect("/security?mfa=required") as unknown as Response };
+    if (mfa.state === "blocked")
+      return { error: c.redirect("/security?mfa=required") as unknown as Response };
     if (!canOpenAccountsAdmin(effective.permissions, isAdmin(user))) {
       void recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" });
       return {

@@ -1,14 +1,7 @@
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { EmployeeType } from "../staff";
-import {
-  hashInviteToken,
-  inviteStatus,
-  inviteUrl,
-  isEmail,
-  newInviteToken,
-  normalizeEmail,
-} from "../access";
+import { hashInviteToken, inviteStatus, newInviteToken } from "../access";
 import type { SessionUser } from "./context";
 import type { Env } from "../env";
 import { neonKeyStore } from "../keys";
@@ -27,7 +20,6 @@ import {
   actorIsFullAdmin,
   actorIsOwner,
   guardRoleAssignment,
-  isRbacError,
   parseAccessLevel,
   parseEffect,
   parseReason,
@@ -65,10 +57,8 @@ import {
   usesAdminSessionPolicy,
 } from "../sessions";
 
-
 export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { deps, guard, log, body, send } = ctx;
   // ---- users
   app.get("/api/admin/users", async (c) => {
     const g = await guard(c, false, "accounts.users.view");
@@ -632,13 +622,16 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     const b = await body(c);
     const sessionId = typeof b.id === "string" ? b.id.trim() : "";
-    if (!sessionId) return c.json({ error: "INVALID", message: "Choose a session to sign out." }, 400);
+    if (!sessionId)
+      return c.json({ error: "INVALID", message: "Choose a session to sign out." }, 400);
     const adapter = await sessionAdapter(g.auth);
     const rows = await listUserSessions(adapter, userId);
     const row = rows.find((s) => s.id === sessionId);
-    if (!row) return c.json({ error: "NOT_FOUND", message: "That session is already signed out." }, 404);
+    if (!row)
+      return c.json({ error: "NOT_FOUND", message: "That session is already signed out." }, 404);
     const ok = await deleteSessionById(adapter, sessionId);
-    if (!ok) return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that session." }, 500);
+    if (!ok)
+      return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that session." }, 500);
     await log(c, g.access, g.user, "session.revoked", target.email, {
       userId,
       sessionId,

@@ -552,14 +552,8 @@ function toAuditRow(r: Row): AuditRow {
 
 function toLogSettings(r?: Row | null): LogSettings {
   return {
-    auditRetentionDays: clampRetentionDays(
-      r?.audit_retention_days,
-      DEFAULT_AUDIT_RETENTION_DAYS,
-    ),
-    emailRetentionDays: clampRetentionDays(
-      r?.email_retention_days,
-      DEFAULT_EMAIL_RETENTION_DAYS,
-    ),
+    auditRetentionDays: clampRetentionDays(r?.audit_retention_days, DEFAULT_AUDIT_RETENTION_DAYS),
+    emailRetentionDays: clampRetentionDays(r?.email_retention_days, DEFAULT_EMAIL_RETENTION_DAYS),
     lastPurgedAt: d(r?.last_purged_at),
   };
 }
@@ -1126,7 +1120,10 @@ export function neonAccessStore(env: Env): AccessStore {
       return pageRows(rows.map(toEmailLog), filter.limit);
     },
     async getLogSettings() {
-      const rows = (await sql.query(`SELECT * FROM log_settings WHERE id = 'default'`, [])) as Row[];
+      const rows = (await sql.query(
+        `SELECT * FROM log_settings WHERE id = 'default'`,
+        [],
+      )) as Row[];
       return toLogSettings(rows[0]);
     },
     async setLogSettings(patch, updatedBy) {

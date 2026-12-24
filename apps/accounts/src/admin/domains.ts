@@ -2,10 +2,8 @@ import type { AdminApp, AdminRouteCtx } from "./context";
 
 import { normalizeDomain } from "../access";
 
-
 export function registerDomainRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { guard, log, body } = ctx;
   // ---- allowed domains
   app.get("/api/admin/domains", async (c) => {
     const g = await guard(c, false, "accounts.domains.manage");

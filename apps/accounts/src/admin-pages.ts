@@ -6,16 +6,34 @@ export const ADMIN_SECTIONS = [
   { id: "users", path: "/admin/users", title: "Users", can: "usersView", group: "people" },
   { id: "user", path: "/admin/users", title: "Person", can: "usersView", group: "people" },
   { id: "invites", path: "/admin/invites", title: "Invites", can: "invitesView", group: "people" },
-  { id: "roles", path: "/admin/roles", title: "Roles and permissions", can: "rolesManage", group: "access" },
+  {
+    id: "roles",
+    path: "/admin/roles",
+    title: "Roles and permissions",
+    can: "rolesManage",
+    group: "access",
+  },
   { id: "role", path: "/admin/roles", title: "Role", can: "rolesManage", group: "access" },
   { id: "domains", path: "/admin/domains", title: "Domains", can: "domains", group: "access" },
   { id: "orgs", path: "/admin/orgs", title: "Organisations", can: "orgsView", group: "orgs" },
   { id: "org", path: "/admin/orgs", title: "Organisation", can: "orgsView", group: "orgs" },
-  { id: "org-new", path: "/admin/orgs/new", title: "New organisation", can: "orgsManage", group: "orgs" },
+  {
+    id: "org-new",
+    path: "/admin/orgs/new",
+    title: "New organisation",
+    can: "orgsManage",
+    group: "orgs",
+  },
   { id: "audit", path: "/admin/audit", title: "Audit log", can: "audit", group: "system" },
   { id: "emails", path: "/admin/emails", title: "Email log", can: "emailsView", group: "system" },
   { id: "keys", path: "/admin/keys", title: "API keys", can: "apiKeysManage", group: "system" },
-  { id: "onboarding", path: "/admin/onboarding", title: "Onboarding", can: "onboardingManage", group: "system" },
+  {
+    id: "onboarding",
+    path: "/admin/onboarding",
+    title: "Onboarding",
+    can: "onboardingManage",
+    group: "system",
+  },
 ] as const;
 
 export type AdminSectionId = (typeof ADMIN_SECTIONS)[number]["id"];
@@ -34,7 +52,10 @@ export const HASH_REDIRECTS: Record<string, string> = {
   overrides: "/admin/users",
 };
 
-const SKELETON = `<div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>`.repeat(3);
+const SKELETON =
+  `<div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>`.repeat(
+    3,
+  );
 
 function navLink(
   href: string,

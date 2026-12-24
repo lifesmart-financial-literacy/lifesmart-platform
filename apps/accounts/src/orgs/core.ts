@@ -5,8 +5,6 @@
  */
 
 import {
-  evaluateTenantAccess,
-  isEntitlementActive,
   isTenantToolId,
   matchesDomainDefault,
   tenantTool,
@@ -418,4 +416,3 @@ export function summaryFrom(org: MemOrg): OrgSummary {
     createdAt: org.createdAt,
   };
 }
-

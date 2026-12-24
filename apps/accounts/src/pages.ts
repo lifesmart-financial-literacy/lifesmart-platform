@@ -6,21 +6,9 @@
 
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
 import { CSS } from "./ui-css";
-import {
-  THEME_PREFERENCES,
-  listTimeZones,
-  pictureForUser,
-} from "./staff";
+import { THEME_PREFERENCES, listTimeZones, pictureForUser } from "./staff";
 import type { EmployeeType, ThemePreference } from "./staff";
-import {
-  esc,
-  ICONS,
-  WORDMARK,
-  field,
-  employeeTypeField,
-  slot,
-  choiceSet,
-} from "./markup";
+import { esc, ICONS, WORDMARK, field, employeeTypeField, slot, choiceSet } from "./markup";
 export { esc, ICONS, WORDMARK, field, employeeTypeField } from "./markup";
 import { adminBody as renderAdminBody, adminPageScripts } from "./admin-pages";
 
@@ -199,22 +187,6 @@ function signedInAppBar(opts: PageOptions, title: string, extra = ""): string {
     ${orgSwitcher(opts)}
     ${whoChip(opts, "/profile")}
   </header>`;
-}
-
-function moreLink(opts: {
-  href: string;
-  can?: string;
-  icon: string;
-  title: string;
-  meta: string;
-  badgeId?: string;
-}): string {
-  const can = opts.can ? ` data-can="${opts.can}"` : "";
-  const close = opts.href.startsWith("#") ? " data-close-sheet" : "";
-  const badge = opts.badgeId
-    ? `<span class="nav-badge" id="${opts.badgeId}" hidden></span>`
-    : "";
-  return `<a href="${opts.href}" class="item-card more-link"${can}${close} data-tip="${esc(opts.title)}"><span class="avatar more-ico" aria-hidden="true">${opts.icon}</span><span class="item-main"><span class="item-title">${esc(opts.title)}</span><span class="item-meta">${esc(opts.meta)}</span></span>${badge}</a>`;
 }
 
 function authAside(kind: Kind): string {
@@ -618,18 +590,6 @@ function body(kind: Kind, opts: PageOptions): string {
   }
 }
 
-function staffFromOpts(opts: PageOptions) {
-  return {
-    jobTitle: opts.jobTitle ?? null,
-    employeeType: opts.employeeType ?? null,
-    organisation: opts.organisation ?? null,
-    timezone: opts.timezone ?? null,
-    themePreference: opts.themePreference ?? "system",
-    notifyEmailProduct: opts.notifyEmailProduct ?? true,
-    notifyEmailSecurity: opts.notifyEmailSecurity ?? true,
-  };
-}
-
 function profileBody(opts: PageOptions): string {
   const picture = pictureForUser({
     image: opts.image,
@@ -654,9 +614,7 @@ function profileBody(opts: PageOptions): string {
       </label>
       <p class="form-status" id="profile-photo-status" role="status"></p>
     </div>`;
-  const workHint = opts.workLockReason
-    ? `<p class="hint">${esc(opts.workLockReason)}</p>`
-    : "";
+  const workHint = opts.workLockReason ? `<p class="hint">${esc(opts.workLockReason)}</p>` : "";
   return `${adminNote}
   <p id="profile-toast" class="toast" role="status" hidden></p>
   <section aria-labelledby="h-profile-edit" class="card-section profile-stage">
@@ -687,9 +645,7 @@ function profileBody(opts: PageOptions): string {
           required: false,
           value: opts.jobTitle ?? "",
           readonly: !!opts.jobTitleLocked,
-          hint: opts.jobTitleLocked
-            ? (opts.workLockReason ?? "An admin set this job title.")
-            : "",
+          hint: opts.jobTitleLocked ? (opts.workLockReason ?? "An admin set this job title.") : "",
         })}
         ${employeeTypeField("employeeType", false, opts.employeeType ?? null)}
         ${field({

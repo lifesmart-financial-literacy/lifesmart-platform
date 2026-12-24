@@ -11,10 +11,8 @@ import {
   toPublicKey,
 } from "../keys";
 
-
 export function registerKeyRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { deps, guard, log, body } = ctx;
   const keysFor = (env: Env) => (deps.keys ? deps.keys(env) : neonKeyStore(env));
 
   // ---- API keys (Admin only: api_keys.manage). Plaintext returned once on create/rotate.

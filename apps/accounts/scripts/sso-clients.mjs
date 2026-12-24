@@ -69,8 +69,7 @@ export function planClient(args) {
   const name = args.name ?? args.app;
   const firstOrigin = redirects[0] ? new URL(redirects[0]).origin : "";
   const launchUrl = args.url || firstOrigin;
-  const stagingUrl =
-    args["staging-url"] || (args.env === "staging" ? firstOrigin : undefined);
+  const stagingUrl = args["staging-url"] || (args.env === "staging" ? firstOrigin : undefined);
   return {
     clientId,
     name: args.env === "staging" && !/staging/i.test(name) ? `${name} (staging)` : name,

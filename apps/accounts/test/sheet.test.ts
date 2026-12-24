@@ -85,7 +85,10 @@ describe("shared sheet and confirm dialog module (ENG-25)", () => {
 
   it("keeps Cancel on the left of confirm actions", () => {
     const html = page("admin", { redirect: "/", google: false });
-    const confirm = html.slice(html.indexOf('id="confirm-sheet"'), html.indexOf('id="confirm-submit"') + 80);
+    const confirm = html.slice(
+      html.indexOf('id="confirm-sheet"'),
+      html.indexOf('id="confirm-submit"') + 80,
+    );
     expect(confirm.indexOf("confirm-cancel")).toBeLessThan(confirm.indexOf("confirm-submit"));
     const account = page("security", { redirect: "/", google: false });
     const accountConfirm = account.slice(
@@ -101,13 +104,17 @@ describe("shared sheet and confirm dialog module (ENG-25)", () => {
 describe("sheet CSS (ENG-25)", () => {
   it("locks background scroll and keeps actions above the keyboard", () => {
     expect(CSS).toContain("overscroll-behavior:contain");
-    expect(CSS).toContain("html.sheet-open,body.sheet-open{overflow:hidden;overscroll-behavior:none}");
+    expect(CSS).toContain(
+      "html.sheet-open,body.sheet-open{overflow:hidden;overscroll-behavior:none}",
+    );
     expect(CSS).toContain("var(--kb,0px)");
     expect(CSS).toContain("touch-action:none");
   });
 
   it("fades sheets when reduced motion is requested instead of sliding", () => {
     expect(CSS).toContain(".backdrop,.sheet{animation:ls-fade-in 180ms linear both!important}");
-    expect(CSS).toContain("@keyframes ls-sheet-in{from{transform:translateY(28px)}to{transform:translateY(0)}}");
+    expect(CSS).toContain(
+      "@keyframes ls-sheet-in{from{transform:translateY(28px)}to{transform:translateY(0)}}",
+    );
   });
 });

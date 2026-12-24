@@ -22,10 +22,18 @@ permissions:
   packages: read
 
 jobs:
+  # ESLint lives in the root project, so this job installs there and lints only this app.
+  lint:
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      lint-script: lint:accounts
+      test-script: ""
+
   checks:
     uses: ./.github/workflows/ci-node.yml
     with:
       working-directory: apps/accounts
+      # Covered by the lint job above.
       lint-script: ""
       typecheck-script: typecheck
       test-script: test

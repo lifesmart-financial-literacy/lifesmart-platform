@@ -10,12 +10,7 @@ import { registerRoleRoutes } from "./admin/roles";
 import { registerKeyRoutes } from "./admin/keys";
 import { registerOrgRoutes } from "./admin/orgs";
 
-export {
-  ADMIN_RATE_LIMIT,
-  isAdmin,
-  sessionUser,
-  type AdminDeps,
-} from "./admin/context";
+export { ADMIN_RATE_LIMIT, isAdmin, sessionUser, type AdminDeps } from "./admin/context";
 
 export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   const ctx = createAdminContext(deps);

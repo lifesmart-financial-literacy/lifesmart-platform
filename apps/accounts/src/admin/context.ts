@@ -150,7 +150,11 @@ export type AdminRouteCtx = {
 export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
   type C = Context<AppEnv>;
 
-  async function guard(c: C, change: boolean, permission?: string | string[]): Promise<GuardResult> {
+  async function guard(
+    c: C,
+    change: boolean,
+    permission?: string | string[],
+  ): Promise<GuardResult> {
     c.header("cache-control", "no-store");
     if (change && c.req.header("origin") !== new URL(c.env.ACCOUNTS_URL).origin) {
       return { error: c.json({ error: "FORBIDDEN_ORIGIN" }, 403) };

@@ -95,7 +95,9 @@ describe("app launcher (ENG-34)", () => {
     const body = (await res.json()) as {
       apps: { id: string; name: string; url: string; status: string; locked: boolean }[];
     };
-    expect(body.apps.map((a) => a.id)).toEqual(expect.arrayContaining(APP_REGISTRY.map((a) => a.id)));
+    expect(body.apps.map((a) => a.id)).toEqual(
+      expect.arrayContaining(APP_REGISTRY.map((a) => a.id)),
+    );
     expect(body.apps.every((a) => a.url.startsWith("https://") && a.status === "Included")).toBe(
       true,
     );
@@ -156,9 +158,9 @@ describe("app launcher (ENG-34)", () => {
       env,
     );
     expect(adminRes.status).toBe(200);
-    const adminUser = (
-      made.db.user as { id: string; email: string }[]
-    ).find((u) => u.email === "admin@north.school")!;
+    const adminUser = (made.db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "admin@north.school",
+    )!;
     made.access.userMeta.set(adminUser.id, {
       email: "admin@north.school",
       legacyAdmin: true,
@@ -219,9 +221,9 @@ describe("app launcher (ENG-34)", () => {
       inviteEnv,
     );
     expect(req.status).toBe(200);
-    expect(made.access.emails.some((e) => e.template === "access_request" && e.status === "queued")).toBe(
-      true,
-    );
+    expect(
+      made.access.emails.some((e) => e.template === "access_request" && e.status === "queued"),
+    ).toBe(true);
     expect(made.access.auditRows.some((e) => e.action === "app.access.requested")).toBe(true);
   });
 

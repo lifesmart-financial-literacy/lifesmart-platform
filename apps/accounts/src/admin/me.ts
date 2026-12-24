@@ -6,10 +6,8 @@ import { USERS_DISABLE_PERMISSION } from "../disable-user";
 import { auditCsv, filterSummary, parseAuditFilter } from "../log-query";
 import { csvFile, maybePurgeLogs, publicAudit } from "./context";
 
-
 export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   const { deps, guard, log, body, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
   // ---- audit
   app.get("/api/admin/audit", async (c) => {
     const g = await guard(c, false, "accounts.audit.view");
@@ -55,8 +53,12 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const b = await body(c);
     const settings = await g.access.setLogSettings(
       {
-        ...(b.auditRetentionDays != null ? { auditRetentionDays: Number(b.auditRetentionDays) } : {}),
-        ...(b.emailRetentionDays != null ? { emailRetentionDays: Number(b.emailRetentionDays) } : {}),
+        ...(b.auditRetentionDays != null
+          ? { auditRetentionDays: Number(b.auditRetentionDays) }
+          : {}),
+        ...(b.emailRetentionDays != null
+          ? { emailRetentionDays: Number(b.emailRetentionDays) }
+          : {}),
       },
       g.user.id,
     );
@@ -82,7 +84,12 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       pendingInvites?: number;
       invites?: ReturnType<typeof publicInvite>[];
       emails?: ReturnType<typeof publicEmail>[];
-      audit?: { action: string; actorEmail: string | null; target: string | null; createdAt: string }[];
+      audit?: {
+        action: string;
+        actorEmail: string | null;
+        target: string | null;
+        createdAt: string;
+      }[];
     } = {};
     const jobs: Promise<void>[] = [];
     if (hasKey(perms, "accounts.users.view")) {

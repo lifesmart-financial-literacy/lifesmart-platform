@@ -147,7 +147,7 @@ describe("pages", () => {
       await app.request("/sign-up", {}, makeEnv({ SIGNUP_MODE: "invite" }))
     ).text();
     expect(signUp).toContain("Have an invite link? Open it from your email.");
-    expect(signUp.indexOf("Have an invite link")).toBeLessThan(signUp.indexOf("id=\"auth-form\""));
+    expect(signUp.indexOf("Have an invite link")).toBeLessThan(signUp.indexOf('id="auth-form"'));
     expect(signUp).toContain('class="check-row"');
     expect(signUp).toContain('class="nowrap"');
 
@@ -237,7 +237,12 @@ describe("account pages (ENG-32)", () => {
 
 describe("admin and account mobile nav (ENG-24)", () => {
   it("puts More in the admin dock, groups the sheet, and keeps Invite in the users header", () => {
-    const html = page("admin", { redirect: "/", google: false, name: "Ada Lovelace", email: "ada@example.com" });
+    const html = page("admin", {
+      redirect: "/",
+      google: false,
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+    });
     const users = page("admin", {
       redirect: "/",
       google: false,

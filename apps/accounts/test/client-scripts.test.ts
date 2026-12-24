@@ -33,7 +33,7 @@ describe("browser scripts served by accounts", () => {
     expect(ADMIN_JS).toContain("unconfirmed=1");
     expect(ADMIN_JS).toContain("bindUserGestures");
     expect(ADMIN_JS).toContain("userSelectMode");
-    expect(ADMIN_JS).toContain("shown + \" of \" + total");
+    expect(ADMIN_JS).toContain('shown + " of " + total');
     expect(ADMIN_JS).not.toContain("renderOverrides(); renderAudit(); renderEmails");
   });
 
@@ -101,7 +101,7 @@ describe("browser scripts served by accounts", () => {
     expect(ACCOUNT_JS).toContain("Unsaved changes");
     expect(ACCOUNT_JS).toContain("profile-save-bar");
     expect(ACCOUNT_JS).toContain("profile-discard");
-    expect(ACCOUNT_JS).toContain("showToast(\"profile-toast\", \"Saved\")");
+    expect(ACCOUNT_JS).toContain('showToast("profile-toast", "Saved")');
     expect(ACCOUNT_JS).toContain("notifyEmailProduct");
     expect(ACCOUNT_JS).toContain("tz-device");
     expect(ACCOUNT_JS).toContain("/api/profile/avatar");

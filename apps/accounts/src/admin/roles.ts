@@ -3,10 +3,8 @@ import type { AdminApp, AdminRouteCtx } from "./context";
 import { isRbacError, parsePermissionList, parseRoleName } from "../rbac";
 import { permissionGroups } from "../../../../packages/permissions/src/index";
 
-
 export function registerRoleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { guard, log, body } = ctx;
   app.get("/api/admin/catalogue", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;

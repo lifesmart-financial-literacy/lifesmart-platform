@@ -52,7 +52,9 @@ describe("accounts CSS tap targets and type floor (ENG-21)", () => {
     expect(rule(".tabs")).toContain("font-size:.875rem");
     expect(rule("th")).toContain("font-size:.875rem");
     expect(rule(".stat-card .stat-label")).toContain("font-size:.875rem");
-    expect(CSS).toContain(".log-time{flex:0 0 auto;margin-left:auto;color:var(--muted);font-size:.875rem");
+    expect(CSS).toContain(
+      ".log-time{flex:0 0 auto;margin-left:auto;color:var(--muted);font-size:.875rem",
+    );
     expect(rule(".dock a,.dock button")).toMatch(/font:700 \.875rem/);
     expect(rule(".badge")).toMatch(/font:600 \.75rem/);
     expect(CSS).not.toMatch(/font-size:\.(6[0-9]|7[0-4])rem/);
@@ -72,7 +74,9 @@ describe("accounts CSS tap targets and type floor (ENG-21)", () => {
 describe("mobile dock chrome (ENG-24)", () => {
   it("does not reserve footer space for a floating invite button", () => {
     expect(CSS).not.toContain("padding-right:calc(64px");
-    expect(CSS).toContain("@media (orientation:landscape) and (max-width:959px) and (max-height:500px)");
+    expect(CSS).toContain(
+      "@media (orientation:landscape) and (max-width:959px) and (max-height:500px)",
+    );
     expect(CSS).toContain(".fab{display:none !important}");
   });
 });

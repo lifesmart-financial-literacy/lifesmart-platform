@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeListCursor, encodeListCursor } from "../src/access";
-import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { cookieFrom, json, makeApp, makeEnv } from "./helpers";
 
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
 const open = makeEnv({ RESEND_API_KEY: "re_test" });

@@ -30,9 +30,10 @@ async function setup() {
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of db.user as UserRow[]) if (u.email === "staff@lifesmartfinance.com") {
-    (u as UserRow & { role?: string }).role = "admin";
-  }
+  for (const u of db.user as UserRow[])
+    if (u.email === "staff@lifesmartfinance.com") {
+      (u as UserRow & { role?: string }).role = "admin";
+    }
   const signIn = await app.request(
     "/api/auth/sign-in/email",
     json({ email: "staff@lifesmartfinance.com", password: "correct horse battery" }),
@@ -42,7 +43,11 @@ async function setup() {
 }
 
 async function allowSchool(app: ReturnType<typeof makeApp>["app"], admin: string) {
-  await app.request("/api/admin/domains", json({ domain: "school.org.uk" }, ACCOUNTS, admin), invite);
+  await app.request(
+    "/api/admin/domains",
+    json({ domain: "school.org.uk" }, ACCOUNTS, admin),
+    invite,
+  );
 }
 
 async function addPerson(
@@ -63,11 +68,7 @@ async function addPerson(
   expect(res.status).toBe(200);
 }
 
-async function listUsers(
-  app: ReturnType<typeof makeApp>["app"],
-  admin: string,
-  query = "",
-) {
+async function listUsers(app: ReturnType<typeof makeApp>["app"], admin: string, query = "") {
   return (await (
     await app.request("/api/admin/users" + query, { headers: { cookie: admin } }, invite)
   ).json()) as {

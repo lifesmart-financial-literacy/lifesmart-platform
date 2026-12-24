@@ -29,7 +29,8 @@ async function setup() {
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of made.db.user as Users) if (u.email === "staff@lifesmartfinance.com") u.role = "admin";
+  for (const u of made.db.user as Users)
+    if (u.email === "staff@lifesmartfinance.com") u.role = "admin";
   const signIn = await made.app.request(
     "/api/auth/sign-in/email",
     json({ email: "staff@lifesmartfinance.com", password: "correct horse battery" }),
@@ -100,7 +101,11 @@ describe("admin audit and email log filters", () => {
     expect(csv).toContain("amy@school.org.uk");
     expect(csv).not.toContain("invite.created");
     const audit = (await (
-      await app.request("/api/admin/audit?action=audit.exported", { headers: { cookie: admin } }, invite)
+      await app.request(
+        "/api/admin/audit?action=audit.exported",
+        { headers: { cookie: admin } },
+        invite,
+      )
     ).json()) as { entries: { action: string; detail: { count: number } }[] };
     expect(audit.entries[0]?.action).toBe("audit.exported");
     expect(audit.entries[0]?.detail.count).toBe(1);
