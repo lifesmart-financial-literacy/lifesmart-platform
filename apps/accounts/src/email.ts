@@ -13,6 +13,7 @@ export type EmailTemplate =
   | "verification"
   | "password_reset"
   | "access_request"
+  | "invite_request"
   | "new_sign_in"
   | "other";
 
@@ -52,6 +53,7 @@ export function templateFromSubject(subject: string): EmailTemplate {
   if (s.includes("reminder") && s.includes("invite")) return "invite_reminder";
   if (s.includes("accepted") && s.includes("invite")) return "invite_accepted_admin";
   if (s.includes("asked for access") || s.includes("access request")) return "access_request";
+  if (s.includes("asked for a new invite") || s.includes("invite request")) return "invite_request";
   if (s.includes("invited") || s.includes("invite")) return "invite";
   if (s.includes("confirm")) return "verification";
   if (s.includes("reset")) return "password_reset";
@@ -205,6 +207,22 @@ export function accessRequestMail(input: {
     body: `${who} asked for access to ${input.appName}${org}. You can review organisation tools in LifeSmart Accounts.`,
     action: { label: "Open Accounts", url: input.accountsUrl.replace(/\/$/, "") + "/admin" },
     template: "access_request",
+  };
+}
+
+/** Notify an inviter or admin that someone needs a fresh invitation. */
+export function inviteRequestMail(input: {
+  to: string;
+  requesterEmail: string;
+  accountsUrl: string;
+}): Mail {
+  return {
+    to: input.to,
+    subject: `${input.requesterEmail} asked for a new invite`,
+    heading: "New invite requested",
+    body: `${input.requesterEmail} said their invitation link had expired or already been used. Send them a fresh invite from LifeSmart Accounts if they should still join.`,
+    action: { label: "Open Accounts", url: input.accountsUrl.replace(/\/$/, "") + "/admin" },
+    template: "invite_request",
   };
 }
 

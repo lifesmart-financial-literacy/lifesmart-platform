@@ -254,6 +254,53 @@ export function appNameFor(
   return null;
 }
 
+function titleFromSlug(id: string): string {
+  const words = id
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+  return words.join(" ") || "LifeSmart app";
+}
+
+export interface ConsentApp {
+  name: string;
+  icon: string;
+}
+
+/**
+ * Friendly name and icon for the OIDC consent page.
+ * Looks up registered SSO clients first, then the seed registry.
+ * Never returns a raw client id.
+ */
+export function consentAppFor(
+  clientId: string | null | undefined,
+  clients: readonly LauncherClientRecord[] = [],
+  registry: readonly AppRegistryEntry[] = APP_REGISTRY,
+): ConsentApp | null {
+  if (!clientId) return null;
+  const row = clients.find((c) => c.clientId === clientId && !c.disabled);
+  if (row) {
+    const meta = parseLauncherMetadata(row.metadata);
+    const named = (row.name || "").replace(/\s*\(staging\)\s*$/i, "").trim();
+    const name = named || titleFromSlug(launcherSlug(row.clientId));
+    return { name, icon: iconLetter(name, meta.icon || row.icon) };
+  }
+  const merged = registryFromClients(clients);
+  const fromMerged = appNameFor(null, clientId, merged.length ? merged : registry);
+  if (fromMerged) {
+    const entry = (merged.length ? merged : registry).find((a) =>
+      a.clients.some((re) => re.test(clientId)),
+    );
+    return { name: fromMerged, icon: entry?.icon ?? iconLetter(fromMerged) };
+  }
+  const fromSeed = appNameFor(null, clientId, registry);
+  if (fromSeed) {
+    const entry = registry.find((a) => a.clients.some((re) => re.test(clientId)));
+    return { name: fromSeed, icon: entry?.icon ?? iconLetter(fromSeed) };
+  }
+  return null;
+}
+
 export function audienceFromIdentity(input: {
   principal?: "employee" | "external" | null;
   roleNames?: readonly string[];

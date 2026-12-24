@@ -10,6 +10,7 @@ import type { Auth } from "./auth";
 import { createAuth, oidcEnabled } from "./auth";
 import {
   accessRequestMail,
+  inviteRequestMail,
   emailEnabled,
   shouldUpdateEmailStatus,
   statusFromResendEvent,
@@ -28,7 +29,7 @@ import type { LinkStore } from "./links";
 import { neonLinkStore } from "./links";
 import { isTrustedOrigin, safeRedirect } from "./origins";
 import type { AccessStore } from "./access";
-import { inviteForToken, neonAccessStore, signupMode } from "./access";
+import { hashInviteToken, inviteForToken, isEmail, neonAccessStore, signupMode } from "./access";
 import { isAdmin, registerAdminRoutes, sessionUser } from "./admin";
 import { canOpenAccountsAdmin, hasKey, identityClaims } from "./rbac";
 import { isOrgRuleError } from "./orgs";
@@ -44,6 +45,7 @@ import {
   appNameFor,
   audienceFromIdentity,
   buildLauncherApps,
+  consentAppFor,
   isStagingAccountsUrl,
   type OrgEntitlementSnapshot,
 } from "./apps";
@@ -687,6 +689,63 @@ export function createApp(overrides: Partial<Deps> = {}) {
     });
   });
 
+  app.post("/api/invite-request", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const body = await readJson<{ email?: unknown; token?: unknown }>(c);
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    if (!isEmail(email)) {
+      return c.json({ error: "INVALID_EMAIL", message: "Enter a valid email address." }, 400);
+    }
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+    const access = deps.access(c.env);
+    const recipients = new Set<string>();
+    if (token && token.length <= 200) {
+      const invite = await access.findInviteByTokenHash(await hashInviteToken(token));
+      if (invite?.invitedBy) {
+        const inviterEmail = await access.emailForUser(invite.invitedBy);
+        if (inviterEmail) recipients.add(inviterEmail.toLowerCase());
+      }
+    }
+    if (!recipients.size) {
+      for (const adminEmail of await access.listAdminEmails()) recipients.add(adminEmail.toLowerCase());
+    }
+    recipients.delete(email.toLowerCase());
+    await access.audit({
+      actorId: null,
+      actorEmail: email,
+      action: "invite.requested",
+      target: email,
+      detail: { tokenPresent: Boolean(token), recipients: [...recipients] },
+    });
+    const accountsUrl = c.env.ACCOUNTS_URL || "https://accounts.lifesmartfinance.com";
+    let notified = 0;
+    for (const to of recipients) {
+      const mail = inviteRequestMail({ to, requesterEmail: email, accountsUrl });
+      try {
+        if (emailEnabled(c.env)) {
+          await sendAndLogMail(c.env, mail, deps.fetch, access, {
+            via: "invite_request",
+            requesterEmail: email,
+          });
+        } else {
+          await access.recordEmail({
+            toEmail: to,
+            fromEmail: c.env.EMAIL_FROM ?? null,
+            subject: mail.subject,
+            template: "invite_request",
+            status: "queued",
+            meta: { via: "invite_request", requesterEmail: email, dryRun: true },
+          });
+        }
+        notified += 1;
+      } catch {
+        // One recipient failing must not block the others.
+      }
+    }
+    return c.json({ ok: true, notified });
+  });
+
   app.get("/go/:id", async (c) => {
     const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
     if (!user) {
@@ -901,7 +960,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
     c.header("cache-control", "no-store");
     return c.html(page(kind, opts), status as 200);
   };
-  const errorPage = (c: Context<AppEnv>, code: string, status = 200) => {
+  const errorPage = (
+    c: Context<AppEnv>,
+    code: string,
+    status = 200,
+    extra: Partial<PageOptions> = {},
+  ) => {
     const copy = errorCopy(code);
     return render(
       c,
@@ -911,6 +975,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
         errorTitle: copy.title,
         errorBody: copy.body,
         ...(copy.action ? { errorAction: copy.action } : {}),
+        ...(copy.secondary ? { errorSecondary: copy.secondary } : {}),
+        ...(copy.showInviteRequest ? { showInviteRequest: true } : {}),
+        ...extra,
       },
       status,
     );
@@ -936,14 +1003,15 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!emailEnabled(c.env)) return c.redirect("/sign-in");
     c.header("referrer-policy", "no-referrer");
     const token = c.req.query("error") ? "" : (c.req.query("token") ?? "");
-    return render(c, "reset-password", { ...common(c, ""), google: false, token });
+    const redirect = safeRedirect(c.env, c.req.query("redirect"), home(c.env));
+    return render(c, "reset-password", { ...common(c, redirect), google: false, token });
   });
   // Invitation link: name and email prefilled; the token goes with the sign-up request.
   app.get("/invite", async (c) => {
     c.header("referrer-policy", "no-referrer");
     const token = c.req.query("token") ?? "";
     const invite = await inviteForToken(deps.access(c.env), token);
-    if (!invite) return errorPage(c, "invite_invalid", 410);
+    if (!invite) return errorPage(c, "invite_invalid", 410, { token });
     return render(c, "invite", {
       ...common(c, ""),
       token,
@@ -957,14 +1025,27 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const email = (c.req.query("email") ?? "").slice(0, 254);
     return render(c, "check-email", { ...common(c, next), email });
   });
-  app.get("/error", (c) => errorPage(c, c.req.query("error") ?? ""));
+  app.get("/error", (c) =>
+    errorPage(c, c.req.query("error") ?? "", 200, { token: c.req.query("token") ?? "" }),
+  );
   // OIDC consent. First-party clients skip it; a client registered without skip_consent lands here.
-  app.get("/consent", (c) => {
+  app.get("/consent", async (c) => {
     if (!oidcEnabled(c.env)) return c.notFound();
+    const clientId = c.req.query("client_id") ?? "";
+    const clients = await deps.access(c.env).listLauncherClients();
+    const appMeta = consentAppFor(clientId, clients);
+    const session = await deps.auth(c.env).api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
     return render(c, "consent", {
       ...common(c, ""),
       google: false,
-      client: c.req.query("client_id") ?? "",
+      client: clientId,
+      appName: appMeta?.name ?? null,
+      appIcon: appMeta?.icon ?? null,
+      email: session?.user?.email,
+      name: session?.user?.name ?? undefined,
     });
   });
   const NOTICES: Record<string, string> = {
