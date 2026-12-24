@@ -57,6 +57,18 @@ describe("browser scripts served by accounts", () => {
     expect(ACCOUNT_JS).not.toContain('id="apps-directory"');
   });
 
+  it("validates auth fields on blur, blocks double submit, and keeps the keyboard off the button", () => {
+    expect(ACCOUNT_JS).toContain("bindLiveValidation");
+    expect(ACCOUNT_JS).toContain('scrollIntoView({ block: "center" })');
+    expect(ACCOUNT_JS).toContain("visualViewport");
+    expect(ACCOUNT_JS).toContain('setProperty("--kb"');
+    expect(ACCOUNT_JS).toContain("data-submitting");
+    expect(ACCOUNT_JS).toContain("Please wait…");
+    expect(ACCOUNT_JS).toContain("startResendCountdown");
+    expect(ACCOUNT_JS).toContain("You can send again in ");
+    expect(ACCOUNT_JS).toContain('window.location.assign("/sign-in?redirect="');
+  });
+
   it("does not call the browser alert, confirm, or prompt", () => {
     for (const source of [ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS]) {
       expect(source).not.toMatch(/\bwindow\.(alert|confirm|prompt)\s*\(/);

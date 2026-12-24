@@ -7,7 +7,7 @@
 export const CSS = `
 @font-face{font-family:"Hanken Grotesk";src:url(/assets/fonts/hanken-grotesk-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Schibsted Grotesk";src:url(/assets/fonts/schibsted-grotesk-700.woff2) format("woff2");font-weight:700;font-display:swap}
-@font-face{font-family:"Boldonse";src:url(/assets/fonts/boldonse-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Boldonse";src:url(/assets/fonts/boldonse-400.woff2) format("woff2");font-weight:400;font-display:optional}
 :root{color-scheme:light dark;
   --bg:#dfe6ea;--surface:#f6f8fa;--ink:#142028;--muted:#3d5160;--line:#c5d0d8;
   --primary:#0e6b4a;--primary-ink:#f3fff8;--link:#0c5c40;--focus:#0e6b4a;
@@ -77,16 +77,22 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var
 .pw{position:relative}.pw input{padding-right:92px}
 .reveal{position:absolute;right:2px;top:2px;bottom:2px;min-height:var(--tap);min-width:var(--tap);padding:0 10px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 .875rem var(--ui);cursor:pointer}
 .hint{color:var(--muted);font-size:.875rem;margin:4px 0 0}.hint:empty{display:none}
-.hint.small{margin-top:12px}
+.hint.small{margin-top:12px;font-size:.875rem}
 .meter{margin:6px 0 0}.meter .bar{display:block;height:5px;background:var(--line);border-radius:var(--pill);overflow:hidden}
 .meter .bar i{display:block;height:100%;width:0;background:var(--primary);border-radius:inherit;transition:width var(--duration-fast) var(--ease-out)}
 .meter .label{display:block;font-size:.875rem;color:var(--muted);margin-top:3px}
+.field-ok{color:var(--ok);font-size:.875rem;margin:4px 0 0;font-weight:600}
+.field-ok[hidden]{display:none !important}
 .field-error,.form-error{color:var(--error);font-size:.875rem;margin:4px 0 0;font-weight:600}
 .form-error{margin-top:12px}
-.check{display:grid;grid-template-columns:var(--tap) 1fr;gap:8px;align-items:center;min-height:var(--tap)}
-.check input{width:var(--tap);height:var(--tap);margin:0 auto;accent-color:var(--primary)}
+.check{margin:0 0 12px;min-height:var(--tap)}
+.check-row{display:flex;align-items:center;gap:10px;min-height:var(--tap);cursor:pointer;font-family:var(--sans);font-weight:400;margin:0;font-size:var(--text)}
+.check input[type=checkbox]{width:var(--tap);height:var(--tap);min-width:var(--tap);min-height:var(--tap);margin:0;flex:0 0 var(--tap);accent-color:var(--primary)}
 .check label{font-family:var(--sans);font-weight:400;margin:0;font-size:var(--text)}
-.check .field-error{grid-column:2}
+.nowrap{white-space:nowrap}
+.invite-note{background:var(--note-bg);border:1px solid color-mix(in srgb, var(--ok) 25%, var(--line));border-radius:var(--radius-md);padding:8px 12px;margin:0 0 10px;font-size:.95rem;font-weight:600;color:var(--ink)}
+.helper{color:var(--ink);font-size:.95rem;line-height:1.4;margin:12px 0 0;padding:10px 12px;background:var(--ok-bg);border:1px solid color-mix(in srgb, var(--ok) 25%, var(--line));border-radius:var(--radius-md)}
+.mail-apps-label{font:600 .875rem var(--ui);margin:0 0 6px;color:var(--ink)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:var(--tap);padding:8px 16px;margin-top:6px;font:600 .875rem var(--ui);border-radius:var(--radius-md);border:1px solid transparent;cursor:pointer;text-decoration:none;transition:background-color 160ms var(--ease-quick),border-color 160ms var(--ease-quick),color 160ms var(--ease-quick),box-shadow 160ms var(--ease-quick),transform var(--duration-fast) var(--ease-out)}
 .btn:hover{transform:translateY(-2px)}
 .btn:active{transform:scale(.98)}
@@ -125,6 +131,7 @@ a{color:var(--link);text-underline-offset:3px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
 .tips{color:var(--muted);padding-left:18px;margin:0 0 12px}
 .switch a,.check label a,.hint a{position:relative;display:inline-flex;align-items:center;min-height:24px;padding:4px 2px;margin:0 2px}
+.check-row a{white-space:nowrap}
 .badge{display:inline-flex;align-items:center;font:600 .75rem var(--ui);padding:2px 8px;border-radius:var(--radius-sm);border:1px solid transparent;vertical-align:middle;letter-spacing:.01em;line-height:1.45;white-space:nowrap}
 .badge.ok,.badge.delivered,.badge.opened,.badge.clicked,.badge.accepted,.badge.active{background:var(--ok-bg);color:var(--ok)}
 .badge.delayed,.badge.delivery_delayed,.badge.delivery-delayed{background:var(--amber-bg);color:var(--amber)}
@@ -189,11 +196,12 @@ footer{color:var(--muted);font-size:.875rem;padding:0 16px calc(16px + var(--saf
 footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:var(--tap);padding:0 6px}
 
 /* ---- Auth: full-bleed on phones, card on desktop ---- */
-body.auth{--text:1rem;align-items:stretch}
+body.auth{--text:1rem;align-items:stretch;padding-bottom:var(--kb,0px)}
 body.auth header.top{width:100%;padding:calc(10px + var(--safe-top)) 20px 0}
-body.auth main{width:100%;margin:4px 0 0;background:transparent;border:0;box-shadow:none;border-radius:0;padding:4px 20px 28px;flex:1}
-body.auth footer{padding-bottom:calc(20px + var(--safe-bottom))}
+body.auth main{width:100%;margin:4px 0 0;background:transparent;border:0;box-shadow:none;border-radius:0;padding:4px 20px calc(28px + var(--kb,0px));flex:1}
+body.auth footer{padding-bottom:calc(20px + var(--safe-bottom) + var(--kb,0px))}
 body.auth h1{margin-bottom:4px}
+body.auth .auth-card .btn-primary{position:sticky;bottom:calc(8px + var(--kb,0px) + var(--safe-bottom));z-index:3}
 
 /* ---- Account & admin shells ---- */
 body.account,body.admin{align-items:stretch}

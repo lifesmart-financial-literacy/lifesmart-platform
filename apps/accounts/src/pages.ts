@@ -323,6 +323,7 @@ function passwordField(opts: {
       )}
       ${opts.meter ? `<div class="meter" id="${id}-meter" aria-live="polite"><span class="bar"><i></i></span><span class="label">Use 8 or more characters</span></div>` : ""}
       <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
+      <p class="field-ok" id="${id}-ok" hidden></p>
       <p class="field-error" id="${id}-err" hidden></p>
     </div>`;
 }
@@ -353,6 +354,7 @@ function field(opts: {
       <label for="${id}">${esc(opts.label)}</label>
       ${slot(opts.name, `<input id="${id}" name="${opts.name}" type="${type}"${opts.autocomplete ? ` autocomplete="${opts.autocomplete}"` : ""}${inputmode ? ` inputmode="${inputmode}"` : ""}${autocapitalize ? ` autocapitalize="${autocapitalize}"` : ""}${enterkeyhint ? ` enterkeyhint="${enterkeyhint}"` : ""}${opts.value ? ` value="${esc(opts.value)}"` : ""}${opts.readonly ? " readonly" : ""}${opts.required === false ? "" : " required"} maxlength="${opts.maxLength ?? 254}" aria-describedby="${id}-hint ${id}-err">`)}
       <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
+      <p class="field-ok" id="${id}-ok" hidden></p>
       <p class="field-error" id="${id}-err" hidden></p>
     </div>`;
 }
@@ -453,11 +455,14 @@ function themeField(value: ThemePreference) {
 function consent(opts: PageOptions) {
   const privacy = opts.privacyUrl || "https://lifesmartfinance.com/privacy";
   const terms = opts.termsUrl
-    ? ` and the <a href="${esc(opts.termsUrl)}" target="_blank" rel="noopener">Terms of use</a>`
+    ? ` and the <a class="nowrap" href="${esc(opts.termsUrl)}" target="_blank" rel="noopener">Terms of use</a>`
     : "";
   return `<div class="field check">
-      <input id="f-consent" name="consent" type="checkbox" required aria-describedby="f-consent-err">
-      <label for="f-consent">I agree to the <a href="${esc(privacy)}" target="_blank" rel="noopener">Privacy policy</a>${terms}.</label>
+      <label class="check-row" for="f-consent">
+        <input id="f-consent" name="consent" type="checkbox" required aria-describedby="f-consent-err">
+        <span>I agree to the <a class="nowrap" href="${esc(privacy)}" target="_blank" rel="noopener">Privacy policy</a>${terms}.</span>
+      </label>
+      <p class="field-ok" id="f-consent-ok" hidden></p>
       <p class="field-error" id="f-consent-err" hidden></p>
     </div>`;
 }
@@ -484,9 +489,10 @@ function body(kind: Kind, opts: PageOptions): string {
         ${field({ name: "email", label: "Email", type: "email", autocomplete: "username webauthn" })}
         ${passwordField({ name: "password", label: "Password", autocomplete: "current-password" })}
         ${opts.mail ? `<p class="aside"><a href="/forgot-password${esc(redirectQs)}">Forgot your password?</a></p>` : ""}
-        <button type="submit" class="btn btn-primary">Sign in</button>
+        <button type="submit" class="btn btn-primary" data-tooltip="Sign in with email and password">Sign in</button>
         <p id="error" class="form-error" role="alert" hidden></p>
       </form>
+      <p class="helper">Existing LifeSmart Home users can sign in with their usual email and password.</p>
       <button type="button" id="passkey-signin" class="btn btn-outline" hidden>Sign in with a passkey</button>
       <form id="mfa-form" method="post" novalidate hidden>
         <p class="lead" id="mfa-lead">Enter the 6 digit code from your authenticator app.</p>
@@ -495,11 +501,10 @@ function body(kind: Kind, opts: PageOptions): string {
         <p class="aside"><button type="button" id="mfa-backup-toggle" class="link">Use a backup code instead</button></p>
         <p id="mfa-error" class="form-error" role="alert" hidden></p>
       </form>
-      <p class="switch">New to LifeSmart? <a href="/sign-up${esc(redirectQs)}">Create an account</a></p>
-      <p class="hint small">Existing LifeSmart Home users can sign in with their usual email and password.</p>`;
+      <p class="switch">New to LifeSmart? <a href="/sign-up${esc(redirectQs)}">Create an account</a></p>`;
     case "sign-up":
       return `${continueTo(opts)}
-      ${opts.inviteOnly ? `<p class="notice" role="note"><strong>LifeSmart accounts are by invitation.</strong> Have an invite link? Open it from your email.</p>` : ""}
+      ${opts.inviteOnly ? `<p class="invite-note" role="note">Have an invite link? Open it from your email.</p><p class="hint">LifeSmart accounts are by invitation.</p>` : ""}
       ${opts.google ? `${googleButton("Sign up with Google")}${divider}` : ""}
       <form id="auth-form" method="post" data-mode="sign-up" novalidate>
         ${field({ name: "name", label: "Full name", autocomplete: "name" })}
@@ -524,14 +529,19 @@ function body(kind: Kind, opts: PageOptions): string {
       <p class="switch">Already have an account? <a href="/sign-in">Sign in</a></p>`;
     case "check-email":
       return `<p class="lead">We sent a confirmation link to <strong id="check-email" data-email="${esc(opts.email ?? "")}">${esc(opts.email ?? "your email")}</strong>. Open it on this device to confirm your address.</p>
+      <p class="mail-apps-label">Open your email app</p>
+      <div class="mail-shortcuts">
+        <a class="btn btn-outline btn-small" href="https://mail.google.com" target="_blank" rel="noopener noreferrer" data-tooltip="Open Gmail in a new tab">Gmail</a>
+        <a class="btn btn-outline btn-small" href="https://outlook.office.com/mail" target="_blank" rel="noopener noreferrer" data-tooltip="Open Outlook in a new tab">Outlook</a>
+      </div>
       <ul class="tips"><li>It can take a minute to arrive.</li><li>Check your spam or junk folder.</li><li>The link works for 24 hours.</li></ul>
-      <div class="mail-shortcuts"><a class="btn btn-outline btn-small" href="https://mail.google.com" target="_blank" rel="noopener noreferrer">Open Gmail</a><a class="btn btn-outline btn-small" href="https://outlook.office.com/mail" target="_blank" rel="noopener noreferrer">Open Outlook</a></div>
-      <button id="resend-verification" type="button" class="btn btn-primary">Send the email again</button>
+      <button id="resend-verification" type="button" class="btn btn-primary" data-tooltip="Send another confirmation email">Send the email again</button>
+      <p id="resend-countdown" class="helper" role="status">You can send again in 30s</p>
       <p id="verify-sent" class="notice" role="status" hidden>Sent. Check your inbox.</p>
       <p id="error" class="form-error" role="alert" hidden></p>
-      <a class="btn btn-outline" href="${esc(opts.redirect)}">${opts.appName ? `Continue to ${esc(opts.appName)}` : "Continue"}</a>
-      <p class="switch">Wrong address? <a href="/sign-up${esc(redirectQs)}">Start again</a></p>
-      <p class="hint small">You can keep going and confirm later, but some tools only work once your email is confirmed.</p>`;
+      <p class="switch">Wrong address? <a href="/sign-up${esc(redirectQs)}" data-tooltip="Go back and use a different email">Use a different email</a></p>
+      <a class="btn btn-outline" href="${esc(opts.redirect)}" data-tooltip="Continue without confirming yet">${opts.appName ? `Continue to ${esc(opts.appName)}` : "Continue anyway"}</a>
+      <p class="hint">Some tools only work once your email is confirmed.</p>`;
     case "forgot-password":
       return `<form id="forgot-form" novalidate>
         <p class="lead">Enter the email for your LifeSmart account and we'll send you a link to choose a new password.</p>
@@ -548,7 +558,7 @@ function body(kind: Kind, opts: PageOptions): string {
         <button type="submit" class="btn btn-primary">Save password</button>
         <p id="error" class="form-error" role="alert" hidden></p>
       </form>
-      <p id="done" class="notice" role="status" hidden>Password changed and other devices signed out. <a href="/sign-in">Sign in</a> with your new password.</p>`
+      <p id="done" class="notice" role="status" hidden>Password changed and other devices signed out. Taking you back…</p>`
         : `<p class="lead">That reset link has expired or was already used.</p>
       <a class="btn btn-primary" href="/forgot-password">Send a new link</a>`;
     case "consent": {
