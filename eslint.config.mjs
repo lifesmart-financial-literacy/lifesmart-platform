@@ -11,6 +11,7 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/.changeset/**",
       "**/.wrangler/**",
+      "apps/accounts/src/generated/**",
     ],
   },
   js.configs.recommended,
@@ -55,7 +56,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/analytics/src/**/*.{ts,tsx}"],
+    files: ["apps/analytics/src/**/*.{ts,tsx}", "apps/accounts/client/**/*.ts"],
     languageOptions: {
       globals: { ...globals.browser },
     },

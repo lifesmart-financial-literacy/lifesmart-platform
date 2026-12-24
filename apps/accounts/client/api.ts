@@ -1,0 +1,68 @@
+/** Every call to our own JSON endpoints. Failures come back as values, never as exceptions. */
+export interface ApiResult<T = Record<string, unknown>> {
+  ok: boolean;
+  status: number;
+  data: T & { error?: string; code?: string; message?: string; field?: string };
+}
+
+const OFFLINE = "You seem to be offline. Check your connection and try again.";
+
+export async function api<T = Record<string, unknown>>(
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string>; raw?: Blob } = {},
+): Promise<ApiResult<T>> {
+  try {
+    const res = await fetch(path, {
+      method: init.method ?? (init.body || init.raw ? "POST" : "GET"),
+      credentials: "include",
+      headers: {
+        accept: "application/json",
+        ...(init.raw
+          ? { "content-type": init.raw.type }
+          : init.body
+            ? { "content-type": "application/json" }
+            : {}),
+        ...init.headers,
+      },
+      body: init.raw ?? (init.body ? JSON.stringify(init.body) : undefined),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data: data ?? {} };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      data: { error: "OFFLINE", message: OFFLINE } as ApiResult<T>["data"],
+    };
+  }
+}
+
+/** What went wrong and what to do about it, for codes whose server message is written for programs. */
+const COPY: Record<string, string> = {
+  INVALID_PASSWORD: "That is not your current password.",
+  INVALID_EMAIL_OR_PASSWORD: "That email and password do not match.",
+  PASSWORD_TOO_SHORT: "Use at least 12 characters.",
+  PASSWORD_COMPROMISED:
+    "That password has appeared in a data breach, so it is easy to guess. Choose a different one.",
+  USER_ALREADY_EXISTS: "That email already has an account. Sign in instead.",
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "That email already has an account. Sign in instead.",
+  INVITE_REQUIRED:
+    "LifeSmart accounts are by invitation. Use the link in your invitation email, or ask for an invite.",
+  INVITE_INVALID: "This invitation has expired or was already used. Ask for a new one.",
+  BANNED_USER: "This account has been disabled. Contact LifeSmart if you think this is a mistake.",
+  INVALID_CODE: "That code did not work. Check it and try again.",
+  INVALID_BACKUP_CODE: "That backup code did not work. Each one works only once.",
+  INVALID_TWO_FACTOR_COOKIE: "That took too long. Go back and sign in again.",
+  FORBIDDEN_ORIGIN: "This page is out of date. Refresh it and try again.",
+};
+
+export function messageFor(result: ApiResult): string {
+  const { status, data } = result;
+  const code = (data.code ?? data.error ?? "").toUpperCase();
+  if (COPY[code]) return COPY[code];
+  if (data.message) return data.message;
+  if (status === 429) return "Too many attempts. Wait a minute and try again.";
+  if (status === 401) return "You have been signed out. Sign in again to carry on.";
+  if (status === 403) return "You do not have permission to do that.";
+  return "That did not work. Please try again.";
+}

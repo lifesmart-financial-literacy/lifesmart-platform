@@ -1,0 +1,68 @@
+import { h } from "./dom";
+
+let region: HTMLElement | null = null;
+
+/** Announced politely, except failures, which interrupt. Hovering or focusing keeps it open. */
+export function toast(
+  message: string,
+  opts: { tone?: "ok" | "error"; action?: { label: string; run: () => void } } = {},
+) {
+  if (!region?.isConnected) {
+    region = h("div", { class: "toasts" });
+    document.body.append(region);
+  }
+  const el = h("div", { class: "toast", role: opts.tone === "error" ? "alert" : "status" });
+  el.append(h("span", {}, message));
+  const close = () => el.remove();
+  if (opts.action) {
+    const { label, run } = opts.action;
+    el.append(
+      h(
+        "button",
+        {
+          type: "button",
+          click: () => {
+            close();
+            run();
+          },
+        },
+        label,
+      ),
+    );
+  }
+  el.append(h("button", { type: "button", click: close }, "Dismiss"));
+  // A modal dialog makes the rest of the page inert, so the toast goes inside it.
+  const modal = document.querySelector("dialog[open]");
+  (modal ?? region).append(el);
+  if (modal) el.style.margin = "0 1.5rem 1.5rem";
+  let timer = 0;
+  const start = () => {
+    timer = window.setTimeout(close, opts.action || opts.tone === "error" ? 9000 : 5000);
+  };
+  const stop = () => window.clearTimeout(timer);
+  el.addEventListener("pointerenter", stop);
+  el.addEventListener("pointerleave", start);
+  el.addEventListener("focusin", stop);
+  el.addEventListener("focusout", start);
+  start();
+}
+
+const LATER = "ls-toast";
+/** Shows after the next page load, for actions that navigate. */
+export function toastAfterNavigation(message: string) {
+  try {
+    sessionStorage.setItem(LATER, message);
+  } catch {
+    // Private mode: the page change itself is the feedback.
+  }
+}
+export function showPendingToast() {
+  try {
+    const message = sessionStorage.getItem(LATER);
+    if (!message) return;
+    sessionStorage.removeItem(LATER);
+    toast(message);
+  } catch {
+    // Nothing to show.
+  }
+}

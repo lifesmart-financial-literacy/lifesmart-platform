@@ -1,0 +1,244 @@
+/** Signed-out pages: sign in, sign up, invitations, second step, reset, consent. */
+import type { ApiResult } from "./api";
+import { api, messageFor } from "./api";
+import { $, $$, isBusy, on, setBusy } from "./dom";
+import { bindForms, showFieldError, showFormError, validate, values } from "./forms";
+import { track } from "./track";
+import { passkeysSupported, usePasskey, wasCancelled } from "./webauthn";
+
+bindForms();
+
+const page = $("[data-auth]");
+const redirect = page?.dataset.redirect || "/";
+const failed = (message: string) => {
+  const box = $<HTMLFormElement>("form:not([hidden])");
+  if (box) showFormError(box, message);
+};
+
+/** The signed OpenID request, kept across sign-in and sign-up. */
+const oauthQuery = (() => {
+  const params = new URLSearchParams(location.search);
+  const names = params.getAll("ba_param");
+  if (!params.has("sig") || !names.length) return "";
+  const out = new URLSearchParams();
+  for (const [key, value] of params) {
+    if (key === "sig" || key === "ba_param" || names.includes(key)) out.append(key, value);
+  }
+  return out.toString();
+})();
+const withOAuth = (body: Record<string, unknown>) =>
+  oauthQuery ? { ...body, oauth_query: oauthQuery } : body;
+const continuation = (data: Record<string, unknown>) =>
+  typeof data.url === "string" && (data.redirect || oauthQuery) ? data.url : redirect;
+if (oauthQuery) {
+  for (const a of $$<HTMLAnchorElement>("a[data-keep-query]")) a.search = location.search;
+}
+
+/** Submits a form once, showing the problem beside the field it belongs to. */
+function handle(
+  selector: string,
+  go: (body: Record<string, unknown>, form: HTMLFormElement) => Promise<ApiResult>,
+  done: (result: ApiResult, body: Record<string, unknown>, form: HTMLFormElement) => void,
+) {
+  on("submit" as "input", selector, async (event, el) => {
+    event.preventDefault();
+    const form = el as HTMLFormElement;
+    const button = $("[type=submit]", form);
+    if (!button || isBusy(button) || !validate(form)) return;
+    setBusy(button, true);
+    const body = values(form);
+    const result = await go(body, form);
+    setBusy(button, false);
+    if (result.ok) return done(result, body, form);
+    const message = messageFor(result);
+    if (result.data.field && showFieldError(form, result.data.field, message)) return;
+    showFormError(form, message);
+  });
+}
+
+function swap(from: Element, to: string) {
+  (from as HTMLElement).hidden = true;
+  const next = $(to);
+  if (!next) return;
+  next.hidden = false;
+  ($<HTMLElement>("input, h2, a", next) ?? next).focus();
+}
+
+let waiting: AbortController | null = null;
+
+handle(
+  "form[data-form=sign-in]",
+  (body) => api("/api/auth/sign-in/email", { body: withOAuth(body) }),
+  ({ data }, _body, form) => {
+    if ((data as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
+      waiting?.abort();
+      const others = $("[data-other-ways]");
+      if (others) others.hidden = true;
+      return swap(form, "form[data-form=second-step]");
+    }
+    track("login", { method: "password" });
+    location.assign(continuation(data));
+  },
+);
+
+handle(
+  "form[data-form=sign-up]",
+  ({ email, password, name }, form) => {
+    const token = form.dataset.token;
+    const body = { email, password, name, callbackURL: "/?verified=1" };
+    return api("/api/auth/sign-up/email", {
+      body: token ? body : withOAuth(body),
+      headers: token ? { "x-lifesmart-invite": token } : {},
+    });
+  },
+  ({ data }, body, form) => {
+    track("sign_up", { method: "password" });
+    const next = continuation(data);
+    if (form.dataset.token) return location.assign(redirect === "/" ? "/?welcome=1" : redirect);
+    const user = data.user as { emailVerified?: boolean } | undefined;
+    if (user && !user.emailVerified) {
+      const params = new URLSearchParams({ email: String(body.email), continue: next });
+      return location.assign(`/check-email?${params}`);
+    }
+    location.assign(next);
+  },
+);
+
+handle(
+  "form[data-form=second-step]",
+  ({ code }, form) =>
+    api(
+      form.dataset.backup === "true"
+        ? "/api/auth/two-factor/verify-backup-code"
+        : "/api/auth/two-factor/verify-totp",
+      { body: withOAuth({ code: String(code).replace(/\s+/g, "") }) },
+    ),
+  ({ data }) => {
+    track("login", { method: "password" });
+    location.assign(continuation(data));
+  },
+);
+on("click", "[data-backup-toggle]", (_event, button) => {
+  const form = button.closest("form")!;
+  const backup = form.dataset.backup !== "true";
+  form.dataset.backup = String(backup);
+  const input = $<HTMLInputElement>("[name=code]", form)!;
+  input.value = "";
+  input.inputMode = backup ? "text" : "numeric";
+  input.autocomplete = backup ? "off" : "one-time-code";
+  input.labels![0]!.textContent = backup ? "Backup code" : "Code from your authenticator app";
+  button.textContent = backup ? "Use my authenticator app" : "Use a backup code";
+  input.focus();
+});
+
+on("click", "[data-google]", async (_event, button) => {
+  if (isBusy(button)) return;
+  setBusy(button, true);
+  const res = await api<{ url?: string }>("/api/auth/sign-in/social", {
+    body: withOAuth({
+      provider: "google",
+      callbackURL: button.dataset.next || redirect,
+      errorCallbackURL: `${location.origin}/error`,
+    }),
+  });
+  if (res.ok && res.data.url) return location.assign(res.data.url);
+  setBusy(button, false);
+  failed("Google sign-in is not available right now. Use another way to sign in.");
+});
+
+async function passkey(conditional: boolean) {
+  waiting?.abort();
+  waiting = new AbortController();
+  const res = await usePasskey("/api/auth/passkey/verify-authentication", withOAuth({}), {
+    conditional,
+    signal: waiting.signal,
+  });
+  if (!res.ok) return failed("That passkey did not work. Try again, or use your password.");
+  track("login", { method: "passkey" });
+  location.assign(continuation(res.data));
+}
+const passkeyButton = $("[data-passkey]");
+if (passkeyButton && passkeysSupported()) {
+  passkeyButton.hidden = false;
+  passkeyButton.addEventListener("click", async () => {
+    setBusy(passkeyButton, true);
+    try {
+      await passkey(false);
+    } catch (error) {
+      if (!wasCancelled(error)) {
+        failed("Passkeys are not available right now. Use your password instead.");
+      }
+    }
+    setBusy(passkeyButton, false);
+  });
+  // Offers saved passkeys in the email field's own suggestions.
+  void PublicKeyCredential.isConditionalMediationAvailable?.()
+    .then((ok) => (ok ? passkey(true) : undefined))
+    .catch(() => undefined);
+}
+
+handle(
+  "form[data-form=forgot]",
+  ({ email }) => {
+    const back = redirect === "/" ? "" : `?redirect=${encodeURIComponent(redirect)}`;
+    return api("/api/auth/request-password-reset", {
+      body: { email, redirectTo: `${location.origin}/reset-password${back}` },
+    });
+  },
+  (_result, _body, form) => swap(form, "[data-sent]"),
+);
+handle(
+  "form[data-form=reset]",
+  ({ password }, form) =>
+    api("/api/auth/reset-password", { body: { newPassword: password, token: form.dataset.token } }),
+  () => location.assign(`/sign-in?reset=1&redirect=${encodeURIComponent(redirect)}`),
+);
+handle(
+  "form[data-form=invite-request]",
+  (body, form) =>
+    api("/api/invite-request", { body: { ...body, token: form.dataset.token ?? "" } }),
+  (_result, _body, form) => swap(form, "[data-sent]"),
+);
+
+const resend = $<HTMLButtonElement>("[data-resend]");
+if (resend) {
+  const label = resend.textContent ?? "Send the email again";
+  const countdown = (left: number) => {
+    resend.disabled = left > 0;
+    resend.textContent = left > 0 ? `Send again in ${left}s` : label;
+    if (left > 0) window.setTimeout(() => countdown(left - 1), 1000);
+  };
+  countdown(30);
+  resend.addEventListener("click", async () => {
+    const res = await api("/api/auth/send-verification-email", {
+      body: { email: resend.dataset.resend, callbackURL: "/?verified=1" },
+    });
+    const status = $("[data-resend-status]");
+    if (status) status.textContent = res.ok ? "Sent. Check your inbox." : messageFor(res);
+    if (res.ok) countdown(30);
+  });
+}
+
+on("click", "[data-consent]", async (_event, button) => {
+  if (isBusy(button)) return;
+  const accept = button.dataset.consent === "allow";
+  setBusy(button, true);
+  track("sso_authorize", { outcome: accept ? "allow" : "deny" });
+  const res = await api<{ url?: string; redirect_uri?: string }>("/api/auth/oauth2/consent", {
+    body: { accept, oauth_query: oauthQuery },
+  });
+  const url = res.data.url ?? res.data.redirect_uri;
+  if (res.ok && url) return location.assign(url);
+  setBusy(button, false);
+  const status = $("[data-consent-error]");
+  if (status) {
+    status.textContent = messageFor(res);
+    status.hidden = false;
+  }
+});
+
+if ($("[data-sign-out]")) {
+  void api("/api/auth/sign-out", { method: "POST", body: {} }).then(() =>
+    location.assign(redirect),
+  );
+}

@@ -1,0 +1,193 @@
+/* App launcher. */
+.apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+  gap: var(--space-3);
+}
+.app-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.app-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  border-radius: var(--radius);
+  background: var(--ls-color-navy);
+  color: var(--ls-color-green);
+  font: 700 var(--text-lg) / 1 var(--font-ui);
+}
+.app-body {
+  flex: 1;
+  min-width: 0;
+}
+.app-body a {
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-weight: 700;
+  text-decoration: none;
+}
+/* The whole tile opens the app; the pin button sits above this layer. */
+.app-body a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.app-body p {
+  margin-top: 0.125rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.app-tile .btn {
+  position: relative;
+}
+.app-pin {
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0;
+  color: var(--muted);
+}
+.app-pin[aria-pressed="true"] {
+  color: var(--accent);
+}
+.app-pin[aria-pressed="true"] .icon {
+  fill: currentColor;
+}
+.app-locked .app-icon {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.checklist li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3rem;
+}
+.progress {
+  height: 0.5rem;
+  width: 100%;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--ls-radius-pill);
+  background: var(--surface-2);
+  accent-color: var(--accent);
+}
+.progress::-webkit-progress-bar {
+  background: var(--surface-2);
+}
+.progress::-webkit-progress-value {
+  border-radius: var(--ls-radius-pill);
+  background: var(--accent);
+}
+.progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.qr {
+  width: 12rem;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ls-color-paper);
+}
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  counter-reset: step;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--space-3);
+  counter-increment: step;
+}
+.steps > li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 700 var(--text-sm) / 1 var(--font-ui);
+}
+.home-grid {
+  display: grid;
+  gap: var(--space-6);
+}
+@media (min-width: 1100px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+}
+.crop {
+  position: relative;
+  width: 16rem;
+  height: 16rem;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-2);
+  touch-action: none;
+  cursor: grab;
+}
+.crop canvas {
+  display: block;
+}
+.chart {
+  width: 100%;
+  height: auto;
+}
+.chart text {
+  fill: var(--muted);
+  font: 0.6875rem var(--font);
+}
+.chart .grid {
+  stroke: var(--line);
+}
+.chart .series {
+  fill: var(--accent);
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-3);
+}
+.swatch i {
+  display: block;
+  height: 3.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.permissions {
+  display: grid;
+  gap: var(--space-4);
+}
+.permissions fieldset {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}

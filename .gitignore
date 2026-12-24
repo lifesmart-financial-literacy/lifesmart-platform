@@ -27,3 +27,6 @@ npm-debug.log*
 # Local env files (templates stay tracked)
 !.dev.vars.example
 !**/.dev.vars.example
+
+# Bundled from apps/accounts/client by scripts/build-client.mjs
+apps/accounts/src/generated/
