@@ -1,9 +1,14 @@
 // Browser scripts for the accounts pages, served at /assets/accounts.js and /assets/admin.js.
 // Plain ES2017 (no build step); keep them free of backticks and "${" (String.raw templates).
 
-export const ACCOUNT_JS = String.raw`"use strict";
+import { sheetRuntimeJs } from "./sheet";
+
+export const ACCOUNT_JS =
+  `"use strict";
 (function () {
-  var root = document.querySelector("main");
+` +
+  sheetRuntimeJs() +
+  String.raw`  var root = document.querySelector("main");
   var pageKind = root ? root.getAttribute("data-page") : "";
   var redirect = (root && root.getAttribute("data-redirect")) || "/";
 
@@ -704,38 +709,6 @@ export const ACCOUNT_JS = String.raw`"use strict";
     post("/api/auth/sign-out").finally(function () { window.location.assign(redirect); });
   }
 
-  var confirmGo = null;
-  function closeAccountConfirm() {
-    var dialog = $("account-confirm");
-    var backdrop = $("account-confirm-backdrop");
-    if (dialog) dialog.hidden = true;
-    if (backdrop) backdrop.hidden = true;
-    document.body.classList.remove("sheet-open");
-    confirmGo = null;
-  }
-  function askConfirm(title, body, label, go) {
-    var dialog = $("account-confirm"), backdrop = $("account-confirm-backdrop");
-    if (!dialog) { go(); return; }
-    $("account-confirm-title").textContent = title;
-    $("account-confirm-body").textContent = body;
-    $("account-confirm-submit").textContent = label;
-    confirmGo = go;
-    if (backdrop) backdrop.hidden = false;
-    dialog.hidden = false;
-    document.body.classList.add("sheet-open");
-    $("account-confirm-submit").focus();
-  }
-  if ($("account-confirm-cancel")) $("account-confirm-cancel").addEventListener("click", closeAccountConfirm);
-  if ($("account-confirm-backdrop")) $("account-confirm-backdrop").addEventListener("click", closeAccountConfirm);
-  if ($("account-confirm-form")) {
-    $("account-confirm-form").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var go = confirmGo;
-      closeAccountConfirm();
-      if (go) go();
-    });
-  }
-
   // ---------- account shell pages
   if (pageKind === "account" || pageKind === "apps" || pageKind === "security" || pageKind === "privacy" || pageKind === "access") account();
   if (pageKind === "profile") profilePage();
@@ -939,10 +912,16 @@ export const ACCOUNT_JS = String.raw`"use strict";
       if (!href || href.charAt(0) === "#") return;
       if (a.getAttribute("target") === "_blank") return;
       e.preventDefault();
-      askConfirm("Unsaved changes", "Leave this page? Your edits will be discarded.", "Leave", function () {
-        leaving = true;
-        setDirty(false);
-        window.location.assign(a.href);
+      askConfirm({
+        title: "Unsaved changes",
+        body: "Leave this page? Your edits will be discarded.",
+        confirmLabel: "Leave",
+        danger: true,
+        onConfirm: function () {
+          leaving = true;
+          setDirty(false);
+          window.location.assign(a.href);
+        }
       });
     });
 
@@ -1305,30 +1284,16 @@ export const ACCOUNT_JS = String.raw`"use strict";
         writeList(PIN_KEY, next.slice(0, 8));
       };
       var accessApp = null;
-      var closeAccess = function () {
-        var sheet = $("app-access-sheet");
-        var backdrop = $("app-access-backdrop");
-        if (sheet) sheet.hidden = true;
-        if (backdrop) backdrop.hidden = true;
-        document.body.classList.remove("sheet-open");
-        accessApp = null;
-      };
       var openAccess = function (a) {
         accessApp = a;
-        var sheet = $("app-access-sheet");
-        var backdrop = $("app-access-backdrop");
-        if (!sheet) return;
+        if (!$("app-access-sheet")) return;
         $("app-access-title").textContent = a.name + " is locked";
         $("app-access-body").textContent = a.reason || (a.name + " is not available on this account.");
         $("app-access-ask").textContent = a.ask ? ("Ask " + a.ask + ".") : "";
         var statusEl = $("app-access-status");
         if (statusEl) statusEl.textContent = "";
-        sheet.hidden = false;
-        if (backdrop) backdrop.hidden = false;
-        document.body.classList.add("sheet-open");
+        openSheet("app-access-sheet");
       };
-      if ($("app-access-cancel")) $("app-access-cancel").addEventListener("click", closeAccess);
-      if ($("app-access-backdrop")) $("app-access-backdrop").addEventListener("click", closeAccess);
       if ($("app-access-form")) {
         $("app-access-form").addEventListener("submit", function (e) {
           e.preventDefault();
@@ -1532,8 +1497,14 @@ export const ACCOUNT_JS = String.raw`"use strict";
     }
     if ($("sessions")) loadSessions();
     if ($("sign-out-everywhere")) $("sign-out-everywhere").addEventListener("click", function () {
-      askConfirm("Sign out everywhere", "Sign out of LifeSmart on every device, including this one?", "Sign out", function () {
-        post("/api/auth/revoke-sessions").finally(function () { window.location.assign("/sign-in"); });
+      askConfirm({
+        title: "Sign out everywhere",
+        body: "Sign out of LifeSmart on every device, including this one?",
+        confirmLabel: "Sign out",
+        danger: true,
+        onConfirm: function () {
+          post("/api/auth/revoke-sessions").finally(function () { window.location.assign("/sign-in"); });
+        }
       });
     });
 
@@ -1605,12 +1576,17 @@ export const ACCOUNT_JS = String.raw`"use strict";
           var remove = document.createElement("button"); remove.type = "button"; remove.className = "btn btn-outline btn-small"; remove.textContent = "Remove";
           remove.setAttribute("aria-label", "Remove " + (k.name || "passkey"));
           remove.addEventListener("click", function () {
-            askConfirm("Remove passkey", "Remove " + (k.name || "this passkey") + "? You won't be able to sign in with it any more.", "Remove", function () {
+            askConfirm({
+              title: "Remove passkey",
+              body: "Remove " + (k.name || "this passkey") + "? You won't be able to sign in with it any more.",
+              confirmLabel: "Remove",
+              danger: true,
+              onConfirm: function () {
               post("/api/auth/passkey/delete-passkey", { id: k.id }).then(readJson).then(function (d) {
                 if (d && d.code === "MFA_REQUIRED_FOR_ROLE") say($("passkey-msg"), apiMessage(d, "Add another passkey or an authenticator app first."));
                 refresh();
               });
-            });
+            }});
           });
           actions.appendChild(rename); actions.appendChild(remove); li.appendChild(actions);
           ul.appendChild(li);
@@ -1701,7 +1677,12 @@ export const ACCOUNT_JS = String.raw`"use strict";
       $("totp-disable").addEventListener("click", function () {
         var pw = managePassword(); if (!pw) return;
         var st = formStatus(manage); say(st, "");
-        askConfirm("Turn off two-step sign-in", "You'll only need your password to sign in. Your backup codes stop working.", "Turn off", function () {
+        askConfirm({
+          title: "Turn off two-step sign-in",
+          body: "You'll only need your password to sign in. Your backup codes stop working.",
+          confirmLabel: "Turn off",
+          danger: true,
+          onConfirm: function () {
           post("/api/auth/two-factor/disable", { password: pw }).then(function (res) {
             return readJson(res).then(function (d) {
               if (!res.ok) { say(st, d && d.code === "MFA_REQUIRED_FOR_ROLE" ? apiMessage(d, "Your role requires it.") : "That password isn't right."); return; }
@@ -1709,7 +1690,7 @@ export const ACCOUNT_JS = String.raw`"use strict";
               return refresh();
             });
           }).catch(function () { say(st, NETWORK); });
-        });
+        }});
       });
       refresh();
     })();

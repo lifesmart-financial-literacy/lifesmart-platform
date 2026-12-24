@@ -72,6 +72,12 @@ describe("browser scripts served by accounts", () => {
     expect(ACCOUNT_JS).not.toContain('id="apps-directory"');
   });
 
+  it("shares one sheet module between account and admin scripts", () => {
+    expect(ACCOUNT_JS).toContain("function bindSheets()");
+    expect(ADMIN_JS).toContain("function bindSheets()");
+    expect(ADMIN_JS).toContain('openSheet("role-sheet")');
+  });
+
   it("validates auth fields on blur, blocks double submit, and keeps the keyboard off the button", () => {
     expect(ACCOUNT_JS).toContain("bindLiveValidation");
     expect(ACCOUNT_JS).toContain('scrollIntoView({ block: "center" })');
