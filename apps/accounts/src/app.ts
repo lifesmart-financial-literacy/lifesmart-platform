@@ -965,6 +965,21 @@ export function createApp(overrides: Partial<Deps> = {}) {
       email: subjectRow.email,
       legacyAdmin: (subjectRow as { role?: string | null }).role === "admin",
     });
+    const audience = audienceFromIdentity({
+      principal: effective.principal,
+      roleNames: effective.roles.map((r) => r.name),
+      permissions: effective.permissions,
+    });
+    const isPupil = audience === "pupil";
+    const organisationLocked = !editingOther && (isPupil || Boolean(effective.organisationName));
+    const jobTitleLocked = !editingOther && isPupil;
+    const workLockReason = editingOther
+      ? undefined
+      : isPupil
+        ? "Your school sets organisation and job title. Ask a teacher if something looks wrong."
+        : organisationLocked
+          ? "This organisation comes from your membership, so it cannot be edited here."
+          : undefined;
     return render(c, "profile", {
       ...common(c, ""),
       path: editingOther ? `/profile?user=${encodeURIComponent(subjectRow.id)}` : "/profile",
@@ -986,6 +1001,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
       roleNames: effective.roles.map((r) => r.name),
       profileUserId: editingOther ? subjectRow.id : undefined,
       profileEditingOther: editingOther,
+      jobTitleLocked,
+      organisationLocked,
+      workLockReason,
     });
   });
   app.get("/admin", async (c) => {

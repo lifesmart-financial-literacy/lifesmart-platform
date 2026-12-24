@@ -554,9 +554,118 @@ export const ACCOUNT_JS = String.raw`"use strict";
     post("/api/auth/sign-out").finally(function () { window.location.assign(redirect); });
   }
 
+  var confirmGo = null;
+  function closeAccountConfirm() {
+    var dialog = $("account-confirm");
+    var backdrop = $("account-confirm-backdrop");
+    if (dialog) dialog.hidden = true;
+    if (backdrop) backdrop.hidden = true;
+    document.body.classList.remove("sheet-open");
+    confirmGo = null;
+  }
+  function askConfirm(title, body, label, go) {
+    var dialog = $("account-confirm"), backdrop = $("account-confirm-backdrop");
+    if (!dialog) { go(); return; }
+    $("account-confirm-title").textContent = title;
+    $("account-confirm-body").textContent = body;
+    $("account-confirm-submit").textContent = label;
+    confirmGo = go;
+    if (backdrop) backdrop.hidden = false;
+    dialog.hidden = false;
+    document.body.classList.add("sheet-open");
+    $("account-confirm-submit").focus();
+  }
+  if ($("account-confirm-cancel")) $("account-confirm-cancel").addEventListener("click", closeAccountConfirm);
+  if ($("account-confirm-backdrop")) $("account-confirm-backdrop").addEventListener("click", closeAccountConfirm);
+  if ($("account-confirm-form")) {
+    $("account-confirm-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var go = confirmGo;
+      closeAccountConfirm();
+      if (go) go();
+    });
+  }
+
   // ---------- account shell pages
   if (pageKind === "account" || pageKind === "apps" || pageKind === "security" || pageKind === "privacy" || pageKind === "access") account();
   if (pageKind === "profile") profilePage();
+
+  function radioValue(form, name) {
+    var el = form.querySelector("[name=" + name + "]:checked");
+    return el ? String(el.value) : "";
+  }
+
+  function showToast(id, message) {
+    var el = $(id);
+    if (!el) return;
+    el.hidden = false;
+    el.textContent = message;
+    window.setTimeout(function () { el.hidden = true; el.textContent = ""; }, 2400);
+  }
+
+  function cropAndCompress(file, done, fail) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      var size = 512;
+      var canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) { fail("This browser cannot resize photos."); return; }
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      if (!w || !h) { fail("Couldn't read that photo."); return; }
+      var side = Math.min(w, h);
+      var sx = Math.floor((w - side) / 2);
+      var sy = Math.floor((h - side) / 2);
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      var types = ["image/webp", "image/jpeg"];
+      var qualities = [0.82, 0.72, 0.6, 0.5, 0.4];
+      function dataUrlToBlob(dataUrl) {
+        var parts = dataUrl.split(",");
+        var mimeMatch = parts[0].match(/:(.*?);/);
+        var mime = (mimeMatch && mimeMatch[1]) || "image/jpeg";
+        var bin = atob(parts[1] || "");
+        var arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: mime });
+      }
+      function emit(blob, type) {
+        if (!blob) { fail("Couldn't compress that photo."); return; }
+        done(blob, type || blob.type || "image/jpeg");
+      }
+      function tryNext(ti, qi) {
+        var type = types[ti];
+        var q = qualities[qi];
+        function next() {
+          if (qi + 1 < qualities.length) tryNext(ti, qi + 1);
+          else if (ti + 1 < types.length) tryNext(ti + 1, 0);
+          else {
+            try { emit(dataUrlToBlob(canvas.toDataURL("image/jpeg", 0.4)), "image/jpeg"); }
+            catch (err) { fail("Couldn't compress that photo."); }
+          }
+        }
+        if (canvas.toBlob) {
+          canvas.toBlob(function (blob) {
+            if (blob && blob.size <= 500 * 1024) emit(blob, type);
+            else next();
+          }, type, q);
+          return;
+        }
+        try {
+          var dataUrl = canvas.toDataURL(type, q);
+          var blob = dataUrlToBlob(dataUrl);
+          if (blob.size <= 500 * 1024) emit(blob, type);
+          else next();
+        } catch (err) { next(); }
+      }
+      tryNext(0, 0);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); fail("Couldn't read that photo."); };
+    img.src = url;
+  }
 
   function profilePage() {
     var form = $("profile-form");
@@ -565,14 +674,152 @@ export const ACCOUNT_JS = String.raw`"use strict";
     var savePath = adminUserId ? ("/api/admin/users/" + adminUserId + "/profile") : "/api/profile/me";
     var imageInput = form.querySelector("[name=image]");
     var imageAtLoad = imageInput ? String(imageInput.value || "").trim() : "";
-    var themeSelect = form.querySelector("[name=themePreference]");
+    var saveBar = $("profile-save-bar");
+    var tzSelect = $("f-timezone");
+    var tzSearch = $("tz-search");
+    var dirty = false;
+    var snapshot = "";
+    var leaving = false;
+
     function applyThemeChoice(value) {
       if (value === "light" || value === "dark") document.documentElement.setAttribute("data-theme", value);
       else document.documentElement.removeAttribute("data-theme");
     }
-    if (themeSelect && !adminUserId) {
-      themeSelect.addEventListener("change", function () { applyThemeChoice(themeSelect.value); });
+    function currentTheme() { return radioValue(form, "themePreference") || "system"; }
+    Array.prototype.forEach.call(form.querySelectorAll("[name=themePreference]"), function (input) {
+      input.addEventListener("change", function () {
+        if (!adminUserId) applyThemeChoice(input.value);
+        markDirty();
+      });
+    });
+
+    function deviceTimeZone() {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; }
+      catch (err) { return ""; }
     }
+    function zoneLabel(value) { return String(value || "").replace(/_/g, " "); }
+    function setTimeZone(value, fromDevice) {
+      if (!tzSelect) return;
+      var v = String(value || "");
+      var found = false;
+      Array.prototype.forEach.call(tzSelect.options, function (opt) {
+        if (opt.value === v) found = true;
+      });
+      if (v && !found) {
+        var extra = document.createElement("option");
+        extra.value = v;
+        extra.textContent = zoneLabel(v);
+        tzSelect.appendChild(extra);
+      }
+      tzSelect.value = v;
+      if (tzSearch && !fromDevice) tzSearch.value = zoneLabel(v);
+      if (tzSearch && fromDevice) tzSearch.value = zoneLabel(v);
+    }
+    function filterZones(query) {
+      if (!tzSelect) return;
+      var q = String(query || "").trim().toLowerCase().replace(/_/g, " ");
+      Array.prototype.forEach.call(tzSelect.options, function (opt) {
+        var label = (opt.value + " " + opt.textContent).toLowerCase().replace(/_/g, " ");
+        opt.hidden = !!(q && label.indexOf(q) === -1);
+      });
+    }
+    if (tzSelect && !tzSelect.value) {
+      var device = deviceTimeZone();
+      if (device) setTimeZone(device, true);
+    }
+    if (tzSelect) {
+      Array.prototype.forEach.call(tzSelect.options, function (opt) {
+        opt.defaultSelected = opt.value === tzSelect.value;
+      });
+    }
+    if (tzSearch) {
+      tzSearch.addEventListener("input", function () {
+        filterZones(tzSearch.value);
+        var exact = "";
+        Array.prototype.forEach.call(tzSelect.options, function (opt) {
+          if (!opt.hidden && zoneLabel(opt.value).toLowerCase() === tzSearch.value.trim().toLowerCase()) exact = opt.value;
+        });
+        if (exact) tzSelect.value = exact;
+        markDirty();
+      });
+      tzSearch.addEventListener("focus", function () { filterZones(tzSearch.value); });
+    }
+    if (tzSelect) tzSelect.addEventListener("change", function () {
+      if (tzSearch) tzSearch.value = zoneLabel(tzSelect.value);
+      filterZones("");
+      markDirty();
+    });
+    if ($("tz-device")) $("tz-device").addEventListener("click", function () {
+      var zone = deviceTimeZone();
+      if (!zone) return;
+      setTimeZone(zone, true);
+      filterZones("");
+      markDirty();
+    });
+
+    function serialise() {
+      var fd = new FormData(form);
+      var keys = ["name", "jobTitle", "employeeType", "organisation", "timezone", "themePreference", "image"];
+      var out = [];
+      keys.forEach(function (k) {
+        if (k === "employeeType" || k === "themePreference") out.push(k + "=" + radioValue(form, k));
+        else out.push(k + "=" + String(fd.get(k) || "").trim());
+      });
+      return out.join("&");
+    }
+    function setDirty(next) {
+      dirty = next;
+      if (saveBar) saveBar.hidden = !dirty;
+    }
+    function markDirty() { setDirty(serialise() !== snapshot); }
+    snapshot = serialise();
+    form.addEventListener("input", markDirty);
+    form.addEventListener("change", markDirty);
+
+    window.addEventListener("beforeunload", function (e) {
+      if (!dirty || leaving) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+    document.addEventListener("click", function (e) {
+      if (!dirty) return;
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a) return;
+      var href = a.getAttribute("href");
+      if (!href || href.charAt(0) === "#") return;
+      if (a.getAttribute("target") === "_blank") return;
+      e.preventDefault();
+      askConfirm("Unsaved changes", "Leave this page? Your edits will be discarded.", "Leave", function () {
+        leaving = true;
+        setDirty(false);
+        window.location.assign(a.href);
+      });
+    });
+
+    if ($("profile-discard")) $("profile-discard").addEventListener("click", function () {
+      form.reset();
+      if (tzSelect && tzSearch) tzSearch.value = zoneLabel(tzSelect.value);
+      filterZones("");
+      if (!adminUserId) applyThemeChoice(currentTheme());
+      snapshot = serialise();
+      setDirty(false);
+      status(form, "");
+    });
+
+    Array.prototype.forEach.call(form.querySelectorAll("[name=notifyEmailProduct], [name=notifyEmailSecurity]"), function (box) {
+      box.addEventListener("change", function () {
+        var payload = {
+          notifyEmailProduct: !!form.querySelector("[name=notifyEmailProduct]").checked,
+          notifyEmailSecurity: !!form.querySelector("[name=notifyEmailSecurity]").checked,
+        };
+        var note = $("notify-status");
+        patch(savePath, payload).then(function (res) {
+          if (note) note.textContent = res.ok ? "Saved." : "Couldn't save notification preferences.";
+          if (res.ok) window.setTimeout(function () { if (note) note.textContent = ""; }, 1600);
+        }).catch(function () { if (note) note.textContent = NETWORK; });
+      });
+    });
+
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       clearErrors(form);
@@ -581,21 +828,27 @@ export const ACCOUNT_JS = String.raw`"use strict";
       if (!name) { fieldError(form, "name", "Enter your display name.").focus(); return; }
       var payload = {
         name: name,
-        jobTitle: String(fd.get("jobTitle") || "").trim() || null,
-        employeeType: String(fd.get("employeeType") || "") || null,
-        organisation: String(fd.get("organisation") || "").trim() || null,
+        employeeType: radioValue(form, "employeeType") || null,
         timezone: String(fd.get("timezone") || "").trim() || null,
-        themePreference: String(fd.get("themePreference") || "") || "system",
+        themePreference: currentTheme(),
         notifyEmailProduct: !!form.querySelector("[name=notifyEmailProduct]").checked,
         notifyEmailSecurity: !!form.querySelector("[name=notifyEmailSecurity]").checked,
       };
+      var jobField = form.querySelector("[name=jobTitle]");
+      var orgField = form.querySelector("[name=organisation]");
+      if (jobField && !jobField.readOnly) payload.jobTitle = String(fd.get("jobTitle") || "").trim() || null;
+      if (orgField && !orgField.readOnly) payload.organisation = String(fd.get("organisation") || "").trim() || null;
       var imageNow = imageInput ? String(imageInput.value || "").trim() : "";
       if (imageNow !== imageAtLoad) payload.image = imageNow || null;
       patch(savePath, payload).then(function (res) {
         return readJson(res).then(function (data) {
           if (res.ok) {
-            status(form, "Profile saved.");
-            if (!adminUserId && themeSelect) applyThemeChoice(themeSelect.value);
+            status(form, "Saved");
+            showToast("profile-toast", "Saved");
+            snapshot = serialise();
+            imageAtLoad = imageNow;
+            setDirty(false);
+            if (!adminUserId) applyThemeChoice(currentTheme());
             if (!adminUserId) post("/api/me/onboarding", { profileDone: true }).catch(function () {});
             var avatar = document.querySelector(".profile-avatar");
             if (avatar && data && data.profile && data.profile.picture) avatar.setAttribute("src", data.profile.picture);
@@ -606,35 +859,60 @@ export const ACCOUNT_JS = String.raw`"use strict";
         });
       }).catch(function () { status(form, NETWORK); });
     });
-    var avatarForm = $("profile-avatar-form");
-    if (avatarForm) {
-      avatarForm.addEventListener("submit", function (e) {
-        e.preventDefault();
-        var input = avatarForm.querySelector("[name=avatar]");
-        var file = input && input.files && input.files[0];
-        if (!file) { status(avatarForm, "Choose a photo first."); return; }
-        if (file.size > 500 * 1024) { status(avatarForm, "Keep the photo under 500 KB."); return; }
+
+    function previewAvatar(file) {
+      var avatar = document.querySelector(".profile-avatar");
+      if (!avatar || !file) return;
+      var preview = URL.createObjectURL(file);
+      avatar.setAttribute("src", preview);
+    }
+    function uploadAvatar(file) {
+      var photoStatus = $("profile-photo-status") || form;
+      function say(msg) {
+        if (photoStatus && photoStatus.textContent !== undefined) photoStatus.textContent = msg;
+        else status(form, msg);
+      }
+      if (!file) { say("Choose a photo first."); return; }
+      previewAvatar(file);
+      say("Preparing photo…");
+      cropAndCompress(file, function (blob, type) {
+        if (blob.size > 500 * 1024) { say("Keep the photo under 500 KB."); return; }
+        say("Uploading…");
         fetch("/api/profile/avatar", {
           method: "POST",
           credentials: "include",
-          headers: { "content-type": file.type || "application/octet-stream" },
-          body: file,
+          headers: { "content-type": type || blob.type || "image/jpeg" },
+          body: blob,
         }).then(function (res) {
           return readJson(res).then(function (data) {
             if (res.ok) {
-              status(avatarForm, "Photo uploaded.");
+              say("Photo uploaded.");
+              showToast("profile-toast", "Saved");
               post("/api/me/onboarding", { profileDone: true }).catch(function () {});
               var imgField = $("f-image");
-              if (imgField && data.url) imgField.value = data.url;
+              if (imgField && data.url) {
+                imgField.value = data.url;
+                imageAtLoad = data.url;
+              }
               var avatar = document.querySelector(".profile-avatar");
               if (avatar && data.profile && data.profile.picture) avatar.setAttribute("src", data.profile.picture);
+              snapshot = serialise();
+              setDirty(false);
               return;
             }
-            status(avatarForm, (data && data.error) || "Couldn't upload that photo.");
+            say((data && data.error) || "Couldn't upload that photo.");
           });
-        }).catch(function () { status(avatarForm, NETWORK); });
-      });
+        }).catch(function () { say(NETWORK); });
+      }, function (err) { say(err); });
     }
+    ["profile-avatar-file", "profile-avatar-camera"].forEach(function (id) {
+      var input = $(id);
+      if (!input) return;
+      input.addEventListener("change", function () {
+        var file = input.files && input.files[0];
+        if (file) uploadAvatar(file);
+      });
+    });
   }
 
   function account() {
@@ -1093,39 +1371,10 @@ export const ACCOUNT_JS = String.raw`"use strict";
       });
     }
     if ($("sessions")) loadSessions();
-    var confirmGo = null;
-    function closeAccountConfirm() {
-      var dialog = $("account-confirm");
-      var backdrop = $("account-confirm-backdrop");
-      if (dialog) dialog.hidden = true;
-      if (backdrop) backdrop.hidden = true;
-      document.body.classList.remove("sheet-open");
-      confirmGo = null;
-    }
-    if ($("account-confirm-cancel")) $("account-confirm-cancel").addEventListener("click", closeAccountConfirm);
-    if ($("account-confirm-backdrop")) $("account-confirm-backdrop").addEventListener("click", closeAccountConfirm);
-    if ($("account-confirm-form")) {
-      $("account-confirm-form").addEventListener("submit", function (e) {
-        e.preventDefault();
-        var go = confirmGo;
-        closeAccountConfirm();
-        if (go) go();
-      });
-    }
     if ($("sign-out-everywhere")) $("sign-out-everywhere").addEventListener("click", function () {
-      var dialog = $("account-confirm");
-      var backdrop = $("account-confirm-backdrop");
-      if (!dialog) return;
-      $("account-confirm-title").textContent = "Sign out everywhere";
-      $("account-confirm-body").textContent = "Sign out of LifeSmart on every device, including this one?";
-      $("account-confirm-submit").textContent = "Sign out";
-      confirmGo = function () {
+      askConfirm("Sign out everywhere", "Sign out of LifeSmart on every device, including this one?", "Sign out", function () {
         post("/api/auth/revoke-sessions").finally(function () { window.location.assign("/sign-in"); });
-      };
-      if (backdrop) backdrop.hidden = false;
-      dialog.hidden = false;
-      document.body.classList.add("sheet-open");
-      $("account-confirm-submit").focus();
+      });
     });
 
     // ---------- two-step sign-in and passkeys (Security page)
@@ -1145,18 +1394,6 @@ export const ACCOUNT_JS = String.raw`"use strict";
       function say(el, message) { if (el) el.textContent = message; }
       function formStatus(f) { return f.querySelector(".form-status"); }
       function apiMessage(data, fallback) { return (data && data.message) || fallback; }
-      function askConfirm(title, body, label, go) {
-        var dialog = $("account-confirm"), backdrop = $("account-confirm-backdrop");
-        if (!dialog) { go(); return; }
-        $("account-confirm-title").textContent = title;
-        $("account-confirm-body").textContent = body;
-        $("account-confirm-submit").textContent = label;
-        confirmGo = go;
-        if (backdrop) backdrop.hidden = false;
-        dialog.hidden = false;
-        document.body.classList.add("sheet-open");
-        $("account-confirm-submit").focus();
-      }
       function showCodes(codes) {
         var box = $("backup-codes"), list = $("backup-list");
         list.textContent = "";

@@ -79,6 +79,53 @@ export function parseTimezone(value: unknown): string | null | undefined {
   }
 }
 
+/** Used when Intl.supportedValuesOf is missing (older runtimes). */
+export const FALLBACK_TIMEZONES = [
+  "UTC",
+  "Europe/London",
+  "Europe/Dublin",
+  "Europe/Paris",
+  "Europe/Berlin",
+  "Europe/Madrid",
+  "Europe/Rome",
+  "Europe/Amsterdam",
+  "Europe/Warsaw",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Toronto",
+  "America/Vancouver",
+  "America/Sao_Paulo",
+  "America/Mexico_City",
+  "Australia/Sydney",
+  "Australia/Melbourne",
+  "Pacific/Auckland",
+  "Asia/Dubai",
+  "Asia/Kolkata",
+  "Asia/Singapore",
+  "Asia/Hong_Kong",
+  "Asia/Tokyo",
+  "Asia/Seoul",
+  "Africa/Johannesburg",
+  "Africa/Lagos",
+  "Africa/Cairo",
+  "Atlantic/Reykjavik",
+] as const;
+
+/** IANA zone names for the profile timezone picker. */
+export function listTimeZones(): string[] {
+  try {
+    const supported = (
+      Intl as unknown as { supportedValuesOf?: (key: string) => string[] }
+    ).supportedValuesOf?.("timeZone");
+    if (Array.isArray(supported) && supported.length > 0) return supported;
+  } catch {
+    // Older runtimes reject supportedValuesOf.
+  }
+  return [...FALLBACK_TIMEZONES];
+}
+
 export function parseThemePreference(value: unknown): ThemePreference | undefined {
   if (value == null || value === "") return "system";
   if (typeof value !== "string") return undefined;
