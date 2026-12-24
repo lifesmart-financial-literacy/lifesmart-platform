@@ -5,6 +5,7 @@
  *   npm run local            http://localhost:8799, every account's password is in local/password.ts
  *   PORT=9000 npm run local  another port
  */
+import { rememberingClient } from "../src/read-once";
 import "./clock";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/pglite";
@@ -60,7 +61,10 @@ const offline = (async (input: RequestInfo | URL, init?: RequestInit) => {
 const { pg, sql } = await createPglite();
 useSqlConnector(() => sql as Sql);
 const all = { ...schema, ...oidcSchema };
-const database = drizzleAdapter(drizzle(pg, { schema: all }), { provider: "pg", schema: all });
+const database = drizzleAdapter(drizzle(rememberingClient(pg), { schema: all }), {
+  provider: "pg",
+  schema: all,
+});
 const app = createApp({
   auth: (e) =>
     createAuth(e, {

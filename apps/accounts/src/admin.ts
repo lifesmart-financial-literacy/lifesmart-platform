@@ -19,7 +19,7 @@ import { registerGovernanceRoutes } from "./admin/governance";
 import { registerPlatformRoutes } from "./admin/platform";
 import { registerViewAsRoutes } from "./admin/view-as";
 
-export { ADMIN_RATE_LIMIT, isAdmin, sessionUser, type AdminDeps } from "./admin/context";
+export { ADMIN_RATE_LIMIT, sessionUser, type AdminDeps } from "./admin/context";
 
 export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   const ctx = createAdminContext(deps);

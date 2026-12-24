@@ -2,6 +2,7 @@ import { createAuthMiddleware } from "better-auth/api";
 import type { Env } from "./env";
 import { verifyLegacyPassword } from "./firebase/legacy";
 import type { LinkStore } from "./links";
+import { log } from "./observability";
 
 /**
  * Better Auth `before` hook: lazy migration of legacy Firebase email/password users.
@@ -46,5 +47,7 @@ export function legacyMigrationHook(env: Env, links: LinkStore, fetchImpl: typeo
       password: await ctx.context.password.hash(password),
     });
     await links.put(user.id, projectId, legacy.firebaseUid);
+    // How we will know when nobody needs this any more: docs/infrastructure/legacy.md.
+    log("info", "legacy.firebase_account_moved", { userId: user.id });
   });
 }

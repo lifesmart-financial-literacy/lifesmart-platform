@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv, grantAdmin } from "./helpers";
 
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
 const open = makeEnv({ SIGNUP_MODE: "open", RESEND_API_KEY: "re_test" });
@@ -18,8 +18,6 @@ function mailbox() {
   return { sent, fetchImpl };
 }
 
-type Users = { id: string; email: string; role?: string }[];
-
 async function setup() {
   const box = mailbox();
   const made = makeApp(box.fetchImpl);
@@ -29,8 +27,7 @@ async function setup() {
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of made.db.user as Users)
-    if (u.email === "staff@lifesmartfinance.com") u.role = "admin";
+  await grantAdmin(made, "staff@lifesmartfinance.com");
   const signIn = await made.app.request(
     "/api/auth/sign-in/email",
     json({ email: "staff@lifesmartfinance.com", password: "correct horse battery" }),

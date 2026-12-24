@@ -1,4 +1,5 @@
 import type { AdminApp, AdminRouteCtx } from "./context";
+import { everyUser } from "./context";
 
 import { isRbacError, parsePermissionList, parseRoleName } from "../rbac";
 import { permissionGroups } from "../../../../packages/permissions/src/index";
@@ -100,11 +101,7 @@ export function registerRoleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (directory) {
       members = directory.users.map((u) => ({ id: u.id, email: u.email, name: u.name }));
     } else {
-      const result = await g.auth.api.listUsers({
-        headers: c.req.raw.headers,
-        query: { limit: 5000, offset: 0 },
-      });
-      const raw = result?.users ?? [];
+      const raw = await everyUser(g.auth);
       const ids = raw.map((u: { id: string }) => u.id);
       const roleMap = await g.access.getUsersRoleIds(ids);
       members = raw

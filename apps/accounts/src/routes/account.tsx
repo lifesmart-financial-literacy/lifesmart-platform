@@ -375,7 +375,6 @@ export function registerAccountPages(app: App, shared: Shared) {
     const access = deps.access(c.env);
     const effective = await access.effectivePermissions(person.id, {
       email: person.email,
-      legacyAdmin: (person as { role?: string | null }).role === "admin",
     });
     return other.staffProfilePage({
       site: site(c),

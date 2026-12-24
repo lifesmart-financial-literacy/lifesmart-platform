@@ -196,11 +196,7 @@ export function sessionFingerprint(input: {
 }
 
 /** True for staff who can open Accounts admin: they get the shorter session. */
-export function usesAdminSessionPolicy(input: {
-  role?: string | null;
-  permissions?: readonly string[];
-}): boolean {
-  if (input.role === "admin") return true;
+export function usesAdminSessionPolicy(input: { permissions?: readonly string[] }): boolean {
   const perms = input.permissions ?? [];
   if (perms.includes("*")) return true;
   return perms.some((key) => key.startsWith("accounts."));
@@ -293,9 +289,10 @@ export async function openSessions(
   user: { id: string; role?: string | null },
   effective: { permissions: string[]; permissionsClaim: string[]; rules?: Rules },
   current?: { id: string; headers: Headers },
+  /** When the caller read them alongside something else. */
+  rows?: StoredSession[],
 ): Promise<{ live: StoredSession[]; adminPolicy: boolean }> {
   const adminPolicy = usesAdminSessionPolicy({
-    role: user.role,
     permissions: effective.permissionsClaim ?? effective.permissions,
   });
   const { rules } = effective;
@@ -304,7 +301,7 @@ export async function openSessions(
     (rules?.idleMinutes ?? Infinity) * 60,
   );
   const live: StoredSession[] = [];
-  for (const row of await listUserSessions(adapter, user.id)) {
+  for (const row of rows ?? (await listUserSessions(adapter, user.id))) {
     const ip = current?.id === row.id ? clientIp(current.headers) : undefined;
     const over =
       isSessionIdle(row, idleSec) ||
@@ -383,7 +380,6 @@ export async function finishNewSession(opts: {
     return locationFromHeaders(opts.headers ?? opts.request?.headers ?? null);
   })();
   const adminPolicy = usesAdminSessionPolicy({
-    role: opts.user.role,
     permissions: opts.permissions,
   });
   const policy = sessionPolicy(adminPolicy);

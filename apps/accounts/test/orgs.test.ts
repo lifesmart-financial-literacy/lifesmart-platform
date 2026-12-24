@@ -20,7 +20,8 @@ async function ownerSession() {
   const user = (made.db.user as Users).find((row) => row.email === email)!;
   user.role = "admin";
   await made.access.applyAccessDefaults(user.id, email);
-  made.access.userMeta.set(user.id, { email, legacyAdmin: true });
+  made.access.userMeta.set(user.id, { email });
+  await made.access.setUserRoleIds(user.id, ["admin"]);
   const signIn = await made.app.request(
     "/api/auth/sign-in/email",
     json({ email, password: "correct horse battery" }),
@@ -139,7 +140,6 @@ describe("organisation access", () => {
     await access.setUserRoleIds("staff-user", ["staff"]);
     const effective = await access.effectivePermissions("staff-user", {
       email: "colleague@lifesmartfinance.com",
-      legacyAdmin: false,
     });
     expect(effective.principal).toBe("employee");
     expect(effective.permissions).toEqual(STAFF_PERMISSIONS);
@@ -166,7 +166,6 @@ describe("organisation access", () => {
     });
     const effective = await access.effectivePermissions("helper", {
       email: "helper@lifesmartfinance.com",
-      legacyAdmin: false,
     });
     expect(effective.permissions).toEqual(STAFF_PERMISSIONS);
     expect(effective.permissions).not.toContain("live.sessions.host");

@@ -55,13 +55,9 @@ export function registerViewAsRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     }
     const theirs = await g.access.effectivePermissions(target.id, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     const powerful =
-      theirs.owner ||
-      theirs.legacyAdmin ||
-      theirs.roleIds.includes("admin") ||
-      isAlwaysOwnerEmail(target.email);
+      theirs.owner || theirs.roleIds.includes("admin") || isAlwaysOwnerEmail(target.email);
     if (powerful && !g.effective.owner) {
       return c.json(
         { error: "OWNER_ONLY", message: "Only an owner can view as an admin or an owner." },

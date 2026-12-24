@@ -74,7 +74,7 @@ export function memoryAccessStore() {
     string,
     { id: string; permission: string; effect: "grant" | "deny"; reason: string | null }[]
   >();
-  const userMeta = new Map<string, { email: string; legacyAdmin: boolean; banned?: boolean }>();
+  const userMeta = new Map<string, { email: string; banned?: boolean }>();
   let onboardingSettings: OnboardingSettings = {
     ...DEFAULT_ONBOARDING_SETTINGS,
     resourceLinks: [...DEFAULT_ONBOARDING_SETTINGS.resourceLinks],
@@ -289,7 +289,8 @@ export function memoryAccessStore() {
       for (const [id, meta] of userMeta) {
         if (meta.banned) continue;
         const rolesFor = userRoles.get(id) ?? [];
-        if (meta.legacyAdmin || rolesFor.includes("admin")) out.push(normalizeEmail(meta.email));
+        if (rolesFor.includes("admin") || rolesFor.includes("owner"))
+          out.push(normalizeEmail(meta.email));
       }
       return [...new Set(out)].sort();
     },
@@ -563,13 +564,6 @@ export function memoryAccessStore() {
     },
     async setUserRoleIds(userId, roleIds) {
       userRoles.set(userId, [...roleIds]);
-      const meta = userMeta.get(userId);
-      if (meta) {
-        userMeta.set(userId, {
-          ...meta,
-          legacyAdmin: roleIds.includes("admin") || roleIds.includes("owner"),
-        });
-      }
     },
     async getInviteRoleIds(inviteId) {
       return [...(inviteRoles.get(inviteId) ?? [])];
@@ -632,7 +626,6 @@ export function memoryAccessStore() {
       await this.ensureSystemRoles();
       const meta = userMeta.get(userId);
       const email = opts?.email ?? meta?.email ?? null;
-      const legacyAdmin = opts?.legacyAdmin ?? meta?.legacyAdmin ?? false;
       const alwaysOwner = isAlwaysOwnerEmail(email);
       const protectedAdmin = alwaysOwner;
       const roleIds = await this.getUserRoleIds(userId);
@@ -643,7 +636,6 @@ export function memoryAccessStore() {
         roleIds,
         permissionsByRole,
         overrides: ov,
-        legacyAdmin,
         alwaysOwner,
         protectedAdmin,
       };
@@ -652,7 +644,6 @@ export function memoryAccessStore() {
       const candidates = [
         alwaysOwner || owner ? "owner" : null,
         primaryAccessLevel(roleIds),
-        legacyAdmin ? "admin" : null,
       ].filter((id): id is keyof typeof ACCESS_LEVELS => Boolean(id));
       candidates.sort((a, b) => ACCESS_LEVELS[b].rank - ACCESS_LEVELS[a].rank);
       const accessLevel = candidates[0] ?? null;
@@ -664,7 +655,6 @@ export function memoryAccessStore() {
         overrides: ov,
         permissions,
         permissionsClaim: permissionsClaim(permissions, { owner }),
-        legacyAdmin: legacyAdmin || owner,
         protectedAdmin,
         alwaysOwner,
         accessLevel,
@@ -677,7 +667,6 @@ export function memoryAccessStore() {
       for (const [id, list] of userRoles) {
         if (list.includes("admin") || list.includes("owner")) ids.add(id);
       }
-      for (const [id, meta] of userMeta) if (meta.legacyAdmin && !meta.banned) ids.add(id);
       return ids.size;
     },
     async countOwners() {
@@ -698,7 +687,6 @@ export function memoryAccessStore() {
       const prevMeta = userMeta.get(userId);
       userMeta.set(userId, {
         email: normalized,
-        legacyAdmin: prevMeta?.legacyAdmin ?? false,
         banned: prevMeta?.banned,
       });
       if ((await orgs.getPrincipal(userId)) === "external") return;
@@ -707,7 +695,6 @@ export function memoryAccessStore() {
         if (!current.includes("owner")) {
           await this.setUserRoleIds(userId, withAccessLevel(current, "owner"));
         }
-        userMeta.set(userId, { email: normalized, legacyAdmin: true, banned: prevMeta?.banned });
         await orgs.ensureEmployeeMembership(userId, await this.getUserRoleIds(userId));
         return;
       }
@@ -725,7 +712,6 @@ export function memoryAccessStore() {
     async provisionDomainOrganisation(userId, email, confirmed) {
       userMeta.set(userId, {
         email: email.toLowerCase(),
-        legacyAdmin: userMeta.get(userId)?.legacyAdmin ?? false,
         banned: userMeta.get(userId)?.banned,
       });
       await provisionOnStore(this, userId, email, confirmed);

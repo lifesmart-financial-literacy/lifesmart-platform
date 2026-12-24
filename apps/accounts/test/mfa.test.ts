@@ -350,7 +350,7 @@ describe("enforcement for admin roles", () => {
   /** A signed-up person made Admin, with a fresh session (the cookie cache holds the old role). */
   async function promote(made: ReturnType<typeof makeApp>, email: string) {
     const { user } = await signUp(made, email);
-    makeAdmin(made, user);
+    await makeAdmin(made, user);
     const res = await signIn(made, email);
     expect(res.status).toBe(200);
     return { cookie: cookieFrom(res), user };
@@ -548,7 +548,7 @@ describe("support-assisted reset", () => {
       );
     const promote = async (email: string) => {
       const { user } = await signUp(made, email);
-      makeAdmin(made, user);
+      await makeAdmin(made, user);
       return { user, cookie: cookieFrom(await signIn(made, email)) };
     };
     const support = await promote("support@example.com");

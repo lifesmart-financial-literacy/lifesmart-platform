@@ -12,7 +12,7 @@ import {
 import { errorFields, log } from "../observability";
 import { flagsFor } from "../platform";
 import { identityClaims } from "../rbac";
-import { openSessions, sessionAdapter } from "../sessions";
+import { listUserSessions, openSessions, sessionAdapter } from "../sessions";
 import { readJson, sameSiteRequest } from "../lib/http";
 
 export function registerSessionApi(app: App, { deps, selfAccess }: Shared) {
@@ -23,7 +23,6 @@ export function registerSessionApi(app: App, { deps, selfAccess }: Shared) {
     if (!session) return c.json({ error: "UNAUTHENTICATED" }, 401);
     const effective = await deps.access(c.env).effectivePermissions(session.user.id, {
       email: session.user.email,
-      legacyAdmin: (session.user as { role?: string | null }).role === "admin",
     });
     return c.json({
       flags: await flagsFor(deps.sql(c.env), {
@@ -46,20 +45,21 @@ export function registerSessionApi(app: App, { deps, selfAccess }: Shared) {
       return c.json({ authenticated: false, user: null, expiresAt: null }, 401);
     }
     const u = session.user;
-    const { effective, mfa } = await selfAccess(c.env, {
-      id: u.id,
-      email: u.email,
-      role: (u as { role?: string | null }).role,
-    });
     const adapter = await sessionAdapter(deps.auth(c.env));
-    const { live } = await openSessions(adapter, u, effective, {
-      id: session.session.id,
-      headers: c.req.raw.headers,
-    });
+    const [{ effective, mfa }, rows, amr] = await Promise.all([
+      selfAccess(c.env, {
+        id: u.id,
+        email: u.email,
+        role: (u as { role?: string | null }).role,
+      }),
+      listUserSessions(adapter, u.id),
+      deps.mfa(c.env).sessionAuth(session.session.id),
+    ]);
+    const current = { id: session.session.id, headers: c.req.raw.headers };
+    const { live } = await openSessions(adapter, u, effective, current, rows);
     if (!live.some((row) => row.id === session.session.id)) {
       return c.json({ authenticated: false, user: null, expiresAt: null }, 401);
     }
-    const amr = await deps.mfa(c.env).sessionAuth(session.session.id);
     return c.json<Answer<"session">>({
       authenticated: true,
       user: {

@@ -124,3 +124,17 @@ export function json(body: unknown, origin = ACCOUNTS, cookie?: string): Request
     body: JSON.stringify(body),
   };
 }
+
+/** Makes an account an admin the way the admin area does: by giving it the Admin level. */
+export async function grantAdmin(
+  made: Pick<ReturnType<typeof makeApp>, "db" | "access">,
+  email: string,
+) {
+  const user = (made.db.user as { id: string; email: string; role?: string }[]).find(
+    (u) => u.email === email,
+  );
+  if (!user) throw new Error(`No account for ${email}`);
+  // The real store copies the level to this column.
+  user.role = "admin";
+  await made.access.setUserRoleIds(user.id, ["admin"]);
+}

@@ -1,11 +1,10 @@
 import type { SessionAdapter } from "./sessions";
-import { sessionAdapter, openSessions } from "./sessions";
+import { listUserSessions, sessionAdapter, openSessions } from "./sessions";
 import type { StoredSession } from "./sessions";
 import type { Ctx, Shared } from "./routes/context";
 import { unseenEvents } from "./account/events";
 import { getUserSettings, type UserSettings } from "./account/settings";
 import { canOpenAccountsAdmin, hasKey } from "./rbac";
-import { isAdmin } from "./admin/context";
 import type { MfaStatus } from "./mfa";
 import type { StaffProfile } from "./staff";
 import type { Auth } from "./auth";
@@ -83,12 +82,13 @@ export const loadViewer =
         user = target as User;
       }
     }
-    const [{ effective, mfa }, profile, settings, unseen, adapter] = await Promise.all([
+    const adapter = await sessionAdapter(auth);
+    const [{ effective, mfa }, profile, settings, unseen, rows] = await Promise.all([
       selfAccess(c.env, user),
       deps.access(c.env).getStaffProfile(user.id),
       getUserSettings(sql, user.id),
       unseenEvents(sql, user.id),
-      sessionAdapter(auth),
+      listUserSessions(adapter, user.id),
     ]);
     const ids = [effective.org?.id, ...effective.memberships.map((o) => o.id)];
     const [brands, managed] = await Promise.all([
@@ -113,6 +113,7 @@ export const loadViewer =
       user,
       effective,
       viewedBy ? undefined : { id: found.session.id, headers: c.req.raw.headers },
+      rows,
     );
     if (!viewedBy && !sessions.some((row) => row.id === found.session.id)) return null;
     return {
@@ -125,10 +126,7 @@ export const loadViewer =
       twoFactorEnabled: Boolean(user.twoFactorEnabled),
       createdAt: new Date(user.createdAt).toISOString(),
       principal: effective.principal,
-      isStaff: canOpenAccountsAdmin(
-        effective.permissions,
-        isAdmin(user) && mfa.state !== "blocked",
-      ),
+      isStaff: canOpenAccountsAdmin(effective.permissions),
       roleNames: effective.roles.map((r) => r.name),
       permissions,
       mfa,

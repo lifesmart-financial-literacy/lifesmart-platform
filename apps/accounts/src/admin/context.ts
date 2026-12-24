@@ -3,7 +3,7 @@ import type { AccessStore, EmailLog } from "../access";
 import { ADMIN_LIST_PAGE, encodeListCursor, inviteMail, inviteStatus, inviteUrl } from "../access";
 import { inviteIdFromMeta, type AuditRow } from "../log-query";
 import type { Auth } from "../auth";
-import { resolveMfa } from "../mfa";
+import { factorsFor, resolveMfa } from "../mfa";
 import type { MfaStore } from "../mfa";
 import { sendAndLogMail } from "../email";
 import type { Sql } from "../db";
@@ -70,10 +70,6 @@ export async function sessionUser(
 ): Promise<(SessionUser & { session: AdminSession }) | null> {
   const found = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
   return found ? { ...(found.user as SessionUser), session: found.session } : null;
-}
-
-export function isAdmin(user: SessionUser | null): boolean {
-  return Boolean(user && user.role === "admin" && !user.banned);
 }
 
 export const publicInvite = (i: Awaited<ReturnType<AccessStore["listInvites"]>>[number]) => ({
@@ -173,14 +169,19 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
     const user = await sessionUser(auth, c.req.raw.headers);
     if (!user) return { error: c.json({ error: "UNAUTHENTICATED" }, 401) };
     const access = deps.access(c.env);
-    const effective = await access.effectivePermissions(user.id, {
-      email: user.email,
-      legacyAdmin: user.role === "admin",
-    });
+    const ctx = await auth.$context;
+    const [effective, factors] = await Promise.all([
+      access.effectivePermissions(user.id, {
+        email: user.email,
+      }),
+      factorsFor(ctx, user.id),
+    ]);
     const mfaStatus = await resolveMfa(
-      { ctx: await auth.$context, mfa: deps.mfa(c.env) },
+      { ctx, mfa: deps.mfa(c.env) },
       user.id,
       effective,
+      new Date(),
+      factors,
     );
     if (mfaStatus.state === "blocked") {
       deps.onPermissionDenied?.(c.env, "mfa");
@@ -195,7 +196,7 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
         ),
       };
     }
-    const open = canOpenAccountsAdmin(effective.permissions, effective.legacyAdmin);
+    const open = canOpenAccountsAdmin(effective.permissions);
     if (!open) {
       deps.onPermissionDenied?.(c.env, "admin");
       return { error: c.json({ error: "FORBIDDEN" }, 403) };
@@ -310,3 +311,13 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
 }
 
 export type AdminApp = Hono<AppEnv>;
+
+/** Everyone, for stores that cannot search the directory themselves (the in-memory one). */
+export async function everyUser(auth: Auth, sort: "newest" | "name" = "newest") {
+  const { internalAdapter } = await auth.$context;
+  const by = sort === "name" ? "name" : "createdAt";
+  return internalAdapter.listUsers(10_000, 0, {
+    field: by,
+    direction: sort === "name" ? "asc" : "desc",
+  });
+}

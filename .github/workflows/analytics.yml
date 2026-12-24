@@ -1,0 +1,32 @@
+# CI for apps/analytics (analytics.lifesmartfinance.com), a standalone npm project like accounts.
+name: Analytics app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/analytics/**"
+      - "packages/**"
+      - ".github/workflows/analytics.yml"
+  pull_request:
+    paths:
+      - "apps/analytics/**"
+      - "packages/**"
+      - ".github/workflows/analytics.yml"
+
+concurrency:
+  group: analytics-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      working-directory: apps/analytics
+      typecheck-script: typecheck
+      test-script: test
+      build-script: build

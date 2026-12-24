@@ -54,7 +54,7 @@ Keep the staff ladder. Add a second plane beside it.
 - **`user.organisation` stays** as a legacy label. Organisations are not created from that free
   text. For an external person, and for an employee in a support session, the profile's
   organisation name comes from the active organisation. An employee's own text label is left
-  as they saved it.
+  as they saved it, until the date in [old paths](../infrastructure/legacy.md).
 
 The customer tools in this catalogue are LifeSmart.live (`live`), Financial Quiz
 (`financial-quiz`), Net Worth (`networth`) and LifeSmart Home (`home`, launcher only).

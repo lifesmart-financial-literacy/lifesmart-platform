@@ -291,11 +291,9 @@ export function neonInvites({
         `SELECT DISTINCT lower(u.email) AS email
          FROM "user" u
          WHERE coalesce(u.banned, false) = false
-           AND (
-             u.role = 'admin'
-             OR EXISTS (
-               SELECT 1 FROM user_role ur WHERE ur.user_id = u.id AND ur.role_id = 'admin'
-             )
+           AND EXISTS (
+             SELECT 1 FROM user_role ur
+             WHERE ur.user_id = u.id AND ur.role_id IN ('admin', 'owner')
            )
          ORDER BY 1`,
         [],

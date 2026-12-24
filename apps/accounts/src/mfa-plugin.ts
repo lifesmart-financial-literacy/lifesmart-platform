@@ -24,16 +24,11 @@ const AUDITED: Record<string, string> = {
   "/passkey/update-passkey": "mfa.passkey.renamed",
 };
 
-export function mfaPlugin(deps: {
-  access: AccessStore;
-  /** Legacy admin flag is the Better Auth role, so the caller passes it through. */
-  legacyAdmin: (user: { role?: string | null }) => boolean;
-}): BetterAuthPlugin {
+export function mfaPlugin(deps: { access: AccessStore }): BetterAuthPlugin {
   type Person = { id: string; email: string; role?: string | null };
   const effectiveFor = (user: Person) =>
     deps.access.effectivePermissions(user.id, {
       email: user.email,
-      legacyAdmin: deps.legacyAdmin(user),
     });
   /** Who the code is for, from the signed cookie Better Auth set after the password step. */
   async function challengedUser(ctx: GenericEndpointContext): Promise<Person | null> {

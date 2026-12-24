@@ -304,7 +304,14 @@ export function AuditSafetyCard({ safety }: { safety: AuditSafety }) {
               {chain.ok
                 ? `${chain.rows} rows checked just now`
                 : `Starting at row ${chain.brokenAt}. See the audit log runbook`}
-              . Last signed <Time at={safety.checkedAt} />
+              .{" "}
+              {safety.checkedAt ? (
+                <>
+                  Last signed <Time at={safety.checkedAt} />
+                </>
+              ) : (
+                "Not signed yet"
+              )}
             </>
           }
         >

@@ -3,7 +3,7 @@ import type { AdminApp, AdminRouteCtx } from "./context";
 import { ACCESS_LEVELS, ACCESS_LEVEL_IDS, actorAccessLevel, hasKey } from "../rbac";
 import { USERS_DISABLE_PERMISSION } from "../disable-user";
 import { auditCsv, filterSummary, parseAuditFilter } from "../log-query";
-import { csvFile, publicAudit } from "./context";
+import { csvFile, everyUser, publicAudit } from "./context";
 
 export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   const { guard, log, body, publicInvite, publicEmail } = ctx;
@@ -103,12 +103,7 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
             out.usersTotal = directory.total;
             return;
           }
-          const result = await g.auth.api.listUsers({
-            headers: c.req.raw.headers,
-            query: { limit: 1, offset: 0 },
-          });
-          const listed = result as { total?: number; users?: unknown[] } | null;
-          out.usersTotal = listed?.total ?? listed?.users?.length ?? 0;
+          out.usersTotal = (await everyUser(g.auth)).length;
         })(),
       );
     }
@@ -231,11 +226,7 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           .slice(0, 8)
           .map((u) => ({ id: u.id, email: u.email, name: u.name }));
       } else {
-        const result = await g.auth.api.listUsers({
-          headers: c.req.raw.headers,
-          query: { limit: 400, offset: 0 },
-        });
-        const raw = result?.users ?? [];
+        const raw = await everyUser(g.auth);
         const roleMap = await g.access.getUsersRoleIds(raw.map((u: { id: string }) => u.id));
         usersWithoutRoles = raw
           .filter((u: { id: string }) => !(roleMap.get(u.id) ?? []).length)

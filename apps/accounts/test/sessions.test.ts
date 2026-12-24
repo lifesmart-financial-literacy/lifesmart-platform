@@ -9,7 +9,7 @@ import {
   usesAdminSessionPolicy,
   verifyNotMeToken,
 } from "../src/sessions";
-import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv, grantAdmin } from "./helpers";
 
 const open = makeEnv({ SIGNUP_MODE: "open" });
 const mailEnv = makeEnv({
@@ -56,11 +56,9 @@ describe("session helpers", () => {
     expect(formatLocation("Manchester", "GB")).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
     expect(sessionLifetimeCopy(false)).toContain("30 days");
     expect(sessionLifetimeCopy(true)).toContain("12 hours");
-    expect(usesAdminSessionPolicy({ role: "admin" })).toBe(true);
+    expect(usesAdminSessionPolicy({ permissions: ["*"] })).toBe(true);
     expect(usesAdminSessionPolicy({ permissions: ["accounts.users.view"] })).toBe(true);
-    expect(usesAdminSessionPolicy({ role: "user", permissions: ["buzzer.sessions.run"] })).toBe(
-      false,
-    );
+    expect(usesAdminSessionPolicy({ permissions: ["buzzer.sessions.run"] })).toBe(false);
   });
 
   it("round-trips a This wasn't me token", async () => {
@@ -305,7 +303,7 @@ describe("connected OIDC apps", () => {
 
 describe("admin session revoke", () => {
   it("lets an admin list and revoke a person's session, then writes the audit log", async () => {
-    const { app, db } = makeApp();
+    const { app, db, access } = makeApp();
     const adminRes = await app.request(
       "/api/auth/sign-up/email",
       authJson({
@@ -316,9 +314,7 @@ describe("admin session revoke", () => {
       open,
     );
     expect(adminRes.status).toBe(200);
-    for (const u of db.user as { email: string; role?: string }[]) {
-      if (u.email === "admin@lifesmartfinance.com") u.role = "admin";
-    }
+    await grantAdmin({ db, access }, "admin@lifesmartfinance.com");
     const adminIn = await app.request(
       "/api/auth/sign-in/email",
       authJson({ email: "admin@lifesmartfinance.com", password: "correct horse battery" }),

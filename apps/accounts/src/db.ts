@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import type { Env } from "./env";
+import { forgetReads, remembering } from "./read-once";
 
 /**
  * The one place that opens the accounts database.
@@ -38,7 +39,11 @@ const neonConnector: SqlConnector = (env) => {
 let connector: SqlConnector = neonConnector;
 
 export function connect(env: Pick<Env, "DATABASE_URL">): Sql {
-  return connector(env);
+  const sql = connector(env);
+  return {
+    query: remembering((text, params) => sql.query(text, params)),
+    transaction: (statements) => sql.transaction(statements).finally(forgetReads),
+  };
 }
 
 /** Tests and local tools only: point every store at another database. Null restores Neon. */

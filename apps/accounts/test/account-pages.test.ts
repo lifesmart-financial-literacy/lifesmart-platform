@@ -158,8 +158,8 @@ describe("app launcher (ENG-34)", () => {
     )!;
     made.access.userMeta.set(adminUser.id, {
       email: "admin@north.school",
-      legacyAdmin: true,
     });
+    await made.access.setUserRoleIds(adminUser.id, ["admin"]);
     await made.access.orgs.addMember(org.id, adminUser.id, "admin", null);
     const token = "launcher-invite";
     await made.access.createInvite({

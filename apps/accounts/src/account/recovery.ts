@@ -60,7 +60,6 @@ export async function requestRecovery(deps: Deps & { auth: Auth }, email: string
   const to = contact?.verified ? contact.email : user.email;
   const effective = await deps.access.effectivePermissions(user.id, {
     email: user.email,
-    legacyAdmin: user.role === "admin",
   });
   if (mfaRequired(effective)) {
     await sendAndLogMail(

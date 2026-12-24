@@ -233,7 +233,7 @@ export interface AccessStore {
   deleteOverride(userId: string, permission: string): Promise<boolean>;
   effectivePermissions(
     userId: string,
-    opts?: { email?: string | null; legacyAdmin?: boolean },
+    opts?: { email?: string | null },
   ): Promise<EffectivePermissions>;
   countAdmins(): Promise<number>;
   countOwners(): Promise<number>;

@@ -1,3 +1,4 @@
+import { rememberingClient } from "./read-once";
 import { SIGNING_KEY_DAYS, versionedSecrets } from "./secrets";
 import { wordedMail } from "./email-wording";
 import { betterAuth } from "better-auth";
@@ -84,7 +85,7 @@ export function cookiePrefix(env: Env): string {
 /** Better Auth database adapter for Neon (HTTP driver: no connection to open or close). */
 export function neonDatabase(env: Env): Database {
   const all = { ...schema, ...oidcSchema };
-  const db = drizzle(neon(env.DATABASE_URL), { schema: all });
+  const db = drizzle(rememberingClient(neon(env.DATABASE_URL)), { schema: all });
   return drizzleAdapter(db, { provider: "pg", schema: all });
 }
 
@@ -152,10 +153,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     origin: accountsOrigin.origin,
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
-  const strongAuthPlugin = mfaPlugin({
-    access,
-    legacyAdmin: (user) => user.role === "admin",
-  });
+  const strongAuthPlugin = mfaPlugin({ access });
   const activityPlugin = accountPlugin(events);
   const attempts = attemptsPlugin(events);
   const mail = emailEnabled(env);
@@ -170,15 +168,16 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     const latest = await mfa.latestAuth(userId);
     return { lifesmart_auth: authContextClaims(latest?.amr) };
   };
-  const profileClaims = async (
-    user: { id: string; name: string; email?: string; image?: string | null },
-    legacyAdmin?: boolean,
-  ) => {
+  const profileClaims = async (user: {
+    id: string;
+    name: string;
+    email?: string;
+    image?: string | null;
+  }) => {
     if (user.email) await access.applyAccessDefaults(user.id, user.email);
     const profile = await access.getStaffProfile(user.id);
     const rawEffective = await access.effectivePermissions(user.id, {
       email: user.email,
-      legacyAdmin,
     });
     // A required account past its grace period with no second step gets no roles or
     // permissions in tokens until it enrols (it can still sign in and open /security).
@@ -395,9 +394,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             const user = await ctx?.context.internalAdapter.findUserById(userId);
             const effective = await access.effectivePermissions(userId, {
               email: user?.email ?? "",
-              legacyAdmin: (user as { role?: string } | null | undefined)?.role === "admin",
             });
-            if (canOpenAccountsAdmin(effective.permissions, effective.legacyAdmin)) return;
+            if (canOpenAccountsAdmin(effective.permissions)) return;
             throw new APIError("SERVICE_UNAVAILABLE", { code: "MAINTENANCE", message });
           },
           after: async (session, ctx) => {
@@ -431,7 +429,6 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                   background("emergency", noteEmergencySignIn(events, user, { ip }));
                   const effective = await access.effectivePermissions(userId, {
                     email: user.email,
-                    legacyAdmin: (user as { role?: string }).role === "admin",
                   });
                   const { newDevice } = await finishNewSession({
                     env,
@@ -538,28 +535,22 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                         name: user.name,
                         email: user.email,
                       }),
-                      ...(await profileClaims(
-                        {
-                          id: user.id,
-                          name: user.name,
-                          email: user.email,
-                          image: user.image,
-                        },
-                        (user as { role?: string }).role === "admin",
-                      )),
+                      ...(await profileClaims({
+                        id: user.id,
+                        name: user.name,
+                        email: user.email,
+                        image: user.image,
+                      })),
                     }
                   : scopes.includes("permissions")
                     ? {
                         permissions: (
-                          await profileClaims(
-                            {
-                              id: user.id,
-                              name: user.name,
-                              email: user.email,
-                              image: user.image,
-                            },
-                            (user as { role?: string }).role === "admin",
-                          )
+                          await profileClaims({
+                            id: user.id,
+                            name: user.name,
+                            email: user.email,
+                            image: user.image,
+                          })
                         ).permissions,
                       }
                     : {}),
@@ -576,15 +567,12 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                     }
                   : {}),
                 ...(scopes.includes("profile") || scopes.includes("permissions")
-                  ? await profileClaims(
-                      {
-                        id: user.id,
-                        name: user.name,
-                        email: user.email,
-                        image: user.image,
-                      },
-                      (user as { role?: string }).role === "admin",
-                    )
+                  ? await profileClaims({
+                      id: user.id,
+                      name: user.name,
+                      email: user.email,
+                      image: user.image,
+                    })
                   : {}),
               }),
             }),

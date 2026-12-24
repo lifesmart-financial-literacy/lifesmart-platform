@@ -25,7 +25,8 @@ async function ownerSession() {
   user.role = "admin";
   await made.access.applyAccessDefaults(user.id, email);
   // Keep userMeta email for always-owner checks in the memory store.
-  made.access.userMeta.set(user.id, { email, legacyAdmin: true });
+  made.access.userMeta.set(user.id, { email });
+  await made.access.setUserRoleIds(user.id, ["admin"]);
   const signIn = await made.app.request(
     "/api/auth/sign-in/email",
     json({ email, password: "correct horse battery" }),
@@ -147,7 +148,7 @@ describe("access levels", () => {
       open,
     );
     const aliUser = (db.user as Users).find((u) => u.email === ali)!;
-    access.userMeta.set(aliUser.id, { email: ali, legacyAdmin: false });
+    access.userMeta.set(aliUser.id, { email: ali });
     await access.applyAccessDefaults(aliUser.id, ali);
     const eff = await access.effectivePermissions(aliUser.id, { email: ali });
     expect(eff.alwaysOwner).toBe(true);
@@ -169,7 +170,7 @@ describe("access levels", () => {
       open,
     );
     const user = (db.user as Users).find((u) => u.email === "newhire@lifesmartfinance.com")!;
-    access.userMeta.set(user.id, { email: user.email, legacyAdmin: false });
+    access.userMeta.set(user.id, { email: user.email });
     await access.applyAccessDefaults(user.id, user.email);
     const eff = await access.effectivePermissions(user.id, { email: user.email });
     expect(eff.accessLevel).toBe("staff");
@@ -190,7 +191,8 @@ describe("access levels", () => {
       open,
     );
     const aliUser = (db.user as Users).find((u) => u.email === ali)!;
-    access.userMeta.set(aliUser.id, { email: ali, legacyAdmin: true });
+    access.userMeta.set(aliUser.id, { email: ali });
+    await access.setUserRoleIds(aliUser.id, ["admin"]);
     await access.applyAccessDefaults(aliUser.id, ali);
     const res = await app.request(
       `/api/admin/users/${aliUser.id}/disable`,

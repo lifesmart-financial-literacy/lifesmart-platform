@@ -7,30 +7,17 @@ async function loadRoles(
   sql: { query: (q: string, params?: unknown[]) => Promise<unknown> },
   id?: string,
 ) {
-  const roles = (
-    id
-      ? await sql.query(`SELECT * FROM role WHERE id = $1`, [id])
-      : await sql.query(`SELECT * FROM role ORDER BY is_system DESC, name`)
-  ) as Row[];
-  if (!roles.length) return [];
-  const ids = roles.map((r) => r.id as string);
-  const ph = ids.map((_, i) => `$${i + 1}`).join(", ");
-  const perms = (await sql.query(
-    `SELECT role_id, permission FROM role_permission WHERE role_id IN (${ph})`,
-    ids,
+  const roles = (await sql.query(
+    `SELECT r.*, ARRAY(SELECT permission FROM role_permission p WHERE p.role_id = r.id) AS permissions
+     FROM role r ${id ? "WHERE r.id = $1" : ""} ORDER BY r.is_system DESC, r.name`,
+    id ? [id] : [],
   )) as Row[];
-  const byRole = new Map<string, string[]>();
-  for (const p of perms) {
-    const list = byRole.get(p.role_id as string) ?? [];
-    list.push(p.permission as string);
-    byRole.set(p.role_id as string, list);
-  }
   return roles.map((r) => ({
     id: r.id as string,
     name: r.name as string,
     description: (r.description as string) ?? null,
     isSystem: Boolean(r.is_system),
-    permissions: byRole.get(r.id as string) ?? [],
+    permissions: r.permissions as string[],
     createdAt: new Date(r.created_at as string),
     updatedAt: new Date((r.updated_at as string) ?? (r.created_at as string)),
   }));
@@ -408,6 +395,7 @@ export function neonRoles({
           [userId, roleId],
         );
       }
+      // Better Auth's own column, a copy of the level. It does not decide what anyone may do.
       const isAdmin = roleIds.includes("admin") || roleIds.includes("owner");
       await sql.query(`UPDATE "user" SET role = $2 WHERE id = $1`, [
         userId,
@@ -508,23 +496,25 @@ export function neonRoles({
       const { externalEffective, employeeIdentity } = await import("../rbac");
       const resolution = await orgs.resolve(userId);
       if (resolution.principal === "external") return externalEffective(resolution);
-      const meta = (await sql.query(`SELECT email, role FROM "user" WHERE id = $1`, [
-        userId,
-      ])) as Row[];
+      const [meta, roles, overrides] = await Promise.all([
+        sql.query(
+          `SELECT email, ARRAY(SELECT role_id FROM user_role WHERE user_id = u.id) AS role_ids
+           FROM "user" u WHERE id = $1`,
+          [userId],
+        ) as Promise<Row[]>,
+        loadRoles(sql),
+        this.listOverrides(userId),
+      ]);
       const email = opts?.email ?? (meta[0]?.email as string | undefined) ?? null;
-      const legacyAdmin = opts?.legacyAdmin ?? meta[0]?.role === "admin";
       const alwaysOwner = isAlwaysOwnerEmail(email, undefined);
       const protectedAdmin = alwaysOwner;
-      const roleIds = await this.getUserRoleIds(userId);
-      const roles = await loadRoles(sql);
+      const roleIds = (meta[0]?.role_ids as string[] | undefined) ?? [];
       const permissionsByRole: Record<string, string[]> = {};
       for (const r of roles) permissionsByRole[r.id] = r.permissions;
-      const overrides = await this.listOverrides(userId);
       const input = {
         roleIds,
         permissionsByRole,
         overrides,
-        legacyAdmin,
         alwaysOwner,
         protectedAdmin,
       };
@@ -533,7 +523,6 @@ export function neonRoles({
       const candidates = [
         alwaysOwner || owner ? "owner" : null,
         primaryAccessLevel(roleIds),
-        legacyAdmin ? "admin" : null,
       ].filter((id): id is keyof typeof ACCESS_LEVELS => Boolean(id));
       candidates.sort((a, b) => ACCESS_LEVELS[b].rank - ACCESS_LEVELS[a].rank);
       const accessLevel = candidates[0] ?? null;
@@ -543,7 +532,6 @@ export function neonRoles({
         overrides,
         permissions,
         permissionsClaim: permissionsClaim(permissions, { owner }),
-        legacyAdmin: legacyAdmin || owner,
         protectedAdmin,
         alwaysOwner,
         accessLevel,
@@ -553,14 +541,9 @@ export function neonRoles({
     },
     async countAdmins() {
       const rows = (await sql.query(
-        `SELECT COUNT(*)::int AS n FROM (
-           SELECT u.id FROM "user" u
-           WHERE u.role = 'admin' AND COALESCE(u.banned, false) = false
-           UNION
-           SELECT ur.user_id FROM user_role ur
-           JOIN "user" u ON u.id = ur.user_id
-           WHERE ur.role_id IN ('admin', 'owner') AND COALESCE(u.banned, false) = false
-         ) t`,
+        `SELECT COUNT(DISTINCT ur.user_id)::int AS n FROM user_role ur
+         JOIN "user" u ON u.id = ur.user_id
+         WHERE ur.role_id IN ('admin', 'owner') AND COALESCE(u.banned, false) = false`,
       )) as Row[];
       return (rows[0]?.n as number) ?? 0;
     },

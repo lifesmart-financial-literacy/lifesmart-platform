@@ -121,16 +121,12 @@ export async function whyNotDisable(access: AccessStore, target: CloseTarget) {
   }
   const effective = await access.effectivePermissions(target.id, {
     email: target.email,
-    legacyAdmin: target.role === "admin",
   });
   const owner = effective.owner || effective.roleIds.includes("owner");
   if (owner && (await access.countOwners()) <= 1) {
     return { error: "LAST_OWNER", message: "The last owner can't be removed." };
   }
-  if (
-    (owner || effective.roleIds.includes("admin") || effective.legacyAdmin) &&
-    (await access.countAdmins()) <= 1
-  ) {
+  if ((owner || effective.roleIds.includes("admin")) && (await access.countAdmins()) <= 1) {
     return { error: "LAST_ADMIN", message: "The last admin can't be removed." };
   }
   return null;

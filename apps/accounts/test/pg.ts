@@ -7,13 +7,14 @@ import { neonAnalyticsQuery } from "../src/analytics-api";
 import { createApp } from "../src/app";
 import { createAuth } from "../src/auth";
 import type { Sql } from "../src/db";
-import { useSqlConnector } from "../src/db";
+import { connect, useSqlConnector } from "../src/db";
 import type { Env } from "../src/env";
 import { neonAnalyticsStore } from "../src/first-party-analytics";
 import { neonKeyStore } from "../src/keys";
 import { neonLinkStore } from "../src/links";
 import { neonMfaStore } from "../src/mfa";
 import { oidcSchema } from "../src/oidcSchema";
+import { rememberingClient } from "../src/read-once";
 import { schema } from "../src/schema";
 import { withContracts } from "./contract";
 import { ACCOUNTS, BREACH_URL, cookieFrom, json, makeEnv } from "./helpers";
@@ -99,11 +100,14 @@ export function usePgApp(overrides: Partial<Env> = {}) {
   const all = { ...schema, ...oidcSchema };
   const auth = (e: Env) =>
     createAuth(e, {
-      database: drizzleAdapter(drizzle(db.pg, { schema: all }), { provider: "pg", schema: all }),
+      database: drizzleAdapter(drizzle(rememberingClient(db.pg), { schema: all }), {
+        provider: "pg",
+        schema: all,
+      }),
       analytics: neonAnalyticsStore(e),
       mfa: neonMfaStore(e),
       rateLimit: false,
-      sql: db.sql as Sql,
+      sql: connect(e),
       fetch: fakeFetch,
     });
   const app = createApp({
@@ -114,7 +118,7 @@ export function usePgApp(overrides: Partial<Env> = {}) {
     analyticsQuery: neonAnalyticsQuery,
     keys: neonKeyStore,
     mfa: neonMfaStore,
-    sql: () => db.sql as Sql,
+    sql: connect,
     fetch: fakeFetch,
   });
 

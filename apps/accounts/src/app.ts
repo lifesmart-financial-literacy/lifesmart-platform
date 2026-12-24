@@ -1,3 +1,4 @@
+import { readOnce } from "./read-once";
 import { APP_GIT_SHA } from "./app-version";
 import { olderSecrets, withCurrentSignatures } from "./secrets";
 import { type AccessStore, neonAccessStore, signupMode } from "./access";
@@ -16,7 +17,7 @@ import type { Env } from "./env";
 import { HTTPException } from "hono/http-exception";
 import { type KeyStore, neonKeyStore } from "./keys";
 import { type LinkStore, neonLinkStore } from "./links";
-import { type MfaStore, neonMfaStore, resolveMfa, withholdWhenBlocked } from "./mfa";
+import { type MfaStore, neonMfaStore, factorsFor, resolveMfa, withholdWhenBlocked } from "./mfa";
 import { type Notice, liveNotices } from "./platform";
 import { RATE_LIMITS, clientIp, edgeAllows, hitRateLimit } from "./rate-limit";
 import type { Shared } from "./routes/context";
@@ -111,12 +112,14 @@ export function createApp(overrides: Partial<Deps> = {}) {
    * account past its grace period with no second step gets no roles or permissions here.
    */
   async function selfAccess(env: Env, user: { id: string; email: string; role?: string | null }) {
-    const raw = await deps.access(env).effectivePermissions(user.id, {
-      email: user.email,
-      legacyAdmin: user.role === "admin",
-    });
     const ctx = await deps.auth(env).$context;
-    const mfa = await resolveMfa({ ctx, mfa: deps.mfa(env) }, user.id, raw);
+    const [raw, factors] = await Promise.all([
+      deps.access(env).effectivePermissions(user.id, {
+        email: user.email,
+      }),
+      factorsFor(ctx, user.id),
+    ]);
+    const mfa = await resolveMfa({ ctx, mfa: deps.mfa(env) }, user.id, raw, new Date(), factors);
     return { effective: withholdWhenBlocked(raw, mfa), mfa };
   }
 
@@ -187,7 +190,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
       // No execution context outside the Workers runtime.
     }
     return withRequestContext({ requestId, env: c.env, waitUntil }, async () => {
-      await next();
+      if (c.req.method === "GET") await readOnce(next);
+      else await next();
       c.res.headers.set("x-request-id", requestId);
       // A change may have written webhook events. Send them now instead of on the next cron.
       if (c.req.method !== "GET" || c.req.path === "/sign-out") {

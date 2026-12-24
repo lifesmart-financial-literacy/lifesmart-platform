@@ -277,8 +277,8 @@ describe("consent, expired invite and error pages (ENG-23)", () => {
     const { app, access } = makeApp();
     access.userMeta.set("admin-1", {
       email: "staff@lifesmartfinance.com",
-      legacyAdmin: true,
     });
+    await access.setUserRoleIds("admin-1", ["admin"]);
     const res = await app.request(
       "/api/invite-request",
       json({ email: "name@school.org", token: "x" }),

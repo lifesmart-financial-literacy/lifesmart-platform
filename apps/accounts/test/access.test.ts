@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { memoryAccessStore, signupDecision, hashInviteToken, inviteStatus } from "../src/access";
 import { ADMIN_RATE_LIMIT } from "../src/admin";
-import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv, grantAdmin } from "./helpers";
 
 // Restricted sign-up (SIGNUP_MODE unset = invite-only), invites, admin area.
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
@@ -33,7 +33,7 @@ type Users = {
 async function setup() {
   const box = mailbox();
   const made = makeApp(box.fetchImpl);
-  const { app, db } = made;
+  const { app } = made;
   // Staff account: created while sign-up was open, then made admin (like the CLI does).
   const res = await app.request(
     "/api/auth/sign-up/email",
@@ -41,7 +41,7 @@ async function setup() {
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of db.user as Users) if (u.email === "staff@lifesmartfinance.com") u.role = "admin";
+  await grantAdmin(made, "staff@lifesmartfinance.com");
   const signIn = await app.request(
     "/api/auth/sign-in/email",
     json({ email: "staff@lifesmartfinance.com", password: "correct horse battery" }),

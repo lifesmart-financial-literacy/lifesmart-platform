@@ -1,22 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { decodeListCursor, encodeListCursor } from "../src/access";
-import { cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { cookieFrom, json, makeApp, makeEnv, grantAdmin } from "./helpers";
 
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
 const open = makeEnv({ RESEND_API_KEY: "re_test" });
 
 async function setup() {
   const made = makeApp();
-  const { app, db, access } = made;
+  const { app, access } = made;
   const res = await app.request(
     "/api/auth/sign-up/email",
     json({ email: "staff@lifesmartfinance.com", password: "correct horse battery", name: "Staff" }),
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of db.user as { email: string; role?: string }[]) {
-    if (u.email === "staff@lifesmartfinance.com") u.role = "admin";
-  }
+  await grantAdmin(made, "staff@lifesmartfinance.com");
   const signIn = await app.request(
     "/api/auth/sign-in/email",
     json({ email: "staff@lifesmartfinance.com", password: "correct horse battery" }),

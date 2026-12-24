@@ -181,7 +181,7 @@ describe("OIDC tokens and strong sign-in", () => {
   it("withholds permissions and roles from a blocked admin's tokens", async () => {
     const made = await setup();
     const { user } = await signUp(made, "boss@example.com");
-    makeAdmin(made, user);
+    await makeAdmin(made, user);
     const cookie = cookieFrom(await signIn(made, "boss@example.com"));
     // Starts the grace clock, then pretend it ran out.
     await made.app.request("/api/session", { headers: { cookie } }, env);

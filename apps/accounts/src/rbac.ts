@@ -54,7 +54,6 @@ export type EffectivePermissions = {
   permissions: string[];
   /** Permissions claim payload (may include `*` for owners). */
   permissionsClaim: string[];
-  legacyAdmin: boolean;
   protectedAdmin: boolean;
   alwaysOwner: boolean;
   accessLevel: AccessLevelId | null;
@@ -77,7 +76,6 @@ export function externalEffective(resolution: OrgResolution): EffectivePermissio
     overrides: [],
     permissions: resolution.permissions,
     permissionsClaim: resolution.permissions,
-    legacyAdmin: false,
     protectedAdmin: false,
     alwaysOwner: false,
     accessLevel: null,
@@ -203,7 +201,6 @@ export function resolveRoleTokens(
 
 /** True when the actor holds Owner (role, always-owner email, or wildcard claim). */
 export function actorIsOwner(actor: {
-  legacyAdmin?: boolean;
   roleIds?: string[];
   protectedAdmin?: boolean;
   alwaysOwner?: boolean;
@@ -221,7 +218,6 @@ export function actorIsOwner(actor: {
 
 /** Full Admin or Owner - may assign Admin (but only Owner may assign Owner). */
 export function actorIsFullAdmin(actor: {
-  legacyAdmin?: boolean;
   roleIds?: string[];
   protectedAdmin?: boolean;
   alwaysOwner?: boolean;
@@ -230,7 +226,6 @@ export function actorIsFullAdmin(actor: {
 }): boolean {
   if (actorIsOwner(actor)) return true;
   return Boolean(
-    actor.legacyAdmin ||
     actor.roleIds?.includes("admin") ||
     actor.accessLevel === "admin" ||
     (actor.effective &&
@@ -241,7 +236,6 @@ export function actorIsFullAdmin(actor: {
 
 export function actorAccessLevel(actor: {
   roleIds?: string[];
-  legacyAdmin?: boolean;
   alwaysOwner?: boolean;
   protectedAdmin?: boolean;
   accessLevel?: AccessLevelId | null;
@@ -250,7 +244,6 @@ export function actorAccessLevel(actor: {
   if (actor.accessLevel) return actor.accessLevel;
   const fromRoles = primaryAccessLevel(actor.roleIds ?? []);
   if (fromRoles) return fromRoles;
-  if (actor.legacyAdmin) return "admin";
   return null;
 }
 

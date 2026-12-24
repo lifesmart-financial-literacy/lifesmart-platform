@@ -69,12 +69,7 @@ export function authContextClaims(amr: Amr | null | undefined) {
 
 export function mfaRequired(effective: EffectivePermissions): boolean {
   if (effective.principal !== "employee") return Boolean(effective.rules?.requireMfa);
-  if (
-    effective.owner ||
-    effective.legacyAdmin ||
-    effective.protectedAdmin ||
-    effective.alwaysOwner
-  ) {
+  if (effective.owner || effective.protectedAdmin || effective.alwaysOwner) {
     return true;
   }
   if (effective.accessLevel && STRONG_LEVELS.has(effective.accessLevel)) return true;
@@ -124,7 +119,6 @@ export function withholdWhenBlocked(
     overrides: [],
     permissions: [],
     permissionsClaim: [],
-    legacyAdmin: false,
     protectedAdmin: false,
     alwaysOwner: false,
     accessLevel: null,
@@ -166,15 +160,14 @@ export function neonMfaStore(env: Pick<Env, "DATABASE_URL">): MfaStore {
   const sql = connect(env);
   return {
     async graceStart(userId, now = new Date()) {
+      const started = await this.getGraceStart(userId);
+      if (started) return started;
       await sql.query(
         `INSERT INTO mfa_grace (user_id, started_at) VALUES ($1, $2)
          ON CONFLICT (user_id) DO NOTHING`,
         [userId, now.toISOString()],
       );
-      const rows = (await sql.query(`SELECT started_at FROM mfa_grace WHERE user_id = $1`, [
-        userId,
-      ])) as Row[];
-      return new Date(String(rows[0]?.started_at ?? now.toISOString()));
+      return (await this.getGraceStart(userId)) ?? now;
     },
     async getGraceStart(userId) {
       const rows = (await sql.query(`SELECT started_at FROM mfa_grace WHERE user_id = $1`, [
@@ -249,14 +242,13 @@ export interface Factors {
 }
 
 export async function factorsFor(ctx: AuthContext, userId: string): Promise<Factors> {
-  const row = await ctx.adapter.findOne<{ twoFactorEnabled?: boolean | null }>({
-    model: "user",
-    where: [{ field: "id", value: userId }],
-  });
-  const passkeys = await ctx.adapter.count({
-    model: "passkey",
-    where: [{ field: "userId", value: userId }],
-  });
+  const [row, passkeys] = await Promise.all([
+    ctx.adapter.findOne<{ twoFactorEnabled?: boolean | null }>({
+      model: "user",
+      where: [{ field: "id", value: userId }],
+    }),
+    ctx.adapter.count({ model: "passkey", where: [{ field: "userId", value: userId }] }),
+  ]);
   return { totp: Boolean(row?.twoFactorEnabled), passkeys };
 }
 
@@ -266,9 +258,11 @@ export async function resolveMfa(
   userId: string,
   effective: EffectivePermissions,
   now = new Date(),
+  /** When the caller asked for these alongside something else. */
+  known?: Factors,
 ): Promise<MfaStatus> {
   const required = mfaRequired(effective);
-  const factors = await factorsFor(deps.ctx, userId);
+  const factors = known ?? (await factorsFor(deps.ctx, userId));
   let graceStartedAt: Date | null = null;
   if (required && !factors.totp && factors.passkeys === 0) {
     graceStartedAt = await deps.mfa.graceStart(userId, now);

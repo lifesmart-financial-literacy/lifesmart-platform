@@ -4,7 +4,7 @@ import { hashClientSecret } from "../src/oidc";
 import { createApiKey } from "../src/keys";
 import { USERS_DISABLE_PERMISSION } from "../src/disable-user";
 import { STAFF_PERMISSIONS } from "../../../packages/permissions/src/index";
-import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv, grantAdmin } from "./helpers";
 
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
 const open = makeEnv({ SIGNUP_MODE: "open", RESEND_API_KEY: "re_test" });
@@ -54,8 +54,7 @@ async function adminSetup(oidc = false) {
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of made.db.user as Users)
-    if (u.email === "admin@lifesmartfinance.com") u.role = "admin";
+  await grantAdmin(made, "admin@lifesmartfinance.com");
   const signIn = await made.app.request(
     "/api/auth/sign-in/email",
     json({ email: "admin@lifesmartfinance.com", password: "correct horse battery" }),

@@ -100,8 +100,7 @@ Staff can add a passkey (Face ID, Touch ID, Windows Hello, a security key) and/o
 app (TOTP, with 10 one-time backup codes) on **Security**. There is no "remember this device": a
 code or passkey is asked for at every password sign-in.
 
-**Who must have one.** Employees who are owner, admin or leadership level, hold the legacy admin
-flag, or hold any `accounts.users.*` or `api_keys.*` permission. Pupils and ordinary staff may opt in.
+**Who must have one.** Employees who are owner, admin or leadership level, or hold any `accounts.users.*` or `api_keys.*` permission. Pupils and ordinary staff may opt in.
 
 **Grace and enforcement.** The first time the server sees a required person with no factor it starts a
 14 day grace period (table `mfa_grace`, never restarted). During grace they see a banner on every
@@ -163,7 +162,7 @@ passkey made on staging does not work on production.
 See **`docs/ACCESS-LEVELS.md`** for the tiered model
 (Owner > Admin > Leadership > Staff > Intern > Viewer).
 
-The legacy `user.role` column stays `admin` or `user` so existing logins keep working.
+The old `user.role` column is a copy of the level (`admin` or `user`) and decides nothing.
 **Owner** and **Admin** map to that flag. The last owner and last admin cannot be
 removed. Always-owner emails (`humzab1711@hotmail.com`, `ali@lifesmartfinance.com`)
 always resolve to Owner and cannot be demoted or disabled.
@@ -172,7 +171,7 @@ Custom roles live in `role` / `role_permission` / `user_role`. Invites can carry
 (`invite_role`); they are copied onto the user when the invite is accepted. Per-person
 overrides (`permission_override`) grant or deny a single permission; **deny wins**.
 Effective permissions are the union of a person's roles, plus grants, minus denials.
-The Admin role (and the legacy admin flag) means every catalogue key, including ones
+The Admin role means every catalogue key, including ones
 added later. Protected admin accounts also ignore denials.
 
 The catalogue and default roles (Admin, Leadership, Staff, Intern) are defined in

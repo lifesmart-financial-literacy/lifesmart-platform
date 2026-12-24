@@ -617,8 +617,12 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       await writeContext(userId, organisationId, null, sessionId);
     },
     async resolve(userId) {
-      const principal = await api.getPrincipal(userId);
-      const ctx = await one(`SELECT * FROM user_org_context WHERE user_id = $1`, [userId]);
+      const ctx = await one(
+        `SELECT u.principal, c.* FROM "user" u
+         LEFT JOIN user_org_context c ON c.user_id = u.id WHERE u.id = $1`,
+        [userId],
+      );
+      const principal = ctx?.principal === "external" ? "external" : "employee";
       if (principal === "employee") {
         const support = ctx?.support_session_id
           ? await one(
@@ -698,18 +702,15 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
           }),
       );
       if (!active) return { ...emptyResolution("external"), rules };
-      const allowed = new Set(
-        (
-          await many(
-            `SELECT tool_id FROM organisation_tool_user
-             WHERE organisation_id = $1 AND user_id = $2`,
-            [active.id, userId],
-          )
-        ).map((row) => row.tool_id),
-      );
-      const entitlements = (
-        await many(`SELECT * FROM organisation_entitlement WHERE organisation_id = $1`, [active.id])
-      )
+      const [shared, tools] = await Promise.all([
+        many(
+          `SELECT tool_id FROM organisation_tool_user WHERE organisation_id = $1 AND user_id = $2`,
+          [active.id, userId],
+        ),
+        many(`SELECT * FROM organisation_entitlement WHERE organisation_id = $1`, [active.id]),
+      ]);
+      const allowed = new Set(shared.map((row) => row.tool_id));
+      const entitlements = tools
         .map(mapEntitlement)
         .filter((e) => !e.restricted || allowed.has(e.toolId))
         .map(withGrace);

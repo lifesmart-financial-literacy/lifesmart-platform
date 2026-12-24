@@ -6,7 +6,7 @@ import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { EmployeeType } from "../staff";
 import { hashInviteToken, inviteStatus, newInviteToken } from "../access";
-import type { SessionUser } from "./context";
+import { everyUser, type SessionUser } from "./context";
 import { cleanTag } from "./records";
 import { evaluateMfa, factorsFor, mfaRequired, resetFactors } from "../mfa";
 import { emailEnabled, sendAndLogMail } from "../email";
@@ -114,16 +114,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           lastActiveAt: u.lastActiveAt ?? null,
         })) as typeof raw;
       } else {
-        const result = await g.auth.api.listUsers({
-          headers: c.req.raw.headers,
-          query: {
-            limit: 10000,
-            offset: 0,
-            sortBy: sort === "name" ? "name" : "createdAt",
-            sortDirection: sort === "name" ? "asc" : "desc",
-          },
-        });
-        raw = (result?.users ?? []) as typeof raw;
+        raw = (await everyUser(g.auth, sort === "name" ? "name" : "newest")) as typeof raw;
         if (q) {
           raw = raw.filter((u) => {
             const email = (u.email || "").toLowerCase();
@@ -198,14 +189,12 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         };
         const roleIds = roleMap.get(u.id) ?? [];
         const overrides = overridesByUser.get(u.id) ?? [];
-        const legacyAdmin = u.role === "admin";
         const alwaysOwner = isAlwaysOwnerEmail(u.email);
         const protectedAdmin = alwaysOwner;
         const input = {
           roleIds,
           permissionsByRole,
           overrides,
-          legacyAdmin,
           alwaysOwner,
           protectedAdmin,
         };
@@ -214,7 +203,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         const ranked = [
           alwaysOwner || owner ? ("owner" as const) : null,
           primaryAccessLevel(roleIds),
-          legacyAdmin ? ("admin" as const) : null,
         ]
           .filter((id): id is keyof typeof PERM_ACCESS_LEVELS => Boolean(id))
           .sort((a, b) => PERM_ACCESS_LEVELS[b].rank - PERM_ACCESS_LEVELS[a].rank);
@@ -273,23 +261,17 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
     const permissionsByRole: Record<string, string[]> = {};
     for (const r of roleRecords) permissionsByRole[r.id] = r.permissions;
-    const legacyAdmin = (target as { role?: string }).role === "admin";
     const alwaysOwner = isAlwaysOwnerEmail(target.email);
     const input = {
       roleIds,
       permissionsByRole,
       overrides,
-      legacyAdmin,
       alwaysOwner,
       protectedAdmin: alwaysOwner,
     };
     const permissions = evaluateEffectivePermissions(input);
     const owner = holdsAllPermissions(input) || roleIds.includes("owner");
-    const ranked = [
-      alwaysOwner || owner ? ("owner" as const) : null,
-      primaryAccessLevel(roleIds),
-      legacyAdmin ? ("admin" as const) : null,
-    ]
+    const ranked = [alwaysOwner || owner ? ("owner" as const) : null, primaryAccessLevel(roleIds)]
       .filter((id): id is keyof typeof PERM_ACCESS_LEVELS => Boolean(id))
       .sort((a, b) => PERM_ACCESS_LEVELS[b].rank - PERM_ACCESS_LEVELS[a].rank);
     const created = target.createdAt ? new Date(target.createdAt) : new Date();
@@ -348,7 +330,15 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           ...closed,
         });
       } else {
-        await g.auth.api.unbanUser({ headers: c.req.raw.headers, body: { userId } });
+        // Not auth.api.unbanUser: that has a check of its own, which only lets admins through, and
+        // the permission to do this has been checked already.
+        const { internalAdapter } = await g.auth.$context;
+        await internalAdapter.updateUser(userId, {
+          banned: false,
+          banExpires: null,
+          banReason: null,
+          updatedAt: new Date(),
+        });
         await deps.sql(c.env).query(
           `UPDATE user_lifecycle SET offboarded_at = NULL, leaves_at = NULL, updated_at = now()
              WHERE user_id = $1`,
@@ -457,7 +447,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       if (u.banned) continue;
       const effective = await g.access.effectivePermissions(u.id, {
         email: u.email,
-        legacyAdmin: u.role === "admin",
       });
       const required = mfaRequired(effective);
       const factors = await factorsFor(ctx, u.id);
@@ -516,7 +505,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     const targetEff = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     const targetIsOwner = targetEff.owner || targetEff.alwaysOwner;
     if (targetIsOwner && !(g.effective.owner || g.effective.alwaysOwner)) {
@@ -556,7 +544,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     const targetEff = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     const adapter = await sessionAdapter(g.auth);
     const { live } = await openSessions(adapter, target, targetEff);
@@ -697,17 +684,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       ...g.effective,
       effective: g.effective.permissionsClaim ?? g.effective.permissions,
     });
-    const prevForGuard =
-      previous.includes("admin") ||
-      previous.includes("owner") ||
-      (target as { role?: string }).role === "admin"
-        ? [
-            ...new Set([
-              ...previous,
-              ...((target as { role?: string }).role === "admin" ? ["admin"] : []),
-            ]),
-          ]
-        : previous;
     if ((await g.access.orgs.getPrincipal(userId)) === "external") {
       return c.json(
         {
@@ -720,7 +696,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const blocked = guardRoleAssignment({
       email: target.email,
       nextRoleIds: next,
-      previousRoleIds: prevForGuard,
+      previousRoleIds: previous,
       adminCount: await g.access.countAdmins(),
       ownerCount: await g.access.countOwners(),
       actorIsAdmin: actorAdmin,
@@ -739,12 +715,11 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       "privilege-alert",
       tellOwners(
         { sql: deps.sql(c.env), env: c.env, access: g.access, fetch: deps.fetch },
-        { person: target, actor: g.user.name || g.user.email, from: prevForGuard, to: next },
+        { person: target, actor: g.user.name || g.user.email, from: previous, to: next },
       ),
     );
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: next.includes("admin") || next.includes("owner"),
     });
     return c.json({ ok: true, ...effective, roleIds: next });
   });
@@ -789,7 +764,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     return c.json({ ok: true, ...effective });
   });
@@ -810,7 +784,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     return c.json({ ok: true, ...effective });
   });

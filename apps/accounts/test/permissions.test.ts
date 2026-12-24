@@ -38,7 +38,8 @@ async function adminSession() {
   expect(res.status).toBe(200);
   for (const u of made.db.user as Users) if (u.email === email) u.role = "admin";
   const user = (made.db.user as Users).find((u) => u.email === email)!;
-  made.access.userMeta.set(user.id, { email, legacyAdmin: true });
+  made.access.userMeta.set(user.id, { email });
+  await made.access.setUserRoleIds(user.id, ["admin"]);
   await made.access.applyAccessDefaults(user.id, email);
   const signIn = await made.app.request(
     "/api/auth/sign-in/email",
@@ -140,7 +141,6 @@ describe("custom roles and overrides", () => {
     const user = (db.user as Users).find((u) => u.email === "intern@example.com")!;
     const effective = await access.effectivePermissions(user.id, {
       email: user.email,
-      legacyAdmin: false,
     });
     expect(effective.roleIds).toEqual(["intern"]);
     expect(effective.permissions).toEqual(INTERN_PERMISSIONS);
