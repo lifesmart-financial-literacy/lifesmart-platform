@@ -28,6 +28,21 @@ import {
   type OrgApi,
   type OrgRole,
 } from "./orgs";
+import {
+  auditRowMatches,
+  decodeLogCursor,
+  emailRowMatches,
+  pageRows,
+  clampRetentionDays,
+  DEFAULT_AUDIT_RETENTION_DAYS,
+  DEFAULT_EMAIL_RETENTION_DAYS,
+  type AuditListFilter,
+  type AuditRow,
+  type EmailListFilter,
+  type LogSettings,
+} from "./log-query";
+
+export type { AuditRow };
 
 // Who may create a LifeSmart account, invitations, allowed domains and the admin audit log.
 // Enforced inside Better Auth (databaseHooks.user.create.before in auth.ts), so every way of
@@ -150,15 +165,15 @@ export interface AllowedDomain {
 }
 
 export interface AuditEntry {
+  id?: string;
   actorId: string | null;
   actorEmail: string | null;
   action: string;
   target?: string | null;
   detail?: Record<string, unknown> | null;
   ip?: string | null;
+  requestId?: string | null;
 }
-
-export type AuditRow = AuditEntry & { id: string; createdAt: Date };
 
 export interface LinkedApp {
   id: string;
@@ -211,6 +226,7 @@ export interface AccessStore {
   isDomainAllowed(domain: string): Promise<boolean>;
   audit(entry: AuditEntry): Promise<void>;
   listAudit(limit?: number, cursor?: string): Promise<AuditRow[]>;
+  listAuditPage(filter: AuditListFilter): Promise<{ rows: AuditRow[]; nextCursor: string | null }>;
   countRecentActions(actorId: string, seconds: number): Promise<number>;
   /** Apps this person has signed in to (OIDC clients with tokens, Firebase projects linked). */
   linkedApps(userId: string): Promise<LinkedApp[]>;
@@ -218,7 +234,17 @@ export interface AccessStore {
   listLauncherClients(): Promise<LauncherClientRecord[]>;
   recordEmail(input: EmailLogInput): Promise<EmailLog>;
   listEmails(limit?: number, cursor?: string): Promise<EmailLog[]>;
+  listEmailsPage(filter: EmailListFilter): Promise<{
+    rows: EmailLog[];
+    nextCursor: string | null;
+  }>;
   getEmail(id: string): Promise<EmailLog | null>;
+  getLogSettings(): Promise<LogSettings>;
+  setLogSettings(
+    patch: { auditRetentionDays?: number; emailRetentionDays?: number },
+    updatedBy: string | null,
+  ): Promise<LogSettings>;
+  purgeExpiredLogs(): Promise<{ audit: number; emails: number }>;
   updateEmailStatus(
     resendId: string,
     status: string,
@@ -507,6 +533,34 @@ function toEmailLog(r: Row): EmailLog {
     meta: (r.meta as Record<string, unknown>) ?? null,
     sentAt: d(r.sent_at)!,
     updatedAt: d(r.updated_at)!,
+  };
+}
+
+function toAuditRow(r: Row): AuditRow {
+  return {
+    id: r.id as string,
+    actorId: (r.actor_id as string) ?? null,
+    actorEmail: (r.actor_email as string) ?? null,
+    action: r.action as string,
+    target: (r.target as string) ?? null,
+    detail: (r.detail as Record<string, unknown>) ?? null,
+    ip: (r.ip as string) ?? null,
+    requestId: (r.request_id as string) ?? null,
+    createdAt: d(r.created_at)!,
+  };
+}
+
+function toLogSettings(r?: Row | null): LogSettings {
+  return {
+    auditRetentionDays: clampRetentionDays(
+      r?.audit_retention_days,
+      DEFAULT_AUDIT_RETENTION_DAYS,
+    ),
+    emailRetentionDays: clampRetentionDays(
+      r?.email_retention_days,
+      DEFAULT_EMAIL_RETENTION_DAYS,
+    ),
+    lastPurgedAt: d(r?.last_purged_at),
   };
 }
 
@@ -870,41 +924,77 @@ export function neonAccessStore(env: Env): AccessStore {
     },
     async audit(e) {
       await sql.query(
-        `INSERT INTO audit_log (id, actor_id, actor_email, action, target, detail, ip)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        `INSERT INTO audit_log (id, actor_id, actor_email, action, target, detail, ip, request_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
-          crypto.randomUUID(),
+          e.id ?? crypto.randomUUID(),
           e.actorId,
           e.actorEmail,
           e.action,
           e.target ?? null,
           e.detail ? JSON.stringify(e.detail) : null,
           e.ip ?? null,
+          e.requestId ?? null,
         ],
       );
     },
-    async listAudit(limit = 100, cursor) {
-      const cur = decodeListCursor(cursor);
-      const params: unknown[] = [limit];
-      let where = "";
-      if (cur) {
-        where = `WHERE (created_at, id) < ($2::timestamptz, $3)`;
-        params.push(cur.at.toISOString(), cur.id);
+    async listAudit(limit = 50, cursor) {
+      const page = await this.listAuditPage({
+        q: "",
+        actor: "",
+        action: "",
+        target: "",
+        from: null,
+        to: null,
+        cursor: decodeLogCursor(cursor ?? null),
+        limit,
+      });
+      return page.rows;
+    },
+    async listAuditPage(filter) {
+      const conditions: string[] = [];
+      const params: unknown[] = [];
+      const add = (val: unknown) => {
+        params.push(val);
+        return `$${params.length}`;
+      };
+      if (filter.actor) {
+        const p = add(filter.actor.toLowerCase());
+        conditions.push(
+          `(lower(coalesce(actor_id, '')) = ${p} OR lower(coalesce(actor_email, '')) = ${p} OR lower(coalesce(actor_email, '')) LIKE ${add("%" + filter.actor.toLowerCase().replace(/[%_\\]/g, "\\$&") + "%")})`,
+        );
       }
+      if (filter.action) {
+        conditions.push(`action = ${add(filter.action)}`);
+      }
+      if (filter.target) {
+        const needle = filter.target.toLowerCase();
+        const exact = add(needle);
+        const like = add("%" + needle.replace(/[%_\\]/g, "\\$&") + "%");
+        conditions.push(
+          `(lower(coalesce(target, '')) = ${exact} OR lower(coalesce(target, '')) LIKE ${like} OR lower(coalesce(detail->>'userId', '')) = ${exact} OR lower(coalesce(detail->>'organisationId', '')) = ${exact} OR lower(coalesce(detail->>'slug', '')) = ${exact})`,
+        );
+      }
+      if (filter.from) conditions.push(`created_at >= ${add(filter.from.toISOString())}`);
+      if (filter.to) conditions.push(`created_at < ${add(filter.to.toISOString())}`);
+      if (filter.q) {
+        const like = add("%" + filter.q.toLowerCase().replace(/[%_\\]/g, "\\$&") + "%");
+        conditions.push(
+          `(lower(coalesce(actor_email, '')) LIKE ${like} OR lower(action) LIKE ${like} OR lower(coalesce(target, '')) LIKE ${like} OR lower(coalesce(request_id, '')) LIKE ${like} OR lower(coalesce(detail::text, '')) LIKE ${like})`,
+        );
+      }
+      if (filter.cursor) {
+        const at = add(filter.cursor.at);
+        const id = add(filter.cursor.id);
+        conditions.push(`(created_at, id) < (${at}::timestamptz, ${id})`);
+      }
+      const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+      params.push(filter.limit + 1);
       const rows = (await sql.query(
-        `SELECT * FROM audit_log ${where} ORDER BY created_at DESC, id DESC LIMIT $1`,
+        `SELECT * FROM audit_log ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
         params,
       )) as Row[];
-      return rows.map((r) => ({
-        id: r.id as string,
-        actorId: (r.actor_id as string) ?? null,
-        actorEmail: (r.actor_email as string) ?? null,
-        action: r.action as string,
-        target: (r.target as string) ?? null,
-        detail: (r.detail as Record<string, unknown>) ?? null,
-        ip: (r.ip as string) ?? null,
-        createdAt: d(r.created_at)!,
-      }));
+      return pageRows(rows.map(toAuditRow), filter.limit);
     },
     async countRecentActions(actorId, seconds) {
       const rows = (await sql.query(
@@ -986,19 +1076,96 @@ export function neonAccessStore(env: Env): AccessStore {
       )) as Row[];
       return toEmailLog(rows[0]!);
     },
-    async listEmails(limit = 200, cursor) {
-      const cur = decodeListCursor(cursor);
-      const params: unknown[] = [limit];
-      let where = "";
-      if (cur) {
-        where = `WHERE (sent_at, id) < ($2::timestamptz, $3)`;
-        params.push(cur.at.toISOString(), cur.id);
+    async listEmails(limit = 50, cursor) {
+      const page = await this.listEmailsPage({
+        q: "",
+        status: "",
+        to: "",
+        from: null,
+        toDate: null,
+        cursor: decodeLogCursor(cursor ?? null),
+        limit,
+      });
+      return page.rows;
+    },
+    async listEmailsPage(filter) {
+      const conditions: string[] = [];
+      const params: unknown[] = [];
+      const add = (val: unknown) => {
+        params.push(val);
+        return `$${params.length}`;
+      };
+      if (filter.status && filter.status !== "all") {
+        conditions.push(`lower(status) = ${add(filter.status.toLowerCase())}`);
       }
+      if (filter.to) {
+        const needle = filter.to.toLowerCase();
+        conditions.push(
+          `(lower(to_email) = ${add(needle)} OR lower(to_email) LIKE ${add("%" + needle.replace(/[%_\\]/g, "\\$&") + "%")})`,
+        );
+      }
+      if (filter.from) conditions.push(`sent_at >= ${add(filter.from.toISOString())}`);
+      if (filter.toDate) conditions.push(`sent_at < ${add(filter.toDate.toISOString())}`);
+      if (filter.q) {
+        const like = add("%" + filter.q.toLowerCase().replace(/[%_\\]/g, "\\$&") + "%");
+        conditions.push(
+          `(lower(to_email) LIKE ${like} OR lower(coalesce(from_email, '')) LIKE ${like} OR lower(subject) LIKE ${like} OR lower(template) LIKE ${like} OR lower(status) LIKE ${like} OR lower(coalesce(error, '')) LIKE ${like})`,
+        );
+      }
+      if (filter.cursor) {
+        const at = add(filter.cursor.at);
+        const id = add(filter.cursor.id);
+        conditions.push(`(sent_at, id) < (${at}::timestamptz, ${id})`);
+      }
+      const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+      params.push(filter.limit + 1);
       const rows = (await sql.query(
-        `SELECT * FROM email_log ${where} ORDER BY sent_at DESC, id DESC LIMIT $1`,
+        `SELECT * FROM email_log ${where} ORDER BY sent_at DESC, id DESC LIMIT $${params.length}`,
         params,
       )) as Row[];
-      return rows.map(toEmailLog);
+      return pageRows(rows.map(toEmailLog), filter.limit);
+    },
+    async getLogSettings() {
+      const rows = (await sql.query(`SELECT * FROM log_settings WHERE id = 'default'`, [])) as Row[];
+      return toLogSettings(rows[0]);
+    },
+    async setLogSettings(patch, updatedBy) {
+      const current = await this.getLogSettings();
+      const next = {
+        auditRetentionDays: clampRetentionDays(
+          patch.auditRetentionDays ?? current.auditRetentionDays,
+          DEFAULT_AUDIT_RETENTION_DAYS,
+        ),
+        emailRetentionDays: clampRetentionDays(
+          patch.emailRetentionDays ?? current.emailRetentionDays,
+          DEFAULT_EMAIL_RETENTION_DAYS,
+        ),
+      };
+      const rows = (await sql.query(
+        `INSERT INTO log_settings (id, audit_retention_days, email_retention_days, updated_at, updated_by)
+         VALUES ('default', $1, $2, now(), $3)
+         ON CONFLICT (id) DO UPDATE SET
+           audit_retention_days = EXCLUDED.audit_retention_days,
+           email_retention_days = EXCLUDED.email_retention_days,
+           updated_at = now(),
+           updated_by = EXCLUDED.updated_by
+         RETURNING *`,
+        [next.auditRetentionDays, next.emailRetentionDays, updatedBy],
+      )) as Row[];
+      return toLogSettings(rows[0]);
+    },
+    async purgeExpiredLogs() {
+      const settings = await this.getLogSettings();
+      const audit = (await sql.query(
+        `DELETE FROM audit_log WHERE created_at < now() - make_interval(days => $1) RETURNING id`,
+        [settings.auditRetentionDays],
+      )) as Row[];
+      const emails = (await sql.query(
+        `DELETE FROM email_log WHERE sent_at < now() - make_interval(days => $1) RETURNING id`,
+        [settings.emailRetentionDays],
+      )) as Row[];
+      await sql.query(`UPDATE log_settings SET last_purged_at = now() WHERE id = 'default'`, []);
+      return { audit: audit.length, emails: emails.length };
     },
     async getEmail(id) {
       const rows = (await sql.query(`SELECT * FROM email_log WHERE id = $1 OR resend_id = $1`, [
@@ -1550,6 +1717,11 @@ export function memoryAccessStore() {
   const invites: (Invite & { tokenHash: string; acceptedUserId?: string })[] = [];
   const domains = new Map<string, AllowedDomain>();
   const auditRows: AuditRow[] = [];
+  let logSettings: LogSettings = {
+    auditRetentionDays: DEFAULT_AUDIT_RETENTION_DAYS,
+    emailRetentionDays: DEFAULT_EMAIL_RETENTION_DAYS,
+    lastPurgedAt: null,
+  };
   const firebaseApps = new Map<string, LinkedApp[]>();
   const launcherClients: LauncherClientRecord[] = [];
   const emails: EmailLog[] = [];
@@ -1788,14 +1960,34 @@ export function memoryAccessStore() {
       return domains.has(domain);
     },
     async audit(e) {
-      auditRows.push({ ...e, id: crypto.randomUUID(), createdAt: new Date() });
+      auditRows.push({
+        id: e.id ?? crypto.randomUUID(),
+        actorId: e.actorId,
+        actorEmail: e.actorEmail,
+        action: e.action,
+        target: e.target ?? null,
+        detail: e.detail ?? null,
+        ip: e.ip ?? null,
+        requestId: e.requestId ?? null,
+        createdAt: new Date(),
+      });
     },
-    async listAudit(limit = 100, cursor) {
-      const cur = decodeListCursor(cursor);
-      return afterCursor([...auditRows].reverse(), cur, (r) => r.createdAt, (r) => r.id).slice(
-        0,
+    async listAudit(limit = 50, cursor) {
+      const page = await this.listAuditPage({
+        q: "",
+        actor: "",
+        action: "",
+        target: "",
+        from: null,
+        to: null,
+        cursor: decodeLogCursor(cursor ?? null),
         limit,
-      );
+      });
+      return page.rows;
+    },
+    async listAuditPage(filter) {
+      const matched = [...auditRows].reverse().filter((row) => auditRowMatches(row, filter));
+      return pageRows(matched, filter.limit);
     },
     async countRecentActions(actorId, seconds) {
       const since = Date.now() - seconds * 1000;
@@ -1835,9 +2027,59 @@ export function memoryAccessStore() {
       emails.push(row);
       return { ...row };
     },
-    async listEmails(limit = 200, cursor) {
-      const cur = decodeListCursor(cursor);
-      return afterCursor([...emails].reverse(), cur, (e) => e.sentAt, (e) => e.id).slice(0, limit);
+    async listEmails(limit = 50, cursor) {
+      const page = await this.listEmailsPage({
+        q: "",
+        status: "",
+        to: "",
+        from: null,
+        toDate: null,
+        cursor: decodeLogCursor(cursor ?? null),
+        limit,
+      });
+      return page.rows;
+    },
+    async listEmailsPage(filter) {
+      const matched = [...emails].reverse().filter((row) => emailRowMatches(row, filter));
+      return pageRows(matched, filter.limit);
+    },
+    async getLogSettings() {
+      return { ...logSettings };
+    },
+    async setLogSettings(patch, _updatedBy) {
+      logSettings = {
+        auditRetentionDays: clampRetentionDays(
+          patch.auditRetentionDays ?? logSettings.auditRetentionDays,
+          DEFAULT_AUDIT_RETENTION_DAYS,
+        ),
+        emailRetentionDays: clampRetentionDays(
+          patch.emailRetentionDays ?? logSettings.emailRetentionDays,
+          DEFAULT_EMAIL_RETENTION_DAYS,
+        ),
+        lastPurgedAt: logSettings.lastPurgedAt,
+      };
+      return { ...logSettings };
+    },
+    async purgeExpiredLogs() {
+      const now = Date.now();
+      const auditCut = now - logSettings.auditRetentionDays * 86400000;
+      const emailCut = now - logSettings.emailRetentionDays * 86400000;
+      let audit = 0;
+      let emailCount = 0;
+      for (let i = auditRows.length - 1; i >= 0; i--) {
+        if (auditRows[i]!.createdAt.getTime() < auditCut) {
+          auditRows.splice(i, 1);
+          audit += 1;
+        }
+      }
+      for (let i = emails.length - 1; i >= 0; i--) {
+        if (emails[i]!.sentAt.getTime() < emailCut) {
+          emails.splice(i, 1);
+          emailCount += 1;
+        }
+      }
+      logSettings.lastPurgedAt = new Date();
+      return { audit, emails: emailCount };
     },
     async getEmail(id) {
       return emails.find((e) => e.id === id || e.resendId === id) ?? null;

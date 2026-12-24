@@ -11,6 +11,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "invite.requested": "New invite requested",
   "invite.reminded": "Invite reminder sent",
   "invite.resent": "Invite resent",
+  "invite.link_copied": "Invite link copied",
   "invite.revoked": "Invite revoked",
   "invite.staff-set": "Staff details updated",
   "onboarding.updated": "Onboarding settings updated",
@@ -26,6 +27,10 @@ export const ACTION_LABELS: Record<string, string> = {
   "user.disabled": "Account disabled",
   "user.enabled": "Account enabled",
   "session.revoked": "Session signed out",
+  "audit.exported": "Audit log exported",
+  "email_log.exported": "Email log exported",
+  "logs.purged": "Old logs removed",
+  "logs.retention_updated": "Log retention updated",
 };
 
 export const STATUS_LABELS: Record<string, string> = {

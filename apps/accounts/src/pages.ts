@@ -1341,19 +1341,27 @@ function adminBody(opts: PageOptions): string {
   <section id="emails" class="panel" aria-labelledby="h-emails">
     <div class="panel-head">
       <h2 id="h-emails">Email log</h2>
-      <button type="button" id="refresh-emails" class="btn btn-secondary btn-small">Refresh</button>
+      <button type="button" id="refresh-emails" class="btn btn-secondary btn-small" data-tip="Pull latest status from Resend">Refresh</button>
     </div>
-    <p class="hint panel-hint">Every email this site sends. Pull or tap Refresh to update statuses from Resend.</p>
+    <p class="hint panel-hint">Every email this site sends. Pull or tap Refresh to update statuses from Resend. Tap a row for details.</p>
     <p class="list-fresh" id="emails-fresh" hidden></p>
     <div class="ptr" id="email-ptr" aria-hidden="true">Release to refresh</div>
+    <form id="email-search" class="filters" role="search">
+      <div class="search-inline">
+        <label for="email-q" class="sr">Search emails</label>
+        <input id="email-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search address or subject" maxlength="200">
+        <button type="submit" class="icon-btn" data-tip="Search emails" aria-label="Search emails">${ICONS.search}</button>
+      </div>
+    </form>
     <div class="chips" id="email-filters" role="toolbar" aria-label="Filter emails">
-      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Delivered</button>
-      <button type="button" class="chip" data-filter="delayed" aria-pressed="false">Delayed</button>
-      <button type="button" class="chip" data-filter="sent" aria-pressed="false">Sent</button>
-      <button type="button" class="chip" data-filter="bounced" aria-pressed="false">Bounced</button>
-      <button type="button" class="chip" data-filter="failed" aria-pressed="false">Failed</button>
+      <button type="button" class="chip is-on" data-filter="all" data-tip="Show every email" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-filter="bounced" data-tip="Only bounced mail" aria-pressed="false">Bounced</button>
+      <button type="button" class="chip" data-filter="delayed" data-tip="Only delayed mail" aria-pressed="false">Delayed</button>
+      <button type="button" class="chip" data-filter="complained" data-tip="Only complaints" aria-pressed="false">Complained</button>
+      <button type="button" class="chip" id="email-open-filters" data-filter="" data-tip="More email filters">Filters</button>
+      <button type="button" class="chip" id="email-export" data-can="emailsExport" data-tip="Download this filter as CSV">Export CSV</button>
     </div>
+    <div id="email-active-filters" class="chips filter-chips" hidden></div>
     <div class="colhead colhead-log" aria-hidden="true"><span>Message</span><span>When</span></div>
     <div id="email-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
@@ -1374,10 +1382,32 @@ function adminBody(opts: PageOptions): string {
   <section id="audit" class="panel" aria-labelledby="h-audit">
     <div class="panel-head">
       <h2 id="h-audit">Audit log</h2>
-      <button type="button" id="refresh-audit" class="btn btn-secondary btn-small">Refresh</button>
+      <button type="button" id="refresh-audit" class="btn btn-secondary btn-small" data-tip="Reload the audit log">Refresh</button>
     </div>
+    <p class="hint panel-hint">Admin and CLI actions. Tap a row for before and after values. Pull to refresh.</p>
     <p class="list-fresh" id="audit-fresh" hidden></p>
     <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
+    <form id="audit-search" class="filters" role="search">
+      <div class="search-inline">
+        <label for="audit-q" class="sr">Search audit log</label>
+        <input id="audit-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search actor, action or target" maxlength="200">
+        <button type="submit" class="icon-btn" data-tip="Search the audit log" aria-label="Search the audit log">${ICONS.search}</button>
+      </div>
+    </form>
+    <div class="chips" id="audit-filters" role="toolbar" aria-label="Filter audit log">
+      <button type="button" class="chip is-on" data-range="all" data-tip="Any date" aria-pressed="true">Any time</button>
+      <button type="button" class="chip" data-range="7d" data-tip="Only the last 7 days" aria-pressed="false">Last 7 days</button>
+      <button type="button" class="chip" id="audit-open-filters" data-tip="Actor, action and date filters">Filters</button>
+      <button type="button" class="chip" id="audit-export" data-can="auditExport" data-tip="Download this filter as CSV">Export CSV</button>
+    </div>
+    <div id="audit-active-filters" class="chips filter-chips" hidden></div>
+    <form id="audit-retention" class="log-retention" data-can="auditExport" hidden>
+      <label for="audit-keep-days">Keep audit rows (days)</label>
+      <input id="audit-keep-days" type="number" min="30" max="3650" step="1" value="365">
+      <label for="email-keep-days">Keep email rows (days)</label>
+      <input id="email-keep-days" type="number" min="30" max="3650" step="1" value="180">
+      <button type="submit" class="btn btn-secondary btn-small" data-tip="Save how long logs are kept">Save retention</button>
+    </form>
     <div class="colhead colhead-log" aria-hidden="true"><span>Action</span><span>When</span></div>
     <div id="audit-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
     <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
@@ -1609,6 +1639,68 @@ function adminBody(opts: PageOptions): string {
     <h2 id="user-actions-title">Actions</h2>
     <p id="user-actions-meta" class="hint panel-hint"></p>
     <div id="user-actions-body" class="sheet-actions stacked-actions"></div>
+  </div>
+  <div id="audit-filter-sheet" class="sheet" role="dialog" aria-labelledby="audit-filter-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
+    <h2 id="audit-filter-title">Audit filters</h2>
+    <form id="audit-filter-form" class="invite-form" novalidate>
+      <div class="field">
+        <label for="audit-filter-actor">Actor</label>
+        <input id="audit-filter-actor" name="actor" type="text" autocomplete="off" maxlength="254" placeholder="Email or user id">
+      </div>
+      <div class="field">
+        <label for="audit-filter-action">Action type</label>
+        <select id="audit-filter-action" name="action">
+          <option value="">Any action</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="audit-filter-target">Target person or organisation</label>
+        <input id="audit-filter-target" name="target" type="text" autocomplete="off" maxlength="254" placeholder="Email, user id or organisation">
+      </div>
+      <div class="field">
+        <label for="audit-filter-from">From</label>
+        <input id="audit-filter-from" name="from" type="datetime-local">
+      </div>
+      <div class="field">
+        <label for="audit-filter-to">To</label>
+        <input id="audit-filter-to" name="to" type="datetime-local">
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-secondary" id="audit-filter-clear" data-tip="Clear every audit filter">Clear</button>
+        <button type="submit" class="btn btn-primary" data-tip="Apply these audit filters">Apply filters</button>
+      </div>
+    </form>
+  </div>
+  <div id="email-filter-sheet" class="sheet" role="dialog" aria-labelledby="email-filter-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
+    <h2 id="email-filter-title">Email filters</h2>
+    <form id="email-filter-form" class="invite-form" novalidate>
+      <div class="field">
+        <label for="email-filter-to">To address</label>
+        <input id="email-filter-to" name="to" type="email" autocomplete="off" maxlength="254" placeholder="person@school.org.uk">
+      </div>
+      <div class="field">
+        <label for="email-filter-from">From</label>
+        <input id="email-filter-from" name="from" type="datetime-local">
+      </div>
+      <div class="field">
+        <label for="email-filter-until">To</label>
+        <input id="email-filter-until" name="until" type="datetime-local">
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-secondary" id="email-filter-clear" data-tip="Clear every email filter">Clear</button>
+        <button type="submit" class="btn btn-primary" data-tip="Apply these email filters">Apply filters</button>
+      </div>
+    </form>
+  </div>
+  <div id="log-detail-sheet" class="sheet" role="dialog" aria-labelledby="log-detail-title" aria-modal="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
+    <h2 id="log-detail-title">Entry</h2>
+    <div id="log-detail-body"></div>
   </div>
   <div id="confirm-sheet" class="sheet" role="dialog" aria-labelledby="confirm-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>

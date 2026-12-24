@@ -176,9 +176,15 @@ ${labelsRuntimeJs()}
     row.appendChild(main);
     return row;
   }
-  function logRow(title, subtitle, status, iso) {
+  function logRow(title, subtitle, status, iso, onOpen) {
     var row = el("article", "item-card log-row");
-    row.style.cursor = "default";
+    row.setAttribute("tabindex", onOpen ? "0" : "-1");
+    if (onOpen) {
+      row.setAttribute("role", "button");
+      row.style.cursor = "pointer";
+    } else {
+      row.style.cursor = "default";
+    }
     var main = el("div", "item-main");
     var line = el("div", "item-line");
     line.appendChild(el("span", "item-title", title));
@@ -187,6 +193,15 @@ ${labelsRuntimeJs()}
     if (subtitle) main.appendChild(el("p", "item-meta", subtitle));
     row.appendChild(main);
     row.appendChild(bindTime(el("time", "log-time"), iso));
+    if (onOpen) {
+      row.addEventListener("click", function (ev) {
+        if (ev.target.closest(".log-time, .item-actions, button, a")) return;
+        onOpen();
+      });
+      row.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onOpen(); }
+      });
+    }
     return row;
   }
   function chipWrap() { return el("div", "item-chips"); }
@@ -204,7 +219,18 @@ ${labelsRuntimeJs()}
   var orgNameCache = [];
   var emailCache = [];
   var emailFilter = "all";
+  var emailTo = "";
+  var emailFrom = "";
+  var emailUntil = "";
+  var emailHasMore = false;
   var auditCache = [];
+  var auditActor = "";
+  var auditAction = "";
+  var auditTarget = "";
+  var auditFrom = "";
+  var auditTo = "";
+  var auditRange = "all";
+  var auditHasMore = false;
   var homeSummary = null;
   var STALE_MS = 30000;
   var LIST_PAGE = 50;
@@ -309,7 +335,7 @@ ${labelsRuntimeJs()}
     else if (id === "users" || id === "overrides") { loadRolesLite(); loadUsers(false, force); }
     else if (id === "invites") loadInvites(false, force);
     else if (id === "emails") loadEmails(false, force);
-    else if (id === "audit") loadAudit(false, force);
+    else if (id === "audit") { loadAudit(false, force); loadLogSettings(); }
     else if (id === "domains") loadDomains();
     else if (id === "roles") loadRoleData();
     else if (id === "keys") {
@@ -953,6 +979,18 @@ ${labelsRuntimeJs()}
       }));
     }
     if (can.usersRoles || (u.permissions && u.permissions.length)) body.appendChild(userPermsPanel(u));
+    if (can.audit !== false) {
+      body.appendChild(btn("Last 7 days of activity", "btn btn-secondary", "Show audit actions for " + u.email + " in the last 7 days", function () {
+        closeSheets({ force: true });
+        showPersonAudit(u);
+      }));
+    }
+    if (can.emailsView !== false) {
+      body.appendChild(btn("Email log", "btn btn-outline", "Show emails sent to " + u.email, function () {
+        closeSheets({ force: true });
+        showPersonEmails(u);
+      }));
+    }
     openSheet("user-sheet");
   }
 
@@ -1006,108 +1044,419 @@ ${labelsRuntimeJs()}
     });
   });
 
-  function loadEmails(append, force) {
-    if (append && (emailInFlight || !emailCursor)) return;
-    if (!append && emailCache.length && !force) {
-      renderEmails(emailCache);
-      setFresh("emails-fresh", emailFetchedAt);
-      if (isFresh(emailFetchedAt)) return;
-    }
-    if (!append) {
-      emailCursor = null;
-      if (!(emailCache.length && !force) && $("email-rows") && !$("email-rows").querySelector(".item-card")) showSkeleton($("email-rows"), 5);
-    }
-    var path = "/api/admin/emails?limit=" + LIST_PAGE;
-    if (append && emailCursor) path += "&cursor=" + encodeURIComponent(emailCursor);
-    emailInFlight = true;
-    get(path).then(function (d) {
-      emailInFlight = false;
-      var incoming = d.emails || [];
-      if (append) emailCache = emailCache.concat(incoming); else emailCache = incoming;
-      emailCursor = d.nextCursor || null;
-      emailFetchedAt = Date.now();
-      setFresh("emails-fresh", emailFetchedAt);
-      renderEmails(emailCache);
-    }, function () { emailInFlight = false; });
+  function isoFromLocal(value) {
+    if (!value) return "";
+    var d = new Date(value);
+    return isNaN(d.getTime()) ? "" : d.toISOString();
   }
-  function emailMatchesFilter(e, filter) {
-    if (filter === "all") return true;
-    return statusTone(e.status || "") === filter || normalizeCode(e.status || "") === filter;
+  function last7Iso() {
+    return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   }
-  function renderEmails(list) {
-    emailCache = list || emailCache;
-    var root = $("email-rows"); root.textContent = ""; root.removeAttribute("aria-busy");
-    var shown = emailCache.filter(function (e) { return emailMatchesFilter(e, emailFilter); });
-    if (!shown.length) return emptyState(root, emailCache.length ? "No emails in this filter" : "No emails yet", emailCache.length ? "Try a different status filter." : "Invites, confirmation and password-reset emails will appear here.");
-    renderWindowed(root, shown, function (e) {
-      var who = personLabel(e.to, directory());
-      var card = logRow(who, (e.subject || "") + (e.template ? " · " + e.template : ""), statusBadge(e.status || ""), e.sentAt);
-      if (e.to && who !== e.to) card.querySelector(".item-main").appendChild(el("p", "item-meta", e.to));
-      if (e.resendId) {
-        var actions = el("div", "item-actions");
-        actions.appendChild(btn("Refresh status", "btn btn-outline btn-small", "Refresh status for " + e.to, function (b) {
-          post("/api/admin/emails/" + e.id + "/refresh").then(function (r) {
+  function londonDay(iso) {
+    return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+  }
+  function londonDayLabel(iso) {
+    return new Date(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
+  }
+  function appendDayGroups(root, items, isoOf, renderItem) {
+    var last = "";
+    items.forEach(function (item) {
+      var iso = isoOf(item);
+      var key = iso ? londonDay(iso) : "";
+      if (key && key !== last) {
+        last = key;
+        var head = el("h3", "day-head", londonDayLabel(iso));
+        root.appendChild(head);
+      }
+      root.appendChild(renderItem(item));
+    });
+  }
+  function prettyJson(value) {
+    try { return JSON.stringify(value, null, 2); } catch (e) { return String(value); }
+  }
+  function copyText(text, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { say(okMsg); }, function () { say("Could not copy - select it manually."); });
+    } else say("Could not copy - select it manually.");
+  }
+  function downloadCsv(path, filename) {
+    return fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: "{}" }).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return {}; }).then(function (data) { fail({ res: res, data: data || {} }); });
+      }
+      return res.blob().then(function (blob) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(a.href);
+        say("Download started.");
+      });
+    });
+  }
+  function queryFrom(parts) {
+    return parts.filter(Boolean).join("&");
+  }
+  function goHash(id) {
+    if (shownSection) sectionScroll[shownSection] = window.scrollY;
+    if (location.hash !== "#" + id) {
+      if (history.pushState) history.pushState(null, "", "#" + id);
+      else location.hash = id;
+    }
+    closeSheets({ force: true });
+    showSection();
+  }
+  function findUserByTarget(target) {
+    if (!target) return null;
+    var needle = String(target).toLowerCase();
+    for (var i = 0; i < userCache.length; i++) {
+      var u = userCache[i];
+      if ((u.email && u.email.toLowerCase() === needle) || u.id === target) return u;
+    }
+    return null;
+  }
+  function openLogDetail(kind, row) {
+    var title = $("log-detail-title");
+    var body = $("log-detail-body");
+    if (!title || !body) return;
+    body.textContent = "";
+    body.className = "log-detail";
+    function add(label, value, asPre) {
+      if (value == null || value === "") return;
+      body.appendChild(el("dt", "", label));
+      if (asPre) {
+        var pre = el("pre", "", typeof value === "string" ? value : prettyJson(value));
+        body.appendChild(pre);
+      } else {
+        body.appendChild(el("dd", "", String(value)));
+      }
+    }
+    if (kind === "audit") {
+      title.textContent = actionLabel(row.action);
+      add("When", exactTimeUk(row.createdAt) || row.createdAt);
+      add("Actor", personLabel(row.actorEmail, directory()));
+      add("Target", row.target ? personLabel(row.target, directory()) : "");
+      add("Request id", row.requestId);
+      add("IP", row.ip);
+      var detail = row.detail || {};
+      add("Before", detail.from || detail.before, true);
+      add("After", detail.patch || detail.after || (detail.from || detail.before ? null : detail), true);
+      var person = findUserByTarget(row.target) || findUserByTarget(detail.userId);
+      var actions = el("div", "sheet-actions stacked-actions");
+      if (person) {
+        actions.appendChild(btn("Open person", "btn btn-primary", "Open " + person.email, function () {
+          closeSheets({ force: true });
+          openUser(person);
+        }));
+      }
+      body.appendChild(actions);
+    } else {
+      title.textContent = row.subject || "Email";
+      add("To", row.to);
+      add("Status", statusLabel(row.status || ""));
+      add("Template", row.template);
+      add("When", exactTimeUk(row.sentAt) || row.sentAt);
+      add("Resend id", row.resendId);
+      add("Error", row.error);
+      var emailActions = el("div", "sheet-actions stacked-actions");
+      var personEmail = findUserByTarget(row.to);
+      if (personEmail) {
+        emailActions.appendChild(btn("Open person", "btn btn-secondary", "Open " + row.to, function () {
+          closeSheets({ force: true });
+          openUser(personEmail);
+        }));
+      }
+      if (row.resendId && can.emailsRefresh !== false) {
+        emailActions.appendChild(btn("Refresh status", "btn btn-outline", "Refresh status for " + row.to, function (b) {
+          post("/api/admin/emails/" + row.id + "/refresh").then(function (r) {
             b.disabled = false;
-            if (r.res.ok) { say("Updated status for " + e.to + ": " + statusLabel(r.data.email.status) + "."); loadEmails(false, true); } else fail(r);
+            if (r.res.ok) { say("Updated status for " + row.to + ": " + statusLabel(r.data.email.status) + "."); loadEmails(false, true); openLogDetail("email", r.data.email); }
+            else fail(r);
           });
         }));
-        card.appendChild(actions);
       }
+      if (can.invitesSend !== false && (row.inviteId || row.template === "invite")) {
+        emailActions.appendChild(btn("Resend invite", "btn btn-primary", "Resend invite to " + row.to, function (b) {
+          post("/api/admin/emails/" + row.id + "/resend").then(function (r) {
+            b.disabled = false;
+            if (r.res.ok) { say("New invite sent to " + row.to + "."); loadEmails(false, true); loadAudit(false, true); loadInvites(false, true); }
+            else fail(r);
+          });
+        }));
+        emailActions.appendChild(btn("Copy invite link", "btn btn-outline", "Copy a fresh invite link for " + row.to, function (b) {
+          post("/api/admin/emails/" + row.id + "/invite-link").then(function (r) {
+            b.disabled = false;
+            if (r.res.ok && r.data.url) { copyText(r.data.url, "Invite link copied."); loadAudit(false, true); }
+            else fail(r);
+          });
+        }));
+      }
+      body.appendChild(emailActions);
+    }
+    openSheet("log-detail-sheet");
+  }
+
+  function emailQuery(extra) {
+    extra = extra || {};
+    var qEl = $("email-q");
+    var parts = [];
+    var q = qEl ? qEl.value.trim() : "";
+    if (q) parts.push("q=" + encodeURIComponent(q));
+    if (emailFilter && emailFilter !== "all") parts.push("status=" + encodeURIComponent(emailFilter));
+    if (emailTo) parts.push("to=" + encodeURIComponent(emailTo));
+    if (emailFrom) parts.push("from=" + encodeURIComponent(emailFrom));
+    if (emailUntil) parts.push("until=" + encodeURIComponent(emailUntil));
+    if (extra.cursor) parts.push("cursor=" + encodeURIComponent(extra.cursor));
+    if (extra.limit) parts.push("limit=" + extra.limit);
+    return queryFrom(parts);
+  }
+  function renderEmailFilters() {
+    var root = $("email-active-filters"); if (!root) return;
+    root.textContent = "";
+    function chip(label, clear) {
+      var b = el("button", "chip is-on", label); b.type = "button"; b.setAttribute("data-tip", "Remove this filter");
+      b.addEventListener("click", clear); root.appendChild(b);
+    }
+    if (emailTo) chip(emailTo, function () { emailTo = ""; if ($("email-filter-to")) $("email-filter-to").value = ""; loadEmails(false, true); });
+    if (emailFrom) chip("From date", function () { emailFrom = ""; if ($("email-filter-from")) $("email-filter-from").value = ""; loadEmails(false, true); });
+    if (emailUntil) chip("To date", function () { emailUntil = ""; if ($("email-filter-until")) $("email-filter-until").value = ""; loadEmails(false, true); });
+    var qEl = $("email-q");
+    if (qEl && qEl.value.trim()) chip("Search", function () { qEl.value = ""; loadEmails(false, true); });
+    root.hidden = !root.childNodes.length;
+  }
+  function renderEmails() {
+    var root = $("email-rows"); if (!root) return;
+    root.textContent = ""; root.removeAttribute("aria-busy");
+    if (!emailCache.length) return emptyState(root, "No emails in this filter", "Try a different status or search.");
+    appendDayGroups(root, emailCache, function (e) { return e.sentAt; }, function (e) {
+      var who = personLabel(e.to, directory());
+      var card = logRow(who, (e.subject || "") + (e.template ? " · " + e.template : ""), statusBadge(e.status || ""), e.sentAt, function () { openLogDetail("email", e); });
+      if (e.to && who !== e.to) card.querySelector(".item-main").appendChild(el("p", "item-meta", e.to));
       return card;
     });
-    setMore("emails-more", Boolean(emailCursor));
-    updateNavBadges();
+    var more = $("emails-more");
+    if (more) more.hidden = !emailHasMore;
+    renderEmailFilters();
+    renderHome();
   }
-  bindChips("email-filters", function (f) { emailFilter = f; renderEmails(emailCache); });
+  function loadEmails(append, force) {
+    if (append && (emailInFlight || !emailHasMore)) return;
+    if (!append && emailCache.length && !force && isFresh(emailFetchedAt)) {
+      renderEmails();
+      setFresh("emails-fresh", emailFetchedAt);
+      return;
+    }
+    if (!append) { emailCursor = ""; emailCache = []; emailHasMore = false; }
+    if (!append && $("email-rows") && !$("email-rows").querySelector(".item-card") && !$("email-rows").querySelector(".day-head")) showSkeleton($("email-rows"), 5);
+    emailInFlight = true;
+    get("/api/admin/emails?" + emailQuery({ cursor: append ? emailCursor : "", limit: LIST_PAGE })).then(function (d) {
+      emailInFlight = false;
+      var incoming = d.emails || [];
+      emailCache = append ? emailCache.concat(incoming) : incoming;
+      emailCursor = d.nextCursor || "";
+      emailHasMore = !!d.hasMore;
+      if (incoming.length >= LIST_PAGE && !d.nextCursor) emailHasMore = false;
+      emailFetchedAt = Date.now();
+      setFresh("emails-fresh", emailFetchedAt);
+      renderEmails();
+    }, function () { emailInFlight = false; });
+  }
+  if ($("email-filters")) $("email-filters").addEventListener("click", function (e) {
+    var chip = e.target.closest(".chip"); if (!chip || chip.id) return;
+    $("email-filters").querySelectorAll("[data-filter]").forEach(function (c) {
+      if (c.id) return;
+      c.classList.toggle("is-on", c === chip);
+      c.setAttribute("aria-pressed", c === chip ? "true" : "false");
+    });
+    emailFilter = chip.getAttribute("data-filter") || "all";
+    loadEmails(false, true);
+  });
+  if ($("email-search")) $("email-search").addEventListener("submit", function (e) { e.preventDefault(); loadEmails(false, true); });
+  if ($("email-open-filters")) $("email-open-filters").addEventListener("click", function () { openSheet("email-filter-sheet"); });
+  if ($("email-filter-form")) $("email-filter-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    emailTo = ($("email-filter-to") && $("email-filter-to").value.trim()) || "";
+    emailFrom = isoFromLocal($("email-filter-from") && $("email-filter-from").value);
+    emailUntil = isoFromLocal($("email-filter-until") && $("email-filter-until").value);
+    closeSheets();
+    loadEmails(false, true);
+  });
+  if ($("email-filter-clear")) $("email-filter-clear").addEventListener("click", function () {
+    emailTo = ""; emailFrom = ""; emailUntil = "";
+    ["email-filter-to", "email-filter-from", "email-filter-until", "email-q"].forEach(function (id) { if ($(id)) $(id).value = ""; });
+    closeSheets();
+    loadEmails(false, true);
+  });
+  if ($("emails-more")) $("emails-more").addEventListener("click", function () { loadEmails(true); });
+  if ($("email-export")) $("email-export").addEventListener("click", function () {
+    downloadCsv("/api/admin/emails/export?" + emailQuery({}), "email-log.csv");
+  });
   $("refresh-emails").addEventListener("click", function () {
     var b = $("refresh-emails"); b.disabled = true;
-    post("/api/admin/emails/refresh").then(function (r) {
+    post("/api/admin/emails/refresh?" + emailQuery({ limit: 50 })).then(function (r) {
       b.disabled = false;
-      if (r.res.ok) {
-        emailCache = r.data.emails || [];
-        emailCursor = r.data.nextCursor || null;
-        emailFetchedAt = Date.now();
-        setFresh("emails-fresh", emailFetchedAt);
-        say("Refreshed " + (r.data.updated || 0) + " email status" + (r.data.updated === 1 ? "" : "es") + ".");
-        renderEmails(emailCache);
-      } else fail(r);
+      if (r.res.ok) { say("Refreshed " + (r.data.updated || 0) + " email status" + (r.data.updated === 1 ? "" : "es") + "."); loadEmails(false, true); } else fail(r);
     });
   });
+  function showPersonEmails(u) {
+    emailTo = u.email;
+    emailFilter = "all";
+    if ($("email-filter-to")) $("email-filter-to").value = u.email;
+    if ($("email-filters")) $("email-filters").querySelectorAll("[data-filter]").forEach(function (c) {
+      if (c.id) return;
+      var on = (c.getAttribute("data-filter") || "") === "all";
+      c.classList.toggle("is-on", on); c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    goHash("emails");
+    loadEmails(false, true);
+  }
 
+  function auditFromValue() {
+    if (auditRange === "7d" && !auditFrom) return last7Iso();
+    return auditFrom;
+  }
+  function auditQuery(extra) {
+    extra = extra || {};
+    var qEl = $("audit-q");
+    var parts = [];
+    var q = qEl ? qEl.value.trim() : "";
+    if (q) parts.push("q=" + encodeURIComponent(q));
+    if (auditActor) parts.push("actor=" + encodeURIComponent(auditActor));
+    if (auditAction) parts.push("action=" + encodeURIComponent(auditAction));
+    if (auditTarget) parts.push("target=" + encodeURIComponent(auditTarget));
+    var from = auditFromValue();
+    if (from) parts.push("from=" + encodeURIComponent(from));
+    if (auditTo) parts.push("to=" + encodeURIComponent(auditTo));
+    if (extra.cursor) parts.push("cursor=" + encodeURIComponent(extra.cursor));
+    if (extra.limit) parts.push("limit=" + extra.limit);
+    return queryFrom(parts);
+  }
+  function fillAuditActions() {
+    var sel = $("audit-filter-action"); if (!sel || sel.options.length > 1) return;
+    Object.keys(ACTION_LABELS).sort().forEach(function (key) {
+      var opt = document.createElement("option"); opt.value = key; opt.textContent = ACTION_LABELS[key]; sel.appendChild(opt);
+    });
+  }
+  function renderAuditFilters() {
+    var root = $("audit-active-filters"); if (!root) return;
+    root.textContent = "";
+    function chip(label, clear) {
+      var b = el("button", "chip is-on", label); b.type = "button"; b.setAttribute("data-tip", "Remove this filter");
+      b.addEventListener("click", clear); root.appendChild(b);
+    }
+    if (auditActor) chip("Actor", function () { auditActor = ""; if ($("audit-filter-actor")) $("audit-filter-actor").value = ""; loadAudit(false, true); });
+    if (auditAction) chip(actionLabel(auditAction), function () { auditAction = ""; if ($("audit-filter-action")) $("audit-filter-action").value = ""; loadAudit(false, true); });
+    if (auditTarget) chip(auditTarget, function () { auditTarget = ""; if ($("audit-filter-target")) $("audit-filter-target").value = ""; loadAudit(false, true); });
+    var qEl = $("audit-q");
+    if (qEl && qEl.value.trim()) chip("Search", function () { qEl.value = ""; loadAudit(false, true); });
+    root.hidden = !root.childNodes.length;
+  }
   function renderAudit() {
     var root = $("audit-rows"); if (!root) return;
-    root.removeAttribute("aria-busy");
-    if (!auditCache.length) return emptyState(root, "No activity yet", "Invites, role changes, overrides and other admin actions will appear here.");
-    renderWindowed(root, auditCache, function (a) {
-      return logRow(actionLabel(a.action), peopleLine(a.actorEmail, a.target), null, a.createdAt);
+    root.textContent = ""; root.removeAttribute("aria-busy");
+    if (!auditCache.length) return emptyState(root, "No activity in this filter", "Invites, role changes, overrides and other admin actions will appear here.");
+    appendDayGroups(root, auditCache, function (a) { return a.createdAt; }, function (a) {
+      return logRow(actionLabel(a.action), peopleLine(a.actorEmail, a.target), null, a.createdAt, function () { openLogDetail("audit", a); });
     });
-    setMore("audit-more", Boolean(auditCursor));
+    var more = $("audit-more");
+    if (more) more.hidden = !auditHasMore;
+    renderAuditFilters();
   }
   function loadAudit(append, force) {
-    if (append && (auditInFlight || !auditCursor)) return;
-    if (!append && auditCache.length && !force) {
+    if (append && (auditInFlight || !auditHasMore)) return;
+    if (!append && auditCache.length && !force && isFresh(auditFetchedAt)) {
       renderAudit();
       setFresh("audit-fresh", auditFetchedAt);
-      if (isFresh(auditFetchedAt)) return;
+      return;
     }
-    if (!append) {
-      auditCursor = null;
-      if (!(auditCache.length && !force) && $("audit-rows") && !$("audit-rows").querySelector(".item-card")) showSkeleton($("audit-rows"), 6);
-    }
-    var path = "/api/admin/audit?limit=" + LIST_PAGE;
-    if (append && auditCursor) path += "&cursor=" + encodeURIComponent(auditCursor);
+    if (!append) { auditCursor = ""; auditCache = []; auditHasMore = false; }
+    if (!append && $("audit-rows") && !$("audit-rows").querySelector(".item-card") && !$("audit-rows").querySelector(".day-head")) showSkeleton($("audit-rows"), 6);
     auditInFlight = true;
-    get(path).then(function (d) {
+    get("/api/admin/audit?" + auditQuery({ cursor: append ? auditCursor : "", limit: LIST_PAGE })).then(function (d) {
       auditInFlight = false;
       var incoming = d.entries || [];
-      if (append) auditCache = auditCache.concat(incoming); else auditCache = incoming;
-      auditCursor = d.nextCursor || null;
+      if (incoming.length > LIST_PAGE) incoming = incoming.slice(0, LIST_PAGE);
+      auditCache = append ? auditCache.concat(incoming) : incoming;
+      auditCursor = d.nextCursor || "";
+      auditHasMore = !!d.hasMore;
       auditFetchedAt = Date.now();
       setFresh("audit-fresh", auditFetchedAt);
       renderAudit();
     }, function () { auditInFlight = false; });
   }
+  fillAuditActions();
+  if ($("audit-filters")) $("audit-filters").addEventListener("click", function (e) {
+    var chip = e.target.closest("[data-range]"); if (!chip) return;
+    $("audit-filters").querySelectorAll("[data-range]").forEach(function (c) {
+      c.classList.toggle("is-on", c === chip);
+      c.setAttribute("aria-pressed", c === chip ? "true" : "false");
+    });
+    auditRange = chip.getAttribute("data-range") || "all";
+    if (auditRange === "7d") auditFrom = last7Iso();
+    else if (!($("audit-filter-from") && $("audit-filter-from").value)) auditFrom = "";
+    loadAudit(false, true);
+  });
+  if ($("audit-search")) $("audit-search").addEventListener("submit", function (e) { e.preventDefault(); loadAudit(false, true); });
+  if ($("audit-open-filters")) $("audit-open-filters").addEventListener("click", function () { fillAuditActions(); openSheet("audit-filter-sheet"); });
+  if ($("audit-filter-form")) $("audit-filter-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    auditActor = ($("audit-filter-actor") && $("audit-filter-actor").value.trim()) || "";
+    auditAction = ($("audit-filter-action") && $("audit-filter-action").value) || "";
+    auditTarget = ($("audit-filter-target") && $("audit-filter-target").value.trim()) || "";
+    auditFrom = isoFromLocal($("audit-filter-from") && $("audit-filter-from").value);
+    auditTo = isoFromLocal($("audit-filter-to") && $("audit-filter-to").value);
+    if (auditFrom) auditRange = "all";
+    closeSheets();
+    loadAudit(false, true);
+  });
+  if ($("audit-filter-clear")) $("audit-filter-clear").addEventListener("click", function () {
+    auditActor = ""; auditAction = ""; auditTarget = ""; auditFrom = ""; auditTo = ""; auditRange = "all";
+    ["audit-filter-actor", "audit-filter-action", "audit-filter-target", "audit-filter-from", "audit-filter-to", "audit-q"].forEach(function (id) { if ($(id)) $(id).value = ""; });
+    if ($("audit-filters")) $("audit-filters").querySelectorAll("[data-range]").forEach(function (c) {
+      var on = (c.getAttribute("data-range") || "") === "all";
+      c.classList.toggle("is-on", on); c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    closeSheets();
+    loadAudit(false, true);
+  });
+  if ($("audit-more")) $("audit-more").addEventListener("click", function () { loadAudit(true); });
+  if ($("audit-export")) $("audit-export").addEventListener("click", function () {
+    downloadCsv("/api/admin/audit/export?" + auditQuery({}), "audit-log.csv");
+  });
   if ($("refresh-audit")) $("refresh-audit").addEventListener("click", function () { loadAudit(false, true); say("Audit log updated."); });
+  if ($("audit-retention")) $("audit-retention").addEventListener("submit", function (e) {
+    e.preventDefault();
+    post("/api/admin/logs/settings", {
+      auditRetentionDays: $("audit-keep-days") ? Number($("audit-keep-days").value) : undefined,
+      emailRetentionDays: $("email-keep-days") ? Number($("email-keep-days").value) : undefined
+    }).then(function (r) {
+      if (r.res.ok) say("Log retention saved."); else fail(r);
+    });
+  });
+  function showPersonAudit(u) {
+    auditTarget = u.email;
+    auditRange = "7d";
+    auditFrom = last7Iso();
+    auditTo = "";
+    if ($("audit-filter-target")) $("audit-filter-target").value = u.email;
+    if ($("audit-filters")) $("audit-filters").querySelectorAll("[data-range]").forEach(function (c) {
+      var on = (c.getAttribute("data-range") || "") === "7d";
+      c.classList.toggle("is-on", on); c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    goHash("audit");
+    loadAudit(false, true);
+  }
+  function loadLogSettings() {
+    if (can.auditExport === false) return;
+    if ($("audit-retention")) $("audit-retention").hidden = false;
+    get("/api/admin/logs/settings").then(function (d) {
+      var s = d.settings || {};
+      if ($("audit-keep-days") && s.auditRetentionDays) $("audit-keep-days").value = s.auditRetentionDays;
+      if ($("email-keep-days") && s.emailRetentionDays) $("email-keep-days").value = s.emailRetentionDays;
+    }, function () {});
+  }
 
   function attachPull(panelId, cueId, refresh) {
     var panel = $(panelId); var cue = $(cueId); if (!panel || !cue) return;

@@ -143,6 +143,13 @@ export const PERMISSIONS: PermissionDef[] = [
   {
     group: "accounts",
     groupLabel: "Accounts",
+    key: "accounts.audit.export",
+    label: "Export audit log",
+    description: "Download a CSV of the filtered audit log and change log retention.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
     key: "accounts.email_log.view",
     label: "View email log",
     description: "Read outbound accounts emails and their delivery status.",
@@ -153,6 +160,13 @@ export const PERMISSIONS: PermissionDef[] = [
     key: "accounts.email_log.refresh",
     label: "Refresh email status",
     description: "Pull the latest delivery status from Resend.",
+  },
+  {
+    group: "accounts",
+    groupLabel: "Accounts",
+    key: "accounts.email_log.export",
+    label: "Export email log",
+    description: "Download a CSV of the filtered email log.",
   },
   {
     group: "accounts",
@@ -443,6 +457,8 @@ export const SENSITIVE_PERMISSIONS = [
 export const ADMIN_ONLY_PERMISSIONS = [
   "accounts.roles.manage",
   "accounts.onboarding.manage",
+  "accounts.audit.export",
+  "accounts.email_log.export",
   "api_keys.manage",
   "accounts.orgs.manage",
   "accounts.orgs.members",
@@ -610,8 +626,10 @@ export const CARLYN_EXTRA_GRANTS: string[] = [
   "accounts.users.staff",
   "accounts.invites.revoke",
   "accounts.audit.view",
+  "accounts.audit.export",
   "accounts.email_log.view",
   "accounts.email_log.refresh",
+  "accounts.email_log.export",
   "wrapped.view_all",
 ];
 

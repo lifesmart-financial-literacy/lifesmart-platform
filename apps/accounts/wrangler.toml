@@ -38,6 +38,10 @@ GA_MEASUREMENT_ID = "G-JP00FY389Z"
 # Optional per-site Cloudflare Web Analytics beacon. Zone-level CWA already covers this host.
 CF_BEACON_TOKEN = ""
 
+# Drop audit and email log rows older than the admin retention setting (03:15 UTC).
+[triggers]
+crons = ["15 3 * * *"]
+
 [env.staging]
 name = "lifesmart-accounts-staging"
 workers_dev = true
@@ -66,3 +70,6 @@ TERMS_URL = "https://lifesmartfinance.com/terms"
 # Same as production: leave blank until a staging/production GA4 stream is assigned.
 GA_MEASUREMENT_ID = ""
 CF_BEACON_TOKEN = ""
+
+[env.staging.triggers]
+crons = ["15 3 * * *"]

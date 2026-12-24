@@ -36,6 +36,24 @@ describe("browser scripts served by accounts", () => {
     expect(ADMIN_JS).not.toContain("renderOverrides(); renderAudit(); renderEmails");
   });
 
+  it("pages audit and email logs with filters, day groups and a detail sheet", () => {
+    const html = page("admin", { redirect: "/", google: false });
+    expect(html).toContain('id="audit-filter-sheet"');
+    expect(html).toContain('id="email-filter-sheet"');
+    expect(html).toContain('id="log-detail-sheet"');
+    expect(html).toContain('id="audit-open-filters"');
+    expect(html).toContain('id="email-open-filters"');
+    expect(html).toContain('data-filter="complained"');
+    expect(html).toContain('id="audit-export"');
+    expect(ADMIN_JS).toContain("function loadAudit(append, force)");
+    expect(ADMIN_JS).toContain("function loadEmails(append, force)");
+    expect(ADMIN_JS).toContain("openLogDetail");
+    expect(ADMIN_JS).toContain("showPersonAudit");
+    expect(ADMIN_JS).toContain("/api/admin/audit/export");
+    expect(ADMIN_JS).toContain("appendDayGroups");
+    expect(ADMIN_JS).toContain("limit: LIST_PAGE");
+  });
+
   it("loads the visible admin section only, with a home summary and paged lists", () => {
     const html = page("admin", { redirect: "/", google: false });
     expect(html).toContain('id="home-fresh"');
@@ -47,9 +65,7 @@ describe("browser scripts served by accounts", () => {
     expect(ADMIN_JS).toContain("/api/admin/summary");
     expect(ADMIN_JS).toContain("function ensureSection");
     expect(ADMIN_JS).toContain('"/api/admin/invites?limit=" + LIST_PAGE');
-    expect(ADMIN_JS).toContain('"/api/admin/emails?limit=" + LIST_PAGE');
-    expect(ADMIN_JS).toContain('"/api/admin/audit?limit=" + LIST_PAGE');
-    expect(ADMIN_JS).toContain("renderWindowed");
+    expect(ADMIN_JS).toContain("limit: LIST_PAGE");
     expect(ADMIN_JS).toContain("var STALE_MS = 30000");
     expect(ADMIN_JS).toContain("Updated just now");
     expect(ADMIN_JS).not.toContain("if (can.emailsView !== false) loadEmails()");
