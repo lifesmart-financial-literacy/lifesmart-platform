@@ -1,10 +1,12 @@
 import { labelsRuntimeJs } from "./labels";
+import { sheetRuntimeJs } from "./sheet";
 
 export const ADMIN_JS =
   `"use strict";
 (function () {
 ${labelsRuntimeJs()}
 ` +
+  sheetRuntimeJs() +
   String.raw`  function $(id) { return document.getElementById(id); }
   function post(path, body) {
     return fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) })
@@ -183,67 +185,13 @@ ${labelsRuntimeJs()}
     }
   }
 
-  var confirmCallback = null;
-  function askConfirm(opts) {
-    var title = $("confirm-title");
-    var bodyEl = $("confirm-body");
-    var reasonField = $("confirm-reason-field");
-    var reasonIn = $("confirm-reason");
-    var submit = $("confirm-submit");
-    if (!title || !bodyEl || !submit) {
-      if (opts.onCancel) opts.onCancel();
-      return;
-    }
-    title.textContent = opts.title || "Confirm";
-    bodyEl.textContent = opts.body || "";
-    if (reasonField && reasonIn) {
-      reasonField.hidden = !opts.reason;
-      reasonIn.value = "";
-    }
-    submit.textContent = opts.confirmLabel || "Confirm";
-    submit.className = opts.danger ? "btn btn-outline" : "btn btn-primary";
-    confirmCallback = opts;
-    openSheet("confirm-sheet");
-  }
-  function openSheet(id) {
-    closeSheets({ keepConfirm: id === "confirm-sheet" });
-    var sheet = $(id); if (!sheet) return;
-    $("sheet-backdrop").hidden = false;
-    sheet.hidden = false;
-    document.body.classList.add("sheet-open");
-    var focus = sheet.querySelector("input, select, textarea, button:not(.sheet-close)");
-    if (focus) focus.focus();
-  }
-  function closeSheets(opts) {
-    var pending = confirmCallback;
-    if (!(opts && opts.keepConfirm)) confirmCallback = null;
-    document.querySelectorAll(".sheet").forEach(function (s) { s.hidden = true; });
-    if ($("sheet-backdrop")) $("sheet-backdrop").hidden = true;
-    document.body.classList.remove("sheet-open");
-    if (pending && !(opts && opts.keepConfirm) && pending.onCancel) pending.onCancel();
-  }
-  if ($("confirm-form")) {
-    $("confirm-form").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var opts = confirmCallback;
-      confirmCallback = null;
-      var reason = $("confirm-reason") ? $("confirm-reason").value.trim() : "";
-      closeSheets({ keepConfirm: true });
-      if (opts && opts.onConfirm) opts.onConfirm(reason);
-    });
-  }
   function openInvite() { openSheet("invite-sheet"); }
-  $("sheet-backdrop").addEventListener("click", function () { closeSheets(); });
-  document.querySelectorAll("[data-close-sheet]").forEach(function (b) {
-    b.addEventListener("click", function () { closeSheets(); });
-  });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheets(); });
   if ($("fab-invite")) $("fab-invite").addEventListener("click", openInvite);
   if ($("open-invite")) $("open-invite").addEventListener("click", openInvite);
   function openMore() { openSheet("more-sheet"); }
   if ($("open-more")) $("open-more").addEventListener("click", openMore);
   if ($("dock-more")) $("dock-more").addEventListener("click", openMore);
-  window.addEventListener("hashchange", function () { closeSheets(); showSection(); });
+  window.addEventListener("hashchange", function () { closeSheets({ force: true }); showSection(); });
 
   function bindChips(rootId, onChange) {
     var root = $(rootId); if (!root) return;
@@ -335,7 +283,7 @@ ${labelsRuntimeJs()}
     var submit = f.querySelector("button[type=submit]"); submit.disabled = true;
     post("/api/admin/invites", { email: email, name: name, jobTitle: f.inviteTitle.value.trim(), employeeType: f.inviteType.value, roleIds: checkedRoleIds("invite-roles") }).then(function (r) {
       submit.disabled = false;
-      if (r.res.ok) { f.reset(); closeSheets(); say("Invite sent to " + email + "."); } else fail(r);
+      if (r.res.ok) { f.reset(); closeSheets({ force: true }); say("Invite sent to " + email + "."); } else fail(r);
       loadInvites(); loadAudit(); loadEmails();
     });
   });
@@ -489,7 +437,7 @@ ${labelsRuntimeJs()}
     $("user-actions-title").textContent = u.name || u.email;
     $("user-actions-meta").textContent = u.email;
     var body = $("user-actions-body"); body.textContent = "";
-    body.appendChild(btn("Open profile", "btn btn-primary", "Open " + u.email, function () { closeSheets(); openUser(u); }));
+    body.appendChild(btn("Open profile", "btn btn-primary", "Open " + u.email, function () { closeSheets({ force: true }); openUser(u); }));
     if ((can.usersDisable !== undefined ? can.usersDisable : can.usersManage) !== false) {
       var disable = !u.disabled;
       body.appendChild(btn(disable ? "Disable account" : "Enable account", disable ? "btn btn-outline" : "btn btn-secondary", (disable ? "Disable " : "Enable ") + u.email, function (b) {
@@ -1032,7 +980,7 @@ ${labelsRuntimeJs()}
         if (levelSel.value) payload.accessLevel = levelSel.value;
         post("/api/admin/users/" + u.id + "/roles", payload).then(function (r) {
           b.disabled = false;
-          if (r.res.ok) { say("Updated access for " + u.email + "."); loadUsers(false); loadAudit(); closeSheets(); } else fail(r);
+          if (r.res.ok) { say("Updated access for " + u.email + "."); loadUsers(false); loadAudit(); closeSheets({ force: true }); } else fail(r);
         });
       }));
     }
@@ -1075,7 +1023,7 @@ ${labelsRuntimeJs()}
         add.disabled = true;
         post("/api/admin/users/" + u.id + "/overrides", { permission: sel.value, effect: effect.value, reason: reason.value }).then(function (r) {
           add.disabled = false;
-          if (r.res.ok) { say("Saved override for " + u.email + "."); loadUsers(false); loadAudit(); closeSheets(); } else fail(r);
+          if (r.res.ok) { say("Saved override for " + u.email + "."); loadUsers(false); loadAudit(); closeSheets({ force: true }); } else fail(r);
         });
       });
       wrap.appendChild(ov);
@@ -1084,7 +1032,7 @@ ${labelsRuntimeJs()}
         line.textContent = (o.effect === "deny" ? "Deny" : "Grant") + " " + o.permission + (o.reason ? " (" + o.reason + ")" : "") + " ";
         line.appendChild(btn("Remove", "btn btn-outline btn-small", "Remove override " + o.permission, function () {
           post("/api/admin/users/" + u.id + "/overrides/delete", { permission: o.permission }).then(function (r) {
-            if (r.res.ok) { say("Removed override."); loadUsers(false); loadAudit(); closeSheets(); } else fail(r);
+            if (r.res.ok) { say("Removed override."); loadUsers(false); loadAudit(); closeSheets({ force: true }); } else fail(r);
           });
         }));
         wrap.appendChild(line);
@@ -1201,7 +1149,7 @@ ${labelsRuntimeJs()}
           save.disabled = false;
           if (!res.res.ok) return fail(res);
           say((creating ? "Created " : "Saved ") + res.data.role.name + ".");
-          closeSheets();
+          closeSheets({ force: true });
           loadRoleData();
           loadAudit();
         });
@@ -1227,6 +1175,8 @@ ${labelsRuntimeJs()}
       }
       body.appendChild(actions);
     }
+    var roleSnap = lsFieldSnapshot(body);
+    setSheetDirtyCheck("role-sheet", function () { return lsFieldSnapshot(body) !== roleSnap; });
     openSheet("role-sheet");
   }
   if ($("open-role-create")) $("open-role-create").addEventListener("click", function () { openRole(null); });
@@ -1558,7 +1508,7 @@ ${labelsRuntimeJs()}
     var list = $("org-list");
     if (!root || !org) return;
     if (list) list.hidden = true;
-    closeSheets();
+    closeSheets({ force: true });
     root.hidden = false;
     root.textContent = "";
     var head = el("div", "panel-head");
@@ -1758,10 +1708,11 @@ ${labelsRuntimeJs()}
     selectedOrgId = "";
     if (detail) { detail.hidden = true; detail.textContent = ""; }
     if ($("org-list")) $("org-list").hidden = false;
+    var orgForm = $("org-create");
+    var orgSnap = lsFieldSnapshot(orgForm);
+    setSheetDirtyCheck("org-sheet", function () { return lsFieldSnapshot(orgForm) !== orgSnap; });
     openSheet("org-sheet");
   });
-  var orgCancel = $("org-create-cancel");
-  if (orgCancel) orgCancel.addEventListener("click", function () { closeSheets(); });
   var orgCreate = $("org-create");
   if (orgCreate) orgCreate.addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -1786,7 +1737,7 @@ ${labelsRuntimeJs()}
     post("/api/admin/orgs", body).then(function (r) {
       if (!r.res.ok) return fail(r);
       f.reset();
-      closeSheets();
+      closeSheets({ force: true });
       say("Organisation created.");
       var id = r.data.organisation && r.data.organisation.id;
       if (id) openOrg(id);

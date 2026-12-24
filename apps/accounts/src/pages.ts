@@ -271,7 +271,7 @@ function siteHead(kind: Kind, opts: PageOptions, title: string): string {
   const og = `${origin}/brand/og-image.png`;
   const fullTitle = `${title} · LifeSmart Accounts`;
   return `<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="description" content="${esc(description)}">
 <meta name="robots" content="${robots}">
 <meta name="theme-color" content="#dfe6ea" media="(prefers-color-scheme: light)">
@@ -713,11 +713,13 @@ function launcherChrome(opts: { search: boolean }): string {
   </p>
   <div id="app-access-backdrop" class="backdrop" hidden></div>
   <div id="app-access-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="app-access-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tooltip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="app-access-title">Not available</h2>
     <p id="app-access-body"></p>
     <p id="app-access-ask" class="hint"></p>
     <form id="app-access-form" class="confirm-actions">
-      <button type="button" class="btn btn-secondary" id="app-access-cancel" data-tooltip="Close this panel">Close</button>
+      <button type="button" class="btn btn-secondary" id="app-access-cancel" data-close-sheet data-tooltip="Close this panel">Close</button>
       <button type="submit" class="btn btn-primary" id="app-access-submit" data-tooltip="Notify your organisation admin">Request access</button>
     </form>
     <p class="form-status" id="app-access-status" role="status"></p>
@@ -727,11 +729,15 @@ function launcherChrome(opts: { search: boolean }): string {
 function confirmSheet(): string {
   return `<div id="account-confirm-backdrop" class="backdrop" hidden></div>
   <div id="account-confirm" class="sheet" role="dialog" aria-modal="true" aria-labelledby="account-confirm-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tooltip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="account-confirm-title">Confirm</h2>
     <p id="account-confirm-body"></p>
-    <form id="account-confirm-form" class="confirm-actions">
-      <button type="button" class="btn btn-secondary" id="account-confirm-cancel">Cancel</button>
-      <button type="submit" class="btn btn-primary" id="account-confirm-submit">Confirm</button>
+    <form id="account-confirm-form" class="invite-form" novalidate>
+      <div class="sheet-actions confirm-actions">
+        <button type="button" class="btn btn-secondary" id="account-confirm-cancel" data-close-sheet data-tooltip="Keep things as they are">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="account-confirm-submit" data-tooltip="Confirm this action">Confirm</button>
+      </div>
     </form>
   </div>`;
 }
@@ -1248,7 +1254,7 @@ function adminBody(): string {
   <div id="sheet-backdrop" class="backdrop" hidden></div>
   <div id="invite-sheet" class="sheet" role="dialog" aria-labelledby="h-invites" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="h-invites">Invite someone</h2>
     <form id="invite-form" class="invite-form" novalidate>
       <div class="grid-2">
@@ -1271,13 +1277,13 @@ function adminBody(): string {
   </div>
   <div id="user-sheet" class="sheet" role="dialog" aria-labelledby="user-sheet-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="user-sheet-title">User</h2>
     <div id="user-sheet-body"></div>
   </div>
   <div id="org-sheet" class="sheet" role="dialog" aria-labelledby="org-sheet-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="org-sheet-title">New organisation</h2>
     <form id="org-create" class="org-form" novalidate>
       <section class="form-block">
@@ -1348,19 +1354,19 @@ function adminBody(): string {
       </section>
       <div class="sheet-actions confirm-actions">
         <button type="submit" class="btn btn-primary">Create organisation</button>
-        <button type="button" class="btn btn-secondary" id="org-create-cancel" data-close-sheet>Cancel</button>
+        <button type="button" class="btn btn-secondary" id="org-create-cancel" data-close-sheet data-tip="Keep things as they are">Cancel</button>
       </div>
     </form>
   </div>
   <div id="role-sheet" class="sheet" role="dialog" aria-labelledby="role-sheet-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="role-sheet-title">Role</h2>
     <div id="role-sheet-body"></div>
   </div>
   <div id="more-sheet" class="sheet" role="dialog" aria-labelledby="h-more" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="h-more">More</h2>
     <nav class="list" aria-label="More admin sections">
       <a href="#orgs" data-can="orgsView" class="item-card" data-close-sheet><span class="item-title">Organisations</span><span class="item-meta">Schools, businesses and their tools</span></a>
@@ -1375,7 +1381,7 @@ function adminBody(): string {
   </div>
   <div id="key-sheet" class="sheet" role="dialog" aria-labelledby="h-key-create" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="h-key-create">New API key</h2>
     <form id="key-form" class="invite-form" novalidate>
       <div class="field">
@@ -1395,14 +1401,14 @@ function adminBody(): string {
   </div>
   <div id="user-actions-sheet" class="sheet" role="dialog" aria-labelledby="user-actions-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close" aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="user-actions-title">Actions</h2>
     <p id="user-actions-meta" class="hint panel-hint"></p>
     <div id="user-actions-body" class="sheet-actions stacked-actions"></div>
   </div>
   <div id="confirm-sheet" class="sheet" role="dialog" aria-labelledby="confirm-title" aria-modal="true" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Close">${ICONS.close}</button>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="confirm-title">Confirm</h2>
     <p id="confirm-body" class="hint panel-hint"></p>
     <form id="confirm-form" class="invite-form" novalidate>
@@ -1411,8 +1417,8 @@ function adminBody(): string {
         <textarea id="confirm-reason" name="reason" rows="3" maxlength="200" placeholder="Shown in the audit log"></textarea>
       </div>
       <div class="sheet-actions confirm-actions">
-        <button type="button" class="btn btn-secondary" data-close-sheet id="confirm-cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="confirm-submit">Confirm</button>
+        <button type="button" class="btn btn-secondary" data-close-sheet id="confirm-cancel" data-tip="Keep things as they are">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="confirm-submit" data-tip="Confirm this action">Confirm</button>
       </div>
     </form>
   </div>`;

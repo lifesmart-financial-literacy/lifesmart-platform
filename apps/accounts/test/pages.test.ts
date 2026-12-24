@@ -70,6 +70,7 @@ describe("pages", () => {
     const { app } = makeApp();
     const signIn = await (await app.request("/sign-in", {}, env)).text();
     expect(signIn).toContain("viewport-fit=cover");
+    expect(signIn).toContain("interactive-widget=resizes-content");
     expect(signIn).toContain('body class="auth"');
     expect(signIn).toContain("--safe-top");
   });
