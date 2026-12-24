@@ -108,6 +108,41 @@ export function inviteStatus(invite: Invite, now = Date.now()): InviteStatus {
   return "pending";
 }
 
+/** Default page size for admin invite, email and audit lists. */
+export const ADMIN_LIST_PAGE = 50;
+
+export type ListCursor = { at: Date; id: string };
+
+export function encodeListCursor(at: Date, id: string): string {
+  return `${at.toISOString()}_${id}`;
+}
+
+export function decodeListCursor(raw?: string | null): ListCursor | null {
+  if (!raw) return null;
+  const i = raw.lastIndexOf("_");
+  if (i <= 0) return null;
+  const at = new Date(raw.slice(0, i));
+  const id = raw.slice(i + 1);
+  if (!id || Number.isNaN(at.getTime())) return null;
+  return { at, id };
+}
+
+function afterCursor<T>(
+  rows: T[],
+  cursor: ListCursor | null,
+  atOf: (row: T) => Date,
+  idOf: (row: T) => string,
+): T[] {
+  if (!cursor) return rows;
+  const t = cursor.at.getTime();
+  return rows.filter((row) => {
+    const at = atOf(row).getTime();
+    if (at < t) return true;
+    if (at > t) return false;
+    return idOf(row) < cursor.id;
+  });
+}
+
 export interface AllowedDomain {
   domain: string;
   note: string | null;
@@ -122,6 +157,8 @@ export interface AuditEntry {
   detail?: Record<string, unknown> | null;
   ip?: string | null;
 }
+
+export type AuditRow = AuditEntry & { id: string; createdAt: Date };
 
 export interface LinkedApp {
   id: string;
@@ -152,7 +189,8 @@ export interface AccessStore {
   findPendingInviteByEmail(email: string): Promise<Invite | null>;
   /** Mark matching invites accepted; returns the invites that were accepted. */
   acceptInvites(email: string, userId: string): Promise<AcceptedInviteSummary[]>;
-  listInvites(limit?: number): Promise<Invite[]>;
+  listInvites(limit?: number, cursor?: string): Promise<Invite[]>;
+  countPendingInvites(): Promise<number>;
   markInviteReminded(id: string, when?: Date): Promise<Invite | null>;
   getOnboardingSettings(): Promise<OnboardingSettings>;
   updateOnboardingSettings(
@@ -172,14 +210,14 @@ export interface AccessStore {
   removeDomain(domain: string): Promise<boolean>;
   isDomainAllowed(domain: string): Promise<boolean>;
   audit(entry: AuditEntry): Promise<void>;
-  listAudit(limit?: number): Promise<(AuditEntry & { createdAt: Date })[]>;
+  listAudit(limit?: number, cursor?: string): Promise<AuditRow[]>;
   countRecentActions(actorId: string, seconds: number): Promise<number>;
   /** Apps this person has signed in to (OIDC clients with tokens, Firebase projects linked). */
   linkedApps(userId: string): Promise<LinkedApp[]>;
   /** SSO clients that can appear as launcher tiles (name, icon, uri, metadata). */
   listLauncherClients(): Promise<LauncherClientRecord[]>;
   recordEmail(input: EmailLogInput): Promise<EmailLog>;
-  listEmails(limit?: number): Promise<EmailLog[]>;
+  listEmails(limit?: number, cursor?: string): Promise<EmailLog[]>;
   getEmail(id: string): Promise<EmailLog | null>;
   updateEmailStatus(
     resendId: string,
@@ -650,13 +688,29 @@ export function neonAccessStore(env: Env): AccessStore {
       await finishInvites(this, userId, email, summaries);
       return summaries;
     },
-    async listInvites(limit = 200) {
-      const rows = (await sql.query(`SELECT * FROM invite ORDER BY created_at DESC LIMIT $1`, [
-        limit,
-      ])) as Row[];
+    async listInvites(limit = 200, cursor) {
+      const cur = decodeListCursor(cursor);
+      const params: unknown[] = [limit];
+      let where = "";
+      if (cur) {
+        where = `WHERE (created_at, id) < ($2::timestamptz, $3)`;
+        params.push(cur.at.toISOString(), cur.id);
+      }
+      const rows = (await sql.query(
+        `SELECT * FROM invite ${where} ORDER BY created_at DESC, id DESC LIMIT $1`,
+        params,
+      )) as Row[];
       const invites = rows.map(toInvite);
       const roleMap = await this.getInvitesRoleIds(invites.map((i) => i.id));
       return invites.map((i) => ({ ...i, roleIds: roleMap.get(i.id) ?? [] }));
+    },
+    async countPendingInvites() {
+      const rows = (await sql.query(
+        `SELECT count(*)::int AS n FROM invite
+         WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`,
+        [],
+      )) as { n: number }[];
+      return rows[0]?.n ?? 0;
     },
     markInviteReminded: (id, when = new Date()) =>
       one(
@@ -829,11 +883,20 @@ export function neonAccessStore(env: Env): AccessStore {
         ],
       );
     },
-    async listAudit(limit = 100) {
-      const rows = (await sql.query(`SELECT * FROM audit_log ORDER BY created_at DESC LIMIT $1`, [
-        limit,
-      ])) as Row[];
+    async listAudit(limit = 100, cursor) {
+      const cur = decodeListCursor(cursor);
+      const params: unknown[] = [limit];
+      let where = "";
+      if (cur) {
+        where = `WHERE (created_at, id) < ($2::timestamptz, $3)`;
+        params.push(cur.at.toISOString(), cur.id);
+      }
+      const rows = (await sql.query(
+        `SELECT * FROM audit_log ${where} ORDER BY created_at DESC, id DESC LIMIT $1`,
+        params,
+      )) as Row[];
       return rows.map((r) => ({
+        id: r.id as string,
         actorId: (r.actor_id as string) ?? null,
         actorEmail: (r.actor_email as string) ?? null,
         action: r.action as string,
@@ -923,10 +986,18 @@ export function neonAccessStore(env: Env): AccessStore {
       )) as Row[];
       return toEmailLog(rows[0]!);
     },
-    async listEmails(limit = 200) {
-      const rows = (await sql.query(`SELECT * FROM email_log ORDER BY sent_at DESC LIMIT $1`, [
-        limit,
-      ])) as Row[];
+    async listEmails(limit = 200, cursor) {
+      const cur = decodeListCursor(cursor);
+      const params: unknown[] = [limit];
+      let where = "";
+      if (cur) {
+        where = `WHERE (sent_at, id) < ($2::timestamptz, $3)`;
+        params.push(cur.at.toISOString(), cur.id);
+      }
+      const rows = (await sql.query(
+        `SELECT * FROM email_log ${where} ORDER BY sent_at DESC, id DESC LIMIT $1`,
+        params,
+      )) as Row[];
       return rows.map(toEmailLog);
     },
     async getEmail(id) {
@@ -962,9 +1033,14 @@ export function neonAccessStore(env: Env): AccessStore {
         return `$${whereParams.length}`;
       };
       if (query) {
-        const like = "%" + query.replace(/[%_\\]/g, "\\$&") + "%";
-        const p = addParam(like);
-        conditions.push(`(lower(email) LIKE ${p} OR lower(coalesce(name, '')) LIKE ${p})`);
+        const escaped = query.replace(/[%_\\]/g, "\\$&");
+        const prefix = addParam(escaped + "%");
+        const contains = addParam("%" + escaped + "%");
+        // Prefix on lower(email) can use user_email_lower_idx; contains uses the
+        // pg_trgm GIN indexes from 0019_admin_list_indexes.sql.
+        conditions.push(
+          `(lower(email) LIKE ${prefix} ESCAPE '\\' OR lower(email) LIKE ${contains} ESCAPE '\\' OR lower(coalesce(name, '')) LIKE ${contains} ESCAPE '\\')`,
+        );
       }
       if (status === "active") {
         conditions.push(`COALESCE(banned, false) = false`);
@@ -1473,7 +1549,7 @@ export function neonAccessStore(env: Env): AccessStore {
 export function memoryAccessStore() {
   const invites: (Invite & { tokenHash: string; acceptedUserId?: string })[] = [];
   const domains = new Map<string, AllowedDomain>();
-  const auditRows: (AuditEntry & { createdAt: Date })[] = [];
+  const auditRows: AuditRow[] = [];
   const firebaseApps = new Map<string, LinkedApp[]>();
   const launcherClients: LauncherClientRecord[] = [];
   const emails: EmailLog[] = [];
@@ -1622,10 +1698,20 @@ export function memoryAccessStore() {
       await finishInvites(this, userId, email, acceptedRows);
       return accepted;
     },
-    async listInvites() {
-      return [...invites]
-        .reverse()
+    async listInvites(limit = 200, cursor) {
+      const cur = decodeListCursor(cursor);
+      const rows = afterCursor(
+        [...invites].reverse(),
+        cur,
+        (i) => i.createdAt,
+        (i) => i.id,
+      )
+        .slice(0, limit)
         .map((i) => ({ ...i, roleIds: inviteRoles.get(i.id) ?? i.roleIds ?? [] }));
+      return rows;
+    },
+    async countPendingInvites() {
+      return invites.filter((i) => inviteStatus(i) === "pending").length;
     },
     async markInviteReminded(id, when = new Date()) {
       const i = invites.find((x) => x.id === id && !x.acceptedAt && !x.revokedAt);
@@ -1702,10 +1788,14 @@ export function memoryAccessStore() {
       return domains.has(domain);
     },
     async audit(e) {
-      auditRows.push({ ...e, createdAt: new Date() });
+      auditRows.push({ ...e, id: crypto.randomUUID(), createdAt: new Date() });
     },
-    async listAudit() {
-      return [...auditRows].reverse();
+    async listAudit(limit = 100, cursor) {
+      const cur = decodeListCursor(cursor);
+      return afterCursor([...auditRows].reverse(), cur, (r) => r.createdAt, (r) => r.id).slice(
+        0,
+        limit,
+      );
     },
     async countRecentActions(actorId, seconds) {
       const since = Date.now() - seconds * 1000;
@@ -1745,8 +1835,9 @@ export function memoryAccessStore() {
       emails.push(row);
       return { ...row };
     },
-    async listEmails() {
-      return [...emails].reverse();
+    async listEmails(limit = 200, cursor) {
+      const cur = decodeListCursor(cursor);
+      return afterCursor([...emails].reverse(), cur, (e) => e.sentAt, (e) => e.id).slice(0, limit);
     },
     async getEmail(id) {
       return emails.find((e) => e.id === id || e.resendId === id) ?? null;

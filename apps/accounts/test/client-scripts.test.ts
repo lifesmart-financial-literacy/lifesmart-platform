@@ -26,7 +26,7 @@ describe("browser scripts served by accounts", () => {
     expect(html).toContain('id="users-bulk"');
     expect(html).toContain('value="last-active"');
     expect(html).toContain('id="user-actions-sheet"');
-    expect(ADMIN_JS).toContain("setTimeout(function () { loadUsers(false); }, 250)");
+    expect(ADMIN_JS).toContain("setTimeout(function () { loadUsers(false, true); }, 250)");
     expect(ADMIN_JS).toContain("IntersectionObserver");
     expect(ADMIN_JS).toContain('params.push("status=" + encodeURIComponent(userFilter))');
     expect(ADMIN_JS).toContain("unconfirmed=1");
@@ -34,6 +34,26 @@ describe("browser scripts served by accounts", () => {
     expect(ADMIN_JS).toContain("userSelectMode");
     expect(ADMIN_JS).toContain("shown + \" of \" + total");
     expect(ADMIN_JS).not.toContain("renderOverrides(); renderAudit(); renderEmails");
+  });
+
+  it("loads the visible admin section only, with a home summary and paged lists", () => {
+    const html = page("admin", { redirect: "/", google: false });
+    expect(html).toContain('id="home-fresh"');
+    expect(html).toContain('id="users-ptr"');
+    expect(html).toContain('id="invite-ptr"');
+    expect(html).toContain('id="invites-more"');
+    expect(html).toContain('id="emails-more"');
+    expect(html).toContain('id="audit-more"');
+    expect(ADMIN_JS).toContain("/api/admin/summary");
+    expect(ADMIN_JS).toContain("function ensureSection");
+    expect(ADMIN_JS).toContain('"/api/admin/invites?limit=" + LIST_PAGE');
+    expect(ADMIN_JS).toContain('"/api/admin/emails?limit=" + LIST_PAGE');
+    expect(ADMIN_JS).toContain('"/api/admin/audit?limit=" + LIST_PAGE');
+    expect(ADMIN_JS).toContain("renderWindowed");
+    expect(ADMIN_JS).toContain("var STALE_MS = 30000");
+    expect(ADMIN_JS).toContain("Updated just now");
+    expect(ADMIN_JS).not.toContain("if (can.emailsView !== false) loadEmails()");
+    expect(ADMIN_JS).not.toContain("if (can.audit !== false) loadAudit()");
   });
 
   it("opens a role in a sheet instead of an inline form", () => {
