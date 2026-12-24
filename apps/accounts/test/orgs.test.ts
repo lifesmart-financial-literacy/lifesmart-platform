@@ -203,14 +203,20 @@ describe("organisation access", () => {
 describe("organisation admin", () => {
   it("renders the organisations section for an owner", async () => {
     const { app, owner } = await ownerSession();
-    const res = await app.request("/admin", { headers: { cookie: owner } }, invite);
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain('href="#orgs"');
-    expect(html).toContain("Organisations");
+    const list = await app.request("/admin/orgs", { headers: { cookie: owner } }, invite);
+    expect(list.status).toBe(200);
+    const listHtml = await list.text();
+    expect(listHtml).toContain('href="/admin/orgs"');
+    expect(listHtml).toContain("Organisations");
+    const create = await app.request("/admin/orgs/new", { headers: { cookie: owner } }, invite);
+    expect(create.status).toBe(200);
+    const html = await create.text();
     expect(html).toContain('id="org-create"');
     expect(html).toContain("LifeSmart.live");
-    expect(html).toContain("A domain attached to an organisation does not");
+    expect(html).toContain("Who can join");
+    const domains = await app.request("/admin/domains", { headers: { cookie: owner } }, invite);
+    expect(domains.status).toBe(200);
+    expect(await domains.text()).toContain("A domain attached to an organisation does not");
   });
 });
 

@@ -1910,7 +1910,7 @@ export const ACCOUNT_JS =
 })();
 `;
 
-export { ADMIN_JS } from "./admin-client";
+export { ADMIN_JS, ADMIN_PAGE_SCRIPTS } from "./admin-client";
 
 /** ES module that boots the vendored suite analytics helper when GA/CF ids are present. */
 export const ANALYTICS_BOOT_JS = String.raw`"use strict";

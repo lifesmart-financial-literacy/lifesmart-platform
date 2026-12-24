@@ -482,7 +482,7 @@ export function adminInviteAcceptedMail(opts: {
     body: `${label} (${opts.inviteeEmail}) has finished sign-up and joined LifeSmart.`,
     action: {
       label: "Open users",
-      url: new URL("/admin#users", opts.accountsUrl).toString(),
+      url: new URL("/admin/users", opts.accountsUrl).toString(),
     },
     template: "invite_accepted_admin" as const,
   };

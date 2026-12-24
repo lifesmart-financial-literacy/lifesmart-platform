@@ -1,6 +1,6 @@
 import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { ADMIN_JS } from "../src/admin-client";
+import { ADMIN_JS, ADMIN_PAGE_SCRIPTS } from "../src/admin-client";
 import { ACCOUNT_JS, ANALYTICS_BOOT_JS } from "../src/client";
 import { page } from "../src/pages";
 
@@ -11,12 +11,13 @@ describe("browser scripts served by accounts", () => {
   it.each([
     ["accounts.js", ACCOUNT_JS],
     ["admin.js", ADMIN_JS],
+    ...Object.entries(ADMIN_PAGE_SCRIPTS),
   ])("%s parses as a classic script", (_name, source) => {
     expect(() => new Script(source)).not.toThrow();
   });
 
   it("live-searches users, filters on the server and infinite-scrolls", () => {
-    const html = page("admin", { redirect: "/", google: false });
+    const html = page("admin", { redirect: "/", google: false, adminSection: "users" });
     expect(html).toContain('id="f-q-clear"');
     expect(html).toContain('id="users-sentinel"');
     expect(html).toContain('id="users-top"');
@@ -37,14 +38,15 @@ describe("browser scripts served by accounts", () => {
   });
 
   it("pages audit and email logs with filters, day groups and a detail sheet", () => {
-    const html = page("admin", { redirect: "/", google: false });
-    expect(html).toContain('id="audit-filter-sheet"');
-    expect(html).toContain('id="email-filter-sheet"');
-    expect(html).toContain('id="log-detail-sheet"');
-    expect(html).toContain('id="audit-open-filters"');
-    expect(html).toContain('id="email-open-filters"');
-    expect(html).toContain('data-filter="complained"');
-    expect(html).toContain('id="audit-export"');
+    const audit = page("admin", { redirect: "/", google: false, adminSection: "audit" });
+    const emails = page("admin", { redirect: "/", google: false, adminSection: "emails" });
+    expect(audit).toContain('id="audit-filter-sheet"');
+    expect(emails).toContain('id="email-filter-sheet"');
+    expect(audit).toContain('id="log-detail-sheet"');
+    expect(audit).toContain('id="audit-open-filters"');
+    expect(emails).toContain('id="email-open-filters"');
+    expect(emails).toContain('data-filter="complained"');
+    expect(audit).toContain('id="audit-export"');
     expect(ADMIN_JS).toContain("function loadAudit(append, force)");
     expect(ADMIN_JS).toContain("function loadEmails(append, force)");
     expect(ADMIN_JS).toContain("openLogDetail");
@@ -55,15 +57,20 @@ describe("browser scripts served by accounts", () => {
   });
 
   it("loads the visible admin section only, with a home summary and paged lists", () => {
-    const html = page("admin", { redirect: "/", google: false });
-    expect(html).toContain('id="home-fresh"');
-    expect(html).toContain('id="users-ptr"');
-    expect(html).toContain('id="invite-ptr"');
-    expect(html).toContain('id="invites-more"');
-    expect(html).toContain('id="emails-more"');
-    expect(html).toContain('id="audit-more"');
+    const home = page("admin", { redirect: "/", google: false, adminSection: "home" });
+    const users = page("admin", { redirect: "/", google: false, adminSection: "users" });
+    const invites = page("admin", { redirect: "/", google: false, adminSection: "invites" });
+    const emails = page("admin", { redirect: "/", google: false, adminSection: "emails" });
+    const audit = page("admin", { redirect: "/", google: false, adminSection: "audit" });
+    expect(home).toContain('id="home-fresh"');
+    expect(users).toContain('id="users-ptr"');
+    expect(invites).toContain('id="invite-ptr"');
+    expect(invites).toContain('id="invites-more"');
+    expect(emails).toContain('id="emails-more"');
+    expect(audit).toContain('id="audit-more"');
+    expect(home).not.toContain('id="users-ptr"');
     expect(ADMIN_JS).toContain("/api/admin/summary");
-    expect(ADMIN_JS).toContain("function ensureSection");
+    expect(ADMIN_JS).not.toContain("function ensureSection");
     expect(ADMIN_JS).toContain('"/api/admin/invites?limit=" + LIST_PAGE');
     expect(ADMIN_JS).toContain("limit: LIST_PAGE");
     expect(ADMIN_JS).toContain("var STALE_MS = 30000");
@@ -73,7 +80,7 @@ describe("browser scripts served by accounts", () => {
   });
 
   it("opens a role in a sheet instead of an inline form", () => {
-    const html = page("admin", { redirect: "/", google: false });
+    const html = page("admin", { redirect: "/", google: false, adminSection: "roles" });
     expect(html).toContain('id="role-sheet"');
     expect(html).toContain('id="open-role-create"');
     expect(html).not.toContain('id="role-form"');
@@ -138,7 +145,7 @@ describe("browser scripts served by accounts", () => {
     expect(ACCOUNT_JS).toContain("Sign out of this browser on every LifeSmart tool?");
     expect(ADMIN_JS).toContain("sectionScroll");
     expect(ADMIN_JS).toContain('moreBtn.setAttribute("aria-current", "page")');
-    expect(ADMIN_JS).toContain("history.pushState");
+    expect(ADMIN_JS).toContain("history.scrollRestoration");
     expect(ADMIN_JS).toContain('addEventListener("popstate"');
     expect(ADMIN_JS).toContain("updateNavBadges");
     expect(ADMIN_JS).toContain("open-invite-users");
