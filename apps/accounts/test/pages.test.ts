@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { errorCopy, knownAuthErrorCodes, page } from "../src/pages";
 import { cookieFrom, json, makeApp, makeEnv } from "./helpers";
 
 const env = makeEnv();
@@ -221,5 +222,111 @@ describe("account pages (ENG-32)", () => {
     );
     expect(html).not.toMatch(/<nav class="dock"[\s\S]*Sign out/);
     expect(html).not.toContain(">Admin</span>");
+  });
+});
+
+describe("consent, expired invite and error pages (ENG-23)", () => {
+  it("never shows a raw client id for a registered seed client", () => {
+    const html = page("consent", {
+      redirect: "",
+      google: false,
+      client: "buzzer",
+      appName: "Buzzer",
+      appIcon: "B",
+      email: "name@school.org",
+    });
+    expect(html).toContain("Buzzer");
+    expect(html).toContain("Signing in as");
+    expect(html).toContain("name@school.org");
+    expect(html).toContain("Your role");
+    expect(html).toContain("consent-deny");
+    expect(html).toContain("btn-outline");
+    expect(html).toContain("auth-help");
+    expect(html).not.toContain(">buzzer<");
+    expect(html).not.toContain("client_id=buzzer");
+  });
+
+  it("warns on an unknown app without using the client id as the name", () => {
+    const html = page("consent", {
+      redirect: "",
+      google: false,
+      client: "test",
+      appName: null,
+    });
+    expect(html).toContain("Unknown app");
+    expect(html).toContain("Only continue if you started this sign-in yourself");
+    expect(html).not.toContain("<strong>test</strong>");
+  });
+
+  it("maps every known Better Auth error code to human copy and a next step", () => {
+    const codes = knownAuthErrorCodes();
+    expect(codes.length).toBeGreaterThan(20);
+    for (const code of codes) {
+      const copy = errorCopy(code);
+      expect(copy.title.length).toBeGreaterThan(3);
+      expect(copy.body.length).toBeGreaterThan(10);
+      expect(Boolean(copy.action || copy.showInviteRequest)).toBe(true);
+    }
+    expect(errorCopy("ACCESS_DENIED").title).toBe("Sign-in cancelled");
+    expect(errorCopy("ACCESS_DENIED").action?.label).toBe("Sign in");
+    expect(errorCopy("invite_expired").showInviteRequest).toBe(true);
+  });
+
+  it("renders sign-in cancelled with one primary action, not two tiny links", () => {
+    const copy = errorCopy("access_denied");
+    const html = page("error", {
+      redirect: "/",
+      google: false,
+      errorTitle: copy.title,
+      errorBody: copy.body,
+      errorAction: copy.action,
+    });
+    expect(html).toContain("You cancelled signing in");
+    expect(html).toContain(">Sign in</a>");
+    expect(html).not.toContain("Contact LifeSmart</a> ·");
+    expect((html.match(/href="\/sign-in"/g) ?? []).length).toBe(1);
+  });
+
+  it("renders the expired invite form as the only primary action", () => {
+    const copy = errorCopy("invite_invalid");
+    const html = page("error", {
+      redirect: "/",
+      google: false,
+      token: "expired-token",
+      errorTitle: copy.title,
+      errorBody: copy.body,
+      errorSecondary: copy.secondary,
+      showInviteRequest: true,
+    });
+    expect(html).toContain("Ask for a new invite");
+    expect(html).toContain('id="invite-request-form"');
+    expect(html).toContain("I already have an account");
+    expect(html).toContain("auth-help");
+    expect((html.match(/class="btn btn-primary"/g) ?? []).length).toBe(1);
+  });
+
+  it("records an invite request without sending mail when email is off", async () => {
+    const { app, access } = makeApp();
+    access.userMeta.set("admin-1", {
+      email: "staff@lifesmartfinance.com",
+      legacyAdmin: true,
+    });
+    const res = await app.request(
+      "/api/invite-request",
+      json({ email: "name@school.org", token: "x" }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, notified: 1 });
+    expect(access.emails).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          toEmail: "staff@lifesmartfinance.com",
+          template: "invite_request",
+          status: "queued",
+          meta: expect.objectContaining({ dryRun: true }),
+        }),
+      ]),
+    );
   });
 });

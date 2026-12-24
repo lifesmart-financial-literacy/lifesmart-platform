@@ -15,6 +15,7 @@ function b64(bytes: Uint8Array): string {
 describe("email log helpers", () => {
   it("maps subjects and Resend events", () => {
     expect(templateFromSubject("You're invited to LifeSmart")).toBe("invite");
+    expect(templateFromSubject("name@school.org asked for a new invite")).toBe("invite_request");
     expect(templateFromSubject("Confirm your LifeSmart email")).toBe("verification");
     expect(templateFromSubject("Reset your LifeSmart password")).toBe("password_reset");
     expect(statusFromResendEvent("email.delivered")).toBe("delivered");

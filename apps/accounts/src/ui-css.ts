@@ -102,6 +102,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var
 [data-tip]:focus-visible::after{opacity:1;transform:translateX(-50%) translateY(0);transition-delay:0s}
 .consent-actions{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .consent-actions .btn{margin-top:0}
+.consent-app{display:flex;justify-content:flex-start;margin:4px 0 12px}
+.consent-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:color-mix(in srgb, var(--primary) 16%, var(--surface));color:var(--primary);font:700 1.1rem var(--ui)}
+.auth-help{margin-top:auto;padding:16px 0 0}
+.auth-help-title{margin:0 0 6px;font:700 .95rem var(--ui)}
+.auth-help p{margin:0 0 8px;color:var(--muted);font-size:.95rem}
+body.auth main{display:flex;flex-direction:column}
+body.auth .auth-card{display:flex;flex-direction:column;flex:1;min-height:0}
 .mail-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
 .mail-shortcuts .btn{flex:1 1 130px;margin-top:0}
 .btn-primary{background:var(--primary);color:var(--primary-ink);min-height:3rem}
@@ -393,6 +400,7 @@ body.admin .panel-hint{margin:0 0 8px}
   body.auth footer a{color:var(--muted)}
   body.auth main > *{width:min(420px,100%)}
   body.auth .lead-generic{display:none}
+  body.auth .auth-help{display:none}
   body.account,body.admin{align-items:stretch}
   body.account{--text:1rem}
   body.account .app-bar,body.admin .app-bar{display:none}

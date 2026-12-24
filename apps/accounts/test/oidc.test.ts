@@ -218,7 +218,32 @@ describe("OIDC provider (OIDC_PROVIDER_ENABLED)", () => {
     expect((await app.request("/consent?client_id=x", {}, makeEnv())).status).toBe(404);
     const res = await app.request("/consent?client_id=buzzer", {}, env);
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("consent-allow");
+    const html = await res.text();
+    expect(html).toContain("consent-allow");
+    expect(html).toContain("Buzzer");
+    expect(html).not.toContain("<strong>buzzer</strong>");
+    expect(html).toContain("Your role");
+  });
+
+  it("looks up a registered SSO client on the consent page", async () => {
+    const { app, access } = await setup();
+    access.launcherClients.push({
+      clientId: "ledger",
+      name: "School Ledger",
+      uri: "https://ledger.lifesmartfinance.com",
+      icon: "L",
+      metadata: { launcher: true },
+    });
+    const html = await (await app.request("/consent?client_id=ledger", {}, env)).text();
+    expect(html).toContain("School Ledger");
+    expect(html).not.toContain("<strong>ledger</strong>");
+  });
+
+  it("warns when the client is not in the registry", async () => {
+    const { app } = await setup();
+    const html = await (await app.request("/consent?client_id=test", {}, env)).text();
+    expect(html).toContain("Unknown app");
+    expect(html).not.toContain("<strong>test</strong>");
   });
 });
 

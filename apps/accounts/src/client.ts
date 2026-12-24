@@ -553,6 +553,27 @@ export const ACCOUNT_JS = String.raw`"use strict";
   if ($("consent-deny")) $("consent-deny").addEventListener("click", function () { consent(false); });
 
   // ---------- forgot / reset password
+  var inviteRequest = $("invite-request-form");
+  if (inviteRequest) {
+    inviteRequest.addEventListener("submit", function (event) {
+      event.preventDefault();
+      clearErrors(inviteRequest);
+      var email = String(new FormData(inviteRequest).get("email") || "").trim();
+      if (!EMAIL.test(email)) { fieldError(inviteRequest, "email", "Enter an email address like name@example.com.").focus(); return; }
+      var token = inviteRequest.getAttribute("data-token") || "";
+      var submit = inviteRequest.querySelector("[type=submit]");
+      if (submit) submit.disabled = true;
+      post("/api/invite-request", { email: email, token: token })
+        .then(function (res) {
+          if (res.status === 429) { showError("Too many attempts. Wait a minute and try again."); if (submit) submit.disabled = false; return; }
+          if (!res.ok) { showError("Something went wrong. Please try again."); if (submit) submit.disabled = false; return; }
+          inviteRequest.hidden = true;
+          var sent = $("invite-request-sent");
+          if (sent) sent.hidden = false;
+        })
+        .catch(function () { showError(NETWORK); if (submit) submit.disabled = false; });
+    });
+  }
   var forgot = $("forgot-form");
   if (forgot) {
     bindLiveValidation(forgot);
