@@ -219,7 +219,9 @@ describe("OIDC provider (OIDC_PROVIDER_ENABLED)", () => {
     const res = await app.request("/consent?client_id=buzzer", {}, env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain("consent-allow");
+    // Nobody is signed in, so there is nothing to allow yet.
+    expect(html).toContain("Sign in first");
+    expect(html).not.toContain('data-consent="allow"');
     expect(html).toContain("Buzzer");
     expect(html).not.toContain("<strong>buzzer</strong>");
     expect(html).toContain("Your role");

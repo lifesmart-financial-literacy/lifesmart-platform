@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
 import { parseFirstPartyEvent, authMethodFromPath } from "../src/first-party-analytics";
-import { page } from "../src/pages";
+import { page } from "../src/old-pages";
 
 describe("parseFirstPartyEvent", () => {
   it("accepts catalogue events and rejects PII or unknown names", () => {

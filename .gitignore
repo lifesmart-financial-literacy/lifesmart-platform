@@ -30,3 +30,7 @@ npm-debug.log*
 
 # Bundled from apps/accounts/client by scripts/build-client.mjs
 apps/accounts/src/generated/
+
+# Playwright output
+apps/accounts/test-results/
+apps/accounts/playwright-report/

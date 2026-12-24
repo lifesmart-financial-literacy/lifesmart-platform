@@ -107,12 +107,19 @@ The secret is written only to `--out` (hand it to the app's secret store, then d
 ```sh
 cd apps/accounts
 npm ci
-cp .dev.vars.example .dev.vars   # fill in a dev Neon branch
-npm run db:migrate               # DATABASE_URL=... npm run db:migrate
-npm run dev                      # http://localhost:8787
+npm run local                    # the whole app with sample data, http://localhost:8799
 npm test                         # Vitest: memory stores, and Postgres in process for SQL
+npm run test:e2e                 # Playwright on desktop and phone sizes, starts its own server
 npm run typecheck
 ```
+
+`npm run local` needs no accounts, keys or database. It applies the real migrations to an
+in-process Postgres and fills it with one person at each access level, three organisations and
+invitations in every state (`local/seed.ts`). Sign in as `owner@staff.example` with the password
+in `local/password.ts`. Emails are never sent: read them at `/local/mail`. Data resets on restart.
+
+Use `npm run dev` for the real Worker runtime against a dev Neon branch. It needs `.dev.vars`
+(copy `.dev.vars.example`) and `npm run db:migrate`.
 
 ## Deploy
 

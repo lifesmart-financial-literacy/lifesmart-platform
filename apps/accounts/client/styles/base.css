@@ -15,8 +15,8 @@ body {
   font: var(--text-md) / 1.5 var(--font);
   overflow-wrap: break-word;
 }
-/* `hidden` always wins, including over the display values set by components. */
-:where([hidden]) {
+/* `hidden` always wins. The :not() adds an id's weight, so no component's display can beat it. */
+[hidden]:not(#_) {
   display: none;
 }
 h1,

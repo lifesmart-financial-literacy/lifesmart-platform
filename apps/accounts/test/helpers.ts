@@ -57,6 +57,11 @@ export function makeApp(fetchImpl?: typeof fetch) {
     passkey: [],
   };
   const database = memoryAdapter(db);
+  const answer = fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).startsWith(BREACH_URL)
+      ? new Response("")
+      : answer(input, init)) as typeof fetch;
   const links = memoryLinkStore();
   const access = memoryAccessStore();
   const keys = memoryKeyStore();
@@ -85,6 +90,9 @@ export function makeApp(fetchImpl?: typeof fetch) {
   };
   return { app: createApp(deps), db, links, access, keys, analytics, analyticsQuery, mfa };
 }
+
+/** Tests never ask the real breached password service. */
+export const BREACH_URL = "https://api.pwnedpasswords.com/";
 
 /** Joins Set-Cookie headers into a Cookie header value. */
 export function cookieFrom(res: Response): string {

@@ -14,8 +14,10 @@
     "build:client": "node scripts/build-client.mjs",
     "postinstall": "node scripts/build-client.mjs",
     "dev": "node scripts/dev.mjs",
-    "typecheck": "node scripts/build-client.mjs && tsc -p tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
+    "typecheck": "node scripts/build-client.mjs && tsc -p tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",
+    "local": "node scripts/local.mjs",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "build": "node scripts/write-app-version.mjs && node scripts/build-client.mjs && wrangler deploy --dry-run --outdir dist",
     "deploy:production": "node scripts/write-app-version.mjs && node scripts/build-client.mjs && wrangler deploy --env=\"\"",
     "deploy:staging": "node scripts/write-app-version.mjs && node scripts/build-client.mjs && wrangler deploy --env staging",
@@ -56,9 +58,12 @@
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@cloudflare/workers-types": "^5.20261127.1",
     "@electric-sql/pglite": "^0.6.4",
+    "@playwright/test": "1.63.0",
     "esbuild": "^0.28.2",
+    "playwright-core": "1.63.0",
     "typescript": "^5.8.0",
     "vitest": "^3.2.0",
     "wrangler": "^4.50.0"

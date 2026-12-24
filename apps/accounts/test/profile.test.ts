@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
 import { applyProfilePatch, parseProfilePatch, profileImageValue } from "../src/profile";
-import { page } from "../src/pages";
+import { page } from "../src/old-pages";
 import {
   EMPTY_STAFF_PROFILE,
   FALLBACK_TIMEZONES,

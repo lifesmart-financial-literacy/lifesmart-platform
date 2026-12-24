@@ -1,0 +1,148 @@
+import type { PropsWithChildren } from "hono/jsx";
+import { CLIENT_ASSETS } from "../generated/client";
+import type { ThemePreference } from "../staff";
+
+/** Things about this deployment that every page needs. */
+export interface Site {
+  /** Public origin, for canonical and Open Graph URLs. */
+  origin: string;
+  /** Path without the query string. */
+  path: string;
+  privacyUrl: string;
+  termsUrl?: string;
+  statusUrl?: string;
+  /** Consent-gated analytics. Empty means off. */
+  ga4?: string;
+  cfBeacon?: string;
+  consentDomain?: string;
+}
+
+export interface Preferences {
+  theme?: ThemePreference | null;
+  text?: string | null;
+  contrast?: string | null;
+  motion?: string | null;
+}
+
+/** Fingerprinted, so browsers can keep it for a year and still get every new version at once. */
+export const assetUrl = (name: "app.js" | "auth.js" | "styles.css") =>
+  `/assets/${name}?v=${CLIENT_ASSETS[name]!.hash}`;
+
+export interface DocumentProps {
+  site: Site;
+  title: string;
+  description: string;
+  script: "app.js" | "auth.js";
+  area?: "admin";
+  index?: boolean;
+  prefs?: Preferences;
+  /** Endpoint the command palette asks for people and organisations. */
+  search?: string;
+}
+
+export function Document(props: PropsWithChildren<DocumentProps>) {
+  const { site, prefs } = props;
+  const url = new URL(site.path, site.origin).toString();
+  const image = new URL("/brand/og-image.png", site.origin).toString();
+  const title = `${props.title} · LifeSmart Accounts`;
+  return (
+    <html
+      lang="en-GB"
+      data-area={props.area}
+      data-theme={prefs?.theme || "system"}
+      data-text={prefs?.text || undefined}
+      data-contrast={prefs?.contrast || undefined}
+      data-motion={prefs?.motion || undefined}
+      data-search={props.search}
+      data-ga4={site.ga4}
+      data-cf-beacon={site.cfBeacon}
+      data-consent-domain={site.consentDomain}
+      data-privacy-url={site.privacyUrl}
+    >
+      <head>
+        <meta charset="utf-8" />
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+        />
+        <title>{title}</title>
+        <meta name="description" content={props.description} />
+        <meta name="robots" content={props.index ? "index,follow" : "noindex,nofollow"} />
+        <meta name="theme-color" content="#dfe6ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#0c1612" media="(prefers-color-scheme: dark)" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="LifeSmart Accounts" />
+        <link rel="canonical" href={url} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="LifeSmart Accounts" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={props.description} />
+        <meta property="og:url" content={url} />
+        <meta property="og:image" content={image} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content="LifeSmart Accounts" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
+        <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link
+          rel="preload"
+          href="/assets/fonts/hanken-grotesk-400.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/assets/fonts/schibsted-grotesk-700.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin="anonymous"
+        />
+        <link rel="stylesheet" href={assetUrl("styles.css")} />
+        <script src={assetUrl(props.script)} defer />
+        {site.ga4 || site.cfBeacon ? (
+          <script type="module" src="/assets/analytics-boot.js" />
+        ) : null}
+      </head>
+      <body>
+        <a class="skip" href="#main">
+          Skip to content
+        </a>
+        {props.children}
+        <noscript>
+          <p class="banner">This page needs JavaScript to save changes and sign you in.</p>
+        </noscript>
+      </body>
+    </html>
+  );
+}
+
+export const HELP_URL = "https://lifesmartfinance.com/contact";
+
+export function FooterLinks({ site }: { site: Site }) {
+  return (
+    <>
+      <a href={HELP_URL}>Help</a>
+      {site.statusUrl ? <a href={site.statusUrl}>Status</a> : null}
+      <a href={site.privacyUrl}>Privacy</a>
+      {site.termsUrl ? <a href={site.termsUrl}>Terms</a> : null}
+    </>
+  );
+}
+
+export function Wordmark({ admin }: { admin?: boolean }) {
+  return (
+    <a class="wordmark" href={admin ? "/admin" : "/"}>
+      <img src="/brand/icon-192.png" width="28" height="28" alt="" />
+      LifeSmart
+      {admin ? <small>Admin</small> : null}
+    </a>
+  );
+}
+
+/** Components are synchronous, so the whole page is ready as one string. */
+export const toHtml = (node: { toString(): string | Promise<string> }) =>
+  `<!doctype html>${node.toString() as string}`;

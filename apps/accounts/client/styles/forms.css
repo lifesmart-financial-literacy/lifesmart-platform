@@ -198,3 +198,6 @@ select.input {
     bottom: var(--space-4);
   }
 }
+.field .check {
+  font: inherit;
+}

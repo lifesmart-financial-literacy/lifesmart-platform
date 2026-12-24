@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { errorCopy, knownAuthErrorCodes, page } from "../src/pages";
+import { errorCopy, knownAuthErrorCodes } from "../src/error-copy";
+import { page } from "../src/old-pages";
 import { cookieFrom, json, makeApp, makeEnv } from "./helpers";
 
 const env = makeEnv();
@@ -37,9 +38,9 @@ describe("pages", () => {
 
   it("only offers Google when it is configured", async () => {
     const { app } = makeApp();
-    expect(await (await app.request("/sign-in", {}, env)).text()).not.toContain('id="google"');
+    expect(await (await app.request("/sign-in", {}, env)).text()).not.toContain("data-google");
     const withGoogle = makeEnv({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" });
-    expect(await (await app.request("/sign-in", {}, withGoogle)).text()).toContain('id="google"');
+    expect(await (await app.request("/sign-in", {}, withGoogle)).text()).toContain("data-google");
   });
 
   it("redirects / to sign-in when signed out, and serves the client script", async () => {
@@ -74,24 +75,22 @@ describe("pages", () => {
     const signIn = await (await app.request("/sign-in", {}, env)).text();
     expect(signIn).toContain("viewport-fit=cover");
     expect(signIn).toContain("interactive-widget=resizes-content");
-    expect(signIn).toContain('body class="auth"');
-    expect(signIn).toContain("--safe-top");
   });
 
   it("includes per-page meta, Open Graph tags and a favicon set on public pages", async () => {
     const { app } = makeApp();
     const html = await (await app.request("/sign-in", {}, env)).text();
     expect(html).toContain("viewport-fit=cover");
-    expect(html).toContain('<meta name="robots" content="index,follow">');
+    expect(html).toContain('<meta name="robots" content="index,follow"/>');
     expect(html).toContain(
-      '<link rel="canonical" href="https://accounts.lifesmartfinance.com/sign-in">',
+      '<link rel="canonical" href="https://accounts.lifesmartfinance.com/sign-in"/>',
     );
     expect(html).toContain(
-      '<meta property="og:image" content="https://accounts.lifesmartfinance.com/brand/og-image.png">',
+      '<meta property="og:image" content="https://accounts.lifesmartfinance.com/brand/og-image.png"/>',
     );
-    expect(html).toContain('<meta property="og:image:width" content="1200">');
-    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
-    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest">');
+    expect(html).toContain('<meta property="og:image:width" content="1200"/>');
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image"/>');
+    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest"/>');
     expect(html).toContain('<link rel="icon" href="/favicon.ico"');
     expect(html).toContain("/brand/apple-touch-icon.png");
     expect(html).toContain("Sign in · LifeSmart Accounts");
@@ -134,32 +133,55 @@ describe("pages", () => {
     expect(sizes).toContain("512x512:maskable");
   });
 
-  it("polishes auth screens for phones (ENG-22)", async () => {
+  it("sets the right autofill and keyboard for each field", async () => {
     const { app } = makeApp();
     const signIn = await (await app.request("/sign-in", {}, env)).text();
     expect(signIn).toContain('autocomplete="username webauthn"');
     expect(signIn).toContain('autocomplete="current-password"');
+    expect(signIn).toContain('autocomplete="one-time-code"');
     expect(signIn).not.toContain("LifeSmart Home users");
-    expect(signIn).toContain('id="f-email-ok"');
+    const signUp = await (await app.request("/sign-up", {}, env)).text();
+    expect(signUp).toContain('autocomplete="new-password"');
+  });
 
-    const signUp = await (
-      await app.request("/sign-up", {}, makeEnv({ SIGNUP_MODE: "invite" }))
-    ).text();
-    expect(signUp).toContain("Have an invite link? Open it from your email.");
-    expect(signUp.indexOf("Have an invite link")).toBeLessThan(signUp.indexOf('id="auth-form"'));
-    expect(signUp).toContain('class="check-row"');
-    expect(signUp).toContain('class="nowrap"');
+  it("puts passkeys first, then Google, then email", async () => {
+    const { app } = makeApp();
+    const google = makeEnv({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" });
+    const html = await (await app.request("/sign-in", {}, google)).text();
+    const at = ["data-passkey", "data-google", 'data-form="sign-in"'].map((s) => html.indexOf(s));
+    expect(at.every((i) => i > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
 
+  it("tells people what to do when the confirmation email is late", async () => {
+    const { app } = makeApp();
     const check = await (await app.request("/check-email?email=a%40b.com", {}, env)).text();
-    expect(check).toContain("Open your email app");
-    expect(check).toContain("mail.google.com");
-    expect(check).toContain("outlook.office.com");
+    expect(check).toContain("https://mail.google.com");
+    expect(check).toContain("https://outlook.office.com");
+    expect(check).toContain("spam or junk folder");
+    expect(check).toContain('data-resend="a@b.com"');
     expect(check).toContain("Wrong address?");
-    expect(check).toContain("Send the email again");
-    expect(check).toContain('id="resend-countdown"');
-    const lead = check.match(/<p class="lead">[\s\S]*?<\/p>/)?.[0] ?? "";
-    expect(lead).not.toContain("<ul");
-    expect(check.indexOf("Send the email again")).toBeLessThan(check.indexOf("Continue anyway"));
+  });
+
+  it("only returns to a trusted app after signing out", async () => {
+    const { app } = makeApp();
+    const page = async (query: string) => (await app.request(`/sign-out${query}`, {}, env)).text();
+    expect(await page("")).toContain('data-sign-out="stay"');
+    expect(await page("?redirect=https://evil.com")).toContain('data-sign-out="stay"');
+    expect(await page("?redirect=https://home.lifesmartfinance.com/")).toContain(
+      'data-sign-out="return"',
+    );
+  });
+
+  it("lets browsers keep fingerprinted assets for good, and other copies briefly", async () => {
+    const { app } = makeApp();
+    const html = await (await app.request("/sign-in", {}, env)).text();
+    const [, url] = html.match(/href="(\/assets\/styles\.css\?v=[0-9a-f]+)"/)!;
+    const current = await app.request(url!, {}, env);
+    expect(current.headers.get("content-type")).toContain("text/css");
+    expect(current.headers.get("cache-control")).toContain("immutable");
+    const stale = await app.request("/assets/styles.css?v=old", {}, env);
+    expect(stale.headers.get("cache-control")).not.toContain("immutable");
   });
 
   it("answers health checks", async () => {
@@ -270,34 +292,33 @@ describe("admin and account mobile nav (ENG-24)", () => {
 });
 
 describe("consent, expired invite and error pages (ENG-23)", () => {
-  it("never shows a raw client id for a registered seed client", () => {
-    const html = page("consent", {
-      redirect: "",
-      google: false,
-      client: "buzzer",
-      appName: "Buzzer",
-      appIcon: "B",
-      email: "name@school.org",
-    });
-    expect(html).toContain("Buzzer");
-    expect(html).toContain("Signing in as");
-    expect(html).toContain("name@school.org");
-    expect(html).toContain("Your role");
-    expect(html).toContain("consent-deny");
-    expect(html).toContain("btn-outline");
-    expect(html).toContain("auth-help");
+  it("names a registered app and never shows its raw client id", async () => {
+    const { app } = makeApp();
+    const oidc = makeEnv({ OIDC_PROVIDER_ENABLED: "true" });
+    const signUp = await app.request(
+      "/api/auth/sign-up/email",
+      json({ email: "name@school.org", password: "correct horse", name: "N" }),
+      oidc,
+    );
+    const html = await (
+      await app.request(
+        "/consent?client_id=buzzer",
+        { headers: { cookie: cookieFrom(signUp) } },
+        oidc,
+      )
+    ).text();
+    expect(html).toContain("Buzzer wants to sign you in");
+    expect(html).toContain("<strong>name@school.org</strong>");
+    expect(html).toContain('data-consent="allow"');
+    expect(html).toContain('data-consent="deny"');
     expect(html).not.toContain(">buzzer<");
-    expect(html).not.toContain("client_id=buzzer");
   });
 
-  it("warns on an unknown app without using the client id as the name", () => {
-    const html = page("consent", {
-      redirect: "",
-      google: false,
-      client: "test",
-      appName: null,
-    });
-    expect(html).toContain("Unknown app");
+  it("warns on an unknown app without using the client id as the name", async () => {
+    const { app } = makeApp();
+    const oidc = makeEnv({ OIDC_PROVIDER_ENABLED: "true" });
+    const html = await (await app.request("/consent?client_id=test", {}, oidc)).text();
+    expect(html).toContain("Unknown app wants to sign you in");
     expect(html).toContain("Only continue if you started this sign-in yourself");
     expect(html).not.toContain("<strong>test</strong>");
   });
@@ -316,37 +337,18 @@ describe("consent, expired invite and error pages (ENG-23)", () => {
     expect(errorCopy("invite_expired").showInviteRequest).toBe(true);
   });
 
-  it("renders sign-in cancelled with one primary action, not two tiny links", () => {
-    const copy = errorCopy("access_denied");
-    const html = page("error", {
-      redirect: "/",
-      google: false,
-      errorTitle: copy.title,
-      errorBody: copy.body,
-      errorAction: copy.action,
-    });
-    expect(html).toContain("You cancelled signing in");
-    expect(html).toContain(">Sign in</a>");
-    expect(html).not.toContain("Contact LifeSmart</a> ·");
-    expect((html.match(/href="\/sign-in"/g) ?? []).length).toBe(1);
-  });
-
-  it("renders the expired invite form as the only primary action", () => {
-    const copy = errorCopy("invite_invalid");
-    const html = page("error", {
-      redirect: "/",
-      google: false,
-      token: "expired-token",
-      errorTitle: copy.title,
-      errorBody: copy.body,
-      errorSecondary: copy.secondary,
-      showInviteRequest: true,
-    });
-    expect(html).toContain("Ask for a new invite");
-    expect(html).toContain('id="invite-request-form"');
-    expect(html).toContain("I already have an account");
-    expect(html).toContain("auth-help");
-    expect((html.match(/class="btn btn-primary"/g) ?? []).length).toBe(1);
+  it("gives every error page one main action", async () => {
+    const { app } = makeApp();
+    const cancelled = await (await app.request("/error?error=access_denied", {}, env)).text();
+    expect(cancelled).toContain("You cancelled signing in");
+    expect((cancelled.match(/btn-primary/g) ?? []).length).toBe(1);
+    const expired = await (
+      await app.request("/error?error=invite_invalid&token=expired-token", {}, env)
+    ).text();
+    expect(expired).toContain("Ask for a new invite");
+    expect(expired).toContain('data-token="expired-token"');
+    expect(expired).toContain("I already have an account");
+    expect((expired.match(/btn-primary/g) ?? []).length).toBe(1);
   });
 
   it("records an invite request without sending mail when email is off", async () => {

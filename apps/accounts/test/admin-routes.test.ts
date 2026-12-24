@@ -2,7 +2,7 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { ADMIN_SHELL_JS, ADMIN_USERS_JS } from "../src/admin-client";
 import { HASH_REDIRECTS } from "../src/admin-pages";
-import { page } from "../src/pages";
+import { page } from "../src/old-pages";
 
 describe("admin console routes (ENG-33)", () => {
   it("renders a dedicated users page and person page with stable URLs", () => {

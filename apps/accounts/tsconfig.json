@@ -11,5 +11,5 @@
     "declaration": false,
     "declarationMap": false
   },
-  "include": ["src", "test", "vitest.config.ts", "../../packages/permissions/src/index.ts"]
+  "include": ["src", "test", "local", "vitest.config.ts", "../../packages/permissions/src/index.ts"]
 }

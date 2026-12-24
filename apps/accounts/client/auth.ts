@@ -1,7 +1,7 @@
 /** Signed-out pages: sign in, sign up, invitations, second step, reset, consent. */
 import type { ApiResult } from "./api";
 import { api, messageFor } from "./api";
-import { $, $$, isBusy, on, setBusy } from "./dom";
+import { $, $$, h, isBusy, on, setBusy } from "./dom";
 import { bindForms, showFieldError, showFormError, validate, values } from "./forms";
 import { track } from "./track";
 import { passkeysSupported, usePasskey, wasCancelled } from "./webauthn";
@@ -56,12 +56,28 @@ function handle(
   });
 }
 
-function swap(from: Element, to: string) {
-  (from as HTMLElement).hidden = true;
-  const next = $(to);
-  if (!next) return;
-  next.hidden = false;
-  ($<HTMLElement>("input, h2, a", next) ?? next).focus();
+/** Moves from one panel of the page to another and puts focus there. */
+function step(to: "second" | "failed") {
+  for (const el of $$("[data-step]")) el.hidden = el.dataset.step !== to;
+  const next = $(`[data-step=${to}]`);
+  ($<HTMLElement>("input", next ?? document) ?? next)?.focus();
+}
+
+/** The way someone signed in last time, so they do not have to remember which it was. */
+const METHOD = "ls-sign-in-method";
+function rememberMethod(method: "password" | "google" | "passkey") {
+  try {
+    localStorage.setItem(METHOD, method);
+  } catch {
+    // Storage is off: nothing to remember.
+  }
+}
+try {
+  const last = localStorage.getItem(METHOD);
+  const button = last ? $(`[data-other-ways] [data-way=${CSS.escape(last)}]`) : null;
+  button?.append(h("span", { class: "badge badge-ok" }, "Last used"));
+} catch {
+  // As above.
 }
 
 let waiting: AbortController | null = null;
@@ -69,12 +85,11 @@ let waiting: AbortController | null = null;
 handle(
   "form[data-form=sign-in]",
   (body) => api("/api/auth/sign-in/email", { body: withOAuth(body) }),
-  ({ data }, _body, form) => {
+  ({ data }) => {
+    rememberMethod("password");
     if ((data as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
       waiting?.abort();
-      const others = $("[data-other-ways]");
-      if (others) others.hidden = true;
-      return swap(form, "form[data-form=second-step]");
+      return step("second");
     }
     track("login", { method: "password" });
     location.assign(continuation(data));
@@ -141,7 +156,10 @@ on("click", "[data-google]", async (_event, button) => {
       errorCallbackURL: `${location.origin}/error`,
     }),
   });
-  if (res.ok && res.data.url) return location.assign(res.data.url);
+  if (res.ok && res.data.url) {
+    rememberMethod("google");
+    return location.assign(res.data.url);
+  }
   setBusy(button, false);
   failed("Google sign-in is not available right now. Use another way to sign in.");
 });
@@ -154,12 +172,13 @@ async function passkey(conditional: boolean) {
     signal: waiting.signal,
   });
   if (!res.ok) return failed("That passkey did not work. Try again, or use your password.");
+  rememberMethod("passkey");
   track("login", { method: "passkey" });
   location.assign(continuation(res.data));
 }
 const passkeyButton = $("[data-passkey]");
+if (passkeyButton && !passkeysSupported()) passkeyButton.hidden = true;
 if (passkeyButton && passkeysSupported()) {
-  passkeyButton.hidden = false;
   passkeyButton.addEventListener("click", async () => {
     setBusy(passkeyButton, true);
     try {
@@ -185,7 +204,7 @@ handle(
       body: { email, redirectTo: `${location.origin}/reset-password${back}` },
     });
   },
-  (_result, _body, form) => swap(form, "[data-sent]"),
+  () => step("second"),
 );
 handle(
   "form[data-form=reset]",
@@ -197,7 +216,7 @@ handle(
   "form[data-form=invite-request]",
   (body, form) =>
     api("/api/invite-request", { body: { ...body, token: form.dataset.token ?? "" } }),
-  (_result, _body, form) => swap(form, "[data-sent]"),
+  () => step("second"),
 );
 
 const resend = $<HTMLButtonElement>("[data-resend]");
@@ -237,8 +256,11 @@ on("click", "[data-consent]", async (_event, button) => {
   }
 });
 
-if ($("[data-sign-out]")) {
-  void api("/api/auth/sign-out", { method: "POST", body: {} }).then(() =>
-    location.assign(redirect),
-  );
+const signingOut = $("[data-sign-out]");
+if (signingOut) {
+  void api("/api/auth/sign-out", { method: "POST", body: {} }).then((res) => {
+    if (!res.ok) return step("failed");
+    if (signingOut.dataset.signOut === "return") return location.replace(redirect);
+    step("second");
+  });
 }

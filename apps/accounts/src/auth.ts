@@ -32,6 +32,7 @@ import { afterInvitedSignup } from "./onboarding-flow";
 import { hashClientSecret } from "./oidc";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
+import { PASSWORD_MAX, PASSWORD_MIN, passwordPlugin } from "./passwords";
 import { LIFESMART_PROFILE_CLAIM } from "./profile";
 import { identityClaims } from "./rbac";
 import { pictureForUser, toLifeSmartProfileClaim } from "./staff";
@@ -183,7 +184,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,
-      minPasswordLength: 8,
+      minPasswordLength: PASSWORD_MIN,
+      maxPasswordLength: PASSWORD_MAX,
       // Verification is sent (when email is on) but not required to sign in, so existing
       // Home users keep signing in exactly as before. Apps that need a proven email (Buzzer,
       // Firebase email matching) check emailVerified / the email_verified claim.
@@ -389,6 +391,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             twoFactorPlugin,
             passkeyPlugin,
             strongAuthPlugin,
+            passwordPlugin(fetchImpl),
             jwt({ disableSettingJwtHeader: true }),
             oauthProvider({
               loginPage: "/sign-in",
@@ -462,7 +465,15 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             }),
           ],
         }
-      : { plugins: [adminPlugin, twoFactorPlugin, passkeyPlugin, strongAuthPlugin] }),
+      : {
+          plugins: [
+            adminPlugin,
+            twoFactorPlugin,
+            passkeyPlugin,
+            strongAuthPlugin,
+            passwordPlugin(fetchImpl),
+          ],
+        }),
   });
   return instance;
 }

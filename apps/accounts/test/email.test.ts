@@ -80,7 +80,7 @@ describe("email verification and password reset (RESEND_API_KEY)", () => {
     expect(landing.pathname).toBe("/reset-password");
     const token = landing.searchParams.get("token") ?? "";
     const page = await app.request(`/reset-password?token=${token}`, {}, env);
-    expect(await page.text()).toContain("reset-form");
+    expect(await page.text()).toContain(`data-token="${token}"`);
     const reset = await app.request(
       "/api/auth/reset-password",
       json({ newPassword: "new battery staple", token }),

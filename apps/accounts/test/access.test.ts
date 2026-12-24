@@ -483,7 +483,7 @@ describe("account pages", () => {
     expect(html).toContain('name="consent"');
     expect(html).toContain("https://lifesmartfinance.com/privacy");
     expect(html).toContain("Net Worth Tool");
-    expect(html).toContain('data-meter="f-password-meter"');
+    expect(html).toContain("12 or more characters");
   });
 
   it("only continues to trusted places from the check-email page", async () => {

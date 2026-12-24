@@ -2,7 +2,7 @@ import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { ADMIN_JS, ADMIN_PAGE_SCRIPTS } from "../src/admin-client";
 import { ACCOUNT_JS, ANALYTICS_BOOT_JS } from "../src/client";
-import { page } from "../src/pages";
+import { page } from "../src/old-pages";
 
 // The browser scripts are plain strings (String.raw templates) with no build step, so a
 // typo only shows up in the browser. A syntax error there stops every form on the page,

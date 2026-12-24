@@ -2,7 +2,7 @@ import type { Child, PropsWithChildren } from "hono/jsx";
 import { initialsFromName } from "../staff";
 import { exactTimeUk, relativeTimeUk } from "../labels";
 import type { IconName } from "./icons";
-import { Icon } from "./icons";
+import { GoogleMark, Icon } from "./icons";
 
 export type Tone = "ok" | "warn" | "danger" | "info" | "neutral";
 type Attrs = Record<string, string | number | boolean | undefined>;
@@ -14,7 +14,7 @@ const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boo
 export type ButtonProps = PropsWithChildren<{
   variant?: "default" | "primary" | "danger" | "danger-solid" | "quiet";
   size?: "sm" | "lg";
-  icon?: IconName;
+  icon?: IconName | "google";
   block?: boolean;
   /** Present: a link that looks like a button. Absent: a real button. */
   href?: string;
@@ -36,7 +36,7 @@ export function Button(props: ButtonProps) {
   );
   const inner = (
     <>
-      {icon ? <Icon name={icon} /> : null}
+      {icon === "google" ? <GoogleMark /> : icon ? <Icon name={icon} /> : null}
       <span class="btn-label">{props.children}</span>
     </>
   );
@@ -285,7 +285,7 @@ export function Select(props: FieldProps & { options: readonly Option[] }) {
 
 export function Checkbox(props: {
   name: string;
-  label: string;
+  label: Child;
   hint?: Child;
   checked?: boolean;
   disabled?: boolean;

@@ -87,8 +87,13 @@ import {
 } from "./first-party-analytics";
 import { fontBytes } from "./fonts";
 import { brandAsset, webManifest } from "./brand-assets";
-import type { Kind, PageOptions } from "./pages";
-import { errorCopy, page } from "./pages";
+import type { AuthErrorCopy } from "./error-copy";
+import { errorCopy } from "./error-copy";
+import { CLIENT_ASSETS } from "./generated/client";
+import type { Kind, PageOptions } from "./old-pages";
+import { page } from "./old-pages";
+import * as authPages from "./pages/auth";
+import { toHtml } from "./ui/document";
 import { adminPageScripts } from "./admin-pages";
 import { neonAnalyticsQuery, registerAnalyticsApi, type AnalyticsQuery } from "./analytics-api";
 import { introspectKey, neonKeyStore, verifyIntrospectCaller, type KeyStore } from "./keys";
@@ -1071,51 +1076,68 @@ export function createApp(overrides: Partial<Deps> = {}) {
     c.header("cache-control", "no-store");
     return c.html(page(kind, opts), status as 200);
   };
+  const authContext = (c: Context<AppEnv>, redirect: string): authPages.AuthContext => {
+    const ids = analyticsIds(c.env);
+    const cookieDomain = (c.env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
+    return {
+      site: {
+        origin: c.env.ACCOUNTS_URL,
+        path: c.req.path,
+        privacyUrl: c.env.PRIVACY_URL || "https://lifesmartfinance.com/privacy",
+        termsUrl: c.env.TERMS_URL,
+        ga4: ids.ga4 || undefined,
+        cfBeacon: ids.cfBeacon || undefined,
+        consentDomain: cookieDomain ? `.${cookieDomain}` : undefined,
+      },
+      redirect,
+      appName: appNameFor(redirect, c.req.query("client_id")),
+      google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+      mail: emailEnabled(c.env),
+      inviteOnly: signupMode(c.env) === "invite",
+    };
+  };
+  const send = (
+    c: Context<AppEnv>,
+    html: { toString(): string | Promise<string> },
+    status = 200,
+  ) => {
+    c.header("cache-control", "no-store");
+    return c.html(toHtml(html), status as 200);
+  };
   const errorPage = (
     c: Context<AppEnv>,
     code: string,
     status = 200,
-    extra: Partial<PageOptions> = {},
-  ) => {
-    const copy = errorCopy(code);
-    return render(
-      c,
-      "error",
-      {
-        ...common(c, home(c.env)),
-        errorTitle: copy.title,
-        errorBody: copy.body,
-        ...(copy.action ? { errorAction: copy.action } : {}),
-        ...(copy.secondary ? { errorSecondary: copy.secondary } : {}),
-        ...(copy.showInviteRequest ? { showInviteRequest: true } : {}),
-        ...extra,
-      },
-      status,
-    );
-  };
-  const pageRoute =
-    (kind: "sign-in" | "sign-up" | "sign-out" | "forgot-password") => (c: Context<AppEnv>) => {
-      const redirect = safeRedirect(c.env, c.req.query("redirect"), home(c.env));
-      const notice =
-        kind === "sign-in" && c.req.query("deleted")
-          ? "Your LifeSmart account has been deleted."
-          : undefined;
-      return render(c, kind, { ...common(c, redirect), ...(notice ? { notice } : {}) });
-    };
-  app.get("/sign-in", pageRoute("sign-in"));
-  app.get("/sign-up", pageRoute("sign-up"));
-  app.get("/sign-out", pageRoute("sign-out"));
+    extra: { token?: string; reference?: string; copy?: AuthErrorCopy } = {},
+  ) =>
+    send(c, authPages.errorPage(authContext(c, ""), extra.copy ?? errorCopy(code), extra), status);
+  const returnTo = (c: Context<AppEnv>, param = "redirect") =>
+    safeRedirect(c.env, c.req.query(param), home(c.env));
+
+  app.get("/sign-in", (c) => {
+    const notice = c.req.query("deleted")
+      ? "Your LifeSmart account has been deleted."
+      : c.req.query("reset")
+        ? "Your password has been changed. Sign in with the new one."
+        : undefined;
+    return send(c, authPages.signInPage(authContext(c, returnTo(c)), { notice }));
+  });
+  app.get("/sign-up", (c) => send(c, authPages.signUpPage(authContext(c, returnTo(c)))));
+  // Signs out of this browser, then goes back to the app that asked or says that it is done.
+  app.get("/sign-out", (c) => {
+    const redirect = returnTo(c);
+    return send(c, authPages.signOutPage(authContext(c, redirect), redirect !== home(c.env)));
+  });
   // Password reset (only when email is configured).
   app.get("/forgot-password", (c) => {
     if (!emailEnabled(c.env)) return c.redirect("/sign-in");
-    return pageRoute("forgot-password")(c);
+    return send(c, authPages.forgotPage(authContext(c, returnTo(c))));
   });
   app.get("/reset-password", (c) => {
     if (!emailEnabled(c.env)) return c.redirect("/sign-in");
     c.header("referrer-policy", "no-referrer");
     const token = c.req.query("error") ? "" : (c.req.query("token") ?? "");
-    const redirect = safeRedirect(c.env, c.req.query("redirect"), home(c.env));
-    return render(c, "reset-password", { ...common(c, redirect), google: false, token });
+    return send(c, authPages.resetPage(authContext(c, returnTo(c)), token));
   });
   // Invitation link: name and email prefilled; the token goes with the sign-up request.
   app.get("/invite", async (c) => {
@@ -1123,41 +1145,51 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const token = c.req.query("token") ?? "";
     const invite = await inviteForToken(deps.access(c.env), token);
     if (!invite) return errorPage(c, "invite_invalid", 410, { token });
-    return render(c, "invite", {
-      ...common(c, ""),
-      token,
-      email: invite.email,
-      name: invite.name ?? "",
-    });
+    const org = invite.organisationId
+      ? await deps.access(c.env).orgs.get(invite.organisationId)
+      : null;
+    return send(
+      c,
+      authPages.invitePage(authContext(c, ""), {
+        token,
+        email: invite.email,
+        name: invite.name,
+        organisation: org?.name,
+      }),
+    );
   });
   // "Check your email" after sign-up, with resend.
-  app.get("/check-email", (c) => {
-    const next = safeRedirect(c.env, c.req.query("continue"), home(c.env));
-    const email = (c.req.query("email") ?? "").slice(0, 254);
-    return render(c, "check-email", { ...common(c, next), email });
-  });
+  app.get("/check-email", (c) =>
+    send(
+      c,
+      authPages.checkEmailPage(
+        authContext(c, returnTo(c, "continue")),
+        (c.req.query("email") ?? "").slice(0, 254),
+      ),
+    ),
+  );
   app.get("/error", (c) =>
     errorPage(c, c.req.query("error") ?? "", 200, { token: c.req.query("token") ?? "" }),
   );
   // OIDC consent. First-party clients skip it; a client registered without skip_consent lands here.
   app.get("/consent", async (c) => {
     if (!oidcEnabled(c.env)) return c.notFound();
-    const clientId = c.req.query("client_id") ?? "";
-    const clients = await deps.access(c.env).listLauncherClients();
-    const appMeta = consentAppFor(clientId, clients);
+    const known = consentAppFor(
+      c.req.query("client_id") ?? "",
+      await deps.access(c.env).listLauncherClients(),
+    );
     const session = await deps.auth(c.env).api.getSession({
       headers: c.req.raw.headers,
       query: { disableCookieCache: true },
     });
-    return render(c, "consent", {
-      ...common(c, ""),
-      google: false,
-      client: clientId,
-      appName: appMeta?.name ?? null,
-      appIcon: appMeta?.icon ?? null,
-      email: session?.user?.email,
-      name: session?.user?.name ?? undefined,
-    });
+    return send(
+      c,
+      authPages.consentPage(authContext(c, ""), {
+        name: known?.name ?? null,
+        icon: known?.icon ?? null,
+        email: session?.user?.email,
+      }),
+    );
   });
   const NOTICES: Record<string, string> = {
     verified: "Thanks, your email is confirmed.",
@@ -1356,17 +1388,13 @@ export function createApp(overrides: Partial<Deps> = {}) {
         recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" }),
       );
       return {
-        error: render(
-          c,
-          "error",
-          {
-            ...common(c, ""),
-            errorTitle: "Staff only",
-            errorBody: "The admin area is only for LifeSmart staff.",
-            errorAction: { label: "Your account", href: "/" },
+        error: errorPage(c, "", 403, {
+          copy: {
+            title: "Staff only",
+            body: "The admin area is only for LifeSmart staff.",
+            action: { label: "Your account", href: "/" },
           },
-          403,
-        ),
+        }),
       };
     }
     const staff = await deps.access(c.env).getStaffProfile(user.id);
@@ -1466,6 +1494,18 @@ export function createApp(overrides: Partial<Deps> = {}) {
     c.header("cache-control", "public, max-age=300");
     return c.body(body);
   };
+  // The address changes with the content, so a browser never needs to ask twice.
+  for (const [name, asset] of Object.entries(CLIENT_ASSETS)) {
+    app.get(`/assets/${name}`, (c) => {
+      const current = c.req.query("v") === asset.hash;
+      c.header("content-type", asset.type);
+      c.header(
+        "cache-control",
+        current ? "public, max-age=31536000, immutable" : "public, max-age=300",
+      );
+      return c.body(asset.body);
+    });
+  }
   app.get("/assets/accounts.js", script(ACCOUNT_JS));
   app.get("/assets/admin.js", script(ADMIN_JS));
   for (const [path, body] of Object.entries(ADMIN_PAGE_SCRIPTS)) {
@@ -1511,7 +1551,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     (c.req.header("accept") ?? "text/html").includes("text/html");
   app.notFound((c) =>
     wantsPage(c)
-      ? errorPage(c, "not_found", 404, { errorReference: currentRequestId() ?? undefined })
+      ? errorPage(c, "not_found", 404, { reference: currentRequestId() ?? undefined })
       : c.json({ error: "NOT_FOUND" }, 404),
   );
   app.onError((error, c) => {
@@ -1524,7 +1564,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
         500,
       );
     }
-    return errorPage(c, "server_error", 500, { errorReference: requestId });
+    return errorPage(c, "server_error", 500, { reference: requestId });
   });
 
   return app;

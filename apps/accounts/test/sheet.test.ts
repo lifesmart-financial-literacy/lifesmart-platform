@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_JS } from "../src/admin-client";
 import { ACCOUNT_JS } from "../src/client";
 import { CSS } from "../src/ui-css";
-import { page } from "../src/pages";
+import { page } from "../src/old-pages";
 import {
   FOCUSABLE_SELECTOR,
   confirmButtonClass,

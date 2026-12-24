@@ -15,7 +15,7 @@ import { neonLinkStore } from "../src/links";
 import { neonMfaStore } from "../src/mfa";
 import { oidcSchema } from "../src/oidcSchema";
 import { schema } from "../src/schema";
-import { ACCOUNTS, cookieFrom, json, makeEnv } from "./helpers";
+import { ACCOUNTS, BREACH_URL, cookieFrom, json, makeEnv } from "./helpers";
 
 export interface SentMail {
   to: string;
@@ -53,6 +53,7 @@ export function usePgApp(overrides: Partial<Env> = {}) {
     requests.push({ url, init });
     const custom = await respond?.(url, init);
     if (custom) return custom;
+    if (url.startsWith(BREACH_URL)) return new Response("");
     if (url === "https://api.resend.com/emails") {
       const body = JSON.parse(String(init?.body)) as SentMail & { to: string[] };
       mails.push({ ...body, to: body.to[0]! });
