@@ -54,7 +54,7 @@ Audit rows are kept for 365 days and email rows for 180 days by default (minimum
 3650). Admins with `accounts.audit.export` can change this on the audit log page
 (`POST /api/admin/logs/settings`). A Worker cron at 03:15 UTC deletes older rows (`logs.purged`).
 The same clean-up also runs when someone opens the audit or email log if it has not run in the
-last 12 hours. Apply `migrations/0019_log_filters.sql` before relying on request ids or
+last 12 hours. Apply `migrations/0020_log_filters.sql` before relying on request ids or
 retention. Do not apply that migration to production from this change; wait for the usual
 migrate-on-deploy path.
 

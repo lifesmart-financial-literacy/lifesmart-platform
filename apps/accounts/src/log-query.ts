@@ -72,6 +72,14 @@ export function encodeLogCursor(at: Date, id: string): string {
 
 export function decodeLogCursor(raw: string | null | undefined): LogCursor | null {
   if (!raw || typeof raw !== "string") return null;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+    const i = raw.lastIndexOf("_");
+    if (i > 0) {
+      const at = raw.slice(0, i);
+      const id = raw.slice(i + 1);
+      if (id && !Number.isNaN(Date.parse(at))) return { at, id };
+    }
+  }
   try {
     const padded = raw.replace(/-/g, "+").replace(/_/g, "/");
     const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));

@@ -208,7 +208,9 @@ describe("account pages (ENG-32)", () => {
     expect(security).toContain('class="skeleton"');
     expect(security).not.toContain("Effective permissions");
     const profile = await (await app.request("/profile", { headers: { cookie } }, env)).text();
-    expect(profile).toContain('href="/sign-out"');
+    expect(profile).toContain('id="sign-out-here"');
+    expect(profile).toContain('id="account-confirm"');
+    expect(profile).not.toContain('href="/sign-out"');
     const privacy = await (await app.request("/privacy", { headers: { cookie } }, env)).text();
     expect(privacy).toContain('id="delete"');
     expect(privacy).toContain('id="consents"');
@@ -226,6 +228,30 @@ describe("account pages (ENG-32)", () => {
     );
     expect(html).not.toMatch(/<nav class="dock"[\s\S]*Sign out/);
     expect(html).not.toContain(">Admin</span>");
+    expect(html).toContain('class="app-who"');
+    expect(html).toContain("app-who-name");
+  });
+});
+
+describe("admin and account mobile nav (ENG-24)", () => {
+  it("puts More in the admin dock, groups the sheet, and keeps Invite in the users header", () => {
+    const html = page("admin", { redirect: "/", google: false, name: "Ada Lovelace", email: "ada@example.com" });
+    expect(html).toContain('id="dock-more"');
+    expect(html).not.toContain('id="open-more"');
+    expect(html).not.toContain('id="fab-invite"');
+    expect(html).toContain('id="open-invite-users"');
+    expect(html).toContain('class="more-heading">People');
+    expect(html).toContain('class="more-heading">Access');
+    expect(html).toContain('class="more-heading">System');
+    expect(html).toContain('id="more-emails-badge"');
+    expect(html).toContain('id="dock-invites-badge"');
+    expect(html).toContain('class="app-who"');
+    expect(html).toContain("Ada");
+    const dock = html.match(/<nav class="dock" aria-label="Admin">[\s\S]*?<\/nav>/)?.[0] ?? "";
+    expect(dock).toMatch(/Home[\s\S]*Users[\s\S]*Invites[\s\S]*Organisations[\s\S]*More/);
+    expect(dock).not.toContain("Sign out");
+    expect(dock.match(/<a href="#roles"/)?.[0] ?? "").toBeTruthy();
+    expect(dock).toContain('class="rail-only"');
   });
 });
 

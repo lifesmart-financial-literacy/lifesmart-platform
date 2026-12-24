@@ -1253,6 +1253,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
       ...common(c, ""),
       google: false,
       themePreference: staff.themePreference,
+      email: user.email,
+      name: user.name,
+      image: user.image ?? null,
+      organisation: effective.organisationName,
+      organisations: effective.memberships.length > 1 ? effective.memberships : undefined,
+      activeOrganisationId: effective.org?.id,
     });
   });
   const script = (body: string) => (c: Context<AppEnv>) => {

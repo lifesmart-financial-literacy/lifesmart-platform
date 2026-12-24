@@ -30,6 +30,7 @@ import {
 } from "./orgs";
 import {
   auditRowMatches,
+  decodeLogCursor,
   emailRowMatches,
   pageRows,
   clampRetentionDays,
@@ -40,6 +41,8 @@ import {
   type EmailListFilter,
   type LogSettings,
 } from "./log-query";
+
+export type { AuditRow };
 
 // Who may create a LifeSmart account, invitations, allowed domains and the admin audit log.
 // Enforced inside Better Auth (databaseHooks.user.create.before in auth.ts), so every way of
@@ -120,6 +123,41 @@ export function inviteStatus(invite: Invite, now = Date.now()): InviteStatus {
   return "pending";
 }
 
+/** Default page size for admin invite, email and audit lists. */
+export const ADMIN_LIST_PAGE = 50;
+
+export type ListCursor = { at: Date; id: string };
+
+export function encodeListCursor(at: Date, id: string): string {
+  return `${at.toISOString()}_${id}`;
+}
+
+export function decodeListCursor(raw?: string | null): ListCursor | null {
+  if (!raw) return null;
+  const i = raw.lastIndexOf("_");
+  if (i <= 0) return null;
+  const at = new Date(raw.slice(0, i));
+  const id = raw.slice(i + 1);
+  if (!id || Number.isNaN(at.getTime())) return null;
+  return { at, id };
+}
+
+function afterCursor<T>(
+  rows: T[],
+  cursor: ListCursor | null,
+  atOf: (row: T) => Date,
+  idOf: (row: T) => string,
+): T[] {
+  if (!cursor) return rows;
+  const t = cursor.at.getTime();
+  return rows.filter((row) => {
+    const at = atOf(row).getTime();
+    if (at < t) return true;
+    if (at > t) return false;
+    return idOf(row) < cursor.id;
+  });
+}
+
 export interface AllowedDomain {
   domain: string;
   note: string | null;
@@ -166,7 +204,8 @@ export interface AccessStore {
   findPendingInviteByEmail(email: string): Promise<Invite | null>;
   /** Mark matching invites accepted; returns the invites that were accepted. */
   acceptInvites(email: string, userId: string): Promise<AcceptedInviteSummary[]>;
-  listInvites(limit?: number): Promise<Invite[]>;
+  listInvites(limit?: number, cursor?: string): Promise<Invite[]>;
+  countPendingInvites(): Promise<number>;
   markInviteReminded(id: string, when?: Date): Promise<Invite | null>;
   getOnboardingSettings(): Promise<OnboardingSettings>;
   updateOnboardingSettings(
@@ -186,7 +225,7 @@ export interface AccessStore {
   removeDomain(domain: string): Promise<boolean>;
   isDomainAllowed(domain: string): Promise<boolean>;
   audit(entry: AuditEntry): Promise<void>;
-  listAudit(limit?: number): Promise<AuditRow[]>;
+  listAudit(limit?: number, cursor?: string): Promise<AuditRow[]>;
   listAuditPage(filter: AuditListFilter): Promise<{ rows: AuditRow[]; nextCursor: string | null }>;
   countRecentActions(actorId: string, seconds: number): Promise<number>;
   /** Apps this person has signed in to (OIDC clients with tokens, Firebase projects linked). */
@@ -194,7 +233,7 @@ export interface AccessStore {
   /** SSO clients that can appear as launcher tiles (name, icon, uri, metadata). */
   listLauncherClients(): Promise<LauncherClientRecord[]>;
   recordEmail(input: EmailLogInput): Promise<EmailLog>;
-  listEmails(limit?: number): Promise<EmailLog[]>;
+  listEmails(limit?: number, cursor?: string): Promise<EmailLog[]>;
   listEmailsPage(filter: EmailListFilter): Promise<{
     rows: EmailLog[];
     nextCursor: string | null;
@@ -703,13 +742,29 @@ export function neonAccessStore(env: Env): AccessStore {
       await finishInvites(this, userId, email, summaries);
       return summaries;
     },
-    async listInvites(limit = 200) {
-      const rows = (await sql.query(`SELECT * FROM invite ORDER BY created_at DESC LIMIT $1`, [
-        limit,
-      ])) as Row[];
+    async listInvites(limit = 200, cursor) {
+      const cur = decodeListCursor(cursor);
+      const params: unknown[] = [limit];
+      let where = "";
+      if (cur) {
+        where = `WHERE (created_at, id) < ($2::timestamptz, $3)`;
+        params.push(cur.at.toISOString(), cur.id);
+      }
+      const rows = (await sql.query(
+        `SELECT * FROM invite ${where} ORDER BY created_at DESC, id DESC LIMIT $1`,
+        params,
+      )) as Row[];
       const invites = rows.map(toInvite);
       const roleMap = await this.getInvitesRoleIds(invites.map((i) => i.id));
       return invites.map((i) => ({ ...i, roleIds: roleMap.get(i.id) ?? [] }));
+    },
+    async countPendingInvites() {
+      const rows = (await sql.query(
+        `SELECT count(*)::int AS n FROM invite
+         WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`,
+        [],
+      )) as { n: number }[];
+      return rows[0]?.n ?? 0;
     },
     markInviteReminded: (id, when = new Date()) =>
       one(
@@ -883,7 +938,7 @@ export function neonAccessStore(env: Env): AccessStore {
         ],
       );
     },
-    async listAudit(limit = 50) {
+    async listAudit(limit = 50, cursor) {
       const page = await this.listAuditPage({
         q: "",
         actor: "",
@@ -891,7 +946,7 @@ export function neonAccessStore(env: Env): AccessStore {
         target: "",
         from: null,
         to: null,
-        cursor: null,
+        cursor: decodeLogCursor(cursor ?? null),
         limit,
       });
       return page.rows;
@@ -1021,14 +1076,14 @@ export function neonAccessStore(env: Env): AccessStore {
       )) as Row[];
       return toEmailLog(rows[0]!);
     },
-    async listEmails(limit = 50) {
+    async listEmails(limit = 50, cursor) {
       const page = await this.listEmailsPage({
         q: "",
         status: "",
         to: "",
         from: null,
         toDate: null,
-        cursor: null,
+        cursor: decodeLogCursor(cursor ?? null),
         limit,
       });
       return page.rows;
@@ -1145,9 +1200,14 @@ export function neonAccessStore(env: Env): AccessStore {
         return `$${whereParams.length}`;
       };
       if (query) {
-        const like = "%" + query.replace(/[%_\\]/g, "\\$&") + "%";
-        const p = addParam(like);
-        conditions.push(`(lower(email) LIKE ${p} OR lower(coalesce(name, '')) LIKE ${p})`);
+        const escaped = query.replace(/[%_\\]/g, "\\$&");
+        const prefix = addParam(escaped + "%");
+        const contains = addParam("%" + escaped + "%");
+        // Prefix on lower(email) can use user_email_lower_idx; contains uses the
+        // pg_trgm GIN indexes from 0019_admin_list_indexes.sql.
+        conditions.push(
+          `(lower(email) LIKE ${prefix} ESCAPE '\\' OR lower(email) LIKE ${contains} ESCAPE '\\' OR lower(coalesce(name, '')) LIKE ${contains} ESCAPE '\\')`,
+        );
       }
       if (status === "active") {
         conditions.push(`COALESCE(banned, false) = false`);
@@ -1810,10 +1870,20 @@ export function memoryAccessStore() {
       await finishInvites(this, userId, email, acceptedRows);
       return accepted;
     },
-    async listInvites() {
-      return [...invites]
-        .reverse()
+    async listInvites(limit = 200, cursor) {
+      const cur = decodeListCursor(cursor);
+      const rows = afterCursor(
+        [...invites].reverse(),
+        cur,
+        (i) => i.createdAt,
+        (i) => i.id,
+      )
+        .slice(0, limit)
         .map((i) => ({ ...i, roleIds: inviteRoles.get(i.id) ?? i.roleIds ?? [] }));
+      return rows;
+    },
+    async countPendingInvites() {
+      return invites.filter((i) => inviteStatus(i) === "pending").length;
     },
     async markInviteReminded(id, when = new Date()) {
       const i = invites.find((x) => x.id === id && !x.acceptedAt && !x.revokedAt);
@@ -1902,7 +1972,7 @@ export function memoryAccessStore() {
         createdAt: new Date(),
       });
     },
-    async listAudit(limit = 50) {
+    async listAudit(limit = 50, cursor) {
       const page = await this.listAuditPage({
         q: "",
         actor: "",
@@ -1910,7 +1980,7 @@ export function memoryAccessStore() {
         target: "",
         from: null,
         to: null,
-        cursor: null,
+        cursor: decodeLogCursor(cursor ?? null),
         limit,
       });
       return page.rows;
@@ -1957,14 +2027,14 @@ export function memoryAccessStore() {
       emails.push(row);
       return { ...row };
     },
-    async listEmails(limit = 50) {
+    async listEmails(limit = 50, cursor) {
       const page = await this.listEmailsPage({
         q: "",
         status: "",
         to: "",
         from: null,
         toDate: null,
-        cursor: null,
+        cursor: decodeLogCursor(cursor ?? null),
         limit,
       });
       return page.rows;
