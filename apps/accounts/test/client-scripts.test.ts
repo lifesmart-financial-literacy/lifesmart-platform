@@ -50,6 +50,21 @@ describe("browser scripts served by accounts", () => {
     expect(ACCOUNT_JS).toContain("if (imageNow !== imageAtLoad) payload.image = imageNow || null");
   });
 
+  it("resizes photos, previews theme, and guards unsaved profile edits", () => {
+    expect(ACCOUNT_JS).toContain("cropAndCompress");
+    expect(ACCOUNT_JS).toContain("canvas.width = size");
+    expect(ACCOUNT_JS).toContain("var size = 512");
+    expect(ACCOUNT_JS).toContain("beforeunload");
+    expect(ACCOUNT_JS).toContain("Unsaved changes");
+    expect(ACCOUNT_JS).toContain("profile-save-bar");
+    expect(ACCOUNT_JS).toContain("profile-discard");
+    expect(ACCOUNT_JS).toContain("showToast(\"profile-toast\", \"Saved\")");
+    expect(ACCOUNT_JS).toContain("notifyEmailProduct");
+    expect(ACCOUNT_JS).toContain("tz-device");
+    expect(ACCOUNT_JS).toContain("/api/profile/avatar");
+    expect(ACCOUNT_JS).toContain("previewAvatar");
+  });
+
   it("loads one merged app grid instead of two overlapping lists", () => {
     expect(ACCOUNT_JS).toContain('$("apps-grid")');
     expect(ACCOUNT_JS).toContain('getJson("/api/me/apps")');

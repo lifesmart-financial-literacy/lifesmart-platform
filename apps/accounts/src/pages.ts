@@ -6,7 +6,13 @@
 
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
 import { CSS } from "./ui-css";
-import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABELS, THEME_PREFERENCES, pictureForUser } from "./staff";
+import {
+  EMPLOYEE_TYPES,
+  EMPLOYEE_TYPE_LABELS,
+  THEME_PREFERENCES,
+  listTimeZones,
+  pictureForUser,
+} from "./staff";
 import type { EmployeeType, ThemePreference } from "./staff";
 
 export { ACCOUNT_JS as CLIENT_JS } from "./client";
@@ -73,6 +79,10 @@ export interface PageOptions {
   /** Profile page: admin editing someone else. */
   profileUserId?: string;
   profileEditingOther?: boolean;
+  /** Lock work fields for pupils or admin-assigned organisation. */
+  jobTitleLocked?: boolean;
+  organisationLocked?: boolean;
+  workLockReason?: string;
   /** One-off banner on the account page (e.g. "Email confirmed"). */
   notice?: string;
   /** Security page: how long this account's sessions last. */
@@ -414,10 +424,10 @@ function choiceSet(
   name: string,
   legend: string,
   hint: string,
-  options: { value: string; label: string; swatch?: string }[],
+  options: { value: string; label: string; swatch?: string; tooltip?: string }[],
   value: string,
 ) {
-  return `<fieldset class="choice-set">
+  return `<fieldset class="choice-set span-all">
       <legend>${esc(legend)}</legend>
       <div class="choices">${options
         .map((option) => {
@@ -425,7 +435,8 @@ function choiceSet(
           const swatch = option.swatch
             ? `<span class="swatch swatch-${esc(option.swatch)}" aria-hidden="true"></span>`
             : "";
-          return `<label class="choice">${swatch ? "" : ""}<input type="radio" name="${esc(name)}" value="${esc(option.value)}"${checked}><span class="choice-face">${swatch}<span>${esc(option.label)}</span></span></label>`;
+          const tip = option.tooltip ?? option.label;
+          return `<label class="choice"><input type="radio" name="${esc(name)}" value="${esc(option.value)}"${checked} data-tooltip="${esc(tip)}"><span class="choice-face">${swatch}<span>${esc(option.label)}</span></span></label>`;
         })
         .join("")}</div>
       <p class="hint">${esc(hint)}</p>
@@ -438,8 +449,12 @@ function employeeTypeField(name: string, _required = false, value?: string | nul
     "Employee type",
     "How you work at LifeSmart. This is separate from admin permissions.",
     [
-      { value: "", label: "Not set" },
-      ...EMPLOYEE_TYPES.map((v) => ({ value: v, label: EMPLOYEE_TYPE_LABELS[v] })),
+      { value: "", label: "Not set", tooltip: "Clear employee type" },
+      ...EMPLOYEE_TYPES.map((v) => ({
+        value: v,
+        label: EMPLOYEE_TYPE_LABELS[v],
+        tooltip: `Set type to ${EMPLOYEE_TYPE_LABELS[v]}`,
+      })),
     ],
     value ?? "",
   );
@@ -471,11 +486,39 @@ function themeField(value: ThemePreference) {
   };
   return choiceSet(
     "themePreference",
-    "Appearance",
-    "Match system follows this device. Light or Dark stays on your account, profile, and admin pages. Save to keep it.",
-    THEME_PREFERENCES.map((v) => ({ value: v, label: labels[v], swatch: v })),
+    "Theme",
+    "Match system follows this device. Light or Dark applies straight away. Save to keep it.",
+    THEME_PREFERENCES.map((v) => ({
+      value: v,
+      label: labels[v],
+      swatch: v,
+      tooltip: v === "system" ? "Follow this device" : `Use ${labels[v].toLowerCase()} theme`,
+    })),
     value,
   );
+}
+
+function timezoneField(value: string) {
+  const selected = value.trim();
+  const zones = listTimeZones();
+  const options = zones
+    .map((zone) => {
+      const sel = zone === selected ? " selected" : "";
+      return `<option value="${esc(zone)}"${sel}>${esc(zone.replace(/_/g, " "))}</option>`;
+    })
+    .join("");
+  const extra =
+    selected && !zones.includes(selected)
+      ? `<option value="${esc(selected)}" selected>${esc(selected.replace(/_/g, " "))}</option>`
+      : "";
+  return `<div class="field span-all tz-picker">
+      <label for="tz-search">Timezone</label>
+      ${slot("timezone", `<input id="tz-search" type="search" autocomplete="off" spellcheck="false" inputmode="search" enterkeyhint="search" placeholder="Search cities or regions" aria-controls="tz-list" aria-expanded="false" aria-autocomplete="list" data-tooltip="Search for a city or region" value="${esc(selected.replace(/_/g, " "))}">`)}
+      <select id="f-timezone" name="timezone" class="tz-select" aria-label="Timezone" data-tooltip="Choose your timezone">${extra}${options}</select>
+      <button type="button" id="tz-device" class="btn btn-outline btn-small" data-tooltip="Set timezone from this device">Use this device's timezone</button>
+      <p class="hint" id="f-timezone-hint">Search by city or region.</p>
+      <p class="field-error" id="f-timezone-err" hidden></p>
+    </div>`;
 }
 
 function consent(opts: PageOptions) {
@@ -675,18 +718,26 @@ function profileBody(opts: PageOptions): string {
   const adminNote = opts.profileEditingOther
     ? `<p class="notice" role="status">Editing profile for <strong>${esc(opts.email ?? "")}</strong>. Changes apply to their LifeSmart account.</p>`
     : "";
-  const avatarUpload = opts.profileUserId
-    ? ""
-    : `<form id="profile-avatar-form" class="inline-form" novalidate enctype="multipart/form-data">
-      <label class="file-slot" for="profile-avatar-file">
+  const photoActions = opts.profileUserId
+    ? `<p class="hint span-all">Photos are uploaded by the account owner.</p>`
+    : `<div class="photo-actions span-all">
+      <label class="file-slot" for="profile-avatar-file" data-tooltip="Pick a photo from this device">
         <span class="slot-icon" aria-hidden="true">${ICONS.camera}</span>
-        <span>Choose a photo<span class="hint" id="profile-avatar-hint">PNG, JPEG or WebP, under 500 KB</span></span>
-        <input id="profile-avatar-file" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="profile-avatar-hint">
+        <span>Choose a photo<span class="hint" id="profile-avatar-hint">We square-crop and shrink camera photos before upload</span></span>
+        <input id="profile-avatar-file" name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/*" aria-describedby="profile-avatar-hint">
       </label>
-      <button type="submit" class="btn btn-secondary">Upload photo</button>
-      <p class="form-status" role="status"></p>
-    </form>`;
+      <label class="file-slot file-slot-camera" for="profile-avatar-camera" data-tooltip="Open the camera">
+        <span class="slot-icon" aria-hidden="true">${ICONS.camera}</span>
+        <span>Take a photo</span>
+        <input id="profile-avatar-camera" type="file" accept="image/*" capture="user">
+      </label>
+      <p class="form-status" id="profile-photo-status" role="status"></p>
+    </div>`;
+  const workHint = opts.workLockReason
+    ? `<p class="hint">${esc(opts.workLockReason)}</p>`
+    : "";
   return `${adminNote}
+  <p id="profile-toast" class="toast" role="status" hidden></p>
   <section aria-labelledby="h-profile-edit" class="card-section profile-stage">
     <div class="profile-hero motion-safe-enter">
       <h2 id="h-profile-edit">How you appear</h2>
@@ -696,45 +747,66 @@ function profileBody(opts: PageOptions): string {
       </div>
     </div>
     <form id="profile-form" class="grid-form" novalidate${opts.profileUserId ? ` data-user-id="${esc(opts.profileUserId)}"` : ""}>
-      ${themeField(opts.themePreference ?? "system")}
-      ${field({ name: "name", label: "Display name", autocomplete: "name", value: opts.name })}
-      ${field({
-        name: "jobTitle",
-        label: "Job title",
-        autocomplete: "organization-title",
-        required: false,
-        value: opts.jobTitle ?? "",
-      })}
-      ${employeeTypeField("employeeType", false, opts.employeeType ?? null)}
-      ${field({
-        name: "organisation",
-        label: "Organisation",
-        autocomplete: "organization",
-        required: false,
-        value: opts.organisation ?? "",
-        hint: "School, trust, or company name",
-      })}
-      ${field({
-        name: "timezone",
-        label: "Timezone",
-        autocomplete: "off",
-        required: false,
-        value: opts.timezone ?? "",
-        hint: "IANA name, e.g. Europe/London",
-      })}
-      ${photoUrlField(opts.image)}
-      <fieldset class="field">
-        <legend class="label">Email notifications</legend>
-        <label class="check"><input type="checkbox" name="notifyEmailProduct"${opts.notifyEmailProduct !== false ? " checked" : ""}><span>Product updates and tips</span></label>
-        <label class="check"><input type="checkbox" name="notifyEmailSecurity"${opts.notifyEmailSecurity !== false ? " checked" : ""}><span>Security alerts</span></label>
-      </fieldset>
-      <button type="submit" class="btn btn-primary">Save profile</button>
+      <section class="form-block" aria-labelledby="h-photo-name">
+        <h3 id="h-photo-name">Photo and name</h3>
+        ${photoActions}
+        ${field({ name: "name", label: "Display name", autocomplete: "name", value: opts.name })}
+        <details class="advanced-photo span-all">
+          <summary data-tooltip="Paste an image address">Advanced</summary>
+          ${photoUrlField(opts.image)}
+        </details>
+      </section>
+      <section class="form-block" aria-labelledby="h-work">
+        <h3 id="h-work">Work details</h3>
+        ${workHint}
+        ${field({
+          name: "jobTitle",
+          label: "Job title",
+          autocomplete: "organization-title",
+          required: false,
+          value: opts.jobTitle ?? "",
+          readonly: !!opts.jobTitleLocked,
+          hint: opts.jobTitleLocked
+            ? (opts.workLockReason ?? "An admin set this job title.")
+            : "",
+        })}
+        ${employeeTypeField("employeeType", false, opts.employeeType ?? null)}
+        ${field({
+          name: "organisation",
+          label: "Organisation",
+          autocomplete: "organization",
+          required: false,
+          value: opts.organisation ?? "",
+          readonly: !!opts.organisationLocked,
+          hint: opts.organisationLocked
+            ? (opts.workLockReason ?? "This comes from your organisation membership.")
+            : "School, trust, or company name",
+        })}
+        ${timezoneField(opts.timezone ?? "")}
+      </section>
+      <section class="form-block" aria-labelledby="h-appearance">
+        <h3 id="h-appearance">Appearance</h3>
+        ${themeField(opts.themePreference ?? "system")}
+      </section>
+      <section class="form-block" aria-labelledby="h-notify">
+        <h3 id="h-notify">Notifications</h3>
+        <fieldset class="field span-all">
+          <legend class="label">Email notifications</legend>
+          <label class="check"><input type="checkbox" name="notifyEmailProduct"${opts.notifyEmailProduct !== false ? " checked" : ""} data-tooltip="Email product updates"><span>Product updates and tips</span></label>
+          <label class="check"><input type="checkbox" name="notifyEmailSecurity"${opts.notifyEmailSecurity !== false ? " checked" : ""} data-tooltip="Email security alerts"><span>Security alerts</span></label>
+          <p class="form-status" id="notify-status" role="status"></p>
+        </fieldset>
+      </section>
+      <div id="profile-save-bar" class="profile-save-bar" hidden>
+        <button type="button" id="profile-discard" class="btn btn-secondary" data-tooltip="Revert unsaved edits">Discard</button>
+        <button type="submit" class="btn btn-primary" data-tooltip="Save profile changes">Save</button>
+      </div>
       <p class="form-status" role="status"></p>
     </form>
-    ${avatarUpload}
   </section>
-  <p class="switch"><a href="/">Home</a> · <a href="/privacy">Privacy and data</a>${opts.isAdmin ? ` · <a href="/admin">Admin</a>` : ""}</p>
-  ${opts.profileEditingOther ? "" : `<section class="card-section" aria-labelledby="h-signout"><h2 id="h-signout">Session</h2><p><a class="btn btn-outline" href="/sign-out">Sign out</a></p></section>`}
+  <p class="switch"><a href="/" data-tooltip="Account home">Home</a> · <a href="/privacy" data-tooltip="Privacy settings">Privacy and data</a>${opts.isAdmin ? ` · <a href="/admin" data-tooltip="Staff admin">Admin</a>` : ""}</p>
+  ${opts.profileEditingOther ? "" : `<section class="card-section" aria-labelledby="h-signout"><h2 id="h-signout">Session</h2><p><a class="btn btn-outline" href="/sign-out" data-tooltip="Sign out of this device">Sign out</a></p></section>`}
+  ${confirmSheet()}
   ${accountDock("profile", opts.isAdmin)}`;
 }
 
@@ -792,8 +864,8 @@ function confirmSheet(): string {
     <h2 id="account-confirm-title">Confirm</h2>
     <p id="account-confirm-body"></p>
     <form id="account-confirm-form" class="confirm-actions">
-      <button type="button" class="btn btn-secondary" id="account-confirm-cancel">Cancel</button>
-      <button type="submit" class="btn btn-primary" id="account-confirm-submit">Confirm</button>
+      <button type="button" class="btn btn-secondary" id="account-confirm-cancel" data-tooltip="Cancel this action">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="account-confirm-submit" data-tooltip="Confirm this action">Confirm</button>
     </form>
   </div>`;
 }

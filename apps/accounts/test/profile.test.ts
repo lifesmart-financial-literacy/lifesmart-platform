@@ -4,7 +4,9 @@ import { applyProfilePatch, parseProfilePatch, profileImageValue } from "../src/
 import { page } from "../src/pages";
 import {
   EMPTY_STAFF_PROFILE,
+  FALLBACK_TIMEZONES,
   initialsFromName,
+  listTimeZones,
   pictureForUser,
   toLifeSmartProfileClaim,
 } from "../src/staff";
@@ -199,7 +201,53 @@ describe("/profile page", () => {
     expect(html).toContain('data-page="profile"');
     expect(html).toContain("profile-form");
     expect(html).toContain("How you appear");
+    expect(html).toContain("Photo and name");
+    expect(html).toContain("Work details");
+    expect(html).toContain("Appearance");
+    expect(html).toContain("Notifications");
+    expect(html).toContain('id="profile-save-bar"');
+    expect(html).toContain('id="tz-search"');
+    expect(html).toContain("Use this device's timezone");
+    expect(html).toContain('capture="user"');
+    expect(html).toContain("Take a photo");
+    expect(html).not.toContain("Upload photo");
+    expect(html).toContain("Advanced");
+    expect(html).toContain("Photo URL");
     expect(html.includes(String.fromCharCode(0x2014))).toBe(false);
+  });
+
+  it("locks organisation and job title for pupils with a short note", () => {
+    const html = page("profile", {
+      redirect: "/",
+      google: false,
+      name: "Sam",
+      email: "sam@school.org",
+      jobTitle: "Year 10",
+      organisation: "North School",
+      jobTitleLocked: true,
+      organisationLocked: true,
+      workLockReason: "Your school sets organisation and job title. Ask a teacher if something looks wrong.",
+    });
+    expect(html).toContain("Your school sets organisation and job title");
+    expect(html).toMatch(/name="jobTitle"[^>]*readonly/);
+    expect(html).toMatch(/name="organisation"[^>]*readonly/);
+  });
+
+  it("lists IANA timezones in the searchable picker", () => {
+    const zones = listTimeZones();
+    expect(zones.length).toBeGreaterThan(1);
+    expect(zones.includes("Europe/London")).toBe(true);
+    expect(FALLBACK_TIMEZONES.every((zone) => typeof zone === "string")).toBe(true);
+    const html = page("profile", {
+      redirect: "/",
+      google: false,
+      name: "Ada",
+      email: "ada@example.com",
+      timezone: "Europe/London",
+    });
+    expect(html).toContain('name="timezone"');
+    expect(html).toContain('value="Europe/London"');
+    expect(html).not.toContain("IANA name, e.g.");
   });
 
   it("does not put an uploaded photo into the URL field", () => {
