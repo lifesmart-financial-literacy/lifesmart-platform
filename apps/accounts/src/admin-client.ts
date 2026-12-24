@@ -244,23 +244,65 @@ ${labelsRuntimeJs()}
     if (allowed.some(function (s) { return s.id === id; })) return id;
     return allowed.length ? allowed[0].id : "users";
   }
+  var sectionScroll = {};
+  var shownSection = null;
+  var DOCK_SECTIONS = { home: true, users: true, invites: true, orgs: true };
+  function setBadge(id, count) {
+    var node = $(id);
+    if (!node) return;
+    if (!count) { node.hidden = true; node.textContent = ""; return; }
+    node.hidden = false;
+    node.textContent = count > 9 ? "9+" : String(count);
+  }
+  function attentionCounts() {
+    var pending = inviteCache.filter(function (i) { return i.status === "pending"; }).length;
+    if (!inviteCache.length && homeSummary && homeSummary.pendingInvites != null) pending = homeSummary.pendingInvites;
+    var bounced = emailCache.filter(function (e) { return statusTone(e.status || "") === "warn"; }).length;
+    if (!emailCache.length && homeSummary && homeSummary.emails) {
+      bounced = homeSummary.emails.filter(function (e) { return statusTone(e.status || "") === "warn"; }).length;
+    }
+    return { pending: pending, bounced: bounced };
+  }
+  function updateNavBadges() {
+    var n = attentionCounts();
+    setBadge("dock-invites-badge", n.pending);
+    setBadge("more-emails-badge", n.bounced);
+    setBadge("dock-more-badge", n.bounced);
+  }
   function showSection() {
     var id = currentSection();
+    if (shownSection && shownSection !== id) sectionScroll[shownSection] = window.scrollY;
     document.querySelectorAll("main > .panel").forEach(function (p) { p.classList.toggle("is-current", p.id === id); });
     document.querySelectorAll(".dock a[href^='#']").forEach(function (a) {
-      a.classList.toggle("is-active", a.getAttribute("href") === "#" + id);
+      var on = a.getAttribute("href") === "#" + id;
+      a.classList.toggle("is-active", on);
+      if (on) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
     });
+    var moreBtn = $("dock-more");
+    if (moreBtn) {
+      var moreOn = !DOCK_SECTIONS[id];
+      moreBtn.classList.toggle("is-active", moreOn);
+      if (moreOn) moreBtn.setAttribute("aria-current", "page");
+      else moreBtn.removeAttribute("aria-current");
+    }
     var meta = SECTIONS.filter(function (s) { return s.id === id; })[0];
     if ($("admin-title") && meta) $("admin-title").textContent = meta.title;
     if ($("desk-title") && meta) $("desk-title").textContent = meta.title;
     if ($("fab-invite") && can.invitesSend !== false) {
       $("fab-invite").classList.toggle("hidden-section", ["home","users","invites"].indexOf(id) < 0);
     }
-    if (location.hash !== "#" + id && allowedSections().length) {
-      if (history.replaceState) history.replaceState(null, "", "#" + id);
+    var hash = "#" + id;
+    if (location.hash !== hash && allowedSections().length && (!location.hash || location.hash === "#")) {
+      if (history.replaceState) history.replaceState(null, "", hash);
       else location.hash = id;
     }
     ensureSection(id);
+    if (shownSection !== id) {
+      var y = sectionScroll[id] || 0;
+      requestAnimationFrame(function () { window.scrollTo(0, y); });
+    }
+    shownSection = id;
   }
   function ensureSection(id, force) {
     if (id === "home") loadSummary(force);
@@ -289,9 +331,26 @@ ${labelsRuntimeJs()}
   function openInvite() { loadRolesLite(); openSheet("invite-sheet"); }
   if ($("fab-invite")) $("fab-invite").addEventListener("click", openInvite);
   if ($("open-invite")) $("open-invite").addEventListener("click", openInvite);
+  if ($("open-invite-users")) $("open-invite-users").addEventListener("click", openInvite);
   function openMore() { openSheet("more-sheet"); }
   if ($("open-more")) $("open-more").addEventListener("click", openMore);
   if ($("dock-more")) $("dock-more").addEventListener("click", openMore);
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest("a[href^='#']") : null;
+    if (!a) return;
+    var href = a.getAttribute("href") || "";
+    var next = href.replace(/^#/, "");
+    if (!next || !SECTIONS.some(function (s) { return s.id === next; })) return;
+    e.preventDefault();
+    if (shownSection) sectionScroll[shownSection] = window.scrollY;
+    if (location.hash !== "#" + next) {
+      if (history.pushState) history.pushState(null, "", "#" + next);
+      else location.hash = next;
+    }
+    closeSheets({ force: true });
+    showSection();
+  });
+  window.addEventListener("popstate", function () { closeSheets({ force: true }); showSection(); });
   window.addEventListener("hashchange", function () { closeSheets({ force: true }); showSection(); });
 
   function bindChips(rootId, onChange) {
@@ -391,6 +450,7 @@ ${labelsRuntimeJs()}
     }
     renderWindowed(root, list, paintInvite);
     setMore("invites-more", Boolean(inviteCursor));
+    updateNavBadges();
   }
   bindChips("invite-filters", function (f) { inviteFilter = f; renderInvites(); renderHome(); });
   $("invite-form").addEventListener("submit", function (e) {
@@ -996,6 +1056,7 @@ ${labelsRuntimeJs()}
       return card;
     });
     setMore("emails-more", Boolean(emailCursor));
+    updateNavBadges();
   }
   bindChips("email-filters", function (f) { emailFilter = f; renderEmails(emailCache); });
   $("refresh-emails").addEventListener("click", function () {
@@ -1469,6 +1530,7 @@ ${labelsRuntimeJs()}
     fill("home-audit", audit.slice(0, 5).map(function (a) {
       return logRow(actionLabel(a.action), peopleLine(a.actorEmail, a.target), null, a.createdAt);
     }), "No activity yet", "Invites, role changes and overrides will appear here.");
+    updateNavBadges();
   }
 
   function applyCan() {
@@ -1482,6 +1544,7 @@ ${labelsRuntimeJs()}
     });
     if ($("invite-form") && can.invitesSend === false) $("invite-form").classList.add("hidden-section");
     if ($("fab-invite") && can.invitesSend === false) $("fab-invite").classList.add("hidden-section");
+    if ($("open-invite-users") && can.invitesSend === false) $("open-invite-users").classList.add("hidden-section");
     if ($("refresh-emails") && can.emailsRefresh === false) $("refresh-emails").hidden = true;
   }
 
@@ -1977,6 +2040,14 @@ ${labelsRuntimeJs()}
       var id = r.data.organisation && r.data.organisation.id;
       if (id) openOrg(id);
       else { selectedOrgId = ""; loadOrgs(); }
+    });
+  });
+
+  var orgSwitch = $("org-switch");
+  if (orgSwitch) orgSwitch.addEventListener("change", function () {
+    post("/api/me/active-org", { organisationId: orgSwitch.value }).then(function (r) {
+      if (r.res.ok) window.location.reload();
+      else fail(r);
     });
   });
 

@@ -208,7 +208,57 @@ function slot(name: string, control: string) {
   return `<div class="slot">${icon ? `<span class="slot-icon" aria-hidden="true">${icon}</span>` : ""}${control}</div>`;
 }
 
-const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
+const WORDMARK = `<a class="wordmark" href="/" data-tooltip="LifeSmart Accounts home"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
+
+function orgSwitcher(opts: PageOptions): string {
+  if (!opts.organisations || opts.organisations.length < 2) return "";
+  return `<label class="sr" for="org-switch">Organisation</label>
+    <select id="org-switch" class="app-org" data-tooltip="Switch organisation">${opts.organisations
+      .map(
+        (org) =>
+          `<option value="${esc(org.id)}"${org.id === opts.activeOrganisationId ? " selected" : ""}>${esc(org.name)}</option>`,
+      )
+      .join("")}</select>`;
+}
+
+function whoChip(opts: PageOptions, href: string): string {
+  const picture = pictureForUser({
+    image: opts.image,
+    name: opts.name,
+    email: opts.email,
+  });
+  const first = greetingName(opts.name);
+  const label = first === "there" ? opts.email || "You" : first;
+  return `<a class="app-who" href="${esc(href)}" data-tooltip="Your account">
+      <img class="app-who-avatar" src="${esc(picture)}" width="32" height="32" alt="">
+      <span class="app-who-name">${esc(label)}</span>
+    </a>`;
+}
+
+function signedInAppBar(opts: PageOptions, title: string, extra = ""): string {
+  return `<header class="app-bar">
+    ${WORDMARK}
+    <p class="app-title"${extra}>${esc(title)}</p>
+    ${orgSwitcher(opts)}
+    ${whoChip(opts, "/profile")}
+  </header>`;
+}
+
+function moreLink(opts: {
+  href: string;
+  can?: string;
+  icon: string;
+  title: string;
+  meta: string;
+  badgeId?: string;
+}): string {
+  const can = opts.can ? ` data-can="${opts.can}"` : "";
+  const close = opts.href.startsWith("#") ? " data-close-sheet" : "";
+  const badge = opts.badgeId
+    ? `<span class="nav-badge" id="${opts.badgeId}" hidden></span>`
+    : "";
+  return `<a href="${opts.href}" class="item-card more-link"${can}${close} data-tip="${esc(opts.title)}"><span class="avatar more-ico" aria-hidden="true">${opts.icon}</span><span class="item-main"><span class="item-title">${esc(opts.title)}</span><span class="item-meta">${esc(opts.meta)}</span></span>${badge}</a>`;
+}
 
 function authAside(kind: Kind): string {
   const scenes: Partial<Record<Kind, { title: string; points: string[] }>> = {
@@ -693,7 +743,7 @@ function body(kind: Kind, opts: PageOptions): string {
     case "access":
       return accessBody(opts);
     case "admin":
-      return adminBody();
+      return adminBody(opts);
   }
 }
 
@@ -805,7 +855,7 @@ function profileBody(opts: PageOptions): string {
     </form>
   </section>
   <p class="switch"><a href="/" data-tooltip="Account home">Home</a> · <a href="/privacy" data-tooltip="Privacy settings">Privacy and data</a>${opts.isAdmin ? ` · <a href="/admin" data-tooltip="Staff admin">Admin</a>` : ""}</p>
-  ${opts.profileEditingOther ? "" : `<section class="card-section" aria-labelledby="h-signout"><h2 id="h-signout">Session</h2><p><a class="btn btn-outline" href="/sign-out" data-tooltip="Sign out of this device">Sign out</a></p></section>`}
+  ${opts.profileEditingOther ? "" : `<section class="card-section" aria-labelledby="h-signout"><h2 id="h-signout">Session</h2><p><button type="button" class="btn btn-outline" id="sign-out-here" data-tooltip="Sign out of this browser">Sign out</button></p></section>`}
   ${confirmSheet()}
   ${accountDock("profile", opts.isAdmin)}`;
 }
@@ -925,17 +975,6 @@ function accountBody(opts: PageOptions): string {
         <p class="hint">Your LifeSmart account</p>
       </div>
     </div>
-    ${
-      opts.organisations && opts.organisations.length > 1
-        ? `<label class="field" for="org-switch">Organisation
-        <select id="org-switch">${opts.organisations
-          .map(
-            (org) =>
-              `<option value="${esc(org.id)}"${org.id === opts.activeOrganisationId ? " selected" : ""}>${esc(org.name)}</option>`,
-          )
-          .join("")}</select></label>`
-        : ""
-    }
   </section>
   <section id="welcome-checklist" class="card-section onboarding-card" hidden aria-labelledby="h-checklist">
     <div class="panel-head">
@@ -1172,13 +1211,9 @@ function accessBody(opts: PageOptions): string {
   ${accountDock("none", opts.isAdmin)}`;
 }
 
-function adminBody(): string {
+function adminBody(opts: PageOptions): string {
   return `
-  <header class="app-bar">
-    ${WORDMARK}
-    <p class="app-title" id="admin-title">Home</p>
-    <button type="button" class="icon-btn" id="open-more" aria-haspopup="dialog" aria-controls="more-sheet" aria-label="More">${ICONS.more}</button>
-  </header>
+  ${signedInAppBar(opts, "Home", ' id="admin-title"')}
   <p id="admin-status" class="toast" role="status" hidden></p>
   <section id="home" class="panel" aria-labelledby="h-home">
     <h2 id="h-home" class="panel-title">Overview</h2>
@@ -1225,6 +1260,7 @@ function adminBody(): string {
           <option value="last-active">Last active</option>
         </select>
         <button type="button" id="users-select-toggle" class="btn btn-outline btn-small" data-tip="Select several people" aria-pressed="false">Select</button>
+        <button type="button" class="btn btn-primary btn-small" id="open-invite-users" data-can="invitesSend" data-tip="Invite someone">Invite</button>
       </div>
       <div class="user-extra-filters">
         <label class="sr" for="f-role">Role</label>
@@ -1400,22 +1436,21 @@ function adminBody(): string {
       <div id="key-audit-rows" class="card-list"></div>
     </div>
   </section>
-  <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>
   <nav class="dock" aria-label="Admin">
-    <a class="rail-brand wordmark" href="/admin"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
-    <a href="#home" class="is-active">${ICONS.home}<span>Home</span></a>
-    <a href="#users" data-can="usersView">${ICONS.users}<span>Users</span></a>
-    <a href="#orgs" data-can="orgsView">${ICONS.globe}<span>Organisations</span></a>
-    <a href="#invites" data-can="invitesView">${ICONS.invites}<span>Invites</span></a>
-    <a href="#roles" data-can="rolesManage">${ICONS.roles}<span>Roles</span></a>
-    <a href="#onboarding" class="rail-only" data-can="onboardingManage">${ICONS.spark}<span>Onboarding</span></a>
-    <a href="#keys" class="rail-only" data-can="apiKeysManage">${ICONS.keys}<span>API keys</span></a>
-    <a href="#overrides" class="rail-only" data-can="usersRoles">${ICONS.roles}<span>Overrides</span></a>
-    <a href="#domains" class="rail-only" data-can="domains">${ICONS.globe}<span>Domains</span></a>
-    <a href="#emails" class="rail-only" data-can="emailsView">${ICONS.mail}<span>Email log</span></a>
-    <a href="#audit" class="rail-only" data-can="audit">${ICONS.list}<span>Audit log</span></a>
-    <a href="/" class="rail-only">${ICONS.profile}<span>My account</span></a>
-    <button type="button" id="dock-more">${ICONS.more}<span>More</span></button>
+    <a class="rail-brand wordmark" href="/admin" data-tip="Admin home"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
+    <a href="#home" class="is-active" aria-current="page" data-tip="Admin home">${ICONS.home}<span>Home</span></a>
+    <a href="#users" data-can="usersView" data-tip="People in LifeSmart">${ICONS.users}<span>Users</span></a>
+    <a href="#invites" data-can="invitesView" data-tip="Pending invites">${ICONS.invites}<span>Invites</span><span class="nav-badge" id="dock-invites-badge" hidden></span></a>
+    <a href="#orgs" data-can="orgsView" data-tip="Schools and organisations">${ICONS.globe}<span>Organisations</span></a>
+    <a href="#roles" class="rail-only" data-can="rolesManage" data-tip="Roles and permissions">${ICONS.roles}<span>Roles</span></a>
+    <a href="#onboarding" class="rail-only" data-can="onboardingManage" data-tip="Onboarding settings">${ICONS.spark}<span>Onboarding</span></a>
+    <a href="#keys" class="rail-only" data-can="apiKeysManage" data-tip="API keys">${ICONS.keys}<span>API keys</span></a>
+    <a href="#overrides" class="rail-only" data-can="usersRoles" data-tip="Permission overrides">${ICONS.roles}<span>Overrides</span></a>
+    <a href="#domains" class="rail-only" data-can="domains" data-tip="Allowed email domains">${ICONS.globe}<span>Domains</span></a>
+    <a href="#emails" class="rail-only" data-can="emailsView" data-tip="Email log">${ICONS.mail}<span>Email log</span></a>
+    <a href="#audit" class="rail-only" data-can="audit" data-tip="Audit log">${ICONS.list}<span>Audit log</span></a>
+    <a href="/" class="rail-only" data-tip="Your account">${ICONS.profile}<span>My account</span></a>
+    <button type="button" id="dock-more" data-tip="More admin sections" aria-haspopup="dialog" aria-controls="more-sheet">${ICONS.more}<span>More</span><span class="nav-badge" id="dock-more-badge" hidden></span></button>
   </nav>
   <div id="sheet-backdrop" class="backdrop" hidden></div>
   <div id="invite-sheet" class="sheet" role="dialog" aria-labelledby="h-invites" aria-modal="true" hidden>
@@ -1534,15 +1569,18 @@ function adminBody(): string {
     <div class="sheet-handle" aria-hidden="true"></div>
     <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
     <h2 id="h-more">More</h2>
-    <nav class="list" aria-label="More admin sections">
-      <a href="#orgs" data-can="orgsView" class="item-card" data-close-sheet><span class="item-title">Organisations</span><span class="item-meta">Schools, businesses and their tools</span></a>
-      <a href="#onboarding" data-can="onboardingManage" class="item-card" data-close-sheet><span class="item-title">Onboarding</span><span class="item-meta">Welcome email, checklist, invite reminders</span></a>
-      <a href="#keys" data-can="apiKeysManage" class="item-card" data-close-sheet><span class="item-title">API keys</span><span class="item-meta">Analytics keys for every app</span></a>
-      <a href="#overrides" data-can="usersRoles" class="item-card" data-close-sheet><span class="item-title">Overrides</span><span class="item-meta">Per-person grants and denials</span></a>
-      <a href="#domains" data-can="domains" class="item-card" data-close-sheet><span class="item-title">Domains</span><span class="item-meta">Allowed sign-up email domains</span></a>
-      <a href="#audit" data-can="audit" class="item-card" data-close-sheet><span class="item-title">Audit log</span><span class="item-meta">Recent admin actions</span></a>
-      <a href="#emails" data-can="emailsView" class="item-card" data-close-sheet><span class="item-title">Email log</span><span class="item-meta">Invites, confirmation, password reset</span></a>
-      <a href="/" class="item-card"><span class="item-title">My account</span><span class="item-meta">Profile, password, sign out</span></a>
+    <nav class="more-nav" aria-label="More admin sections">
+      <p class="more-heading">People</p>
+      ${moreLink({ href: "#onboarding", can: "onboardingManage", icon: ICONS.spark, title: "Onboarding", meta: "Welcome email, checklist, invite reminders" })}
+      <p class="more-heading">Access</p>
+      ${moreLink({ href: "#roles", can: "rolesManage", icon: ICONS.roles, title: "Roles", meta: "What each role can do" })}
+      ${moreLink({ href: "#keys", can: "apiKeysManage", icon: ICONS.keys, title: "API keys", meta: "Analytics keys for every app" })}
+      ${moreLink({ href: "#overrides", can: "usersRoles", icon: ICONS.roles, title: "Overrides", meta: "Per-person grants and denials" })}
+      ${moreLink({ href: "#domains", can: "domains", icon: ICONS.globe, title: "Domains", meta: "Allowed sign-up email domains" })}
+      <p class="more-heading">System</p>
+      ${moreLink({ href: "#emails", can: "emailsView", icon: ICONS.mail, title: "Email log", meta: "Invites, confirmation, password reset", badgeId: "more-emails-badge" })}
+      ${moreLink({ href: "#audit", can: "audit", icon: ICONS.list, title: "Audit log", meta: "Recent admin actions" })}
+      ${moreLink({ href: "/", icon: ICONS.profile, title: "My account", meta: "Profile, password, sign out" })}
     </nav>
   </div>
   <div id="key-sheet" class="sheet" role="dialog" aria-labelledby="h-key-create" aria-modal="true" hidden>
@@ -1613,7 +1651,7 @@ export function page(kind: Kind, opts: PageOptions): string {
     access: "What you can do",
   };
   const appBar = isAccountShell
-    ? `<header class="app-bar">${WORDMARK}<p class="app-title">${esc(appBarTitles[kind] ?? "Account")}</p></header>`
+    ? signedInAppBar(opts, appBarTitles[kind] ?? "Account")
     : kind === "admin"
       ? ""
       : `<header class="top">${WORDMARK}</header>`;

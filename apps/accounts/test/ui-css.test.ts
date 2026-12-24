@@ -68,3 +68,11 @@ describe("accounts CSS tap targets and type floor (ENG-21)", () => {
     expect(rule(".role-checks,.role-chips")).toContain("gap:8px");
   });
 });
+
+describe("mobile dock chrome (ENG-24)", () => {
+  it("does not reserve footer space for a floating invite button", () => {
+    expect(CSS).not.toContain("padding-right:calc(64px");
+    expect(CSS).toContain("@media (orientation:landscape) and (max-width:959px) and (max-height:500px)");
+    expect(CSS).toContain(".fab{display:none !important}");
+  });
+});

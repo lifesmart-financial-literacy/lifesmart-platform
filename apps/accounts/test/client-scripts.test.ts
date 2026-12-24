@@ -117,6 +117,17 @@ describe("browser scripts served by accounts", () => {
     }
   });
 
+  it("confirms account sign-out and keeps admin section history", () => {
+    expect(ACCOUNT_JS).toContain("sign-out-here");
+    expect(ACCOUNT_JS).toContain("Sign out of this browser on every LifeSmart tool?");
+    expect(ADMIN_JS).toContain("sectionScroll");
+    expect(ADMIN_JS).toContain('moreBtn.setAttribute("aria-current", "page")');
+    expect(ADMIN_JS).toContain("history.pushState");
+    expect(ADMIN_JS).toContain('addEventListener("popstate"');
+    expect(ADMIN_JS).toContain("updateNavBadges");
+    expect(ADMIN_JS).toContain("open-invite-users");
+  });
+
   it("analytics-boot.js parses as a module", async () => {
     const { SourceTextModule } = (await import("node:vm")) as unknown as {
       SourceTextModule?: new (src: string) => unknown;
