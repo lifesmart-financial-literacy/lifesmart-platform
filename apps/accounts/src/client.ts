@@ -712,6 +712,26 @@ export const ACCOUNT_JS =
   // ---------- account shell pages
   if (pageKind === "account" || pageKind === "apps" || pageKind === "security" || pageKind === "privacy" || pageKind === "access") account();
   if (pageKind === "profile") profilePage();
+  (function bindOrgSwitch() {
+    var orgSwitch = $("org-switch");
+    if (!orgSwitch || orgSwitch.getAttribute("data-bound") === "1") return;
+    orgSwitch.setAttribute("data-bound", "1");
+    orgSwitch.addEventListener("change", function () {
+      post("/api/me/active-org", { organisationId: orgSwitch.value }).then(function (res) {
+        if (res.ok) window.location.reload();
+        else showError("Couldn't switch organisation.");
+      }).catch(function () { showError(NETWORK); });
+    });
+  })();
+  if ($("sign-out-here")) $("sign-out-here").addEventListener("click", function () {
+    askConfirm({
+      title: "Sign out",
+      body: "Sign out of this browser on every LifeSmart tool?",
+      confirmLabel: "Sign out",
+      danger: true,
+      onConfirm: function () { window.location.assign("/sign-out"); }
+    });
+  });
 
   function radioValue(form, name) {
     var el = form.querySelector("[name=" + name + "]:checked");
@@ -1045,13 +1065,6 @@ export const ACCOUNT_JS =
   }
 
   function account() {
-    var orgSwitch = $("org-switch");
-    if (orgSwitch) orgSwitch.addEventListener("change", function () {
-      post("/api/me/active-org", { organisationId: orgSwitch.value }).then(function (res) {
-        if (res.ok) window.location.reload();
-        else showError("Couldn't switch organisation.");
-      }).catch(function () { showError(NETWORK); });
-    });
     var nameForm = $("name-form");
     if (nameForm) nameForm.addEventListener("submit", function (e) {
       e.preventDefault(); clearErrors(nameForm);
