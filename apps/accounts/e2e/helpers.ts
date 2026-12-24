@@ -73,6 +73,14 @@ export async function virtualPasskeys(page: Page): Promise<CDPSession> {
 
 /** No accessibility violations or repeated ids, and nothing wider than the screen. */
 export async function expectSound(page: Page) {
+  // Halfway through a fade the colours are not the ones people read. Skeletons never finish.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity,
+      ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

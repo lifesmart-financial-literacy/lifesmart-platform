@@ -1,3 +1,4 @@
+import type { BackupState } from "../../governance/backups";
 import { ukDate } from "../../ui/format";
 import type { IconName } from "../../ui/icons";
 import { Icon, ICON_NAMES } from "../../ui/icons";
@@ -131,8 +132,28 @@ export interface SystemInfo {
       }[]
     | null;
   limits: { scope: string; requests: number; blocked: number; sources: number }[] | null;
+  backups: BackupState | null;
   retention: { analyticsDays: number | null; sessionDays: number; tokenDays: number } | null;
 }
+/** The time and a badge for the daily backup and the quarterly test. */
+function BackupsCard({ state }: { state: BackupState }) {
+  const row = (title: string, at: string | null, late: boolean, lateLabel: string) => (
+    <Row title={title} text={at ? <Time at={at} /> : "Never"}>
+      <Badge tone={late ? "warn" : "ok"}>
+        {at ? (late ? lateLabel : "Up to date") : "Not set up"}
+      </Badge>
+    </Row>
+  );
+  return (
+    <Card title="Backups" text="One every day, each restored and counted before it is kept.">
+      <ul class="rows">
+        {row("Last backup", state.lastBackup, state.late, "Late")}
+        {row("Last restored by a person", state.lastRestore, state.testLate, "Due")}
+      </ul>
+    </Card>
+  );
+}
+
 const every = (hours: number) =>
   hours === 1 ? "Every hour" : hours === 24 ? "Every day" : `Every ${hours} hours`;
 const tidy = (name: string) => name.replace(/[-_:]/g, " ").replace(/^./, (ch) => ch.toUpperCase());
@@ -162,6 +183,7 @@ export function systemPage(p: AdminBase & { info: SystemInfo; safety: AuditSafet
         </ul>
       </Card>
       {p.safety ? <AuditSafetyCard safety={p.safety} /> : null}
+      {info.backups ? <BackupsCard state={info.backups} /> : null}
       <Card title="Background jobs">
         {info.jobs ? (
           <ul class="rows">

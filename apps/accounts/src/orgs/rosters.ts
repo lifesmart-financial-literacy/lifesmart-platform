@@ -1,5 +1,5 @@
 import { importPKCS8, SignJWT } from "jose";
-import { symmetricDecrypt } from "better-auth/crypto";
+import { unseal } from "../secrets";
 import { isEmail, normalizeEmail } from "../access";
 import { once } from "../admin/reminders";
 import type { Sql } from "../db";
@@ -356,7 +356,7 @@ export async function fetchRoster(
   if (!row) throw new RosterError("There is no list to read.");
   const roster = await FETCHERS[row.source as PullSource]({
     config: row.config as Record<string, string>,
-    secret: await symmetricDecrypt({ key: deps.env.BETTER_AUTH_SECRET, data: String(row.secret) }),
+    secret: await unseal(deps.env, String(row.secret)),
     fetch: deps.fetch,
   });
   // An empty answer is far more likely to be a mistake over there than everyone leaving.

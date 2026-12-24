@@ -1,3 +1,5 @@
+import { watchBackups } from "./governance/backups";
+import { resealSecrets, rotateSigningKeys } from "./secrets";
 import type { AccessStore } from "./access";
 import type { Sql } from "./db";
 import type { Env } from "./env";
@@ -89,6 +91,12 @@ export const JOBS: Job[] = [
     run: checkAuditLog,
   },
   {
+    name: "backups",
+    title: "Check that the database is being backed up",
+    everyHours: 6,
+    run: watchBackups,
+  },
+  {
     name: "access-reviews",
     title: "Start access reviews and chase late ones",
     everyHours: 24,
@@ -105,6 +113,18 @@ export const JOBS: Job[] = [
     title: "Warn before an API key stops working",
     everyHours: 24,
     run: warnKeysEnding,
+  },
+  {
+    name: "stored-secrets",
+    title: "Move stored secrets to the newest key",
+    everyHours: 1,
+    run: resealSecrets,
+  },
+  {
+    name: "signing-keys",
+    title: "Replace the key that signs tokens for apps",
+    everyHours: 24,
+    run: rotateSigningKeys,
   },
   {
     name: "log-retention",

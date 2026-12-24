@@ -1,3 +1,4 @@
+import { SIGNING_KEY_DAYS, versionedSecrets } from "./secrets";
 import { wordedMail } from "./email-wording";
 import { betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
@@ -217,6 +218,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     baseURL: env.ACCOUNTS_URL,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
+    secrets: versionedSecrets(env) ?? undefined,
     database,
     trustedOrigins: betterAuthTrustedOrigins(env),
     emailAndPassword: {
@@ -512,7 +514,10 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             attempts,
             passwordPlugin(fetchImpl, access),
             ...orgSignIn.plugins,
-            jwt({ disableSettingJwtHeader: true }),
+            jwt({
+              disableSettingJwtHeader: true,
+              jwks: { rotationInterval: SIGNING_KEY_DAYS * 86_400, gracePeriod: 30 * 86_400 },
+            }),
             oauthProvider({
               loginPage: "/sign-in",
               consentPage: "/consent",

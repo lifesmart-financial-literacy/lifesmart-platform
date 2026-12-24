@@ -167,7 +167,7 @@ describe("pages", () => {
 
   it("answers health checks", async () => {
     const { app } = makeApp();
-    expect(await (await app.request("/api/health", {}, env)).json()).toEqual({
+    expect(await (await app.request("/api/health", {}, env)).json()).toMatchObject({
       ok: true,
       service: "accounts",
     });

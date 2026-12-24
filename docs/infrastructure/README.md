@@ -25,6 +25,9 @@ id, which sit in a partner org this workspace cannot list.
 | [Stripe](./stripe.md)                                              | Payments (flag-gated; production billing off)                                      |
 | [CI/CD](./ci-cd.md)                                                | GitHub Actions, desktop wrangler deploys, Dependabot, rollbacks                    |
 | [Secrets](./secrets.md)                                            | Where each secret lives, by name only                                              |
+| [Replacing secrets](./secret-rotation.md)                          | A runbook for each secret of the accounts app                                      |
+| [Releases](./releases.md)                                          | How the accounts app ships, is tested and is put back                              |
+| [Backups](./backups.md)                                            | How the accounts database is saved and restored                                    |
 | [Environments, flags and runbooks](./environments-and-runbooks.md) | Staging vs production, feature flags, local run, rollback                          |
 | [Glossary](./glossary.md)                                          | Terms used across the suite                                                        |
 

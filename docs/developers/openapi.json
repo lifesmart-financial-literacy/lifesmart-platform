@@ -1177,6 +1177,7 @@
       "get": {
         "operationId": "health",
         "summary": "Is it running",
+        "description": "Also says which commit it is running, so that a release can be checked.",
         "security": [],
         "responses": {
           "200": {
@@ -1193,11 +1194,18 @@
                     "service": {
                       "type": "string",
                       "const": "accounts"
+                    },
+                    "commit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "ok",
-                    "service"
+                    "service",
+                    "commit"
                   ]
                 }
               }

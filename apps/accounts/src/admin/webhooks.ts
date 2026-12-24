@@ -1,3 +1,4 @@
+import { seal } from "../secrets";
 import type { Context } from "hono";
 import {
   deliverWebhooks,
@@ -5,7 +6,6 @@ import {
   listDeliveries,
   listWebhooks,
   newWebhookSecret,
-  sealSecret,
 } from "../developer/webhooks";
 import { redirectProblem } from "./clients";
 import type { AdminApp, AdminRouteCtx, AppEnv } from "./context";
@@ -63,7 +63,7 @@ export function registerWebhookRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     await deps.sql(c.env).query(
       `INSERT INTO webhook_endpoint (id, name, url, secret, events, created_by)
        VALUES ($1, $2, $3, $4, $5::text[], $6)`,
-      [id, f.name, f.url, await sealSecret(c.env.BETTER_AUTH_SECRET, secret), f.events, g.user.id],
+      [id, f.name, f.url, await seal(c.env, secret), f.events, g.user.id],
     );
     await log(c, g.access, g.user, "webhook.created", f.name, { id, url: f.url, events: f.events });
     return c.json({ ok: true, id, secret, open: `/admin/webhooks/${id}` }, 201);
@@ -119,7 +119,7 @@ export function registerWebhookRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       .sql(c.env)
       .query(`UPDATE webhook_endpoint SET secret = $2, updated_at = now() WHERE id = $1`, [
         w.id,
-        await sealSecret(c.env.BETTER_AUTH_SECRET, secret),
+        await seal(c.env, secret),
       ]);
     return { action: "webhook.secret_replaced", answer: { secret } };
   });

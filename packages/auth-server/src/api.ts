@@ -240,7 +240,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Is it running */
+        /**
+         * Is it running
+         * @description Also says which commit it is running, so that a release can be checked.
+         */
         get: operations["health"];
         put?: never;
         post?: never;
@@ -1078,6 +1081,7 @@ export interface operations {
                         ok: true;
                         /** @constant */
                         service: "accounts";
+                        commit: string | null;
                     };
                 };
             };

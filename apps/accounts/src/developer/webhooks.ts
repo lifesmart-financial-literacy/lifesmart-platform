@@ -1,4 +1,4 @@
-import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
+import { unseal } from "../secrets";
 import { mailOwners, once } from "../admin/reminders";
 import type { Sql } from "../db";
 import type { JobContext } from "../jobs";
@@ -37,9 +37,6 @@ const BATCH = 25;
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 
 export const newWebhookSecret = () => `whsec_${base64(crypto.getRandomValues(new Uint8Array(32)))}`;
-export const sealSecret = (authSecret: string, secret: string) =>
-  symmetricEncrypt({ key: authSecret, data: secret });
-
 export async function signWebhook(secret: string, id: string, timestamp: number, body: string) {
   const raw = Uint8Array.from(atob(secret.replace(/^whsec_/, "")), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, [
@@ -92,10 +89,7 @@ async function send(deps: Deps, row: Record<string, unknown>): Promise<boolean> 
     });
     const id = String(row.event_id);
     const timestamp = Math.floor(Date.now() / 1000);
-    const secret = await symmetricDecrypt({
-      key: env.BETTER_AUTH_SECRET,
-      data: String(row.secret),
-    });
+    const secret = await unseal(env, String(row.secret));
     const res = await deps.fetch(String(row.url), {
       method: "POST",
       headers: {

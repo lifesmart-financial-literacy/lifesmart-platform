@@ -185,6 +185,21 @@ export async function seedRecords(sql: Sql, ids: Record<string, string>, schoolI
       revoked_at: revoked,
     });
   }
+  for (const [kind, days] of [
+    ["backup", 0.4],
+    ["restore", 31],
+  ] as const) {
+    await add("backup_run", {
+      id: id(),
+      kind,
+      finished_at: ago(days),
+      file: "accounts-sample.dump.age",
+      bytes: 482_113,
+      rows: 23_077,
+      seconds: 48,
+      made_by: "sample",
+    });
+  }
   const hook = id();
   await add("webhook_endpoint", {
     id: hook,

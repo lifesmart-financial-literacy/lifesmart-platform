@@ -1,14 +1,8 @@
-import { symmetricEncrypt } from "better-auth/crypto";
+import { seal } from "../secrets";
 import type { Auth } from "../auth";
 import type { Env } from "../env";
 import type { Ctx } from "../routes/context";
-import {
-  connectionOf,
-  readMetadata,
-  readProvider,
-  sealClientSecret,
-  type ConnectionConfig,
-} from "./connections";
+import { connectionOf, readMetadata, readProvider, type ConnectionConfig } from "./connections";
 import { type DirectorySource, reconcile, recordRun, SOURCES } from "./directory";
 import type { Change, Guarded } from "./portal";
 import { answerRun, readRosterForm, syncRoster } from "./rosters";
@@ -76,7 +70,7 @@ export function registerDirectoryApi(
         config.clientId = clientId;
         const typed = text(b.clientSecret, 1000);
         if (!typed && !same) return bad(c, "clientSecret", "Enter the client secret.");
-        secret = typed ? await sealClientSecret(c.env, typed) : null;
+        secret = typed ? await seal(c.env, typed) : null;
       }
       // Pointing at another provider starts again: it has to be tried before anyone is sent there.
       const moved = !same || was.issuer !== read.issuer;
@@ -204,9 +198,7 @@ export function registerDirectoryApi(
       }
       const read = readRosterForm(source, b, Boolean(was?.secret));
       if ("field" in read) return bad(c, read.field, read.message);
-      const secret = read.secret
-        ? await symmetricEncrypt({ key: c.env.BETTER_AUTH_SECRET, data: read.secret })
-        : null;
+      const secret = read.secret ? await seal(c.env, read.secret) : null;
       // Anything about the list changing means the next one has to be looked at again.
       await g.sql.query(
         `INSERT INTO organisation_directory (organisation_id, source, config, secret, created_by)

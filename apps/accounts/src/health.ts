@@ -1,10 +1,11 @@
+import { currentSecret } from "./secrets";
 import type { Sql } from "./db";
 import type { Env } from "./env";
 import { errorFields, log } from "./observability";
 import { LATEST_MIGRATION } from "./migration-version";
 
 export interface HealthCheck {
-  name: "database" | "schema" | "config";
+  name: "database" | "schema" | "config" | "secrets";
   ok: boolean;
   /** Staff only: may name a missing setting or migration. */
   detail: string;
@@ -30,6 +31,11 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 function configProblems(env: Env): string[] {
   const problems: string[] = [];
   if ((env.BETTER_AUTH_SECRET ?? "").length < 32) problems.push("BETTER_AUTH_SECRET is too short");
+  try {
+    if (currentSecret(env).length < 32) problems.push("The newest secret is too short");
+  } catch (error) {
+    problems.push((error as Error).message);
+  }
   if (
     !/^https:\/\//.test(env.ACCOUNTS_URL ?? "") &&
     !/localhost|127\.0\.0\.1/.test(env.ACCOUNTS_URL ?? "")

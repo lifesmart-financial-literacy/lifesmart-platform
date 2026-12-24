@@ -1,3 +1,4 @@
+import { currentSecret, olderSecrets } from "../secrets";
 import type { Sql } from "../db";
 import type { Env } from "../env";
 import type { JobContext } from "../jobs";
@@ -24,8 +25,8 @@ export async function hmac(secret: string, text: string): Promise<string> {
 }
 
 /** Names the key without giving it away, so a rotated secret does not look like tampering. */
-async function checkpointKey(env: Env) {
-  const secret = await hmac(env.BETTER_AUTH_SECRET, "audit-checkpoint-v1");
+async function checkpointKey(from: string) {
+  const secret = await hmac(from, "audit-checkpoint-v1");
   return { secret, id: (await hmac(secret, "id")).slice(0, 12) };
 }
 
@@ -40,7 +41,7 @@ export interface ChainState {
 }
 
 export async function checkChain(env: Env, sql: Sql): Promise<ChainState> {
-  const key = await checkpointKey(env);
+  const keys = await Promise.all([currentSecret(env), ...olderSecrets(env)].map(checkpointKey));
   const [[count], [broken], checkpoints] = await Promise.all([
     sql.query(`SELECT count(*)::int AS n FROM audit_log`),
     sql.query(`SELECT * FROM audit_log_breaks()`),
@@ -53,7 +54,8 @@ export async function checkChain(env: Env, sql: Sql): Promise<ChainState> {
   let unreadable = 0;
   let rebuiltAt: number | null = null;
   for (const p of checkpoints) {
-    if (p.key_id !== key.id) {
+    const key = keys.find((k) => k.id === p.key_id);
+    if (!key) {
       unreadable += 1;
       continue;
     }
@@ -90,7 +92,7 @@ export async function checkAuditLog({ sql, env, access, fetch }: JobContext) {
     }
     return { ...state };
   }
-  const key = await checkpointKey(env);
+  const key = await checkpointKey(currentSecret(env));
   const [head] = await sql.query(
     `SELECT head_seq, head_hash FROM audit_chain WHERE head_seq > floor_seq`,
   );

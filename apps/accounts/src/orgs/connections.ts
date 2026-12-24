@@ -1,7 +1,7 @@
 import { discoverOIDCConfig, DiscoveryError, sso, type SSOOptions } from "@better-auth/sso";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
+import { unseal } from "../secrets";
 import { type AccessStore, emailDomain, normalizeEmail } from "../access";
 import type { Sql } from "../db";
 import type { Env } from "../env";
@@ -200,9 +200,6 @@ export async function certificateEnds(metadata: string | undefined): Promise<Dat
   return ends.length ? new Date(Math.max(...ends)) : null;
 }
 
-export const sealClientSecret = (env: Pick<Env, "BETTER_AUTH_SECRET">, secret: string) =>
-  symmetricEncrypt({ key: env.BETTER_AUTH_SECRET, data: secret });
-
 // ---- Handing connections to Better Auth
 
 type Provider = NonNullable<SSOOptions["defaultSSO"]>[number];
@@ -226,9 +223,7 @@ async function toProvider(env: Env, c: Connection, sealed: string | null): Promi
         issuer: c.issuer,
         pkce: true,
         clientId: config.clientId ?? "",
-        clientSecret: sealed
-          ? await symmetricDecrypt({ key: env.BETTER_AUTH_SECRET, data: sealed })
-          : undefined,
+        clientSecret: sealed ? await unseal(env, sealed) : undefined,
         discoveryEndpoint: `${c.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`,
         authorizationEndpoint: config.authorizationEndpoint,
         tokenEndpoint: config.tokenEndpoint,

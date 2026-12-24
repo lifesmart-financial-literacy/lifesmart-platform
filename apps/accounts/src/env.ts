@@ -4,6 +4,10 @@ export interface Env {
   DATABASE_URL: string;
   /** Better Auth signing secret, 32+ random bytes (secret). */
   BETTER_AUTH_SECRET: string;
+  /** Newer secrets while one is being replaced, newest first: "2:new,1:old" (secret). secrets.ts. */
+  BETTER_AUTH_SECRETS?: string;
+  /** "refuse" after a leak: older secrets only decrypt, so everyone signs in again (var). */
+  BETTER_AUTH_OLD_SIGNATURES?: string;
   /** Public origin of this Worker, e.g. https://accounts.lifesmartfinance.com (var). */
   ACCOUNTS_URL: string;
   /** Cookie domain shared by every app, e.g. lifesmartfinance.com (var). Empty = host-only cookie. */

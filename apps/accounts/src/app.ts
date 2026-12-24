@@ -1,3 +1,5 @@
+import { APP_GIT_SHA } from "./app-version";
+import { olderSecrets, withCurrentSignatures } from "./secrets";
 import { type AccessStore, neonAccessStore, signupMode } from "./access";
 import { type AnalyticsQuery, neonAnalyticsQuery, registerAnalyticsApi } from "./analytics-api";
 import {
@@ -7,7 +9,7 @@ import {
   parseFirstPartyEvent,
   recordFirstParty,
 } from "./first-party-analytics";
-import { type Auth, createAuth } from "./auth";
+import { cookiePrefix, type Auth, createAuth } from "./auth";
 import { type AuthErrorCopy, errorCopy } from "./error-copy";
 import { type Context, Hono } from "hono";
 import type { Env } from "./env";
@@ -283,6 +285,18 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return c.body(null, 204);
   });
 
+  // While a secret is being replaced, cookies signed with the one before still count.
+  app.use("*", async (c, next) => {
+    const cookies = c.req.header("cookie");
+    if (cookies && olderSecrets(c.env).length) {
+      const headers = new Headers(c.req.raw.headers);
+      const signed = await withCurrentSignatures(c.env, cookiePrefix(c.env), cookies);
+      headers.set("cookie", signed);
+      if (signed !== cookies) c.req.raw = new Request(c.req.raw, { headers });
+    }
+    return next();
+  });
+
   // Credentialed CORS for every trusted app origin, on the API only.
   app.use("/api/*", async (c, next) =>
     cors({
@@ -317,7 +331,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
 
   // Liveness: the Worker answers. Readiness: it can sign someone in. Names only, because this is
   // public; staff see the reasons at /api/admin/system.
-  app.get("/api/health", (c) => c.json({ ok: true, service: "accounts" }));
+  app.get("/api/health", (c) => {
+    c.header("cache-control", "no-store");
+    return c.json({ ok: true, service: "accounts", commit: APP_GIT_SHA || null });
+  });
   app.get("/api/health/ready", async (c) => {
     c.header("cache-control", "no-store");
     const { ok, checks } = await checkHealth(c.env, deps.sql(c.env));

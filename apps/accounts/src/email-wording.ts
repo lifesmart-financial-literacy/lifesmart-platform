@@ -231,6 +231,16 @@ export const WORDINGS = entry({
     button: "Open the audit log",
     sample: { row: "1204" },
   },
+  backup_late: {
+    template: "security_alert",
+    title: "Backups have stopped",
+    when: "There has been no database backup for over a day, sent to owners",
+    subject: "LifeSmart accounts has not been backed up",
+    heading: "Backups have stopped",
+    body: "The last backup of the accounts database was on {{date}}. There should be one every day. Follow the backups runbook to find out why.",
+    button: "Open System",
+    sample: { date: "3 November 2026" },
+  },
   webhook_failing: {
     template: "other",
     title: "Webhook not working",

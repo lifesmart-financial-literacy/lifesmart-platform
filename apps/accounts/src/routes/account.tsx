@@ -1,3 +1,4 @@
+import { currentSecret, olderSecrets } from "../secrets";
 import type { Child } from "hono/jsx";
 import { inviteForToken, normalizeEmail } from "../access";
 import { findEmailChange } from "../account/email-change";
@@ -312,7 +313,11 @@ export function registerAccountPages(app: App, shared: Shared) {
     );
   });
   app.get("/security/not-me", async (c) => {
-    const parsed = await verifyNotMeToken(c.env.BETTER_AUTH_SECRET, token(c));
+    // The email may be older than the newest secret.
+    const tried = await Promise.all(
+      [currentSecret(c.env), ...olderSecrets(c.env)].map((s) => verifyNotMeToken(s, token(c))),
+    );
+    const parsed = tried.find(Boolean);
     if (!parsed) return errorPage(c, "invalid_token");
     const instance = deps.auth(c.env);
     const adapter = await sessionAdapter(instance);

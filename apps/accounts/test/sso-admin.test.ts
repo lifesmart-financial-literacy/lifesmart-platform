@@ -1,8 +1,25 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script without types
 import { ACCOUNTS_URLS, commands, parseArgs } from "../scripts/sso-admin.mjs";
 
 describe("sso-admin CLI", () => {
+  // Outside the test runner, Node has to find the Worker's TypeScript by itself.
+  it.each([
+    ["sso:make-admin", "--env must be staging or production"],
+    ["orgs:create", "--env must be staging or production"],
+    ["access", "npm run access"],
+  ])("npm run %s starts", (name, says) => {
+    let out = "";
+    try {
+      out = execFileSync("npm", ["run", "-s", name], { encoding: "utf8", stdio: "pipe" });
+    } catch (error) {
+      const { stdout, stderr } = error as { stdout: string; stderr: string };
+      out = stdout + stderr;
+    }
+    expect(out).toContain(says);
+  });
+
   it("parses flags and boolean switches", () => {
     expect(parseArgs(["--env", "staging", "--email", "a@b.co", "--yes", "--revoke"])).toEqual({
       env: "staging",

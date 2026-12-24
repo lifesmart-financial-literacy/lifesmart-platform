@@ -354,7 +354,14 @@ export const API = {
     title: "Is it running",
     auth: "none",
     audience: "app",
-    answers: { 200: z.strictObject({ ok: z.literal(true), service: z.literal("accounts") }) },
+    about: "Also says which commit it is running, so that a release can be checked.",
+    answers: {
+      200: z.strictObject({
+        ok: z.literal(true),
+        service: z.literal("accounts"),
+        commit: z.string().nullable(),
+      }),
+    },
   },
   ready: {
     method: "get",

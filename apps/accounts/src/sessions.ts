@@ -1,3 +1,4 @@
+import { currentSecret } from "./secrets";
 import { wordedMail } from "./email-wording";
 import { errorFields, log } from "./observability";
 import type { AccessStore } from "./access";
@@ -427,11 +428,7 @@ export async function finishNewSession(opts: {
       const profile = await opts.access.getStaffProfile(opts.user.id);
       if (profile.notifyEmailSecurity) {
         const device = deviceLabelFromUa(opts.session.userAgent);
-        const token = await signNotMeToken(
-          opts.env.BETTER_AUTH_SECRET,
-          opts.user.id,
-          opts.session.id,
-        );
+        const token = await signNotMeToken(currentSecret(opts.env), opts.user.id, opts.session.id);
         const notMeUrl = `${opts.env.ACCOUNTS_URL.replace(/\/$/, "")}/security/not-me?token=${encodeURIComponent(token)}`;
         await sendAndLogMail(
           opts.env,

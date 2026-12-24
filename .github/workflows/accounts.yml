@@ -47,6 +47,37 @@ jobs:
       test-script: test
       build-script: build
 
+  # Backs up and restores a real Postgres database, which the other tests do not have.
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/accounts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/accounts/package-lock.json
+      - run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17 age
+      - run: npm ci
+      - run: npx vitest run test/backup.test.ts
+        env:
+          PG_BIN: /usr/lib/postgresql/17/bin
+          BACKUP_TEST_URL: postgres://postgres:test@127.0.0.1:5432
+
   # Real browser, desktop and phone, against the whole app on in-process Postgres.
   browser:
     runs-on: ubuntu-24.04

@@ -1,5 +1,8 @@
 # Production ships only when someone runs this workflow from the Actions tab
 # and types deploy. The secrets come from the production environment, not staging.
+# The steps are in apps/accounts/scripts/lib/ship.mjs: it only ships the commit that staging is
+# running, tests the live site, and puts the earlier version back when a test fails.
+# People who must approve a release are set under Settings, Environments, production.
 name: Accounts production deploy
 
 on:
@@ -13,6 +16,10 @@ on:
         description: Apply migrations/*.sql to the production database first
         type: boolean
         default: true
+      reason:
+        description: Only to ship something staging is not running. Say why
+        required: false
+        type: string
 
 concurrency:
   group: accounts-deploy-production
@@ -44,6 +51,9 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
+        with:
+          # Release notes list the commits since the version that is live.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -67,58 +77,22 @@ jobs:
 
       - run: npm ci
 
-      - name: Migrate production database
-        if: inputs.migrate
-        env:
-          DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
-        run: npm run db:migrate
-
-      # Never ship code that expects tables the database does not have.
-      - name: Check the database matches this checkout
-        env:
-          DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
-        run: npm run db:migrate -- --check
-
-      - name: Deploy Worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npm run deploy:production
-
-      - name: Push Worker secrets
+      - name: Ship
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
           BETTER_AUTH_SECRET: ${{ secrets.ACCOUNTS_BETTER_AUTH_SECRET }}
+          BETTER_AUTH_SECRETS: ${{ secrets.ACCOUNTS_BETTER_AUTH_SECRETS }}
           GOOGLE_CLIENT_ID: ${{ secrets.ACCOUNTS_GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.ACCOUNTS_GOOGLE_CLIENT_SECRET }}
           FIREBASE_SERVICE_ACCOUNTS: ${{ secrets.ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS }}
+          STAGING_CHECK_URL: ${{ vars.ACCOUNTS_STAGING_WORKERS_DEV_URL }}
+          MIGRATE: ${{ inputs.migrate }}
+          REASON: ${{ inputs.reason }}
         run: |
-          set -euo pipefail
-          json=$(node -e '
-            const names = ["DATABASE_URL","BETTER_AUTH_SECRET","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","FIREBASE_SERVICE_ACCOUNTS"];
-            const out = {};
-            for (const n of names) if (process.env[n]) out[n] = process.env[n];
-            process.stdout.write(JSON.stringify(out));
-          ')
-          printf '%s' "$json" | npx wrangler secret bulk --env=""
-
-      - name: Health check
-        shell: bash
-        run: |
-          url="https://accounts.lifesmartfinance.com/api/health/ready"
-          code=000
-          for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || echo 000)
-            echo "Attempt $i: HTTP $code"
-            [[ "$code" == "200" ]] && exit 0
-            if [[ "$code" == "403" ]]; then
-              echo "::notice::$url answered 403 (Cloudflare challenge); treating as reachable"
-              exit 0
-            fi
-            sleep $((i * 5))
-          done
-          echo "::error::$url did not answer (last HTTP $code)"
-          exit 1
+          args=(--with-secrets)
+          [[ "$MIGRATE" == "true" ]] || args+=(--no-migrate)
+          [[ -z "$REASON" ]] || args+=(--reason "$REASON")
+          npm run ship -- production "${args[@]}"
