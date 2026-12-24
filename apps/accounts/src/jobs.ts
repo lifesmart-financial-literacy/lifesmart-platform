@@ -1,0 +1,151 @@
+import type { AccessStore } from "./access";
+import type { Sql } from "./db";
+import type { Env } from "./env";
+import { errorFields, log, reportError } from "./observability";
+import { maybeSendInviteReminders } from "./onboarding-flow";
+import { purgeExpiredData } from "./retention";
+
+/**
+ * Everything that runs on the clock. The Worker cron fires hourly and each job decides whether
+ * it is due, so adding a job never needs a new cron trigger.
+ */
+export interface JobContext {
+  env: Env;
+  sql: Sql;
+  access: AccessStore;
+  fetch: typeof fetch;
+}
+
+export interface Job {
+  name: string;
+  title: string;
+  everyHours: number;
+  run: (ctx: JobContext) => Promise<Record<string, unknown>>;
+}
+
+export const JOBS: Job[] = [
+  {
+    name: "invite-reminders",
+    title: "Remind people about pending invites",
+    everyHours: 6,
+    run: ({ env, access, fetch }) => maybeSendInviteReminders(env, access, fetch),
+  },
+  {
+    name: "log-retention",
+    title: "Remove old audit and email log rows",
+    everyHours: 24,
+    run: ({ access }) => access.purgeExpiredLogs(),
+  },
+  {
+    name: "data-retention",
+    title: "Remove expired sessions, tokens and events",
+    everyHours: 24,
+    run: ({ sql }) => purgeExpiredData(sql),
+  },
+];
+
+export interface JobResult {
+  name: string;
+  outcome: "ok" | "failed" | "not-due";
+}
+
+const LOCK_MINUTES = 10;
+
+/**
+ * Takes the lock and checks the schedule in one statement, so two overlapping crons cannot both
+ * run a job. A crashed run releases itself when the lock expires.
+ */
+async function claim(sql: Sql, job: Job, force: boolean): Promise<boolean> {
+  const rows = await sql.query(
+    `INSERT INTO job_state (name, locked_until, last_started_at)
+     VALUES ($1, now() + make_interval(mins => $2), now())
+     ON CONFLICT (name) DO UPDATE
+       SET locked_until = EXCLUDED.locked_until, last_started_at = EXCLUDED.last_started_at
+       WHERE job_state.locked_until < now()
+         AND ($3 OR job_state.last_ok_at IS NULL
+              OR job_state.last_ok_at < now() - make_interval(mins => $4))
+     RETURNING name`,
+    // Five minutes of slack, or an hourly cron that fires a second early skips a whole turn.
+    [job.name, LOCK_MINUTES, force, job.everyHours * 60 - 5],
+  );
+  return rows.length > 0;
+}
+
+/** Runs every due job. One failing job never stops the others. */
+export async function runDueJobs(
+  ctx: JobContext,
+  opts: { jobs?: Job[]; force?: boolean } = {},
+): Promise<JobResult[]> {
+  const results: JobResult[] = [];
+  for (const job of opts.jobs ?? JOBS) {
+    const startedAt = new Date();
+    try {
+      if (!(await claim(ctx.sql, job, Boolean(opts.force)))) {
+        results.push({ name: job.name, outcome: "not-due" });
+        continue;
+      }
+    } catch (error) {
+      reportError(ctx.env, error, { route: `job:${job.name}` }, ctx.fetch);
+      results.push({ name: job.name, outcome: "failed" });
+      continue;
+    }
+    let detail: Record<string, unknown> | null = null;
+    let failure: string | null = null;
+    try {
+      detail = await job.run(ctx);
+      log("info", "job.finished", { job: job.name, ms: Date.now() - startedAt.getTime(), detail });
+    } catch (error) {
+      failure = String(errorFields(error).message).slice(0, 500);
+      reportError(ctx.env, error, { route: `job:${job.name}` }, ctx.fetch);
+    }
+    results.push({ name: job.name, outcome: failure ? "failed" : "ok" });
+    try {
+      await ctx.sql.transaction([
+        {
+          text: `UPDATE job_state SET locked_until = now(), last_finished_at = now(), last_error = $2,
+                   last_ok_at = CASE WHEN $2::text IS NULL THEN now() ELSE last_ok_at END
+                 WHERE name = $1`,
+          params: [job.name, failure],
+        },
+        {
+          text: `INSERT INTO job_run (id, name, started_at, ok, detail, error)
+                 VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+          params: [
+            crypto.randomUUID(),
+            job.name,
+            startedAt.toISOString(),
+            !failure,
+            detail ? JSON.stringify(detail) : null,
+            failure,
+          ],
+        },
+      ]);
+    } catch (error) {
+      log("error", "job.record_failed", { job: job.name, ...errorFields(error) });
+    }
+  }
+  return results;
+}
+
+/** Each job with its last run, for the staff system page. */
+export async function jobStatus(sql: Sql, jobs: Job[] = JOBS) {
+  const rows = await sql.query(`SELECT * FROM job_state`);
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+  return jobs.map((job) => {
+    const row = byName.get(job.name);
+    const lastOkAt = iso(row?.last_ok_at);
+    return {
+      name: job.name,
+      title: job.title,
+      everyHours: job.everyHours,
+      lastOkAt,
+      lastFinishedAt: iso(row?.last_finished_at),
+      lastError: (row?.last_error as string | null) ?? null,
+      // Two missed turns, plus the hour the cron itself can be out by.
+      late: lastOkAt
+        ? Date.now() - Date.parse(lastOkAt) > (job.everyHours * 2 + 1) * 3_600_000
+        : false,
+    };
+  });
+}

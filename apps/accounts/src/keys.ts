@@ -2,7 +2,7 @@
  * Central API key registry helpers (hashed secrets only).
  * Plaintext is returned once on create/rotate and never stored.
  */
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./db";
 import type { Env } from "./env";
 
 export const APP_IDS = [
@@ -240,7 +240,7 @@ function toAudit(r: Row): KeyAuditEntry {
 }
 
 export function neonKeyStore(env: Pick<Env, "DATABASE_URL">): KeyStore {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   return {
     async create(input) {
       const id = crypto.randomUUID();

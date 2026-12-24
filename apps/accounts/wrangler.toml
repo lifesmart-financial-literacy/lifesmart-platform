@@ -2,7 +2,7 @@
 #
 # Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
 # and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS,
-# RESEND_API_KEY, RESEND_WEBHOOK_SECRET, CF_API_TOKEN (Access Groups Edit + Organizations Revoke).
+# RESEND_API_KEY, RESEND_WEBHOOK_SECRET, ERROR_WEBHOOK_URL, CF_API_TOKEN (Access Groups Edit + Organizations Revoke).
 # Optional vars for staging Access cuts on disable: CF_ACCOUNT_ID, CF_ACCESS_STAFF_GROUP,
 # CF_ACCESS_DENY_GROUP (see docs/zero-trust-access.md).
 #
@@ -38,9 +38,21 @@ GA_MEASUREMENT_ID = "G-JP00FY389Z"
 # Optional per-site Cloudflare Web Analytics beacon. Zone-level CWA already covers this host.
 CF_BEACON_TOKEN = ""
 
-# Drop audit and email log rows older than the admin retention setting (03:15 UTC).
+# Hourly. src/jobs.ts decides which jobs are due (invite reminders, retention).
 [triggers]
-crons = ["15 3 * * *"]
+crons = ["15 * * * *"]
+
+# Structured JSON logs (src/observability.ts), searchable under Workers Logs.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# First line of defence, per Cloudflare location and address. Durable limits with exact counts
+# live in Postgres (src/rate-limit.ts). The namespace id only has to be unique in the account.
+[[ratelimits]]
+name = "EDGE_LIMITER"
+namespace_id = "2164"
+simple = { limit = 120, period = 60 }
 
 [env.staging]
 name = "lifesmart-accounts-staging"
@@ -72,4 +84,13 @@ GA_MEASUREMENT_ID = ""
 CF_BEACON_TOKEN = ""
 
 [env.staging.triggers]
-crons = ["15 3 * * *"]
+crons = ["15 * * * *"]
+
+[env.staging.observability]
+enabled = true
+head_sampling_rate = 1
+
+[[env.staging.ratelimits]]
+name = "EDGE_LIMITER"
+namespace_id = "2165"
+simple = { limit = 120, period = 60 }

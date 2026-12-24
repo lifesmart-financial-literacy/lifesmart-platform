@@ -16,7 +16,7 @@ export const ADMIN_EMAILS_BODY = String.raw`  function emailQuery(extra) {
     var root = $("email-active-filters"); if (!root) return;
     root.textContent = "";
     function chip(label, clear) {
-      var b = el("button", "chip is-on", label); b.type = "button"; b.setAttribute("data-tip", "Remove this filter");
+      var b = el("button", "chip is-on", label); b.type = "button"; b.setAttribute("data-tooltip", "Remove this filter");
       b.addEventListener("click", clear); root.appendChild(b);
     }
     if (emailTo) chip(emailTo, function () { emailTo = ""; if ($("email-filter-to")) $("email-filter-to").value = ""; loadEmails(false, true); });

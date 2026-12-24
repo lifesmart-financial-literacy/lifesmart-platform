@@ -53,7 +53,7 @@ export const ADMIN_USERS_BODY = String.raw`  var userSort = "newest";
     root.textContent = "";
     function chip(label, clear) {
       var b = el("button", "chip"); b.type = "button"; b.textContent = label + " ×";
-      b.setAttribute("data-tip", "Remove this filter");
+      b.setAttribute("data-tooltip", "Remove this filter");
       b.setAttribute("aria-label", "Remove " + label);
       b.addEventListener("click", clear);
       root.appendChild(b);

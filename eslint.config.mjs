@@ -55,7 +55,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/analytics/src/**/*.{ts,tsx}", "apps/accounts/web/src/**/*.{ts,tsx}"],
+    files: ["apps/analytics/src/**/*.{ts,tsx}"],
     languageOptions: {
       globals: { ...globals.browser },
     },

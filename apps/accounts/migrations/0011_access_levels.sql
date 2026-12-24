@@ -93,7 +93,8 @@ FROM (VALUES
   ('spzero.admin'),
   ('home.admin')
 ) AS p(permission)
-CROSS JOIN (VALUES ('admin'), ('owner')) AS r(id)
+-- Join the real table: on a new database Admin does not exist until ensureSystemRoles seeds it.
+JOIN "role" r ON r.id IN ('admin', 'owner')
 ON CONFLICT DO NOTHING;
 
 -- Drop the old manage key if anything still carries it after 0010.

@@ -6,6 +6,7 @@ import type { Auth } from "../auth";
 import { resolveMfa } from "../mfa";
 import type { MfaStore } from "../mfa";
 import { sendAndLogMail } from "../email";
+import type { Sql } from "../db";
 import type { Env } from "../env";
 import { resolveInviteTtlSeconds } from "../onboarding-flow";
 import { canOpenAccountsAdmin, hasKey } from "../rbac";
@@ -18,6 +19,7 @@ export interface AdminDeps {
   access: (env: Env) => AccessStore;
   keys?: (env: Env) => KeyStore;
   mfa: (env: Env) => MfaStore;
+  sql: (env: Env) => Sql;
   fetch: typeof fetch;
   onPermissionDenied?: (env: Env, resource: string) => void;
 }
@@ -85,14 +87,6 @@ export const publicAudit = (r: AuditRow) => ({
   ...r,
   createdAt: r.createdAt.toISOString(),
 });
-
-export async function maybePurgeLogs(access: AccessStore) {
-  const settings = await access.getLogSettings();
-  if (settings.lastPurgedAt && Date.now() - settings.lastPurgedAt.getTime() < 12 * 60 * 60 * 1000) {
-    return;
-  }
-  await access.purgeExpiredLogs();
-}
 
 export function csvFile(c: Context<AppEnv>, filename: string, body: string) {
   c.header("content-type", "text/csv; charset=utf-8");

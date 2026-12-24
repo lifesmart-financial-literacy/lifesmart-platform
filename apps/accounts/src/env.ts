@@ -92,4 +92,11 @@ export interface Env {
   PROFILE_AVATARS?: R2Bucket;
   /** Public base URL for objects in PROFILE_AVATARS (var), e.g. https://avatars.example.com */
   PROFILE_AVATARS_PUBLIC_BASE?: string;
+  /**
+   * Optional alert sink (secret). Unexpected errors and failed jobs are posted here as JSON with
+   * a `text` field, which Slack incoming webhooks and most relays accept as they are.
+   */
+  ERROR_WEBHOOK_URL?: string;
+  /** Workers rate limiting binding for public endpoints. Absent locally, where it allows. */
+  EDGE_LIMITER?: RateLimit;
 }

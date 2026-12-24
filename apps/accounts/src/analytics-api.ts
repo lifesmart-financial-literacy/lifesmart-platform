@@ -2,7 +2,7 @@
  * Accounts Analytics API v1 - aggregates only, no personal data.
  * Spec: /cursor/stores/bot/specs/analytics-api-v1.md
  */
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./db";
 import type { Context, Hono } from "hono";
 import { APP_VERSION_TITLE } from "./app-version";
 import type { Env } from "./env";
@@ -74,7 +74,7 @@ export type AnalyticsQuery = {
 };
 
 export function neonAnalyticsQuery(env: Pick<Env, "DATABASE_URL">): AnalyticsQuery {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   const num = async (q: string, p: unknown[] = []) => {
     const rows = (await sql.query(q, p)) as Row[];
     return Number(rows[0]?.n ?? 0);

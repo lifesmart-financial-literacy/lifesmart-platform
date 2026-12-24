@@ -1,4 +1,5 @@
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./db";
+import { currentRequestId } from "./observability";
 import type { EmailTemplate } from "./email";
 import type { LauncherClientRecord } from "./apps";
 import type { Env } from "./env";
@@ -619,7 +620,7 @@ async function finishInvites(
 }
 
 export function neonAccessStore(env: Env): AccessStore {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   const orgs = sqlOrgStore((q, p) => sql.query(q, p ?? []) as Promise<Record<string, unknown>[]>);
   const one = async (q: string, p: unknown[]) => {
     const rows = (await sql.query(q, p)) as Row[];
@@ -928,7 +929,7 @@ export function neonAccessStore(env: Env): AccessStore {
           e.target ?? null,
           e.detail ? JSON.stringify(e.detail) : null,
           e.ip ?? null,
-          e.requestId ?? null,
+          e.requestId ?? currentRequestId(),
         ],
       );
     },
@@ -1965,7 +1966,7 @@ export function memoryAccessStore() {
         target: e.target ?? null,
         detail: e.detail ?? null,
         ip: e.ip ?? null,
-        requestId: e.requestId ?? null,
+        requestId: e.requestId ?? currentRequestId(),
         createdAt: new Date(),
       });
     },

@@ -139,8 +139,7 @@ describe("pages", () => {
     const signIn = await (await app.request("/sign-in", {}, env)).text();
     expect(signIn).toContain('autocomplete="username webauthn"');
     expect(signIn).toContain('autocomplete="current-password"');
-    expect(signIn).toContain('class="helper"');
-    expect(signIn).toContain("Existing LifeSmart Home users can sign in");
+    expect(signIn).not.toContain("LifeSmart Home users");
     expect(signIn).toContain('id="f-email-ok"');
 
     const signUp = await (

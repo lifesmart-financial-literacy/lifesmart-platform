@@ -4,7 +4,6 @@
 // type and radii), self-hosted brand fonts, light and dark mode, mobile first, labelled
 // controls and live regions.
 
-import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
 import { CSS } from "./ui-css";
 import { THEME_PREFERENCES, listTimeZones, pictureForUser } from "./staff";
 import type { EmployeeType, ThemePreference } from "./staff";
@@ -89,6 +88,8 @@ export interface PageOptions {
   errorBody?: string;
   errorAction?: { label: string; href: string };
   errorSecondary?: { label: string; href: string };
+  /** Request id shown on 404 and 500 pages, so support can find the log line. */
+  errorReference?: string;
   /** Expired-invite recovery: in-app form instead of a second Sign in button. */
   showInviteRequest?: boolean;
   /** Public origin for canonical and Open Graph URLs (ACCOUNTS_URL). */
@@ -264,13 +265,13 @@ function authHelp(kind: "consent" | "error"): string {
     return `<div class="auth-help">
       <p class="auth-help-title">What happens if you Allow?</p>
       <p>The app can greet you and open the right tools. It cannot see your password. Cancel if you did not start this.</p>
-      <p class="hint"><a href="https://lifesmartfinance.com/contact" data-tip="Ask LifeSmart for help">Need help?</a></p>
+      <p class="hint"><a href="https://lifesmartfinance.com/contact" data-tooltip="Ask LifeSmart for help">Need help?</a></p>
     </div>`;
   }
   return `<div class="auth-help">
       <p class="auth-help-title">Stuck?</p>
       <p>If this keeps happening, ask whoever invited you, or contact LifeSmart. Existing accounts can still sign in.</p>
-      <p class="hint"><a href="https://lifesmartfinance.com/contact" data-tip="Ask LifeSmart for help">Contact LifeSmart</a></p>
+      <p class="hint"><a href="https://lifesmartfinance.com/contact" data-tooltip="Ask LifeSmart for help">Contact LifeSmart</a></p>
     </div>`;
 }
 
@@ -444,7 +445,6 @@ function body(kind: Kind, opts: PageOptions): string {
         <button type="submit" class="btn btn-primary" data-tooltip="Sign in with email and password">Sign in</button>
         <p id="error" class="form-error" role="alert" hidden></p>
       </form>
-      <p class="helper">Existing LifeSmart Home users can sign in with their usual email and password.</p>
       <button type="button" id="passkey-signin" class="btn btn-outline" hidden>Sign in with a passkey</button>
       <form id="mfa-form" method="post" novalidate hidden>
         <p class="lead" id="mfa-lead">Enter the 6 digit code from your authenticator app.</p>
@@ -521,8 +521,8 @@ function body(kind: Kind, opts: PageOptions): string {
         ? ""
         : `<p class="notice notice-warn" role="note">Unknown app. Only continue if you started this sign-in yourself.</p>`;
       const who = opts.email
-        ? `<p class="hint">Signing in as <strong>${esc(opts.email)}</strong>. <a href="/sign-out" data-tip="Sign out and pick another account">Not you?</a></p>`
-        : `<p class="hint">You need to be signed in to allow this app. <a href="/sign-in" data-tip="Open sign in">Sign in first</a></p>`;
+        ? `<p class="hint">Signing in as <strong>${esc(opts.email)}</strong>. <a href="/sign-out" data-tooltip="Sign out and pick another account">Not you?</a></p>`
+        : `<p class="hint">You need to be signed in to allow this app. <a href="/sign-in" data-tooltip="Open sign in">Sign in first</a></p>`;
       return `<div class="consent-app" aria-hidden="true"><span class="consent-mark">${mark}</span></div>
       <p class="lead"><strong>${esc(displayApp)}</strong> wants to sign you in with your LifeSmart account.</p>
       ${unknownWarn}
@@ -534,8 +534,8 @@ function body(kind: Kind, opts: PageOptions): string {
         <li><strong>Your role</strong>, so it can show the right tools.</li>
       </ul>
       <div class="consent-actions">
-        <button id="consent-allow" type="button" class="btn btn-primary" data-tip="Share your name, email and role with this app">Allow</button>
-        <button id="consent-deny" type="button" class="btn btn-outline" data-tip="Go back without sharing">Cancel</button>
+        <button id="consent-allow" type="button" class="btn btn-primary" data-tooltip="Share your name, email and role with this app">Allow</button>
+        <button id="consent-deny" type="button" class="btn btn-outline" data-tooltip="Go back without sharing">Cancel</button>
       </div>
       <p id="error" class="form-error" role="alert" hidden></p>
       ${authHelp("consent")}`;
@@ -546,21 +546,22 @@ function body(kind: Kind, opts: PageOptions): string {
       const inviteForm = opts.showInviteRequest
         ? `<form id="invite-request-form" method="post" novalidate${opts.token ? ` data-token="${esc(opts.token)}"` : ""}>
         ${field({ name: "email", label: "Your email", type: "email", autocomplete: "email", hint: "We'll tell the team who invited you, without sending you a new link from here." })}
-        <button type="submit" class="btn btn-primary" data-tip="Ask the team to send a fresh invitation">Ask for a new invite</button>
+        <button type="submit" class="btn btn-primary" data-tooltip="Ask the team to send a fresh invitation">Ask for a new invite</button>
         <p id="error" class="form-error" role="alert" hidden></p>
       </form>
       <p id="invite-request-sent" class="notice" role="status" hidden>We've passed this on. If someone can invite you, they'll send a new link to that email.</p>`
         : "";
       const primary = opts.errorAction
-        ? `<a class="btn btn-primary" href="${esc(opts.errorAction.href)}" data-tip="${esc(opts.errorAction.label)}">${esc(opts.errorAction.label)}</a>`
+        ? `<a class="btn btn-primary" href="${esc(opts.errorAction.href)}" data-tooltip="${esc(opts.errorAction.label)}">${esc(opts.errorAction.label)}</a>`
         : "";
       const secondary = opts.errorSecondary
-        ? `<p class="switch"><a href="${esc(opts.errorSecondary.href)}" data-tip="${esc(opts.errorSecondary.label)}">${esc(opts.errorSecondary.label)}</a></p>`
+        ? `<p class="switch"><a href="${esc(opts.errorSecondary.href)}" data-tooltip="${esc(opts.errorSecondary.label)}">${esc(opts.errorSecondary.label)}</a></p>`
         : "";
       return `<p class="lead">${esc(opts.errorBody ?? "Please try again.")}</p>
       ${inviteForm}
       ${primary}
       ${secondary}
+      ${opts.errorReference ? `<p class="helper">Reference for support: <code>${esc(opts.errorReference)}</code></p>` : ""}
       ${authHelp("error")}`;
     }
     case "account":
@@ -1112,7 +1113,7 @@ ${appBar}
       : `<h1${kind === "admin" ? ' class="page-title" id="desk-title"' : kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${esc(kind === "admin" ? opts.adminTitle || "Home" : title)}</h1>${isAccountShell ? mfaBanner(opts) : ""}${body(kind, opts)}`
   }
 </main>
-<footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>
+<footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a></footer>
 ${analyticsScripts}
 ${scripts.map((src) => `<script src="${src}" defer></script>`).join("\n")}
 </body>
@@ -1204,6 +1205,12 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     title: "Not found",
     body: "That page or person does not exist, or you do not have permission to view it.",
     action: { label: "Your account", href: "/" },
+  },
+  server_error: {
+    title: "That didn't work",
+    body: "Something went wrong at our end, and we have a record of it. Try again in a minute.",
+    action: { label: "Your account", href: "/" },
+    secondary: CONTACT,
   },
   user_not_found: {
     title: "No account for that email",
@@ -1372,12 +1379,6 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   invalid_scope: {
     title: "This app asked for access we cannot grant",
     body: "Start again from the app. If it keeps happening, contact LifeSmart.",
-    action: SIGN_IN,
-    secondary: CONTACT,
-  },
-  server_error: {
-    title: "Something went wrong on our side",
-    body: "Please try again. If it keeps happening, contact LifeSmart.",
     action: SIGN_IN,
     secondary: CONTACT,
   },

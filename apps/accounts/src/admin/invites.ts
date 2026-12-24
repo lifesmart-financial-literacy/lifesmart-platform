@@ -1,7 +1,7 @@
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import { emailEnabled } from "../email";
-import { maybeSendInviteReminders, resolveInviteTtlSeconds } from "../onboarding-flow";
+import { resolveInviteTtlSeconds } from "../onboarding-flow";
 import { hashInviteToken, isEmail, newInviteToken, normalizeEmail } from "../access";
 import { encodeListCursor, pageQuery } from "./context";
 import { parseEmployeeType, parseJobTitle } from "../staff";
@@ -16,14 +16,11 @@ import {
 } from "../rbac";
 
 export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite } = ctx;
+  const { guard, log, body, send, publicInvite } = ctx;
   // ---- invites
   app.get("/api/admin/invites", async (c) => {
     const g = await guard(c, false, "accounts.invites.view");
     if ("error" in g) return g.error;
-    void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
-      actorEmail: g.user.email,
-    });
     const { limit, cursor } = pageQuery(c);
     const rows = await g.access.listInvites(limit + 1, cursor);
     const nextCursor =

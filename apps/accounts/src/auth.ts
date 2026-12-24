@@ -27,7 +27,8 @@ import {
 } from "./mfa";
 import { mfaPlugin } from "./mfa-plugin";
 import { emailEnabled, sendAndLogMail } from "./email";
-import { afterInvitedSignup, maybeSendInviteReminders } from "./onboarding-flow";
+import { background, errorFields, log } from "./observability";
+import { afterInvitedSignup } from "./onboarding-flow";
 import { hashClientSecret } from "./oidc";
 import { oidcSchema } from "./oidcSchema";
 import { betterAuthTrustedOrigins } from "./origins";
@@ -272,7 +273,6 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           },
           after: async (user, ctx) => {
             const accepted = await access.acceptInvites(normalizeEmail(user.email), user.id);
-            await access.acceptInvites(normalizeEmail(user.email), user.id);
             await access.applyAccessDefaults(user.id, normalizeEmail(user.email));
             await access.provisionDomainOrganisation(user.id, normalizeEmail(user.email));
             await access.audit({
@@ -283,12 +283,15 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               detail: { via: ctx?.path ?? "unknown" },
             });
             if (accepted.length) {
-              void afterInvitedSignup(env, access, fetchImpl, {
-                userId: user.id,
-                email: user.email,
-                name: user.name ?? null,
-                acceptedInviteIds: accepted.map((a) => a.id),
-              });
+              background(
+                "welcome-email",
+                afterInvitedSignup(env, access, fetchImpl, {
+                  userId: user.id,
+                  email: user.email,
+                  name: user.name ?? null,
+                  acceptedInviteIds: accepted.map((a) => a.id),
+                }),
+              );
             }
             if (analytics) {
               const method = authMethodFromPath(ctx?.path) ?? "password";
@@ -311,9 +314,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               try {
                 await mfa.recordSessionAuth(sessionId, userId, amr);
               } catch (error) {
-                console.error("session auth record failed", {
-                  message: error instanceof Error ? error.message : "unknown",
-                });
+                log("error", "session_auth_record_failed", errorFields(error));
               }
             }
             if (userId && sessionId) {
@@ -343,14 +344,8 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                   });
                 }
               } catch (error) {
-                console.error("session enrichment failed", {
-                  message: error instanceof Error ? error.message : "unknown",
-                });
+                log("error", "session_enrichment_failed", errorFields(error));
               }
-            }
-            // Opportunistic invite reminders on sign-in (not on the sign-up session).
-            if (!path.includes("sign-up")) {
-              void maybeSendInviteReminders(env, access, fetchImpl);
             }
             if (!analytics) return;
             // Sign-up also creates a session; skip so we do not double-count as login.

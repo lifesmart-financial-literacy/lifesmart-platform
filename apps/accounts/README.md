@@ -21,6 +21,7 @@ root workspaces, so its Worker dependencies never touch the published packages' 
 | `/api/auth/*`                           | Better Auth (email + password, Google when configured, sign-out). Rate limited, origin checked.            |
 | `GET /api/session`                      | `{ authenticated, user, expiresAt }` for the shared cookie; credentialed CORS for trusted apps.            |
 | `POST /api/firebase-token`              | `{ projectId }` → Firebase custom token, so Firestore apps (Home, Financial Quiz) keep working.            |
+| `GET /api/health/ready`                 | Readiness: database reachable and migrations match this build. 503 otherwise.                              |
 | `GET /api/health`                       | Liveness.                                                                                                  |
 | `POST /api/analytics`                   | First-party product events (closed catalogue, same-origin). No personal data.                              |
 | `/api/analytics/v1/*`                   | Key-protected Analytics API (aggregates only). See [`docs/ANALYTICS-API.md`](../../docs/ANALYTICS-API.md). |
@@ -85,6 +86,22 @@ The secret is written only to `--out` (hand it to the app's secret store, then d
 **Adding a new app?** Use `npm run sso:add-client` (also `sso:list-clients`, `sso:remove-client`,
 `sso:firebase-projects`) and follow [`docs/add-sso-to-an-app.md`](../../docs/add-sso-to-an-app.md).
 
+## Operations
+
+- **Logs.** One JSON line per request (`event: "request"`, route pattern, status, duration, request id)
+  and one per problem. The `x-request-id` header, the reference on error pages and
+  `audit_log.request_id` are the same id, so a screenshot from a user is enough to find the request.
+  Set the `ERROR_WEBHOOK_URL` secret to be told about unhandled errors.
+- **Scheduled jobs** (`src/jobs.ts`). The cron fires hourly, each job runs when it is due, and every
+  run is kept in `job_run`. `GET /api/admin/system` shows the last result of each.
+- **Retention** (`src/retention.ts`). Expired sessions go after 30 days, expired tokens and codes after
+  7, audit and email logs after the admin setting. Analytics events are kept until an admin sets a limit.
+- **Rate limits** (`src/rate-limit.ts`). A Cloudflare binding per address first, then exact counts in
+  Postgres, with addresses hashed.
+- **Migrations** run once each, in a transaction, and are recorded in `schema_migrations`. Never edit
+  one that has shipped: add a new file and update `src/migration-version.ts`.
+  `npm run db:migrate -- --status` shows what is pending; `--check` fails when anything is.
+
 ## Develop
 
 ```sh
@@ -93,7 +110,7 @@ npm ci
 cp .dev.vars.example .dev.vars   # fill in a dev Neon branch
 npm run db:migrate               # DATABASE_URL=... npm run db:migrate
 npm run dev                      # http://localhost:8787
-npm test                         # Vitest, Better Auth on the memory adapter
+npm test                         # Vitest: memory stores, and Postgres in process for SQL
 npm run typecheck
 ```
 

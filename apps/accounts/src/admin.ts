@@ -9,6 +9,7 @@ import { registerOnboardingRoutes } from "./admin/onboarding";
 import { registerRoleRoutes } from "./admin/roles";
 import { registerKeyRoutes } from "./admin/keys";
 import { registerOrgRoutes } from "./admin/orgs";
+import { registerSystemRoutes } from "./admin/system";
 
 export { ADMIN_RATE_LIMIT, isAdmin, sessionUser, type AdminDeps } from "./admin/context";
 
@@ -23,4 +24,5 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   registerRoleRoutes(app, ctx);
   registerKeyRoutes(app, ctx);
   registerOrgRoutes(app, ctx);
+  registerSystemRoutes(app, ctx);
 }

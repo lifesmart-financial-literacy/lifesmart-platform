@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
 import {
   oauthProviderAuthServerMetadata,
@@ -17,7 +19,20 @@ import {
   verifyResendWebhook,
   sendAndLogMail,
 } from "./email";
+import type { Sql } from "./db";
+import { connect } from "./db";
 import type { Env } from "./env";
+import { checkHealth } from "./health";
+import {
+  background,
+  currentRequestId,
+  errorFields,
+  log,
+  reportError,
+  requestIdFrom,
+  withRequestContext,
+} from "./observability";
+import { clientIp, edgeAllows, hitRateLimit, RATE_LIMITS } from "./rate-limit";
 import {
   createCustomToken,
   createFirebaseUser,
@@ -98,6 +113,8 @@ export interface Deps {
   keys: (env: Env) => KeyStore;
   /** Strong sign-in policy state (grace start, how each session signed in). */
   mfa: (env: Env) => MfaStore;
+  /** Raw database access for features without a store of their own. */
+  sql: (env: Env) => Sql;
   fetch: typeof fetch;
 }
 
@@ -109,6 +126,7 @@ const defaultDeps: Deps = {
   analyticsQuery: (env) => neonAnalyticsQuery(env),
   keys: (env) => neonKeyStore(env),
   mfa: (env) => neonMfaStore(env),
+  sql: (env) => connect(env),
   fetch: (...args) => fetch(...args),
 };
 
@@ -170,6 +188,31 @@ export function createApp(overrides: Partial<Deps> = {}) {
     return { effective: withholdWhenBlocked(raw, mfa), mfa };
   }
 
+  // Outermost: gives every request an id, logs it once, and lets background work outlive it.
+  app.use("*", (c, next) => {
+    const requestId = requestIdFrom(c.req.raw.headers);
+    const started = Date.now();
+    let waitUntil: ((promise: Promise<unknown>) => void) | undefined;
+    try {
+      const execution = c.executionCtx;
+      waitUntil = (promise) => execution.waitUntil(promise);
+    } catch {
+      // No execution context outside the Workers runtime.
+    }
+    return withRequestContext({ requestId, env: c.env, waitUntil }, async () => {
+      await next();
+      c.res.headers.set("x-request-id", requestId);
+      if (c.req.path.startsWith("/assets/") || c.req.path.startsWith("/brand/")) return;
+      log(c.res.status >= 500 ? "error" : "info", "request", {
+        method: c.req.method,
+        // The pattern, not the path: paths can carry ids and query strings can carry tokens.
+        route: routePath(c, -1),
+        status: c.res.status,
+        ms: Date.now() - started,
+      });
+    });
+  });
+
   app.use("*", async (c, next) => {
     const ids = analyticsIds(c.env);
     const scriptSrc = ["'self'"];
@@ -211,7 +254,53 @@ export function createApp(overrides: Partial<Deps> = {}) {
     })(c, next),
   );
 
+  // Liveness: the Worker answers. Readiness: it can sign someone in. Names only, because this is
+  // public; staff see the reasons at /api/admin/system.
   app.get("/api/health", (c) => c.json({ ok: true, service: "accounts" }));
+  app.get("/api/health/ready", async (c) => {
+    c.header("cache-control", "no-store");
+    const { ok, checks } = await checkHealth(c.env, deps.sql(c.env));
+    return c.json(
+      { ok, service: "accounts", checks: checks.map((k) => ({ name: k.name, ok: k.ok })) },
+      ok ? 200 : 503,
+    );
+  });
+
+  function tooMany(c: Context<AppEnv>, retryAfterSec: number) {
+    c.header("retry-after", String(retryAfterSec));
+    return c.json(
+      { error: "RATE_LIMITED", message: "Too many requests. Wait a while and try again." },
+      429,
+    );
+  }
+  for (const [path, bucket] of [
+    ["/api/analytics", "analytics"],
+    ["/api/invite-request", "invite-request"],
+    ["/api/auth/sign-in/*", "sign-in"],
+    ["/api/auth/sign-up/*", "sign-up"],
+    ["/api/auth/request-password-reset", "password-reset"],
+    ["/api/keys/introspect", "introspect"],
+  ] as const) {
+    app.post(path, async (c, next) => {
+      if (!(await edgeAllows(c.env, c.req.raw.headers, bucket))) return tooMany(c, 60);
+      await next();
+    });
+  }
+  app.post("/api/auth/request-password-reset", async (c, next) => {
+    const sql = deps.sql(c.env);
+    const ip = await hitRateLimit(sql, RATE_LIMITS.passwordResetIp, clientIp(c.req.raw.headers));
+    if (!ip.ok) return tooMany(c, ip.retryAfterSec);
+    const body = (await c.req.raw
+      .clone()
+      .json()
+      .catch(() => null)) as { email?: unknown } | null;
+    if (typeof body?.email === "string") {
+      const perEmail = await hitRateLimit(sql, RATE_LIMITS.passwordResetEmail, body.email);
+      // Same answer as a real request: a different one would say whether the address is in use.
+      if (!perEmail.ok) return c.json({ status: true });
+    }
+    await next();
+  });
 
   /**
    * First-party analytics ingest. Same-origin only. Closed catalogue (no PII).
@@ -340,10 +429,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
             deps.fetch,
           );
         } catch (error) {
-          console.error("firebase user create failed", {
-            projectId,
-            message: error instanceof Error ? error.message : "unknown",
-          });
+          log("error", "firebase_user_create_failed", { projectId, ...errorFields(error) });
         }
       }
     }
@@ -362,10 +448,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
     try {
       await setCustomUserClaims(sa, uid, claims, deps.fetch);
     } catch (error) {
-      console.error("firebase custom claims update failed", {
-        projectId,
-        message: error instanceof Error ? error.message : "unknown",
-      });
+      log("error", "firebase_custom_claims_update_failed", { projectId, ...errorFields(error) });
     }
     const token = await createCustomToken(sa, uid, claims);
     return c.json({ token, uid, expiresIn: 3600 });
@@ -406,10 +489,13 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (consentBody && res.ok) {
       const accept = Boolean(consentBody.accept);
       const client = clientIdFromOAuthQuery(consentBody.oauth_query) ?? "unknown";
-      void recordFirstParty(deps.analytics(c.env), "sso_authorize", {
-        client,
-        outcome: accept ? "allow" : "deny",
-      });
+      background(
+        "analytics",
+        recordFirstParty(deps.analytics(c.env), "sso_authorize", {
+          client,
+          outcome: accept ? "allow" : "deny",
+        }),
+      );
     }
 
     // First-party: successful authorize redirect for skip-consent clients.
@@ -420,10 +506,13 @@ export function createApp(overrides: Partial<Deps> = {}) {
           slugId(c.req.query("client_id") ?? "") ||
           clientIdFromOAuthQuery(c.req.query("oauth_query")) ||
           "unknown";
-        void recordFirstParty(deps.analytics(c.env), "sso_authorize", {
-          client,
-          outcome: "allow",
-        });
+        background(
+          "analytics",
+          recordFirstParty(deps.analytics(c.env), "sso_authorize", {
+            client,
+            outcome: "allow",
+          }),
+        );
       }
     }
 
@@ -433,7 +522,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
   registerAdminRoutes(app, {
     ...deps,
     onPermissionDenied: (env, resource) => {
-      void recordFirstParty(deps.analytics(env), "permission_denied", { resource });
+      background(
+        "analytics",
+        recordFirstParty(deps.analytics(env), "permission_denied", { resource }),
+      );
     },
   });
 
@@ -626,6 +718,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
     const tile = payload.apps.find((a) => a.id === appId);
     if (!tile) return c.json({ error: "UNKNOWN_APP" }, 404);
     if (!tile.locked) return c.json({ error: "ALREADY_AVAILABLE" }, 400);
+    const hit = await hitRateLimit(deps.sql(c.env), RATE_LIMITS.accessRequestUser, user.id);
+    if (!hit.ok) return tooMany(c, hit.retryAfterSec);
     const access = deps.access(c.env);
     const orgId = payload.effective.org?.id;
     const recipients = new Set<string>();
@@ -700,6 +794,14 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (!isEmail(email)) {
       return c.json({ error: "INVALID_EMAIL", message: "Enter a valid email address." }, 400);
     }
+    const sql = deps.sql(c.env);
+    for (const [limit, key] of [
+      [RATE_LIMITS.inviteRequestIp, clientIp(c.req.raw.headers)],
+      [RATE_LIMITS.inviteRequestEmail, email],
+    ] as const) {
+      const hit = await hitRateLimit(sql, limit, key);
+      if (!hit.ok) return tooMany(c, hit.retryAfterSec);
+    }
     const token = typeof body.token === "string" ? body.token.trim() : "";
     const access = deps.access(c.env);
     const recipients = new Set<string>();
@@ -723,6 +825,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
       detail: { tokenPresent: Boolean(token), recipients: [...recipients] },
     });
     const accountsUrl = c.env.ACCOUNTS_URL || "https://accounts.lifesmartfinance.com";
+    // An attacker with many addresses still cannot flood every admin's inbox.
+    if (!(await hitRateLimit(sql, RATE_LIMITS.inviteRequestMail, "all")).ok) {
+      log("warn", "invite_request.mail_capped", {});
+      return c.json({ ok: true, notified: 0 });
+    }
     let notified = 0;
     for (const to of recipients) {
       const mail = inviteRequestMail({ to, requesterEmail: email, accountsUrl });
@@ -1139,9 +1246,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
           },
         });
       } catch (error) {
-        console.error("not-me password reset failed", {
-          message: error instanceof Error ? error.message : "unknown",
-        });
+        log("error", "not-me_password_reset_failed", { ...errorFields(error) });
       }
     }
     return errorPage(c, "not_me");
@@ -1246,7 +1351,10 @@ export function createApp(overrides: Partial<Deps> = {}) {
     if (mfa.state === "blocked")
       return { error: c.redirect("/security?mfa=required") as unknown as Response };
     if (!canOpenAccountsAdmin(effective.permissions, isAdmin(user))) {
-      void recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" });
+      background(
+        "analytics",
+        recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" }),
+      );
       return {
         error: render(
           c,
@@ -1393,6 +1501,30 @@ export function createApp(overrides: Partial<Deps> = {}) {
     c.header("content-type", "application/manifest+json; charset=utf-8");
     c.header("cache-control", "public, max-age=3600");
     return c.body(webManifest(c.env.ACCOUNTS_URL || "https://accounts.lifesmartfinance.com"));
+  });
+
+  // An unknown page may be a mistyped link, so it gets the site's own page. An unknown API path
+  // is a program's mistake, so it gets JSON.
+  const wantsPage = (c: Context<AppEnv>) =>
+    !c.req.path.startsWith("/api/") &&
+    !c.req.path.startsWith("/.well-known/") &&
+    (c.req.header("accept") ?? "text/html").includes("text/html");
+  app.notFound((c) =>
+    wantsPage(c)
+      ? errorPage(c, "not_found", 404, { errorReference: currentRequestId() ?? undefined })
+      : c.json({ error: "NOT_FOUND" }, 404),
+  );
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) return error.getResponse();
+    reportError(c.env, error, { route: routePath(c, -1), method: c.req.method }, deps.fetch);
+    const requestId = currentRequestId() ?? undefined;
+    if (!wantsPage(c)) {
+      return c.json(
+        { error: "INTERNAL", message: "Something went wrong. Please try again.", requestId },
+        500,
+      );
+    }
+    return errorPage(c, "server_error", 500, { errorReference: requestId });
   });
 
   return app;

@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { createApp } from "../src/app";
 import type { Deps } from "../src/app";
 import { createAuth } from "../src/auth";
+import type { Sql } from "../src/db";
 import type { Env } from "../src/env";
 import { memoryLinkStore } from "../src/links";
 import { memoryAccessStore } from "../src/access";
@@ -35,6 +36,15 @@ export function makeEnv(overrides: Partial<Env> = {}): Env {
     ...overrides,
   };
 }
+
+/**
+ * A database with nothing in it. Features that only live in SQL see no rows: no limits, no
+ * policies, no flags. Tests of those features use makePgApp (test/pg.ts), which runs real SQL.
+ */
+export const emptySql: Sql = {
+  query: async () => [],
+  transaction: async (statements) => statements.map(() => []),
+};
 
 /** App wired to in-memory Better Auth + link store; one instance per test. */
 export function makeApp(fetchImpl?: typeof fetch) {
@@ -70,6 +80,7 @@ export function makeApp(fetchImpl?: typeof fetch) {
     analytics: () => analytics,
     analyticsQuery: () => analyticsQuery,
     mfa: () => mfa,
+    sql: () => emptySql,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   };
   return { app: createApp(deps), db, links, access, keys, analytics, analyticsQuery, mfa };

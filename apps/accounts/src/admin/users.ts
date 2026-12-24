@@ -1,3 +1,4 @@
+import { errorFields, log as logEvent } from "../observability";
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { EmployeeType } from "../staff";
@@ -252,9 +253,8 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       }
       return c.json({ users, total });
     } catch (err) {
-      console.error("list users failed", err);
-      const message = err instanceof Error ? err.message : "Could not load users.";
-      return c.json({ error: "LIST_USERS_FAILED", message }, 500);
+      logEvent("error", "admin.list_users_failed", errorFields(err));
+      return c.json({ error: "LIST_USERS_FAILED", message: "Could not load users." }, 500);
     }
   });
 
@@ -376,10 +376,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         const apiKeys = await revokeApiKeysCreatedBy(keyStore, target.email, g.user.email);
         const accessCut = await cutStagingAccess(c.env, target.email, deps.fetch);
         if (!accessCut.skipped && accessCut.error) {
-          console.error("cloudflare access cut failed", {
-            email: target.email,
-            error: accessCut.error,
-          });
+          logEvent("error", "cloudflare_access.cut_failed", { userId, error: accessCut.error });
         }
         await log(c, g.access, g.user, "user.disabled", target.email, {
           userId,
@@ -404,8 +401,8 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           deps.fetch,
         );
         if (!accessRestore.skipped && accessRestore.error) {
-          console.error("cloudflare access restore failed", {
-            email: target.email,
+          logEvent("error", "cloudflare_access.restore_failed", {
+            userId,
             error: accessRestore.error,
           });
         }

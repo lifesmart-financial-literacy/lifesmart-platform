@@ -1,0 +1,109 @@
+import type { Sql } from "./db";
+
+/**
+ * How long short-lived rows are kept. Audit and email logs have their own settings on the same
+ * row (see AccessStore.getLogSettings).
+ */
+export interface DataRetention {
+  /** Null keeps analytics events for good. */
+  analyticsDays: number | null;
+  /** Days an expired session row stays, so new-device detection still knows old devices. */
+  sessionDays: number;
+  /** Days after expiry for verification links, OAuth tokens and similar. */
+  tokenDays: number;
+}
+
+export const DEFAULT_RETENTION: DataRetention = {
+  analyticsDays: null,
+  sessionDays: 30,
+  tokenDays: 7,
+};
+
+const RANGES = {
+  analyticsDays: [30, 3650],
+  sessionDays: [1, 365],
+  tokenDays: [1, 90],
+} as const;
+
+export async function getRetention(sql: Sql): Promise<DataRetention> {
+  const [row] = await sql.query(
+    `SELECT analytics_retention_days, session_retention_days, token_retention_days
+     FROM log_settings WHERE id = 'default'`,
+  );
+  if (!row) return DEFAULT_RETENTION;
+  return {
+    analyticsDays:
+      row.analytics_retention_days == null ? null : Number(row.analytics_retention_days),
+    sessionDays: Number(row.session_retention_days),
+    tokenDays: Number(row.token_retention_days),
+  };
+}
+
+/** Validates a partial update. A string is the message to show. */
+export function parseRetentionPatch(
+  input: Record<string, unknown>,
+): Partial<DataRetention> | string {
+  const out: Partial<DataRetention> = {};
+  for (const key of Object.keys(RANGES) as (keyof typeof RANGES)[]) {
+    const raw = input[key];
+    if (raw === undefined) continue;
+    if (key === "analyticsDays" && (raw === null || raw === "" || raw === 0)) {
+      out.analyticsDays = null;
+      continue;
+    }
+    const days = Number(raw);
+    const [min, max] = RANGES[key];
+    if (!Number.isInteger(days) || days < min || days > max) {
+      return `Choose a whole number of days between ${min} and ${max}.`;
+    }
+    out[key] = days;
+  }
+  return out;
+}
+
+export async function setRetention(
+  sql: Sql,
+  patch: Partial<DataRetention>,
+  updatedBy: string,
+): Promise<DataRetention> {
+  const next = { ...(await getRetention(sql)), ...patch };
+  await sql.query(
+    `INSERT INTO log_settings (id, analytics_retention_days, session_retention_days, token_retention_days, updated_by)
+     VALUES ('default', $1, $2, $3, $4)
+     ON CONFLICT (id) DO UPDATE SET
+       analytics_retention_days = EXCLUDED.analytics_retention_days,
+       session_retention_days = EXCLUDED.session_retention_days,
+       token_retention_days = EXCLUDED.token_retention_days,
+       updated_at = now(), updated_by = EXCLUDED.updated_by`,
+    [next.analyticsDays, next.sessionDays, next.tokenDays, updatedBy],
+  );
+  return next;
+}
+
+/** Deletes expired rows and returns how many went from each table. */
+export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>> {
+  const keep = await getRetention(sql);
+  const removed: Record<string, number> = {};
+  const purge = async (table: string, where: string, params: unknown[]) => {
+    const rows = await sql.query(
+      `WITH gone AS (DELETE FROM ${table} WHERE ${where} RETURNING 1) SELECT count(*)::int AS n FROM gone`,
+      params,
+    );
+    removed[table] = Number(rows[0]?.n ?? 0);
+  };
+  const expired = `expires_at < now() - make_interval(days => $1)`;
+  await purge("session", expired, [keep.sessionDays]);
+  await purge("session_auth", `NOT EXISTS (SELECT 1 FROM session s WHERE s.id = session_id)`, []);
+  await purge("verification", expired, [keep.tokenDays]);
+  await purge("oauth_access_token", expired, [keep.tokenDays]);
+  await purge("oauth_refresh_token", expired, [keep.tokenDays]);
+  await purge("oauth_client_assertion", expired, [keep.tokenDays]);
+  await purge("rate_counter", `expires_at < now() - interval '2 days'`, []);
+  await purge("job_run", `finished_at < now() - interval '30 days'`, []);
+  if (keep.analyticsDays) {
+    await purge("analytics_event", `created_at < now() - make_interval(days => $1)`, [
+      keep.analyticsDays,
+    ]);
+  }
+  return removed;
+}

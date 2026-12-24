@@ -1,18 +1,16 @@
 import type { AdminApp, AdminRouteCtx } from "./context";
 
-import { maybeSendInviteReminders } from "../onboarding-flow";
 import { ACCESS_LEVELS, ACCESS_LEVEL_IDS, actorAccessLevel, hasKey } from "../rbac";
 import { USERS_DISABLE_PERMISSION } from "../disable-user";
 import { auditCsv, filterSummary, parseAuditFilter } from "../log-query";
-import { csvFile, maybePurgeLogs, publicAudit } from "./context";
+import { csvFile, publicAudit } from "./context";
 
 export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, publicInvite, publicEmail } = ctx;
+  const { guard, log, body, publicInvite, publicEmail } = ctx;
   // ---- audit
   app.get("/api/admin/audit", async (c) => {
     const g = await guard(c, false, "accounts.audit.view");
     if ("error" in g) return g.error;
-    await maybePurgeLogs(g.access);
     const filter = parseAuditFilter(new URL(c.req.url));
     const page = await g.access.listAuditPage(filter);
     return c.json({
@@ -152,9 +150,6 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   app.get("/api/admin/me", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
-      actorEmail: g.user.email,
-    });
     const perms = g.effective.permissionsClaim ?? g.effective.permissions;
     const level = actorAccessLevel(g.effective);
     return c.json({

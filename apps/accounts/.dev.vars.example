@@ -26,6 +26,10 @@ GOOGLE_CLIENT_SECRET=
 # Resend dashboard, or the team password manager. Leave empty to skip sending mail locally.
 RESEND_API_KEY=
 
+# Optional. Unhandled errors are posted here as { text, service, route, requestId } JSON
+# (a Slack incoming webhook works), at most once a minute. Leave empty to only log them.
+# ERROR_WEBHOOK_URL=
+
 # Optional legal links shown on sign-in.
 TERMS_URL=
 PRIVACY_URL=

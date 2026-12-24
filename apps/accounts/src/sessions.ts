@@ -1,3 +1,4 @@
+import { errorFields, log } from "./observability";
 import type { AccessStore } from "./access";
 import type { Auth } from "./auth";
 import { emailEnabled, sendAndLogMail } from "./email";
@@ -382,9 +383,7 @@ export async function finishNewSession(opts: {
       },
     });
   } catch (error) {
-    console.error("session geo update failed", {
-      message: error instanceof Error ? error.message : "unknown",
-    });
+    log("error", "session_geo_update_failed", { ...errorFields(error) });
   }
 
   const signup = opts.path.includes("sign-up");
@@ -433,9 +432,7 @@ export async function finishNewSession(opts: {
         }
       }
     } catch (error) {
-      console.error("new device email failed", {
-        message: error instanceof Error ? error.message : "unknown",
-      });
+      log("error", "new_device_email_failed", { ...errorFields(error) });
     }
   }
   return { emailed, adminPolicy };

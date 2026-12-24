@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./db";
 import type { Env } from "./env";
 import type { EffectivePermissions } from "./rbac";
 
@@ -157,7 +157,7 @@ export interface AuthContext {
 }
 
 export function neonMfaStore(env: Pick<Env, "DATABASE_URL">): MfaStore {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   return {
     async graceStart(userId, now = new Date()) {
       await sql.query(

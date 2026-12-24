@@ -28,7 +28,7 @@ export const ADMIN_AUDIT_BODY = String.raw`  function auditFromValue() {
     var root = $("audit-active-filters"); if (!root) return;
     root.textContent = "";
     function chip(label, clear) {
-      var b = el("button", "chip is-on", label); b.type = "button"; b.setAttribute("data-tip", "Remove this filter");
+      var b = el("button", "chip is-on", label); b.type = "button"; b.setAttribute("data-tooltip", "Remove this filter");
       b.addEventListener("click", clear); root.appendChild(b);
     }
     if (auditActor) chip("Actor", function () { auditActor = ""; if ($("audit-filter-actor")) $("audit-filter-actor").value = ""; loadAudit(false, true); });
