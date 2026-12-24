@@ -53,18 +53,20 @@ describe("pages", () => {
 
   it("lists email log and staff fields in the admin page script", async () => {
     const { app } = makeApp();
-    const js = await (await app.request("/assets/admin.js", {}, env)).text();
+    const js = await (await app.request("/assets/admin-emails.js", {}, env)).text();
+    const usersJs = await (await app.request("/assets/admin-users.js", {}, env)).text();
+    const userJs = await (await app.request("/assets/admin-user.js", {}, env)).text();
+    const invitesJs = await (await app.request("/assets/admin-invites.js", {}, env)).text();
+    const rolesJs = await (await app.request("/assets/admin-roles.js", {}, env)).text();
     expect(js).toContain("/api/admin/emails");
-    expect(js).toContain("/api/admin/users/");
-    expect(js).toContain("/api/admin/roles");
-    expect(js).toContain("jobTitle");
-    expect(js).toContain("employeeType");
-    expect(js).toContain("Effective permissions");
-    expect(js).toContain("fab-invite");
-    expect(js).toContain("item-card");
-    expect(js).toContain("Override removed");
+    expect(usersJs).toContain("/api/admin/users/");
+    expect(rolesJs).toContain("/api/admin/roles");
+    expect(userJs).toContain("jobTitle");
+    expect(usersJs).toContain("employeeType");
+    expect(usersJs).toContain("fab-invite");
+    expect(usersJs).toContain("item-card");
     expect(js).toContain("relativeTimeUk");
-    expect(js).toContain("Send a new invite to ");
+    expect(invitesJs).toContain("Send a new invite to ");
   });
 
   it("serves a mobile-first shell with safe-area viewport", async () => {

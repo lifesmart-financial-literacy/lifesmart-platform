@@ -1,6 +1,6 @@
 import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { ADMIN_JS } from "../src/admin-client";
+import { ADMIN_JS, ADMIN_PAGE_SCRIPTS } from "../src/admin-client";
 import { ACCOUNT_JS, ANALYTICS_BOOT_JS } from "../src/client";
 import { page } from "../src/pages";
 
@@ -11,12 +11,13 @@ describe("browser scripts served by accounts", () => {
   it.each([
     ["accounts.js", ACCOUNT_JS],
     ["admin.js", ADMIN_JS],
+    ...Object.entries(ADMIN_PAGE_SCRIPTS),
   ])("%s parses as a classic script", (_name, source) => {
     expect(() => new Script(source)).not.toThrow();
   });
 
   it("live-searches users, filters on the server and infinite-scrolls", () => {
-    const html = page("admin", { redirect: "/", google: false });
+    const html = page("admin", { redirect: "/", google: false, adminSection: "users" });
     expect(html).toContain('id="f-q-clear"');
     expect(html).toContain('id="users-sentinel"');
     expect(html).toContain('id="users-top"');
@@ -37,7 +38,7 @@ describe("browser scripts served by accounts", () => {
   });
 
   it("opens a role in a sheet instead of an inline form", () => {
-    const html = page("admin", { redirect: "/", google: false });
+    const html = page("admin", { redirect: "/", google: false, adminSection: "roles" });
     expect(html).toContain('id="role-sheet"');
     expect(html).toContain('id="open-role-create"');
     expect(html).not.toContain('id="role-form"');

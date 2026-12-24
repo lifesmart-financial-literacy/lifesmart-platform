@@ -7,13 +7,22 @@
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from "./app-version";
 import { CSS } from "./ui-css";
 import {
-  EMPLOYEE_TYPES,
-  EMPLOYEE_TYPE_LABELS,
   THEME_PREFERENCES,
   listTimeZones,
   pictureForUser,
 } from "./staff";
 import type { EmployeeType, ThemePreference } from "./staff";
+import {
+  esc,
+  ICONS,
+  WORDMARK,
+  field,
+  employeeTypeField,
+  slot,
+  choiceSet,
+} from "./markup";
+export { esc, ICONS, WORDMARK, field, employeeTypeField } from "./markup";
+import { adminBody as renderAdminBody, adminPageScripts } from "./admin-pages";
 
 export { ACCOUNT_JS as CLIENT_JS } from "./client";
 
@@ -104,9 +113,13 @@ export interface PageOptions {
   cfBeaconToken?: string;
   /** Share ls_consent across subdomains, e.g. `.lifesmartfinance.com`. */
   consentCookieDomain?: string;
+  /** Admin console section (real /admin/* routes). */
+  adminSection?: string;
+  adminTitle?: string;
+  adminScripts?: string[];
+  adminEntityId?: string;
+  adminOrgTab?: string;
 }
-
-export const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 const TITLES: Record<Kind, string> = {
   "sign-in": "Sign in",
@@ -153,62 +166,6 @@ export function pathFor(kind: Kind): string {
   if (kind === "error") return "/error";
   return `/${kind}`;
 }
-
-const ICONS = {
-  home: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>`,
-  apps: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>`,
-  users: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.6 19c.4-3 2.7-5 5.4-5s5 2 5.4 5"/><circle cx="17" cy="9" r="2.4"/><path d="M20.6 19c-.3-2.4-1.9-4.1-4-4.6"/></svg>`,
-  invites: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16v11H4z"/><path d="m4 7 8 6 8-6"/></svg>`,
-  roles: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6v5.2c0 4.3-2.9 7.4-7 8.8-4.1-1.4-7-4.5-7-8.8V6z"/></svg>`,
-  keys: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="3.2"/><path d="M10.5 12.5 20 3m-5 1 2 2M14 7l2 2"/></svg>`,
-  more: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>`,
-  search: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>`,
-  plus: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
-  close: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
-  profile: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-3.4 3.2-6 6.5-6s5.9 2.6 6.5 6"/></svg>`,
-  mail: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v10H4z"/><path d="m4 8 8 5 8-5"/></svg>`,
-  globe: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.2 2.4 3.3 5.1 3.3 8S14.2 17.6 12 20c-2.2-2.4-3.3-5.1-3.3-8S9.8 6.4 12 4z"/></svg>`,
-  list: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 7h11M9 12h11M9 17h11"/><path d="M5 7h.01M5 12h.01M5 17h.01"/></svg>`,
-  spark: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 13.6 9 19 10.5 13.6 12 12 17.5 10.4 12 5 10.5 10.4 9z"/></svg>`,
-  lock: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`,
-  brief: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7M3 12h18"/></svg>`,
-  building: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V6.5L12 3l8 3.5V20"/><path d="M9 20v-4h6v4M4 20h16M9 9h.01M12 9h.01M15 9h.01M9 13h.01M12 13h.01M15 13h.01"/></svg>`,
-  clock: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></svg>`,
-  camera: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v10H4z"/><circle cx="12" cy="13" r="3.2"/></svg>`,
-  phone: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/></svg>`,
-  tablet: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M11 17h2"/></svg>`,
-  laptop: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M3 18h18"/></svg>`,
-};
-
-const FIELD_ICON: Record<string, string> = {
-  email: ICONS.mail,
-  newEmail: ICONS.mail,
-  inviteEmail: ICONS.mail,
-  name: ICONS.profile,
-  inviteName: ICONS.profile,
-  password: ICONS.lock,
-  currentPassword: ICONS.lock,
-  newPassword: ICONS.lock,
-  deletePassword: ICONS.lock,
-  confirm: ICONS.lock,
-  jobTitle: ICONS.brief,
-  inviteTitle: ICONS.brief,
-  organisation: ICONS.building,
-  timezone: ICONS.clock,
-  image: ICONS.camera,
-  domain: ICONS.globe,
-  roleName: ICONS.roles,
-  roleDescription: ICONS.list,
-  note: ICONS.list,
-  q: ICONS.search,
-};
-
-function slot(name: string, control: string) {
-  const icon = FIELD_ICON[name];
-  return `<div class="slot">${icon ? `<span class="slot-icon" aria-hidden="true">${icon}</span>` : ""}${control}</div>`;
-}
-
-const WORDMARK = `<a class="wordmark" href="/"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>`;
 
 function authAside(kind: Kind): string {
   const scenes: Partial<Record<Kind, { title: string; points: string[] }>> = {
@@ -362,102 +319,6 @@ function passwordField(opts: {
       <p class="field-ok" id="${id}-ok" hidden></p>
       <p class="field-error" id="${id}-err" hidden></p>
     </div>`;
-}
-
-function field(opts: {
-  name: string;
-  label: string;
-  type?: string;
-  autocomplete?: string;
-  value?: string;
-  readonly?: boolean;
-  hint?: string;
-  required?: boolean;
-  inputmode?: string;
-  autocapitalize?: string;
-  enterkeyhint?: string;
-  maxLength?: number;
-}) {
-  const id = `f-${opts.name}`;
-  const type = opts.type ?? "text";
-  const inputmode =
-    opts.inputmode ?? (type === "email" ? "email" : type === "search" ? "search" : undefined);
-  const autocapitalize =
-    opts.autocapitalize ??
-    (opts.autocomplete === "name" ? "words" : type === "email" ? "off" : undefined);
-  const enterkeyhint = opts.enterkeyhint ?? "next";
-  return `<div class="field">
-      <label for="${id}">${esc(opts.label)}</label>
-      ${slot(opts.name, `<input id="${id}" name="${opts.name}" type="${type}"${opts.autocomplete ? ` autocomplete="${opts.autocomplete}"` : ""}${inputmode ? ` inputmode="${inputmode}"` : ""}${autocapitalize ? ` autocapitalize="${autocapitalize}"` : ""}${enterkeyhint ? ` enterkeyhint="${enterkeyhint}"` : ""}${opts.value ? ` value="${esc(opts.value)}"` : ""}${opts.readonly ? " readonly" : ""}${opts.required === false ? "" : " required"} maxlength="${opts.maxLength ?? 254}" aria-describedby="${id}-hint ${id}-err">`)}
-      <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
-      <p class="field-ok" id="${id}-ok" hidden></p>
-      <p class="field-error" id="${id}-err" hidden></p>
-    </div>`;
-}
-
-function _selectField(opts: {
-  name: string;
-  label: string;
-  required?: boolean;
-  hint?: string;
-  value?: string | null;
-  options: { value: string; label: string }[];
-}) {
-  const id = `f-${opts.name}`;
-  const selected = opts.value ?? "";
-  const choices = [
-    `<option value="">${opts.required === false ? "Not set" : "Choose…"}</option>`,
-    ...opts.options.map((o) => {
-      const sel = selected === o.value ? " selected" : "";
-      return `<option value="${esc(o.value)}"${sel}>${esc(o.label)}</option>`;
-    }),
-  ].join("");
-  return `<div class="field">
-      <label for="${id}">${esc(opts.label)}</label>
-      ${slot(opts.name, `<select id="${id}" name="${opts.name}"${opts.required === false ? "" : " required"} aria-describedby="${id}-hint ${id}-err">${choices}</select>`)}
-      <p class="hint" id="${id}-hint">${esc(opts.hint ?? "")}</p>
-      <p class="field-error" id="${id}-err" hidden></p>
-    </div>`;
-}
-
-function choiceSet(
-  name: string,
-  legend: string,
-  hint: string,
-  options: { value: string; label: string; swatch?: string; tooltip?: string }[],
-  value: string,
-) {
-  return `<fieldset class="choice-set span-all">
-      <legend>${esc(legend)}</legend>
-      <div class="choices">${options
-        .map((option) => {
-          const checked = option.value === value ? " checked" : "";
-          const swatch = option.swatch
-            ? `<span class="swatch swatch-${esc(option.swatch)}" aria-hidden="true"></span>`
-            : "";
-          const tip = option.tooltip ?? option.label;
-          return `<label class="choice"><input type="radio" name="${esc(name)}" value="${esc(option.value)}"${checked} data-tooltip="${esc(tip)}"><span class="choice-face">${swatch}<span>${esc(option.label)}</span></span></label>`;
-        })
-        .join("")}</div>
-      <p class="hint">${esc(hint)}</p>
-    </fieldset>`;
-}
-
-function employeeTypeField(name: string, _required = false, value?: string | null) {
-  return choiceSet(
-    name,
-    "Employee type",
-    "How you work at LifeSmart. This is separate from admin permissions.",
-    [
-      { value: "", label: "Not set", tooltip: "Clear employee type" },
-      ...EMPLOYEE_TYPES.map((v) => ({
-        value: v,
-        label: EMPLOYEE_TYPE_LABELS[v],
-        tooltip: `Set type to ${EMPLOYEE_TYPE_LABELS[v]}`,
-      })),
-    ],
-    value ?? "",
-  );
 }
 
 function photoUrlField(image: string | null | undefined) {
@@ -693,7 +554,12 @@ function body(kind: Kind, opts: PageOptions): string {
     case "access":
       return accessBody(opts);
     case "admin":
-      return adminBody();
+      return renderAdminBody({
+        adminSection: opts.adminSection,
+        adminTitle: opts.adminTitle,
+        adminEntityId: opts.adminEntityId,
+        adminOrgTab: opts.adminOrgTab,
+      });
   }
 }
 
@@ -1172,413 +1038,13 @@ function accessBody(opts: PageOptions): string {
   ${accountDock("none", opts.isAdmin)}`;
 }
 
-function adminBody(): string {
-  return `
-  <header class="app-bar">
-    ${WORDMARK}
-    <p class="app-title" id="admin-title">Home</p>
-    <button type="button" class="icon-btn" id="open-more" aria-haspopup="dialog" aria-controls="more-sheet" aria-label="More">${ICONS.more}</button>
-  </header>
-  <p id="admin-status" class="toast" role="status" hidden></p>
-  <section id="home" class="panel" aria-labelledby="h-home">
-    <h2 id="h-home" class="panel-title">Overview</h2>
-    <div class="stat-grid" id="home-stats"></div>
-    <div class="home-block" data-can="invitesView">
-      <div class="panel-head"><h3>Pending invites</h3><a href="#invites">See all</a></div>
-      <div id="home-invites" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-    </div>
-    <div class="home-block" data-can="emailsView">
-      <div class="panel-head"><h3>Recent email</h3><a href="#emails">See all</a></div>
-      <div id="home-emails" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-    </div>
-    <div class="home-block" data-can="audit">
-      <div class="panel-head"><h3>Recent activity</h3><a href="#audit">See all</a></div>
-      <div id="home-audit" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-    </div>
-  </section>
-  <section id="users" class="panel" aria-labelledby="h-users">
-    <h2 id="h-users" class="sr">Users</h2>
-    <form id="user-search" class="filters" role="search">
-      <div class="search-inline">
-        <label for="f-q" class="sr">Search users</label>
-        <input id="f-q" name="q" type="search" autocomplete="off" inputmode="search" enterkeyhint="search" placeholder="Search name or email" maxlength="254">
-        <button type="button" id="f-q-clear" class="icon-btn search-clear" data-tip="Clear search" aria-label="Clear search" hidden>&times;</button>
-        <button type="submit" class="icon-btn" data-tip="Search now" aria-label="Search">${ICONS.search}</button>
-      </div>
-      <div class="user-toolbar">
-        <div class="chips" id="user-filters" role="toolbar" aria-label="Filter users">
-          <button type="button" class="chip is-on" data-filter="all" data-tip="Show every person" aria-pressed="true">All</button>
-          <button type="button" class="chip" data-filter="active" data-tip="Show active accounts" aria-pressed="false">Active</button>
-          <button type="button" class="chip" data-filter="disabled" data-tip="Show disabled accounts" aria-pressed="false">Disabled</button>
-        </div>
-        <label for="f-sort" class="sr">Sort users</label>
-        <select id="f-sort" class="sort-select" data-tip="Change sort order" aria-label="Sort users">
-          <option value="newest">Newest</option>
-          <option value="name">Name</option>
-          <option value="last-active">Last active</option>
-        </select>
-        <button type="button" id="users-select-toggle" class="btn btn-outline btn-small" data-tip="Select several people" aria-pressed="false">Select</button>
-      </div>
-      <div class="user-extra-filters">
-        <label class="sr" for="f-role">Role</label>
-        <select id="f-role" class="filter-select" data-tip="Filter by role" aria-label="Filter by role">
-          <option value="">Any role</option>
-        </select>
-        <label class="sr" for="f-type">Employee type</label>
-        <select id="f-type" class="filter-select" data-tip="Filter by employee type" aria-label="Filter by employee type">
-          <option value="">Any type</option>
-          <option value="intern">Intern</option>
-          <option value="full-time">Full-time</option>
-          <option value="part-time">Part-time</option>
-          <option value="fractional">Fractional</option>
-          <option value="contractor">Contractor</option>
-        </select>
-        <label class="sr" for="f-org">Organisation</label>
-        <select id="f-org" class="filter-select" data-tip="Filter by organisation" aria-label="Filter by organisation">
-          <option value="">Any organisation</option>
-        </select>
-        <button type="button" id="f-unconfirmed" class="chip" data-tip="Only unconfirmed emails" aria-pressed="false">Unconfirmed</button>
-      </div>
-    </form>
-    <div id="user-active-filters" class="chips filter-chips" hidden></div>
-    <p id="user-count" class="hint user-count" aria-live="polite" hidden></p>
-    <div id="users-bulk" class="users-bulk" hidden>
-      <p id="users-bulk-count" class="hint">0 selected</p>
-      <button type="button" id="users-bulk-disable" class="btn btn-outline btn-small" data-tip="Disable selected accounts">Disable</button>
-      <button type="button" id="users-bulk-enable" class="btn btn-secondary btn-small" data-tip="Enable selected accounts">Enable</button>
-      <button type="button" id="users-bulk-resend" class="btn btn-secondary btn-small" data-tip="Resend invite or confirmation">Resend</button>
-      <button type="button" id="users-bulk-clear" class="btn btn-outline btn-small" data-tip="Clear the selection">Clear</button>
-    </div>
-    <div class="colhead" aria-hidden="true"><span></span><span>Person</span><span>Status</span></div>
-    <div id="user-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-    <div id="users-sentinel" class="scroll-sentinel" aria-hidden="true"></div>
-    <p class="users-foot"><button type="button" id="users-more" class="btn btn-outline" hidden>Load more</button><button type="button" id="users-top" class="btn btn-secondary btn-small" data-tip="Jump to the top of the list" hidden>Back to top</button></p>
-  </section>
-  <section id="invites" class="panel" aria-labelledby="h-invites-list">
-    <div class="panel-head">
-      <h2 id="h-invites-list">Invites</h2>
-      <button type="button" class="btn btn-primary btn-small" id="open-invite" data-can="invitesSend">New invite</button>
-    </div>
-    <div class="chips" id="invite-filters" role="toolbar" aria-label="Filter invites">
-      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" class="chip" data-filter="pending" aria-pressed="false">Pending</button>
-      <button type="button" class="chip" data-filter="accepted" aria-pressed="false">Accepted</button>
-      <button type="button" class="chip" data-filter="expired" aria-pressed="false">Expired</button>
-      <button type="button" class="chip" data-filter="revoked" aria-pressed="false">Revoked</button>
-    </div>
-    <div class="colhead" aria-hidden="true"><span></span><span>Invitation</span><span>Status</span></div>
-    <div id="invite-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-  </section>
-  <section id="roles" class="panel" aria-labelledby="h-roles">
-    <div class="panel-head">
-      <h2 id="h-roles">Roles and permissions</h2>
-      <button type="button" class="btn btn-primary btn-small" id="open-role-create" data-can="rolesManage">New role</button>
-    </div>
-    <p class="hint panel-hint">A person can have more than one role. Per-person grants and denials (deny wins) are edited on each user. The Admin role always has every permission.</p>
-    <div id="role-cards"><p class="muted">Loading…</p></div>
-  </section>
-  <section id="overrides" class="panel" aria-labelledby="h-overrides">
-    <div class="panel-head"><h2 id="h-overrides">Overrides</h2></div>
-    <p class="hint panel-hint">Per-person grants and denials. Deny wins over a role. Tap a person to edit.</p>
-    <div class="colhead" aria-hidden="true"><span></span><span>Person</span><span>Effect</span></div>
-    <div id="override-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-  </section>
-  <section id="emails" class="panel" aria-labelledby="h-emails">
-    <div class="panel-head">
-      <h2 id="h-emails">Email log</h2>
-      <button type="button" id="refresh-emails" class="btn btn-secondary btn-small">Refresh</button>
-    </div>
-    <p class="hint panel-hint">Every email this site sends. Pull or tap Refresh to update statuses from Resend.</p>
-    <div class="ptr" id="email-ptr" aria-hidden="true">Release to refresh</div>
-    <div class="chips" id="email-filters" role="toolbar" aria-label="Filter emails">
-      <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Delivered</button>
-      <button type="button" class="chip" data-filter="delayed" aria-pressed="false">Delayed</button>
-      <button type="button" class="chip" data-filter="sent" aria-pressed="false">Sent</button>
-      <button type="button" class="chip" data-filter="bounced" aria-pressed="false">Bounced</button>
-      <button type="button" class="chip" data-filter="failed" aria-pressed="false">Failed</button>
-    </div>
-    <div class="colhead colhead-log" aria-hidden="true"><span>Message</span><span>When</span></div>
-    <div id="email-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-  </section>
-  <section id="domains" class="panel" aria-labelledby="h-domains">
-    <div class="panel-head"><h2 id="h-domains">Allowed email domains</h2></div>
-    <p class="hint panel-hint">Anyone with an email at these domains can create a staff account without an invite. A domain attached to an organisation does not: it belongs to that organisation.</p>
-    <form id="domain-form" class="grid-form" novalidate>
-      ${field({ name: "domain", label: "Domain", autocomplete: "off", hint: "e.g. school.org.uk", autocapitalize: "off", enterkeyhint: "next" })}
-      ${field({ name: "note", label: "Note (optional)", autocomplete: "off", required: false })}
-      <button type="submit" class="btn btn-secondary">Add domain</button>
-    </form>
-    <ul id="domain-rows" class="list"><li class="muted">Loading…</li></ul>
-  </section>
-  <section id="audit" class="panel" aria-labelledby="h-audit">
-    <div class="panel-head">
-      <h2 id="h-audit">Audit log</h2>
-      <button type="button" id="refresh-audit" class="btn btn-secondary btn-small">Refresh</button>
-    </div>
-    <div class="ptr" id="audit-ptr" aria-hidden="true">Release to refresh</div>
-    <div class="colhead colhead-log" aria-hidden="true"><span>Action</span><span>When</span></div>
-    <div id="audit-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-  </section>
-  <section id="onboarding" class="panel" aria-labelledby="h-onboarding" data-can="onboardingManage">
-    <div class="panel-head"><h2 id="h-onboarding">Onboarding</h2></div>
-    <p class="hint panel-hint">Global staff onboarding features. Turn each one on or off for everyone. Changes apply to new invites and first logins.</p>
-    <form id="onboarding-form" class="onboarding-form" novalidate>
-      <label class="check"><input type="checkbox" name="welcomeEmail" id="ob-welcomeEmail"><span>Welcome email when an invite is accepted</span></label>
-      <label class="check"><input type="checkbox" name="checklist" id="ob-checklist"><span>First-login welcome checklist</span></label>
-      <label class="check"><input type="checkbox" name="appsDirectory" id="ob-appsDirectory"><span>Apps you can access directory</span></label>
-      <label class="check"><input type="checkbox" name="adminNotification" id="ob-adminNotification"><span>Email admins when an invite is accepted</span></label>
-      <label class="check"><input type="checkbox" name="inviteReminders" id="ob-inviteReminders"><span>Reminders for pending invites</span></label>
-      <label class="check"><input type="checkbox" name="inviteExpiry" id="ob-inviteExpiry"><span>Configurable invite expiry</span></label>
-      <div class="field" id="ob-expiry-days-wrap">
-        <label for="ob-inviteExpiryDays">Invite expiry (days)</label>
-        <input id="ob-inviteExpiryDays" name="inviteExpiryDays" type="number" min="1" max="90" step="1" value="7">
-      </div>
-      <div class="field">
-        <label for="ob-resource-links">Resource links (one per line: Label | https://…)</label>
-        <textarea id="ob-resource-links" name="resourceLinks" rows="4" placeholder="Staff handbook | https://example.com/handbook"></textarea>
-        <p class="hint">Shown in the welcome email and checklist.</p>
-      </div>
-      <div class="sheet-actions" style="margin-top:12px">
-        <button type="submit" class="btn btn-primary">Save onboarding settings</button>
-        <button type="button" class="btn btn-secondary" id="ob-test-welcome">Send me a test welcome email</button>
-      </div>
-      <p class="form-status" id="ob-status" role="status"></p>
-    </form>
-  </section>
-  <section id="orgs" class="panel" aria-labelledby="h-orgs" data-can="orgsView">
-    <div class="panel-head">
-      <h2 id="h-orgs">Organisations</h2>
-      <button type="button" class="btn btn-primary btn-small" id="org-new" data-can="orgsManage">New organisation</button>
-    </div>
-    <p class="hint panel-hint">Schools, businesses and partners. Their people only receive the tools you turn on for that organisation. A trust does not inherit a school's tools.</p>
-    <div id="org-list" class="card-list"></div>
-    <div id="org-detail" hidden></div>
-  </section>
-  <section id="keys" class="panel" aria-labelledby="h-keys" data-can="apiKeysManage">
-    <div class="panel-head">
-      <h2 id="h-keys">API keys</h2>
-      <button type="button" class="btn btn-primary btn-small" id="open-key-create">New key</button>
-    </div>
-    <p class="hint panel-hint">Central Analytics API keys for every LifeSmart app. Hashes only are stored. Create and rotate show the secret once - copy it, then push with <code>npm run keys -- push</code>.</p>
-    <div class="chips" id="key-app-filters" role="toolbar" aria-label="Filter by app"></div>
-    <div class="colhead" aria-hidden="true"><span></span><span>Key</span><span>State</span></div>
-    <div id="key-rows" class="card-list" aria-busy="true">    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div>
-    <div class="skeleton-row" aria-hidden="true"><span class="skeleton avatar-sk"></span><span class="skeleton-lines"><span class="skeleton line"></span><span class="skeleton line short"></span></span><span class="skeleton line chip"></span></div></div>
-    <div class="home-block" style="margin-top:1.25rem">
-      <div class="panel-head"><h3>Key audit</h3></div>
-      <div id="key-audit-rows" class="card-list"></div>
-    </div>
-  </section>
-  <button type="button" class="fab" id="fab-invite" data-can="invitesSend" aria-label="Invite someone">${ICONS.plus}<span class="fab-label">Invite</span></button>
-  <nav class="dock" aria-label="Admin">
-    <a class="rail-brand wordmark" href="/admin"><img class="mark" src="/brand/icon-192.png" width="22" height="22" alt="">LifeSmart<span>Accounts</span></a>
-    <a href="#home" class="is-active">${ICONS.home}<span>Home</span></a>
-    <a href="#users" data-can="usersView">${ICONS.users}<span>Users</span></a>
-    <a href="#orgs" data-can="orgsView">${ICONS.globe}<span>Organisations</span></a>
-    <a href="#invites" data-can="invitesView">${ICONS.invites}<span>Invites</span></a>
-    <a href="#roles" data-can="rolesManage">${ICONS.roles}<span>Roles</span></a>
-    <a href="#onboarding" class="rail-only" data-can="onboardingManage">${ICONS.spark}<span>Onboarding</span></a>
-    <a href="#keys" class="rail-only" data-can="apiKeysManage">${ICONS.keys}<span>API keys</span></a>
-    <a href="#overrides" class="rail-only" data-can="usersRoles">${ICONS.roles}<span>Overrides</span></a>
-    <a href="#domains" class="rail-only" data-can="domains">${ICONS.globe}<span>Domains</span></a>
-    <a href="#emails" class="rail-only" data-can="emailsView">${ICONS.mail}<span>Email log</span></a>
-    <a href="#audit" class="rail-only" data-can="audit">${ICONS.list}<span>Audit log</span></a>
-    <a href="/" class="rail-only">${ICONS.profile}<span>My account</span></a>
-    <button type="button" id="dock-more">${ICONS.more}<span>More</span></button>
-  </nav>
-  <div id="sheet-backdrop" class="backdrop" hidden></div>
-  <div id="invite-sheet" class="sheet" role="dialog" aria-labelledby="h-invites" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="h-invites">Invite someone</h2>
-    <form id="invite-form" class="invite-form" novalidate>
-      <div class="grid-2">
-        ${field({ name: "inviteName", label: "Name", autocomplete: "name", required: false, autocapitalize: "words" })}
-        ${field({ name: "inviteEmail", label: "Email", type: "email", autocomplete: "off" })}
-        <div class="pair">
-          ${field({ name: "inviteTitle", label: "Job title", autocomplete: "organization-title", required: false, autocapitalize: "words" })}
-          ${employeeTypeField("inviteType", false)}
-        </div>
-      </div>
-      <div class="field">
-        <p class="label" id="invite-roles-label">Roles</p>
-        <div id="invite-roles" class="role-chips" role="group" aria-labelledby="invite-roles-label">Loading roles…</div>
-      </div>
-      <div class="sheet-actions">
-        <button type="submit" class="btn btn-primary">Send invite</button>
-      </div>
-    </form>
-    <p class="hint small">They get a branded email with a link that works for 7 days. Resending makes a new link and stops the old one.</p>
-  </div>
-  <div id="user-sheet" class="sheet" role="dialog" aria-labelledby="user-sheet-title" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="user-sheet-title">User</h2>
-    <div id="user-sheet-body"></div>
-  </div>
-  <div id="org-sheet" class="sheet" role="dialog" aria-labelledby="org-sheet-title" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="org-sheet-title">New organisation</h2>
-    <form id="org-create" class="org-form" novalidate>
-      <section class="form-block">
-        <h3>Organisation</h3>
-        ${field({ name: "orgName", label: "Name", autocomplete: "organization", autocapitalize: "words" })}
-        <div class="field">
-          <label for="org-kind">Kind</label>
-          <select id="org-kind" name="orgKind" required>
-            <option value="school">School</option>
-            <option value="trust">Trust</option>
-            <option value="business">Business</option>
-            <option value="charity">Charity</option>
-            <option value="partner">Partner</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="org-parent">Parent organisation</label>
-          <select id="org-parent" name="orgParent"><option value="">None</option></select>
-          <p class="hint">A parent only groups organisations. It does not share tools.</p>
-        </div>
-        ${field({ name: "orgCountry", label: "Country", required: false, autocomplete: "country-name" })}
-      </section>
-      <section class="form-block">
-        <h3>Who can join</h3>
-        <div class="field span-all">
-          <label for="org-policy">Sign-up</label>
-          <select id="org-policy" name="orgPolicy">
-            <option value="invite">Invite only</option>
-            <option value="domain">Anyone with an email at the domains below</option>
-          </select>
-        </div>
-        <div class="span-all">${field({ name: "orgDomains", label: "Email domains", required: false, autocomplete: "off", hint: "Comma-separated, e.g. school.org.uk" })}</div>
-      </section>
-      <section class="form-block">
-        <h3>Tools</h3>
-        <fieldset class="field span-all choice-set">
-          <legend>Turn on the tools this organisation should have</legend>
-          <div class="choices">
-            <label class="choice"><input type="checkbox" name="orgTool" value="live"><span class="choice-face">LifeSmart.live</span></label>
-            <label class="choice"><input type="checkbox" name="orgTool" value="financial-quiz"><span class="choice-face">Financial Quiz</span></label>
-            <label class="choice"><input type="checkbox" name="orgTool" value="networth"><span class="choice-face">Net Worth</span></label>
-            <label class="choice"><input type="checkbox" name="orgTool" value="home"><span class="choice-face">LifeSmart Home</span></label>
-          </div>
-        </fieldset>
-        <div class="field">
-          <label for="org-tool-status">Status</label>
-          <select id="org-tool-status" name="orgToolStatus">
-            <option value="active">Active</option>
-            <option value="trial">Trial</option>
-          </select>
-        </div>
-        ${field({ name: "orgSeats", label: "Seat cap", type: "number", required: false, hint: "Leave blank for no cap. Counts members and pending invites." })}
-        <div class="span-all">${field({ name: "orgEnds", label: "End date", type: "date", required: false })}</div>
-      </section>
-      <section class="form-block">
-        <h3>First person</h3>
-        <p class="hint">Optional. If they don't have an account yet, they get an invite.</p>
-        ${field({ name: "orgFirstEmail", label: "Email", type: "email", required: false })}
-        ${field({ name: "orgFirstName", label: "Name", required: false, autocomplete: "name" })}
-        <div class="field">
-          <label for="org-first-role">Their role</label>
-          <select id="org-first-role" name="orgFirstRole">
-            <option value="owner">Owner</option>
-            <option value="admin">Admin</option>
-            <option value="member">Member</option>
-          </select>
-        </div>
-      </section>
-      <div class="sheet-actions confirm-actions">
-        <button type="submit" class="btn btn-primary">Create organisation</button>
-        <button type="button" class="btn btn-secondary" id="org-create-cancel" data-close-sheet data-tip="Keep things as they are">Cancel</button>
-      </div>
-    </form>
-  </div>
-  <div id="role-sheet" class="sheet" role="dialog" aria-labelledby="role-sheet-title" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="role-sheet-title">Role</h2>
-    <div id="role-sheet-body"></div>
-  </div>
-  <div id="more-sheet" class="sheet" role="dialog" aria-labelledby="h-more" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="h-more">More</h2>
-    <nav class="list" aria-label="More admin sections">
-      <a href="#orgs" data-can="orgsView" class="item-card" data-close-sheet><span class="item-title">Organisations</span><span class="item-meta">Schools, businesses and their tools</span></a>
-      <a href="#onboarding" data-can="onboardingManage" class="item-card" data-close-sheet><span class="item-title">Onboarding</span><span class="item-meta">Welcome email, checklist, invite reminders</span></a>
-      <a href="#keys" data-can="apiKeysManage" class="item-card" data-close-sheet><span class="item-title">API keys</span><span class="item-meta">Analytics keys for every app</span></a>
-      <a href="#overrides" data-can="usersRoles" class="item-card" data-close-sheet><span class="item-title">Overrides</span><span class="item-meta">Per-person grants and denials</span></a>
-      <a href="#domains" data-can="domains" class="item-card" data-close-sheet><span class="item-title">Domains</span><span class="item-meta">Allowed sign-up email domains</span></a>
-      <a href="#audit" data-can="audit" class="item-card" data-close-sheet><span class="item-title">Audit log</span><span class="item-meta">Recent admin actions</span></a>
-      <a href="#emails" data-can="emailsView" class="item-card" data-close-sheet><span class="item-title">Email log</span><span class="item-meta">Invites, confirmation, password reset</span></a>
-      <a href="/" class="item-card"><span class="item-title">My account</span><span class="item-meta">Profile, password, sign out</span></a>
-    </nav>
-  </div>
-  <div id="key-sheet" class="sheet" role="dialog" aria-labelledby="h-key-create" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="h-key-create">New API key</h2>
-    <form id="key-form" class="invite-form" novalidate>
-      <div class="field">
-        <label for="key-app">App</label>
-        <select id="key-app" name="keyApp" required></select>
-      </div>
-      ${field({ name: "keyLabel", label: "Label", autocomplete: "off", required: false, hint: "e.g. analytics production" })}
-      <div class="sheet-actions">
-        <button type="submit" class="btn btn-primary">Create key</button>
-      </div>
-    </form>
-    <div id="key-secret-box" class="hint" hidden>
-      <p><strong>Copy this secret now.</strong> It will not be shown again.</p>
-      <p><code id="key-secret-value" class="mono"></code></p>
-      <button type="button" class="btn btn-secondary btn-small" id="copy-key-secret">Copy</button>
-    </div>
-  </div>
-  <div id="user-actions-sheet" class="sheet" role="dialog" aria-labelledby="user-actions-title" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="user-actions-title">Actions</h2>
-    <p id="user-actions-meta" class="hint panel-hint"></p>
-    <div id="user-actions-body" class="sheet-actions stacked-actions"></div>
-  </div>
-  <div id="confirm-sheet" class="sheet" role="dialog" aria-labelledby="confirm-title" aria-modal="true" hidden>
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <button type="button" class="icon-btn sheet-close" data-close-sheet data-tip="Close this panel" aria-label="Close">${ICONS.close}</button>
-    <h2 id="confirm-title">Confirm</h2>
-    <p id="confirm-body" class="hint panel-hint"></p>
-    <form id="confirm-form" class="invite-form" novalidate>
-      <div id="confirm-reason-field" class="field" hidden>
-        <label for="confirm-reason">Reason (optional)</label>
-        <textarea id="confirm-reason" name="reason" rows="3" maxlength="200" placeholder="Shown in the audit log"></textarea>
-      </div>
-      <div class="sheet-actions confirm-actions">
-        <button type="button" class="btn btn-secondary" data-close-sheet id="confirm-cancel" data-tip="Keep things as they are">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="confirm-submit" data-tip="Confirm this action">Confirm</button>
-      </div>
-    </form>
-  </div>`;
-}
-
 export function page(kind: Kind, opts: PageOptions): string {
-  const title = kind === "error" && opts.errorTitle ? opts.errorTitle : TITLES[kind];
+  const title =
+    kind === "error" && opts.errorTitle
+      ? opts.errorTitle
+      : kind === "admin" && opts.adminTitle
+        ? opts.adminTitle
+        : TITLES[kind];
   const isAccountShell =
     kind === "account" ||
     kind === "apps" ||
@@ -1587,10 +1053,19 @@ export function page(kind: Kind, opts: PageOptions): string {
     kind === "profile" ||
     kind === "access";
   const width = kind === "admin" ? "wide" : isAccountShell ? "wide-ish" : "";
-  const script = kind === "admin" ? "/assets/admin.js" : "/assets/accounts.js";
+  const scripts =
+    kind === "admin"
+      ? opts.adminScripts || adminPageScripts(opts.adminSection || "home")
+      : ["/assets/accounts.js"];
   const shell = kind === "admin" ? "admin" : isAccountShell ? "account" : "auth";
   const userIdAttr =
-    kind === "profile" && opts.profileUserId ? ` data-user-id="${esc(opts.profileUserId)}"` : "";
+    kind === "profile" && opts.profileUserId
+      ? ` data-user-id="${esc(opts.profileUserId)}"`
+      : kind === "admin" && opts.adminEntityId
+        ? ` data-entity-id="${esc(opts.adminEntityId)}"`
+        : "";
+  const adminSectionAttr =
+    kind === "admin" ? ` data-admin-section="${esc(opts.adminSection || "home")}"` : "";
   const appBarTitles: Record<string, string> = {
     account: "Home",
     apps: "Your apps",
@@ -1630,16 +1105,16 @@ ${siteHead(kind, opts, title)}
 <a class="skip" href="#content">Skip to content</a>
 ${shell === "auth" ? authAside(kind) : ""}
 ${appBar}
-<main id="content" class="${width}" data-redirect="${esc(opts.redirect)}" data-page="${kind}"${userIdAttr}>
+<main id="content" class="${width}" data-redirect="${esc(opts.redirect)}" data-page="${kind}"${userIdAttr}${adminSectionAttr}>
   ${
     shell === "auth"
       ? `<div class="auth-card"><h1>${esc(title)}</h1>${body(kind, opts)}</div>`
-      : `<h1${kind === "admin" ? ' class="page-title" id="desk-title"' : kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${kind === "admin" ? "Home" : esc(title)}</h1>${isAccountShell ? mfaBanner(opts) : ""}${body(kind, opts)}`
+      : `<h1${kind === "admin" ? ' class="page-title" id="desk-title"' : kind === "account" || kind === "profile" ? ' class="page-title"' : ""}>${esc(kind === "admin" ? opts.adminTitle || "Home" : title)}</h1>${isAccountShell ? mfaBanner(opts) : ""}${body(kind, opts)}`
   }
 </main>
 <footer><a href="https://lifesmartfinance.com">lifesmartfinance.com</a> · <a href="${esc(opts.privacyUrl || "https://lifesmartfinance.com/privacy")}">Privacy</a> · <a href="https://lifesmartfinance.com/contact">Help</a> · <span title="${esc(APP_VERSION_TITLE)}">${esc(APP_VERSION_LABEL)}</span></footer>
 ${analyticsScripts}
-<script src="${script}" defer></script>
+${scripts.map((src) => `<script src="${src}" defer></script>`).join("\n")}
 </body>
 </html>`;
 }

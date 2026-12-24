@@ -49,7 +49,7 @@ import {
   isStagingAccountsUrl,
   type OrgEntitlementSnapshot,
 } from "./apps";
-import { ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS } from "./client";
+import { ACCOUNT_JS, ADMIN_JS, ADMIN_PAGE_SCRIPTS, ANALYTICS_BOOT_JS } from "./client";
 import { listConnectedApps, revokeConnectedApp } from "./connected-apps";
 import {
   deleteSessionById,
@@ -74,6 +74,7 @@ import { fontBytes } from "./fonts";
 import { brandAsset, webManifest } from "./brand-assets";
 import type { Kind, PageOptions } from "./pages";
 import { errorCopy, page } from "./pages";
+import { adminPageScripts } from "./admin-pages";
 import { neonAnalyticsQuery, registerAnalyticsApi, type AnalyticsQuery } from "./analytics-api";
 import { introspectKey, neonKeyStore, verifyIntrospectCaller, type KeyStore } from "./keys";
 import {
@@ -1229,30 +1230,102 @@ export function createApp(overrides: Partial<Deps> = {}) {
       workLockReason,
     });
   });
-  app.get("/admin", async (c) => {
+  async function requireAdminPage(c: Context<AppEnv>, redirectPath: string) {
     const user = await sessionUser(deps.auth(c.env), c.req.raw.headers);
-    if (!user) return c.redirect("/sign-in?redirect=%2Fadmin");
+    if (!user) {
+      return {
+        error: c.redirect(`/sign-in?redirect=${encodeURIComponent(redirectPath)}`) as unknown as Response,
+      };
+    }
     const { effective, mfa } = await selfAccess(c.env, user);
-    if (mfa.state === "blocked") return c.redirect("/security?mfa=required");
+    if (mfa.state === "blocked") return { error: c.redirect("/security?mfa=required") as unknown as Response };
     if (!canOpenAccountsAdmin(effective.permissions, isAdmin(user))) {
       void recordFirstParty(deps.analytics(c.env), "permission_denied", { resource: "admin" });
-      return render(
-        c,
-        "error",
-        {
-          ...common(c, ""),
-          errorTitle: "Staff only",
-          errorBody: "The admin area is only for LifeSmart staff.",
-          errorAction: { label: "Your account", href: "/" },
-        },
-        403,
-      );
+      return {
+        error: render(
+          c,
+          "error",
+          {
+            ...common(c, ""),
+            errorTitle: "Staff only",
+            errorBody: "The admin area is only for LifeSmart staff.",
+            errorAction: { label: "Your account", href: "/" },
+          },
+          403,
+        ),
+      };
     }
     const staff = await deps.access(c.env).getStaffProfile(user.id);
+    return { staff };
+  }
+  function adminPage(
+    c: Context<AppEnv>,
+    section: string,
+    title: string,
+    extra: Partial<PageOptions> = {},
+  ) {
     return render(c, "admin", {
       ...common(c, ""),
       google: false,
-      themePreference: staff.themePreference,
+      adminSection: section,
+      adminTitle: title,
+      adminScripts: extra.adminScripts || adminPageScripts(section),
+      ...extra,
+    });
+  }
+  app.get("/admin", async (c) => {
+    const gate = await requireAdminPage(c, "/admin");
+    if ("error" in gate && gate.error) return gate.error;
+    return adminPage(c, "home", "Admin Home", { themePreference: gate.staff!.themePreference });
+  });
+  const ADMIN_LIST: { path: string; section: string; title: string }[] = [
+    { path: "/admin/users", section: "users", title: "Users" },
+    { path: "/admin/invites", section: "invites", title: "Invites" },
+    { path: "/admin/roles", section: "roles", title: "Roles and permissions" },
+    { path: "/admin/domains", section: "domains", title: "Domains" },
+    { path: "/admin/orgs", section: "orgs", title: "Organisations" },
+    { path: "/admin/orgs/new", section: "org-new", title: "New organisation" },
+    { path: "/admin/audit", section: "audit", title: "Audit log" },
+    { path: "/admin/emails", section: "emails", title: "Email log" },
+    { path: "/admin/keys", section: "keys", title: "API keys" },
+    { path: "/admin/onboarding", section: "onboarding", title: "Onboarding" },
+  ];
+  for (const route of ADMIN_LIST) {
+    app.get(route.path, async (c) => {
+      const gate = await requireAdminPage(c, route.path);
+      if ("error" in gate && gate.error) return gate.error;
+      return adminPage(c, route.section, route.title, { themePreference: gate.staff!.themePreference });
+    });
+  }
+  app.get("/admin/users/:id", async (c) => {
+    const path = `/admin/users/${c.req.param("id")}`;
+    const gate = await requireAdminPage(c, path);
+    if ("error" in gate && gate.error) return gate.error;
+    return adminPage(c, "user", "Person", {
+      themePreference: gate.staff!.themePreference,
+      adminEntityId: c.req.param("id"),
+    });
+  });
+  app.get("/admin/roles/:id", async (c) => {
+    const path = `/admin/roles/${c.req.param("id")}`;
+    const gate = await requireAdminPage(c, path);
+    if ("error" in gate && gate.error) return gate.error;
+    return adminPage(c, "role", "Role", {
+      themePreference: gate.staff!.themePreference,
+      adminEntityId: c.req.param("id"),
+    });
+  });
+  app.get("/admin/orgs/:id", async (c) => {
+    const id = c.req.param("id");
+    if (id === "new") return c.notFound();
+    const path = `/admin/orgs/${id}`;
+    const gate = await requireAdminPage(c, path);
+    if ("error" in gate && gate.error) return gate.error;
+    const tab = c.req.query("tab") || "members";
+    return adminPage(c, "org", "Organisation", {
+      themePreference: gate.staff!.themePreference,
+      adminEntityId: id,
+      adminOrgTab: tab,
     });
   });
   const script = (body: string) => (c: Context<AppEnv>) => {
@@ -1262,6 +1335,9 @@ export function createApp(overrides: Partial<Deps> = {}) {
   };
   app.get("/assets/accounts.js", script(ACCOUNT_JS));
   app.get("/assets/admin.js", script(ADMIN_JS));
+  for (const [path, body] of Object.entries(ADMIN_PAGE_SCRIPTS)) {
+    app.get(path, script(body));
+  }
   app.get("/assets/analytics-boot.js", script(ANALYTICS_BOOT_JS));
   app.get("/assets/lifesmart-analytics.js", script(LIFESMART_ANALYTICS_JS));
   app.get("/assets/fonts/:name", (c) => {

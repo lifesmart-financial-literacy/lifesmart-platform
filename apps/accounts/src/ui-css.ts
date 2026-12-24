@@ -373,7 +373,11 @@ body.admin .panel-head h2,body.admin .panel-title{margin:0;font-size:.95rem}
 body.admin .panel-hint{margin:0 0 8px}
 .auth-panel{display:none}
 .colhead{display:none}
-.dock .rail-brand,.dock a.rail-only{display:none}
+.dock .rail-brand,.dock a.rail-only,.dock p.rail-only{display:none}
+.dock .nav-group{margin:12px 12px 4px;font:700 .7rem var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--rail-muted)}
+.dock a.nav-sub{padding-left:22px}
+.wizard-step[hidden]{display:none}
+.org-tabs{margin:8px 0 12px}
 .identity-name{font-family:var(--ui);font-weight:700;font-size:1.35rem;letter-spacing:-.03em;line-height:1.12;margin:10px 0 6px}
 .identity-email{margin:0 0 6px}
 .identity-photo{display:block}
@@ -422,6 +426,7 @@ body.admin .panel-hint{margin:0 0 8px}
   .dock a.is-active,.dock button.is-active{background:var(--paper);color:var(--ink)}
   .dock a.is-active svg,.dock button.is-active svg{color:var(--primary)}
   .dock a.rail-only{display:flex}
+  .dock p.rail-only{display:block}
   #dock-more{display:none}
   body.admin main,body.account main{width:auto;max-width:1180px;margin:0 0 0 248px;padding:28px 36px 48px;background:transparent}
   body.admin footer,body.account footer{margin-left:248px;padding:4px 36px 28px;text-align:left}

@@ -1,0 +1,499 @@
+import type { AdminApp, AdminRouteCtx } from "./context";
+
+import type { AccessStore } from "../access";
+import { emailEnabled } from "../email";
+import { hashInviteToken, isEmail, newInviteToken, normalizeEmail } from "../access";
+import { resolveInviteTtlSeconds } from "../onboarding-flow";
+import type { Auth } from "../auth";
+import type { SessionUser } from "./context";
+import { isOrgRuleError, isOrgRole } from "../orgs";
+import type { CreateOrgInput, EntitlementInput, OrgDetail } from "../orgs";
+import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
+
+
+export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
+  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
+  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  function publicOrg(org: OrgDetail) {
+    return {
+      ...org,
+      createdAt: org.createdAt.toISOString(),
+      domains: org.domains.map((domain) => ({
+        domain: domain.domain,
+        verifiedAt: domain.verifiedAt?.toISOString() ?? null,
+      })),
+      entitlements: org.entitlements.map((entitlement) => ({
+        ...entitlement,
+        startsAt: entitlement.startsAt?.toISOString() ?? null,
+        endsAt: entitlement.endsAt?.toISOString() ?? null,
+      })),
+      members: org.members.map((member) => ({
+        ...member,
+        createdAt: member.createdAt.toISOString(),
+      })),
+      invites: org.invites.map((invite) => ({
+        ...invite,
+        expiresAt: invite.expiresAt.toISOString(),
+      })),
+    };
+  }
+
+  function orgError(c: C, error: unknown) {
+    if (!isOrgRuleError(error)) throw error;
+    const status = error.code === "NOT_FOUND" ? 404 : error.code === "SEAT_LIMIT" ? 409 : 400;
+    return c.json({ error: error.code, message: error.message }, status);
+  }
+
+  async function inviteToOrg(
+    c: C,
+    g: { access: AccessStore; auth: Auth; user: SessionUser },
+    organisationId: string,
+    email: string,
+    name: string | null,
+    role: "owner" | "admin" | "member",
+  ) {
+    const ctx = await g.auth.$context;
+    const account = (await ctx.internalAdapter.findUserByEmail(email))?.user;
+    if (account) {
+      const principal = await g.access.orgs.getPrincipal(account.id);
+      if (principal === "employee") {
+        return {
+          error: c.json(
+            {
+              error: "EMPLOYEE_ACCOUNT",
+              message:
+                "This person already has a LifeSmart staff account. Open a support session instead of inviting them into the organisation.",
+            },
+            409,
+          ),
+        };
+      }
+      await g.access.orgs.addMember(organisationId, account.id, role, g.user.id);
+      await g.access.orgs.setActive(account.id, organisationId, null).catch(() => undefined);
+      await log(c, g.access, g.user, "org.member.added", email, {
+        organisationId,
+        userId: account.id,
+        role,
+      });
+      return { member: { userId: account.id, email, role } };
+    }
+    await g.access.orgs.assertCapacity(organisationId);
+    const token = newInviteToken();
+    const ttl = await resolveInviteTtlSeconds(g.access);
+    const invite = await g.access.createInvite({
+      email,
+      name,
+      invitedBy: g.user.id,
+      tokenHash: await hashInviteToken(token),
+      expiresAt: new Date(Date.now() + ttl * 1000),
+      organisationId,
+      orgRole: role,
+      principal: "external",
+    });
+    await log(c, g.access, g.user, "org.invite.created", email, {
+      organisationId,
+      inviteId: invite.id,
+      role,
+    });
+    let emailed = false;
+    if (emailEnabled(c.env)) {
+      try {
+        await send(c, g.access, g.user, email, name, token, invite.id);
+        emailed = true;
+      } catch {
+        return {
+          error: c.json(
+            {
+              error: "EMAIL_FAILED",
+              message: "The invite is saved, but the email didn't send. Try again.",
+              invite: publicInvite(invite),
+            },
+            502,
+          ),
+        };
+      }
+    }
+    return { invite: publicInvite(invite), emailed };
+  }
+
+  app.get("/api/admin/orgs/tools", async (c) => {
+    const g = await guard(c, false, "accounts.orgs.view");
+    if ("error" in g) return g.error;
+    return c.json({
+      tools: TENANT_TOOLS.map((tool) => ({ id: tool.id, name: tool.name })),
+    });
+  });
+
+  app.get("/api/admin/orgs", async (c) => {
+    const g = await guard(c, false, "accounts.orgs.view");
+    if ("error" in g) return g.error;
+    const orgs = await g.access.orgs.list(c.req.query("q") ?? "");
+    return c.json({
+      organisations: orgs.map((org) => ({ ...org, createdAt: org.createdAt.toISOString() })),
+    });
+  });
+
+  app.post("/api/admin/orgs", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.manage");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const domains = Array.isArray(b.domains)
+      ? b.domains.map((domain) => String(domain))
+      : String(b.domains ?? "")
+          .split(/[,\s]+/)
+          .map((domain) => domain.trim())
+          .filter(Boolean);
+    const entitlements = Array.isArray(b.entitlements)
+      ? (b.entitlements as EntitlementInput[])
+      : String(b.tools ?? "")
+          .split(/[,\s]+/)
+          .map((toolId) => toolId.trim())
+          .filter(Boolean)
+          .map((toolId) => ({
+            toolId,
+            status: typeof b.toolStatus === "string" ? b.toolStatus : "active",
+            seats: (b.seats as number | string | null) ?? null,
+          }));
+    const input: CreateOrgInput = {
+      name: String(b.name ?? ""),
+      kind: String(b.kind ?? ""),
+      slug: typeof b.slug === "string" ? b.slug : null,
+      parentId: typeof b.parentId === "string" ? b.parentId : null,
+      signupPolicy: typeof b.signupPolicy === "string" ? b.signupPolicy : "invite",
+      country: typeof b.country === "string" ? b.country : null,
+      notes: typeof b.notes === "string" ? b.notes : null,
+      domains,
+      entitlements,
+    };
+    let org: OrgDetail;
+    try {
+      org = await g.access.orgs.create(input);
+    } catch (error) {
+      return orgError(c, error);
+    }
+    await log(c, g.access, g.user, "org.created", org.slug, {
+      organisationId: org.id,
+      kind: org.kind,
+      domains: org.domains.map((domain) => domain.domain),
+      tools: org.entitlements.map((entitlement) => entitlement.toolId),
+    });
+    const first = b.firstUser;
+    const firstUser =
+      first && typeof first === "object" ? (first as Record<string, unknown>) : null;
+    if (firstUser && typeof firstUser.email === "string" && firstUser.email.trim()) {
+      const email = normalizeEmail(firstUser.email);
+      const role = isOrgRole(String(firstUser.role ?? "owner")) ? String(firstUser.role) : "owner";
+      if (!isOrgRole(role)) {
+        return c.json({ organisation: publicOrg(org), error: "INVALID_ROLE" }, 400);
+      }
+      try {
+        const invited = await inviteToOrg(
+          c,
+          g,
+          org.id,
+          email,
+          String(firstUser.name ?? "")
+            .trim()
+            .slice(0, 100) || null,
+          role,
+        );
+        if ("error" in invited && invited.error) return invited.error;
+        const saved = (await g.access.orgs.get(org.id)) ?? org;
+        return c.json({ organisation: publicOrg(saved), ...invited }, 201);
+      } catch (error) {
+        return orgError(c, error);
+      }
+    }
+    return c.json({ organisation: publicOrg(org) }, 201);
+  });
+
+  app.get("/api/admin/orgs/:id", async (c) => {
+    const g = await guard(c, false, "accounts.orgs.view");
+    if ("error" in g) return g.error;
+    const org = await g.access.orgs.get(c.req.param("id"));
+    if (!org) return c.json({ error: "NOT_FOUND" }, 404);
+    const audit = (await g.access.listAudit(100)).filter(
+      (entry) =>
+        entry.target === org.id ||
+        entry.target === org.slug ||
+        entry.detail?.organisationId === org.id,
+    );
+    return c.json({
+      organisation: publicOrg(org),
+      audit: audit.map((entry) => ({ ...entry, createdAt: entry.createdAt.toISOString() })),
+    });
+  });
+
+  async function updateOrg(c: C) {
+    const g = await guard(c, true, "accounts.orgs.manage");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    try {
+      const org = await g.access.orgs.update(c.req.param("id") ?? "", {
+        ...(typeof b.name === "string" ? { name: b.name } : {}),
+        ...(typeof b.kind === "string" ? { kind: b.kind } : {}),
+        ...(typeof b.signupPolicy === "string" ? { signupPolicy: b.signupPolicy } : {}),
+        ...(b.parentId === null || typeof b.parentId === "string" ? { parentId: b.parentId } : {}),
+        ...(b.country === null || typeof b.country === "string" ? { country: b.country } : {}),
+        ...(b.notes === null || typeof b.notes === "string" ? { notes: b.notes } : {}),
+      });
+      await log(c, g.access, g.user, "org.updated", org.slug, { organisationId: org.id });
+      return c.json({ organisation: publicOrg(org) });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  }
+  app.patch("/api/admin/orgs/:id", updateOrg);
+  app.post("/api/admin/orgs/:id", updateOrg);
+
+  app.post("/api/admin/orgs/:id/suspend", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.manage");
+    if ("error" in g) return g.error;
+    try {
+      const org = await g.access.orgs.setStatus(c.req.param("id"), "suspended");
+      await log(c, g.access, g.user, "org.suspended", org.slug, { organisationId: org.id });
+      return c.json({ organisation: publicOrg(org) });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  app.post("/api/admin/orgs/:id/activate", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.manage");
+    if ("error" in g) return g.error;
+    try {
+      const org = await g.access.orgs.setStatus(c.req.param("id"), "active");
+      await log(c, g.access, g.user, "org.activated", org.slug, { organisationId: org.id });
+      return c.json({ organisation: publicOrg(org) });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  app.post("/api/admin/orgs/:id/domains", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.manage");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    try {
+      await g.access.orgs.addDomain(c.req.param("id"), String(b.domain ?? ""));
+      await log(c, g.access, g.user, "org.domain.added", String(b.domain ?? ""), {
+        organisationId: c.req.param("id"),
+      });
+      return c.json({ organisation: publicOrg((await g.access.orgs.get(c.req.param("id")))!) });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  async function removeOrgDomain(c: C) {
+    const g = await guard(c, true, "accounts.orgs.manage");
+    if ("error" in g) return g.error;
+    const domain = decodeURIComponent(c.req.param("domain") ?? "");
+    const removed = await g.access.orgs.removeDomain(c.req.param("id") ?? "", domain);
+    if (!removed) return c.json({ error: "NOT_FOUND" }, 404);
+    await log(c, g.access, g.user, "org.domain.removed", domain, {
+      organisationId: c.req.param("id"),
+    });
+    return c.json({ ok: true });
+  }
+  app.post("/api/admin/orgs/:id/domains/:domain/remove", removeOrgDomain);
+  app.delete("/api/admin/orgs/:id/domains/:domain", removeOrgDomain);
+
+  async function saveEntitlement(c: C) {
+    const g = await guard(c, true, "accounts.orgs.entitlements");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    try {
+      await g.access.orgs.upsertEntitlement(c.req.param("id") ?? "", {
+        toolId: String(b.toolId ?? c.req.param("toolId") ?? ""),
+        status: typeof b.status === "string" ? b.status : "active",
+        seats: (b.seats as number | string | null) ?? null,
+        startsAt: typeof b.startsAt === "string" ? b.startsAt : null,
+        endsAt: typeof b.endsAt === "string" ? b.endsAt : null,
+      });
+      await log(c, g.access, g.user, "org.entitlement.saved", String(b.toolId ?? ""), {
+        organisationId: c.req.param("id"),
+        status: b.status ?? "active",
+      });
+      const saved = await g.access.orgs.get(c.req.param("id") ?? "");
+      if (!saved) return c.json({ error: "NOT_FOUND" }, 404);
+      return c.json({ organisation: publicOrg(saved) });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  }
+  app.post("/api/admin/orgs/:id/entitlements", saveEntitlement);
+  app.patch("/api/admin/orgs/:id/entitlements", saveEntitlement);
+  app.patch("/api/admin/orgs/:id/entitlements/:toolId", saveEntitlement);
+
+  async function deleteEntitlement(c: C) {
+    const g = await guard(c, true, "accounts.orgs.entitlements");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const toolId = c.req.param("toolId") || String(b.toolId ?? "");
+    const removed = await g.access.orgs.removeEntitlement(c.req.param("id") ?? "", toolId);
+    if (!removed) return c.json({ error: "NOT_FOUND" }, 404);
+    await log(c, g.access, g.user, "org.entitlement.removed", toolId, {
+      organisationId: c.req.param("id"),
+    });
+    return c.json({ ok: true });
+  }
+  app.post("/api/admin/orgs/:id/entitlements/remove", deleteEntitlement);
+  app.delete("/api/admin/orgs/:id/entitlements/:toolId", deleteEntitlement);
+
+  app.get("/api/admin/orgs/:id/members", async (c) => {
+    const g = await guard(c, false, "accounts.orgs.view");
+    if ("error" in g) return g.error;
+    try {
+      const members = await g.access.orgs.listMembers(c.req.param("id"));
+      return c.json({
+        members: members.map((member) => ({
+          ...member,
+          createdAt: member.createdAt.toISOString(),
+        })),
+      });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  app.post("/api/admin/orgs/:id/members", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.members");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const email = normalizeEmail(String(b.email ?? ""));
+    const role = String(b.role ?? "member");
+    if (!isOrgRole(role)) {
+      return c.json({ error: "INVALID_ROLE", message: "Choose owner, admin or member." }, 400);
+    }
+    const ctx = await g.auth.$context;
+    const account = (await ctx.internalAdapter.findUserByEmail(email))?.user;
+    if (!account) {
+      return c.json(
+        { error: "NOT_FOUND", message: "No account with that email yet. Send an invite instead." },
+        404,
+      );
+    }
+    if ((await g.access.orgs.getPrincipal(account.id)) === "employee") {
+      return c.json(
+        {
+          error: "EMPLOYEE_ACCOUNT",
+          message:
+            "This person already has a LifeSmart staff account. Open a support session instead of adding them.",
+        },
+        409,
+      );
+    }
+    try {
+      await g.access.orgs.addMember(c.req.param("id") ?? "", account.id, role, g.user.id);
+      await log(c, g.access, g.user, "org.member.added", email, {
+        organisationId: c.req.param("id"),
+        userId: account.id,
+        role,
+      });
+      return c.json({ ok: true });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  app.post("/api/admin/orgs/:id/members/:userId", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.members");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const userId = c.req.param("userId");
+    try {
+      if (b.remove === true) {
+        const removed = await g.access.orgs.removeMember(c.req.param("id"), userId);
+        if (!removed) return c.json({ error: "NOT_FOUND" }, 404);
+        await log(c, g.access, g.user, "org.member.removed", userId, {
+          organisationId: c.req.param("id"),
+        });
+        return c.json({ ok: true });
+      }
+      const role = String(b.role ?? "");
+      if (!isOrgRole(role)) {
+        return c.json({ error: "INVALID_ROLE", message: "Choose owner, admin or member." }, 400);
+      }
+      await g.access.orgs.setMemberRole(c.req.param("id"), userId, role);
+      await log(c, g.access, g.user, "org.member.role", userId, {
+        organisationId: c.req.param("id"),
+        role,
+      });
+      return c.json({ ok: true });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  app.post("/api/admin/orgs/:id/invites", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.members");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const email = normalizeEmail(String(b.email ?? ""));
+    if (!isEmail(email)) {
+      return c.json({ error: "INVALID_EMAIL", message: "Enter a valid email address." }, 400);
+    }
+    const role = String(b.role ?? "member");
+    if (!isOrgRole(role)) {
+      return c.json({ error: "INVALID_ROLE", message: "Choose owner, admin or member." }, 400);
+    }
+    const org = await g.access.orgs.get(c.req.param("id"));
+    if (!org) return c.json({ error: "NOT_FOUND" }, 404);
+    try {
+      const invited = await inviteToOrg(
+        c,
+        g,
+        org.id,
+        email,
+        String(b.name ?? "")
+          .trim()
+          .slice(0, 100) || null,
+        role,
+      );
+      if ("error" in invited && invited.error) return invited.error;
+      return c.json(invited, 201);
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  app.post("/api/admin/orgs/:id/support", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.support");
+    if ("error" in g) return g.error;
+    const b = await body(c);
+    const session = await g.auth.api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
+    try {
+      const opened = await g.access.orgs.openSupport({
+        organisationId: c.req.param("id"),
+        userId: g.user.id,
+        reason: typeof b.reason === "string" ? b.reason : null,
+        sessionId: session?.session.id ?? null,
+        hours: typeof b.hours === "number" ? b.hours : 8,
+      });
+      await log(c, g.access, g.user, "org.support.opened", c.req.param("id"), {
+        supportId: opened.id,
+        reason: b.reason ?? null,
+      });
+      return c.json({ support: { id: opened.id, expiresAt: opened.expiresAt.toISOString() } });
+    } catch (error) {
+      return orgError(c, error);
+    }
+  });
+
+  app.post("/api/admin/orgs/support/close", async (c) => {
+    const g = await guard(c, true, "accounts.orgs.support");
+    if ("error" in g) return g.error;
+    const session = await g.auth.api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
+    await g.access.orgs.closeSupport(g.user.id, session?.session.id ?? null);
+    await log(c, g.access, g.user, "org.support.closed", g.user.email, {});
+    return c.json({ ok: true });
+  });
+
+}
