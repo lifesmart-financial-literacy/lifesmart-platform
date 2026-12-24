@@ -58,6 +58,10 @@ describe("accounts CSS tap targets and type floor (ENG-21)", () => {
     expect(CSS).not.toMatch(/font-size:\.(6[0-9]|7[0-4])rem/);
   });
 
+  it("keeps Allow and Cancel at least 12px apart", () => {
+    expect(rule(".consent-actions")).toContain("gap:12px");
+  });
+
   it("spaces adjacent footer and chip targets", () => {
     expect(rule("footer")).toContain("gap:8px");
     expect(CSS).toContain(".chips{display:flex;gap:8px;");

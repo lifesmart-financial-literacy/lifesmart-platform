@@ -8,6 +8,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "domain.added": "Domain added",
   "domain.removed": "Domain removed",
   "invite.created": "Invite sent",
+  "invite.requested": "New invite requested",
   "invite.reminded": "Invite reminder sent",
   "invite.resent": "Invite resent",
   "invite.revoked": "Invite revoked",
