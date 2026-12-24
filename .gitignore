@@ -34,3 +34,4 @@ apps/accounts/src/generated/
 # Playwright output
 apps/accounts/test-results/
 apps/accounts/playwright-report/
+apps/accounts/visual-report/

@@ -1,0 +1,8 @@
+/* Code uses whichever fixed-width font the machine has, so pictures use one that we ship. */
+code,
+kbd,
+pre,
+samp,
+.mono {
+  font-family: var(--font) !important;
+}

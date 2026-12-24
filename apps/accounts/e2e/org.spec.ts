@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { ORGANISATION } from "./pages";
 import { expectSound, freshEmail, mailTo, signIn } from "./helpers";
 
 const SCHOOL = "/org/oakfield-academy";
@@ -7,25 +8,8 @@ for (const scheme of ["light", "dark"] as const) {
   test(`every organisation page is sound in ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await signIn(page, "priya@oakfield.example");
-    for (const path of [
-      "",
-      "/people",
-      "/groups",
-      "/groups/group-maths",
-      "/tools",
-      "/tools/live",
-      "/requests",
-      "/domains",
-      "/security",
-      "/sign-on",
-      "/sign-on?kind=saml",
-      "/directory",
-      "/directory?from=google",
-      "/branding",
-      "/settings",
-      "/history",
-    ]) {
-      await page.goto(`${SCHOOL}${path}`);
+    for (const path of ORGANISATION) {
+      await page.goto(path);
       await expectSound(page);
     }
   });

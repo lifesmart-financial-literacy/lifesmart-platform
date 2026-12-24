@@ -180,7 +180,7 @@ export async function seedRecords(sql: Sql, ids: Record<string, string>, schoolI
       key_prefix: "lsk_seed",
       key_hash: id(),
       created_by: owner,
-      created_at: ago(40),
+      created_at: ago(revoked ? 50 : 40),
       last_used_at: ago(1),
       revoked_at: revoked,
     });

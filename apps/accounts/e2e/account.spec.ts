@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { ACCOUNT } from "./pages";
 import { createOTP } from "@better-auth/utils/otp";
 import {
   expectSound,
@@ -10,27 +11,12 @@ import {
   virtualPasskeys,
 } from "./helpers";
 
-const PAGES = [
-  "/",
-  "/security",
-  "/security/sign-in",
-  "/security/two-step",
-  "/security/devices",
-  "/security/apps",
-  "/security/activity",
-  "/profile",
-  "/privacy",
-  "/access",
-  "/help",
-  "/setup",
-];
-
 for (const scheme of ["light", "dark"] as const) {
   test(`account pages are accessible and fit the screen in ${scheme}`, async ({ page }) => {
     test.slow();
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await signIn(page, "priya@oakfield.example");
-    for (const path of PAGES) {
+    for (const path of ACCOUNT) {
       await test.step(path, async () => {
         await page.goto(path);
         await expectSound(page);

@@ -8,12 +8,14 @@ on:
     paths:
       - "apps/accounts/**"
       - "packages/auth-server/**"
+      - "packages/tokens/**"
       - "docs/developers/openapi.json"
       - ".github/workflows/accounts.yml"
   pull_request:
     paths:
       - "apps/accounts/**"
       - "packages/auth-server/**"
+      - "packages/tokens/**"
       - "docs/developers/openapi.json"
       - ".github/workflows/accounts.yml"
 
@@ -61,10 +63,17 @@ jobs:
           cache-dependency-path: apps/accounts/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # The app keeps its own copy of the design tokens. This fails when the copy is out of date.
+      - run: node ../../packages/tokens/scripts/vendor.mjs client/styles/vendor --vars --motion --check
       - run: npm run test:e2e
+      # Every page beside its picture in e2e/screens. The report shows what moved.
+      - run: npm run test:visual
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-report
-          path: apps/accounts/playwright-report
+          path: |
+            apps/accounts/playwright-report
+            apps/accounts/visual-report
           retention-days: 7

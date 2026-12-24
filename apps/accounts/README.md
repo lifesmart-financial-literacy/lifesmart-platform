@@ -110,6 +110,8 @@ npm ci
 npm run local                    # the whole app with sample data, http://localhost:8799
 npm test                         # Vitest: memory stores, and Postgres in process for SQL
 npm run test:e2e                 # Playwright on desktop and phone sizes, starts its own server
+npm run test:visual              # every page beside its picture in e2e/screens (add `-- --update-snapshots`
+                                 # after an intended change, then look at the pictures that changed)
 npm run typecheck
 ```
 

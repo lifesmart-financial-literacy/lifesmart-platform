@@ -1,3 +1,4 @@
+import { SIGNED_OUT } from "./pages";
 import { expect, test } from "@playwright/test";
 import { expectSound, freshEmail, mailTo, PASSWORD, signUp } from "./helpers";
 
@@ -79,19 +80,7 @@ test("an address with no organisation sign-in is told so beside the field", asyn
   await expect(page.getByText("We do not know an organisation sign-in")).toBeVisible();
 });
 
-for (const path of [
-  "/sign-in",
-  "/sign-in/organisation",
-  "/sign-up",
-  "/invite?token=invite-school",
-  "/check-email",
-  "/forgot-password",
-  "/reset-password?token=x",
-  "/reset-password",
-  "/error?error=invite_expired",
-  "/consent?client_id=buzzer",
-  "/not-a-page",
-]) {
+for (const path of SIGNED_OUT) {
   test(`${path} is accessible in light and dark`, async ({ page }) => {
     await page.goto(path);
     await expectSound(page);

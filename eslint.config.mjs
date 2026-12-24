@@ -61,5 +61,10 @@ export default tseslint.config(
       globals: { ...globals.browser },
     },
   },
+  {
+    // Past this a file holds more than one subject. Split it by subject, as src/access is.
+    files: ["apps/accounts/{src,client,e2e,local}/**/*.{ts,tsx}"],
+    rules: { "max-lines": ["error", 900] },
+  },
   prettier,
 );

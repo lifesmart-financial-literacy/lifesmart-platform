@@ -5,6 +5,7 @@
  *   npm run local            http://localhost:8799, every account's password is in local/password.ts
  *   PORT=9000 npm run local  another port
  */
+import "./clock";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/pglite";
 import { createServer } from "node:http";

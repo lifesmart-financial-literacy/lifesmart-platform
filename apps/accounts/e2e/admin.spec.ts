@@ -1,36 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { RECORDS, STAFF } from "./pages";
 import { expectSound, freshEmail, mailTo, signIn } from "./helpers";
 
 const OWNER = "owner@staff.example";
-const PAGES = [
-  "/admin",
-  "/admin/insights",
-  "/admin/users",
-  "/admin/invites",
-  "/admin/roles",
-  "/admin/support",
-  "/admin/orgs",
-  "/admin/orgs/new",
-  "/admin/domains",
-  "/admin/requests",
-  "/admin/policies",
-  "/admin/reviews",
-  "/admin/audit",
-  "/admin/emails",
-  "/admin/emails?tab=delivery",
-  "/admin/clients",
-  "/admin/clients/networth",
-  "/admin/keys",
-  "/admin/webhooks",
-  "/admin/api",
-  "/admin/flags",
-  "/admin/notices",
-  "/admin/templates",
-  "/admin/templates/invite",
-  "/admin/onboarding",
-  "/admin/system",
-  "/admin/design",
-];
 
 for (const scheme of ["light", "dark"] as const) {
   for (const half of [0, 1]) {
@@ -40,7 +12,7 @@ for (const scheme of ["light", "dark"] as const) {
       test.slow();
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
       await signIn(page, OWNER);
-      for (const path of PAGES.filter((_, i) => i % 2 === half)) {
+      for (const path of STAFF.filter((_, i) => i % 2 === half)) {
         await test.step(path, async () => {
           await page.goto(path);
           await expectSound(page);
@@ -54,10 +26,7 @@ test("a person and an organisation have sound pages on every tab", async ({ page
   test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page, OWNER);
-  for (const [list, name] of [
-    ["/admin/users?q=priya", "Priya Shah"],
-    ["/admin/orgs?q=oakfield", "Oakfield Academy"],
-  ] as const) {
+  for (const [list, name] of RECORDS) {
     await page.goto(list);
     await page.getByRole("link", { name }).first().click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
