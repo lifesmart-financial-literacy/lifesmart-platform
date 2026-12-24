@@ -39,6 +39,8 @@ export const session = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    city: text("city"),
+    country: text("country"),
     impersonatedBy: text("impersonated_by"),
     userId: text("user_id")
       .notNull()

@@ -88,6 +88,15 @@ import {
   eligibleForStaffAccessGroup,
   restoreStagingAccess,
 } from "./cloudflare-access";
+import {
+  deleteSessionById,
+  listUserSessions,
+  sessionAdapter,
+  sessionPolicy,
+  sweepIdleSessions,
+  toPublicSession,
+  usesAdminSessionPolicy,
+} from "./sessions";
 
 // Staff-only admin API behind /admin (role "admin" in the accounts database).
 // Every change is checked server-side, rate limited (from the audit log, so it holds across
@@ -926,6 +935,53 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
     const domain = normalizeDomain(c.req.param("domain")) ?? "";
     if (!(await g.access.removeDomain(domain))) return c.json({ error: "NOT_FOUND" }, 404);
     await log(c, g.access, g.user, "domain.removed", domain);
+    return c.json({ ok: true });
+  });
+
+  app.get("/api/admin/users/:id/sessions", async (c) => {
+    const g = await guard(c, false, "accounts.users.view");
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const targetEff = await g.access.effectivePermissions(userId, {
+      email: target.email,
+      legacyAdmin: (target as { role?: string }).role === "admin",
+    });
+    const adminPolicy = usesAdminSessionPolicy({
+      role: (target as { role?: string | null }).role,
+      permissions: targetEff.permissionsClaim ?? targetEff.permissions,
+    });
+    const adapter = await sessionAdapter(g.auth);
+    const live = await sweepIdleSessions(adapter, userId, sessionPolicy(adminPolicy).idleSec);
+    const sessions = live
+      .map((row) => toPublicSession(row, { includeIp: true }))
+      .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime());
+    return c.json({ sessions, email: target.email });
+  });
+
+  app.post("/api/admin/users/:id/sessions/revoke", async (c) => {
+    const g = await guard(c, true, USERS_DISABLE_PERMISSION);
+    if ("error" in g) return g.error;
+    const userId = c.req.param("id");
+    const ctx = await g.auth.$context;
+    const target = await ctx.internalAdapter.findUserById(userId);
+    if (!target) return c.json({ error: "NOT_FOUND" }, 404);
+    const b = await body(c);
+    const sessionId = typeof b.id === "string" ? b.id.trim() : "";
+    if (!sessionId) return c.json({ error: "INVALID", message: "Choose a session to sign out." }, 400);
+    const adapter = await sessionAdapter(g.auth);
+    const rows = await listUserSessions(adapter, userId);
+    const row = rows.find((s) => s.id === sessionId);
+    if (!row) return c.json({ error: "NOT_FOUND", message: "That session is already signed out." }, 404);
+    const ok = await deleteSessionById(adapter, sessionId);
+    if (!ok) return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that session." }, 500);
+    await log(c, g.access, g.user, "session.revoked", target.email, {
+      userId,
+      sessionId,
+      device: row.userAgent ?? null,
+    });
     return c.json({ ok: true });
   });
 

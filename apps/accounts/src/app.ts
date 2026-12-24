@@ -48,6 +48,18 @@ import {
   type OrgEntitlementSnapshot,
 } from "./apps";
 import { ACCOUNT_JS, ADMIN_JS, ANALYTICS_BOOT_JS } from "./client";
+import { listConnectedApps, revokeConnectedApp } from "./connected-apps";
+import {
+  deleteSessionById,
+  listUserSessions,
+  sessionAdapter,
+  sessionLifetimeCopy,
+  sessionPolicy,
+  sweepIdleSessions,
+  toPublicSession,
+  usesAdminSessionPolicy,
+  verifyNotMeToken,
+} from "./sessions";
 import { LIFESMART_ANALYTICS_JS } from "./analytics-vendor";
 import {
   neonAnalyticsStore,
@@ -263,6 +275,15 @@ export function createApp(overrides: Partial<Deps> = {}) {
       email: u.email,
       role: (u as { role?: string | null }).role,
     });
+    const adapter = await sessionAdapter(deps.auth(c.env));
+    const adminPolicy = usesAdminSessionPolicy({
+      role: (u as { role?: string | null }).role,
+      permissions: effective.permissionsClaim ?? effective.permissions,
+    });
+    const live = await sweepIdleSessions(adapter, u.id, sessionPolicy(adminPolicy).idleSec);
+    if (!live.some((row) => row.id === session.session.id)) {
+      return c.json<SessionResponse>({ authenticated: false, user: null, expiresAt: null }, 401);
+    }
     const amr = await deps.mfa(c.env).sessionAuth(session.session.id);
     return c.json<SessionResponse>({
       authenticated: true,
@@ -485,6 +506,97 @@ export function createApp(overrides: Partial<Deps> = {}) {
       effective,
     };
   }
+
+  async function requireLiveSession(c: Context<AppEnv>) {
+    const auth = deps.auth(c.env);
+    const session = await auth.api.getSession({
+      headers: c.req.raw.headers,
+      query: { disableCookieCache: true },
+    });
+    if (!session) return { error: c.json({ error: "UNAUTHENTICATED" }, 401) } as const;
+    const u = session.user as typeof session.user & { role?: string | null };
+    const { effective } = await selfAccess(c.env, u);
+    const adapter = await sessionAdapter(auth);
+    const adminPolicy = usesAdminSessionPolicy({
+      role: u.role,
+      permissions: effective.permissionsClaim ?? effective.permissions,
+    });
+    const policy = sessionPolicy(adminPolicy);
+    const live = await sweepIdleSessions(adapter, u.id, policy.idleSec);
+    if (!live.some((row) => row.id === session.session.id)) {
+      return { error: c.json({ error: "UNAUTHENTICATED" }, 401) } as const;
+    }
+    return { auth, session, user: u, adapter, live, policy, adminPolicy };
+  }
+
+  app.get("/api/me/sessions", async (c) => {
+    c.header("cache-control", "no-store");
+    const g = await requireLiveSession(c);
+    if ("error" in g) return g.error;
+    const sessions = g.live
+      .map((row) => toPublicSession(row, { currentId: g.session.session.id }))
+      .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime());
+    return c.json({
+      sessions,
+      currentId: g.session.session.id,
+      policy: {
+        admin: g.adminPolicy,
+        expiresLabel: g.policy.expiresLabel,
+        idleLabel: g.policy.idleLabel,
+        copy: sessionLifetimeCopy(g.adminPolicy),
+      },
+    });
+  });
+
+  app.post("/api/me/sessions/revoke", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const g = await requireLiveSession(c);
+    if ("error" in g) return g.error;
+    const body = await readJson<{ id?: unknown }>(c);
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    if (!id) return c.json({ error: "INVALID", message: "Choose a device to sign out." }, 400);
+    const row = g.live.find((s) => s.id === id);
+    if (!row) return c.json({ error: "NOT_FOUND", message: "That device is already signed out." }, 404);
+    const ok = await deleteSessionById(g.adapter, id);
+    if (!ok) return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that device." }, 500);
+    return c.json({ ok: true, current: id === g.session.session.id });
+  });
+
+  app.post("/api/me/sessions/revoke-others", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const g = await requireLiveSession(c);
+    if ("error" in g) return g.error;
+    let count = 0;
+    for (const row of g.live) {
+      if (row.id === g.session.session.id) continue;
+      if (await deleteSessionById(g.adapter, row.id)) count += 1;
+    }
+    return c.json({ ok: true, count });
+  });
+
+  app.get("/api/me/connected-apps", async (c) => {
+    c.header("cache-control", "no-store");
+    const g = await requireLiveSession(c);
+    if ("error" in g) return g.error;
+    if (!oidcEnabled(c.env)) return c.json({ apps: [] });
+    const apps = await listConnectedApps(g.auth, g.user.id);
+    return c.json({ apps });
+  });
+
+  app.post("/api/me/connected-apps/revoke", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const g = await requireLiveSession(c);
+    if ("error" in g) return g.error;
+    if (!oidcEnabled(c.env)) return c.json({ error: "OIDC_DISABLED" }, 404);
+    const body = await readJson<{ clientId?: unknown }>(c);
+    const clientId = typeof body.clientId === "string" ? body.clientId.trim() : "";
+    const result = await revokeConnectedApp(g.auth, g.user.id, clientId);
+    if (!result) return c.json({ error: "NOT_FOUND", message: "That app is not connected." }, 404);
+    return c.json({ ok: true, ...result });
+  });
 
   // Launcher tiles for Home, plus any apps this person has already signed in to.
   app.get("/api/me/apps", async (c) => {
@@ -917,7 +1029,37 @@ export function createApp(overrides: Partial<Deps> = {}) {
   app.get("/security", async (c) => {
     const opts = await loadAccountOpts(c, "/security");
     if (!opts) return c.redirect("/sign-in?redirect=%2Fsecurity");
-    return render(c, "security", opts);
+    return render(c, "security", {
+      ...opts,
+      sessionLifetime: sessionLifetimeCopy(Boolean(opts.isAdmin)),
+    });
+  });
+  app.get("/security/not-me", async (c) => {
+    const token = c.req.query("token") ?? "";
+    const parsed = await verifyNotMeToken(c.env.BETTER_AUTH_SECRET, token);
+    if (!parsed) return errorPage(c, "invalid_token");
+    const auth = deps.auth(c.env);
+    const adapter = await sessionAdapter(auth);
+    const rows = await listUserSessions(adapter, parsed.userId);
+    const row = rows.find((s) => s.id === parsed.sessionId);
+    if (row) await deleteSessionById(adapter, parsed.sessionId);
+    const ctx = await auth.$context;
+    const user = await ctx.internalAdapter.findUserById(parsed.userId);
+    if (user?.email && emailEnabled(c.env)) {
+      try {
+        await auth.api.requestPasswordReset({
+          body: {
+            email: user.email,
+            redirectTo: new URL("/reset-password", c.env.ACCOUNTS_URL).toString(),
+          },
+        });
+      } catch (error) {
+        console.error("not-me password reset failed", {
+          message: error instanceof Error ? error.message : "unknown",
+        });
+      }
+    }
+    return errorPage(c, "not_me");
   });
   app.get("/privacy", async (c) => {
     const opts = await loadAccountOpts(c, "/privacy");

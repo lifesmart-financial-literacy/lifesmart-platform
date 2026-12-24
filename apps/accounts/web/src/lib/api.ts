@@ -45,9 +45,14 @@ export interface LinkedApp {
 
 export interface AuthSessionRow {
   id: string;
-  token: string;
-  userAgent?: string | null;
+  current: boolean;
+  deviceKind: "phone" | "tablet" | "laptop";
+  deviceLabel: string;
+  lastActiveAt: string;
+  lastActiveLabel: string;
+  location: string;
   createdAt: string;
+  expiresAt: string;
 }
 
 async function read<T>(res: Response): Promise<T> {
@@ -83,13 +88,10 @@ export async function loadSessions(signal?: AbortSignal): Promise<{
   sessions: AuthSessionRow[];
   currentId: string;
 }> {
-  const [listRes, currentRes] = await Promise.all([
-    fetch("/api/auth/list-sessions", { credentials: "include", signal }),
-    fetch("/api/auth/get-session", { credentials: "include", signal }),
-  ]);
-  const sessions = listRes.ok ? ((await listRes.json()) as AuthSessionRow[]) : [];
-  const current = currentRes.ok ? ((await currentRes.json()) as { session?: { id?: string } }) : {};
-  return { sessions, currentId: current.session?.id ?? "" };
+  const res = await fetch("/api/me/sessions", { credentials: "include", signal });
+  if (!res.ok) return { sessions: [], currentId: "" };
+  const body = (await res.json()) as { sessions?: AuthSessionRow[]; currentId?: string };
+  return { sessions: body.sessions ?? [], currentId: body.currentId ?? "" };
 }
 
 export async function postJson(path: string, body: unknown = {}): Promise<Response> {

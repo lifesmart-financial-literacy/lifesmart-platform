@@ -73,6 +73,8 @@ export interface PageOptions {
   profileEditingOther?: boolean;
   /** One-off banner on the account page (e.g. "Email confirmed"). */
   notice?: string;
+  /** Security page: how long this account's sessions last. */
+  sessionLifetime?: string;
   /** Error page. */
   errorTitle?: string;
   errorBody?: string;
@@ -158,6 +160,9 @@ const ICONS = {
   building: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V6.5L12 3l8 3.5V20"/><path d="M9 20v-4h6v4M4 20h16M9 9h.01M12 9h.01M15 9h.01M9 13h.01M12 13h.01M15 13h.01"/></svg>`,
   clock: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></svg>`,
   camera: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v10H4z"/><circle cx="12" cy="13" r="3.2"/></svg>`,
+  phone: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/></svg>`,
+  tablet: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M11 17h2"/></svg>`,
+  laptop: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M3 18h18"/></svg>`,
 };
 
 const FIELD_ICON: Record<string, string> = {
@@ -954,10 +959,29 @@ function securityBody(opts: PageOptions): string {
   </div>
   <section id="sessions-card" aria-labelledby="h-sessions" class="card-section plate">
     <h2 id="h-sessions">Where you're signed in</h2>
-    <ul id="sessions" class="list"><li class="skeleton" aria-hidden="true"></li><li class="skeleton" aria-hidden="true"></li></ul>
-    <button id="sign-out-everywhere" type="button" class="btn btn-outline">Sign out everywhere</button>
-    <p class="form-status" role="status"></p>
+    <p class="hint" id="session-lifetime">${esc(opts.sessionLifetime || "Sessions on this account last 30 days, and end after 14 days without activity.")}</p>
+    <p id="session-toast" class="toast" role="status" hidden></p>
+    <ul id="sessions" class="card-list"><li class="skeleton" aria-hidden="true"></li><li class="skeleton" aria-hidden="true"></li></ul>
+    <div class="stacked-actions">
+      <button id="sign-out-others" type="button" class="btn btn-outline" data-tooltip="Keep this device signed in">Sign out all other devices</button>
+      <button id="sign-out-everywhere" type="button" class="btn btn-outline" data-tooltip="Sign out of every device, including this one">Sign out everywhere</button>
+    </div>
   </section>
+  <section id="connected-apps-card" aria-labelledby="h-connected-apps" class="card-section plate">
+    <h2 id="h-connected-apps">Connected apps</h2>
+    <p class="hint">Apps that can use your LifeSmart sign-in. Remove access if you no longer use the app, or a device was lost.</p>
+    <ul id="connected-apps" class="card-list"><li class="skeleton" aria-hidden="true"></li></ul>
+  </section>
+  <div id="session-detail-backdrop" class="backdrop" hidden></div>
+  <div id="session-detail" class="sheet" role="dialog" aria-modal="true" aria-labelledby="session-detail-title" hidden>
+    <button type="button" class="icon-btn sheet-close" id="session-detail-close" data-tooltip="Close this panel" aria-label="Close">${ICONS.close}</button>
+    <h2 id="session-detail-title">Device</h2>
+    <p id="session-detail-meta" class="hint"></p>
+    <p id="session-detail-error" class="form-error" role="alert" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" id="session-detail-revoke" class="btn btn-danger" data-tooltip="Sign this device out of LifeSmart">Sign out this device</button>
+    </div>
+  </div>
   ${confirmSheet()}
   ${accountDock("security", opts.isAdmin)}`;
 }
@@ -1532,6 +1556,12 @@ export function errorCopy(code: string): {
       title: "Not found",
       body: "That page or person does not exist, or you do not have permission to view it.",
       action: { label: "Your account", href: "/" },
+    };
+  if (c === "not_me")
+    return {
+      title: "That device was signed out",
+      body: "We've signed that device out of your LifeSmart account. If email is set up, check your inbox for a link to choose a new password.",
+      action: { label: "Choose a new password", href: "/forgot-password" },
     };
   return {
     title: "Something went wrong",

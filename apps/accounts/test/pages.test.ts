@@ -171,6 +171,9 @@ describe("account pages (ENG-32)", () => {
     expect(security).toContain('id="password"');
     expect(security).toContain('id="2fa"');
     expect(security).toContain('id="sessions"');
+    expect(security).toContain('id="sign-out-others"');
+    expect(security).toContain("Connected apps");
+    expect(security).toContain("Sign out this device");
     expect(security).toContain('class="skeleton"');
     expect(security).not.toContain("Effective permissions");
     const profile = await (await app.request("/profile", { headers: { cookie } }, env)).text();

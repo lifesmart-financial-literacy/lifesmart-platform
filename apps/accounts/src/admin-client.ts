@@ -758,6 +758,46 @@ ${labelsRuntimeJs()}
       var summary = [u.jobTitle, typeLabel(u.employeeType)].filter(Boolean).join(" · ");
       if (summary) body.appendChild(el("p", "hint", summary));
     }
+    var sessionBox = el("div", "home-block");
+    sessionBox.appendChild(el("h3", "", "Devices"));
+    var sessionList = el("ul", "card-list");
+    sessionList.appendChild(el("li", "muted", "Loading devices…"));
+    sessionBox.appendChild(sessionList);
+    body.appendChild(sessionBox);
+    get("/api/admin/users/" + u.id + "/sessions").then(function (d) {
+      sessionList.textContent = "";
+      var rows = (d && d.sessions) || [];
+      if (!rows.length) { sessionList.appendChild(el("li", "muted", "No active devices.")); return; }
+      rows.forEach(function (s) {
+        var row = compactRow("div", s.deviceLabel || "Browser", (s.lastActiveLabel || "") + " · " + (s.location || "Unknown location"));
+        row.style.cursor = "default";
+        if ((can.usersDisable !== undefined ? can.usersDisable : can.usersManage) !== false) {
+          var actions = el("div", "item-actions");
+          actions.appendChild(btn("Sign out", "btn btn-outline btn-small", "Sign out " + (s.deviceLabel || "device"), function (b) {
+            askConfirm({
+              title: "Sign out device",
+              body: "Sign " + (s.deviceLabel || "this device") + " out of " + u.email + "?",
+              confirmLabel: "Sign out",
+              danger: true,
+              onCancel: function () { b.disabled = false; },
+              onConfirm: function () {
+                post("/api/admin/users/" + u.id + "/sessions/revoke", { id: s.id }).then(function (r) {
+                  if (r.res.ok) { say("Signed out a device for " + u.email + "."); loadAudit(); openUser(u); }
+                  else { b.disabled = false; fail(r); }
+                });
+              }
+            });
+          }));
+          row.appendChild(actions);
+        }
+        var wrap = document.createElement("li");
+        wrap.appendChild(row);
+        sessionList.appendChild(wrap);
+      });
+    }).catch(function () {
+      sessionList.textContent = "";
+      sessionList.appendChild(el("li", "muted", "Could not load devices."));
+    });
     if ((can.usersDisable !== undefined ? can.usersDisable : can.usersManage) !== false) {
       var action = u.disabled ? "enable" : "disable";
       body.appendChild(btn(u.disabled ? "Enable account" : "Disable account", u.disabled ? "btn btn-secondary" : "btn btn-outline", (u.disabled ? "Enable " : "Disable ") + u.email, function (b) {

@@ -24,6 +24,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "profile.updated": "Profile updated",
   "user.disabled": "Account disabled",
   "user.enabled": "Account enabled",
+  "session.revoked": "Session signed out",
 };
 
 export const STATUS_LABELS: Record<string, string> = {

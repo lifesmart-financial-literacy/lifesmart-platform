@@ -20,6 +20,7 @@ const workerPaths = [
   "/profile",
   "/apps",
   "/security",
+  "/security/not-me",
   "/privacy",
   "/access",
   "/admin",

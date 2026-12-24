@@ -1064,35 +1064,201 @@ export const ACCOUNT_JS = String.raw`"use strict";
       });
     }
 
-    function device(ua) {
-      ua = ua || "";
-      var browser = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Browser";
-      var os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
-      return browser + (os ? " on " + os : "");
+    var sessionIcons = {
+      phone: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/></svg>',
+      tablet: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M11 17h2"/></svg>',
+      laptop: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M3 18h18"/></svg>'
+    };
+    var openSession = null;
+    function sessionToast(message) {
+      var t = $("session-toast");
+      if (!t) return;
+      t.textContent = message || "";
+      t.hidden = !message;
+    }
+    function closeSessionDetail() {
+      var dialog = $("session-detail");
+      var backdrop = $("session-detail-backdrop");
+      if (dialog) dialog.hidden = true;
+      if (backdrop) backdrop.hidden = true;
+      document.body.classList.remove("sheet-open");
+      openSession = null;
+      var err = $("session-detail-error");
+      if (err) { err.hidden = true; err.textContent = ""; }
+      var btn = $("session-detail-revoke");
+      if (btn) { btn.disabled = false; btn.textContent = "Sign out this device"; }
+    }
+    function openSessionDetail(s) {
+      openSession = s;
+      var dialog = $("session-detail");
+      var backdrop = $("session-detail-backdrop");
+      if (!dialog) return;
+      $("session-detail-title").textContent = s.deviceLabel || "Device";
+      $("session-detail-meta").textContent = (s.location || "Unknown location") + ". Last active " + (s.lastActiveLabel || "") + (s.current ? ". This is the device you are using." : ".");
+      var err = $("session-detail-error");
+      if (err) { err.hidden = true; err.textContent = ""; }
+      if (backdrop) backdrop.hidden = false;
+      dialog.hidden = false;
+      document.body.classList.add("sheet-open");
+      if ($("session-detail-revoke")) $("session-detail-revoke").focus();
     }
     function loadSessions() {
-      Promise.all([getJson("/api/auth/list-sessions"), getJson("/api/auth/get-session")]).then(function (r) {
-        var sessions = r[0] || [], current = r[1] && r[1].session ? r[1].session.id : "";
-        var ul = $("sessions"); ul.textContent = "";
-        sessions.sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
-        sessions.forEach(function (s) {
-          var li = document.createElement("li");
-          var label = document.createElement("span");
-          label.textContent = device(s.userAgent) + " · signed in " + new Date(s.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-          li.appendChild(label);
-          if (s.id === current) {
-            var b = document.createElement("span"); b.className = "badge ok"; b.textContent = "This device"; li.appendChild(b);
-          } else {
-            var btn = document.createElement("button"); btn.type = "button"; btn.className = "btn btn-outline btn-small"; btn.textContent = "Sign out";
-            btn.setAttribute("aria-label", "Sign out " + label.textContent);
-            btn.addEventListener("click", function () { post("/api/auth/revoke-session", { token: s.token }).then(loadSessions); });
-            li.appendChild(btn);
+      var ul = $("sessions");
+      if (!ul) return Promise.resolve();
+      return fetch("/api/me/sessions", { credentials: "include" }).then(function (res) {
+        return readJson(res).then(function (data) {
+          ul.textContent = "";
+          if (!res.ok) {
+            var fail = document.createElement("li");
+            fail.className = "empty-hint";
+            fail.textContent = (data && data.message) || "Could not load devices.";
+            ul.appendChild(fail);
+            return;
           }
-          ul.appendChild(li);
+          if (data.policy && data.policy.copy && $("session-lifetime")) $("session-lifetime").textContent = data.policy.copy;
+          var sessions = data.sessions || [];
+          if (!sessions.length) {
+            var empty = document.createElement("li");
+            empty.className = "empty-hint";
+            empty.textContent = "No active devices.";
+            ul.appendChild(empty);
+            return;
+          }
+          sessions.forEach(function (s) {
+            var li = document.createElement("li");
+            var row = document.createElement("button");
+            row.type = "button";
+            row.className = "item-card";
+            row.setAttribute("data-tooltip", "Device details");
+            var icon = document.createElement("span");
+            icon.className = "avatar session-icon";
+            icon.innerHTML = sessionIcons[s.deviceKind] || sessionIcons.laptop;
+            var main = document.createElement("span");
+            main.className = "item-main";
+            var title = document.createElement("span");
+            title.className = "item-title";
+            title.textContent = s.deviceLabel || "Browser";
+            var meta = document.createElement("span");
+            meta.className = "item-meta";
+            meta.textContent = (s.lastActiveLabel || "Just now") + " · " + (s.location || "Unknown location");
+            main.appendChild(title);
+            main.appendChild(meta);
+            row.appendChild(icon);
+            row.appendChild(main);
+            if (s.current) {
+              var b = document.createElement("span");
+              b.className = "badge ok";
+              b.textContent = "This device";
+              row.appendChild(b);
+            }
+            row.addEventListener("click", function () { openSessionDetail(s); });
+            li.appendChild(row);
+            ul.appendChild(li);
+          });
         });
+      }).catch(function () {
+        ul.textContent = "";
+        var fail = document.createElement("li");
+        fail.className = "empty-hint";
+        fail.textContent = NETWORK;
+        ul.appendChild(fail);
+      });
+    }
+    function loadConnectedApps() {
+      var ul = $("connected-apps");
+      if (!ul) return;
+      fetch("/api/me/connected-apps", { credentials: "include" }).then(function (res) {
+        return readJson(res).then(function (data) {
+          ul.textContent = "";
+          if (!res.ok) {
+            var fail = document.createElement("li");
+            fail.className = "empty-hint";
+            fail.textContent = (data && data.message) || "Could not load connected apps.";
+            ul.appendChild(fail);
+            return;
+          }
+          var apps = data.apps || [];
+          if (!apps.length) {
+            var empty = document.createElement("li");
+            empty.className = "empty-hint";
+            empty.textContent = "No connected apps yet.";
+            ul.appendChild(empty);
+            return;
+          }
+          apps.forEach(function (app) {
+            var li = document.createElement("li");
+            li.className = "item-card key-row";
+            var main = document.createElement("span");
+            main.className = "item-main";
+            var title = document.createElement("span");
+            title.className = "item-title";
+            title.textContent = app.name || app.clientId;
+            var meta = document.createElement("span");
+            meta.className = "item-meta";
+            meta.textContent = app.clientId;
+            main.appendChild(title);
+            main.appendChild(meta);
+            var actions = document.createElement("span");
+            actions.className = "item-actions";
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-outline btn-small";
+            btn.textContent = "Remove access";
+            btn.setAttribute("data-tooltip", "Stop this app using your account");
+            btn.addEventListener("click", function () {
+              btn.disabled = true;
+              post("/api/me/connected-apps/revoke", { clientId: app.clientId }).then(function (r) {
+                return readJson(r).then(function (body) {
+                  if (r.ok) { sessionToast("Removed access for " + (app.name || app.clientId) + "."); loadConnectedApps(); }
+                  else { btn.disabled = false; sessionToast((body && body.message) || "Could not remove access."); }
+                });
+              }).catch(function () { btn.disabled = false; sessionToast(NETWORK); });
+            });
+            actions.appendChild(btn);
+            li.appendChild(main);
+            li.appendChild(actions);
+            ul.appendChild(li);
+          });
+        });
+      }).catch(function () {
+        ul.textContent = "";
+        var fail = document.createElement("li");
+        fail.className = "empty-hint";
+        fail.textContent = NETWORK;
+        ul.appendChild(fail);
       });
     }
     if ($("sessions")) loadSessions();
+    if ($("connected-apps")) loadConnectedApps();
+    if ($("session-detail-close")) $("session-detail-close").addEventListener("click", closeSessionDetail);
+    if ($("session-detail-backdrop")) $("session-detail-backdrop").addEventListener("click", closeSessionDetail);
+    if ($("session-detail-revoke")) $("session-detail-revoke").addEventListener("click", function () {
+      var s = openSession;
+      var btn = $("session-detail-revoke");
+      var err = $("session-detail-error");
+      if (!s || !btn) return;
+      btn.disabled = true;
+      btn.textContent = "Signing out…";
+      if (err) { err.hidden = true; err.textContent = ""; }
+      post("/api/me/sessions/revoke", { id: s.id }).then(function (r) {
+        return readJson(r).then(function (body) {
+          if (!r.ok) {
+            btn.disabled = false;
+            btn.textContent = "Sign out this device";
+            if (err) { err.textContent = (body && body.message) || "Could not sign out that device."; err.hidden = false; }
+            return;
+          }
+          closeSessionDetail();
+          if (body && body.current) { window.location.assign("/sign-in"); return; }
+          sessionToast("Signed out " + (s.deviceLabel || "that device") + ".");
+          loadSessions();
+        });
+      }).catch(function () {
+        btn.disabled = false;
+        btn.textContent = "Sign out this device";
+        if (err) { err.textContent = NETWORK; err.hidden = false; }
+      });
+    });
     var confirmGo = null;
     function closeAccountConfirm() {
       var dialog = $("account-confirm");
@@ -1121,6 +1287,28 @@ export const ACCOUNT_JS = String.raw`"use strict";
       $("account-confirm-submit").textContent = "Sign out";
       confirmGo = function () {
         post("/api/auth/revoke-sessions").finally(function () { window.location.assign("/sign-in"); });
+      };
+      if (backdrop) backdrop.hidden = false;
+      dialog.hidden = false;
+      document.body.classList.add("sheet-open");
+      $("account-confirm-submit").focus();
+    });
+    if ($("sign-out-others")) $("sign-out-others").addEventListener("click", function () {
+      var dialog = $("account-confirm");
+      var backdrop = $("account-confirm-backdrop");
+      if (!dialog) return;
+      $("account-confirm-title").textContent = "Sign out all other devices";
+      $("account-confirm-body").textContent = "Sign out of LifeSmart on every device except this one?";
+      $("account-confirm-submit").textContent = "Sign out others";
+      confirmGo = function () {
+        post("/api/me/sessions/revoke-others").then(function (r) {
+          return readJson(r).then(function (body) {
+            if (!r.ok) { sessionToast((body && body.message) || "Could not sign out other devices."); return; }
+            var n = body && typeof body.count === "number" ? body.count : 0;
+            sessionToast(n ? ("Signed out " + n + " other device" + (n === 1 ? "" : "s") + ".") : "No other devices were signed in.");
+            loadSessions();
+          });
+        }).catch(function () { sessionToast(NETWORK); });
       };
       if (backdrop) backdrop.hidden = false;
       dialog.hidden = false;
