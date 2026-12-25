@@ -39,7 +39,7 @@ export interface Preferences {
 }
 
 /** Fingerprinted, so browsers can keep it for a year and still get every new version at once. */
-export const assetUrl = (name: "app.js" | "auth.js" | "styles.css") =>
+export const assetUrl = (name: "app.js" | "auth.js" | "analytics.js" | "styles.css") =>
   `/assets/${name}?v=${CLIENT_ASSETS[name]!.hash}`;
 
 export interface DocumentProps {
@@ -138,9 +138,7 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
           </script>
         )}
         <script src={assetUrl(props.script)} defer />
-        {site.ga4 || site.cfBeacon ? (
-          <script type="module" src="/assets/analytics-boot.js" />
-        ) : null}
+        {site.ga4 || site.cfBeacon ? <script src={assetUrl("analytics.js")} defer /> : null}
       </head>
       <body>
         <a class="skip" href="#main">

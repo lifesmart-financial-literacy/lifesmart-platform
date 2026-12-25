@@ -35,3 +35,4 @@ apps/accounts/src/generated/
 apps/accounts/test-results/
 apps/accounts/playwright-report/
 apps/accounts/visual-report/
+apps/accounts/lighthouse-report/

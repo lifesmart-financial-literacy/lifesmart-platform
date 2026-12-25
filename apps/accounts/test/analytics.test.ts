@@ -139,7 +139,7 @@ describe("suite analytics page wiring", () => {
 
   it("omits the boot script when no GA id is set", async () => {
     const { html, csp } = await signIn();
-    expect(html).not.toContain("analytics-boot.js");
+    expect(html).not.toContain("/assets/analytics.js");
     expect(html).not.toContain("data-ga4=");
     expect(csp).not.toContain("googletagmanager");
   });
@@ -151,14 +151,14 @@ describe("suite analytics page wiring", () => {
     });
     expect(html).toContain('data-ga4="G-TEST123456"');
     expect(html).toContain('data-consent-domain=".lifesmartfinance.com"');
-    expect(html).toContain('type="module" src="/assets/analytics-boot.js"');
+    expect(html).toMatch(/src="\/assets\/analytics\.js\?v=\w+" defer/);
     expect(csp).toContain("https://www.googletagmanager.com");
   });
 
-  it("serves the boot module and leaves room for the consent banner", async () => {
+  it("serves the helper and leaves room for the consent banner", async () => {
     const { app } = makeApp();
-    const boot = await (await app.request("/assets/analytics-boot.js", {}, makeEnv())).text();
-    expect(boot).toContain('from "/assets/lifesmart-analytics.js"');
+    const helper = await (await app.request("/assets/analytics.js", {}, makeEnv())).text();
+    expect(helper).toContain("lsAnalytics");
     const css = await (await app.request("/assets/styles.css", {}, makeEnv())).text();
     expect(css).toContain("--ls-consent-reserve");
   });

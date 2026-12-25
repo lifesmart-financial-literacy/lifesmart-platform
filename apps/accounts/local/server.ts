@@ -10,6 +10,7 @@ import "./clock";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/pglite";
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { createPglite } from "../scripts/lib/pglite.mjs";
 import { neonAccessStore } from "../src/access";
 import { createApp } from "../src/app";
@@ -137,7 +138,19 @@ createServer(async (req, res) => {
       if (key !== "set-cookie") res.setHeader(key, value);
     });
     if (cookies.length) res.setHeader("set-cookie", cookies);
-    res.end(Buffer.from(await out.arrayBuffer()));
+    const body = Buffer.from(await out.arrayBuffer());
+    // Cloudflare does this for the live site, so sizes and speeds measured here are like it.
+    const text = /^(text|application)\/(html|css|javascript|json)/;
+    if (
+      body.length &&
+      /gzip/.test(headers.get("accept-encoding") ?? "") &&
+      text.test(out.headers.get("content-type") ?? "")
+    ) {
+      res.removeHeader("content-length");
+      res.setHeader("content-encoding", "gzip");
+      return res.end(gzipSync(body));
+    }
+    res.end(body);
   } catch (error) {
     console.error(error);
     res.statusCode = 500;

@@ -37,8 +37,8 @@ Optional `CF_BEACON_TOKEN` for a per-site Cloudflare Web Analytics beacon (zone-
 already covers `*.lifesmartfinance.com`).
 
 First-party events (`login`, `sign_up`, `sso_authorize`, `permission_denied`) are written to
-Neon `analytics_event` (migration `0006_analytics_events.sql`). Re-vendor the suite helper with
-`npm run embed-analytics` after bumping `packages/analytics`.
+Neon `analytics_event` (migration `0006_analytics_events.sql`). The browser gets one small
+script, `client/analytics.ts`. Run `npm run embed-analytics` after changing `packages/analytics`.
 
 The session cookie (`<COOKIE_PREFIX>.session_token`) is `HttpOnly; Secure; SameSite=Lax;
 Domain=lifesmartfinance.com`. Staging uses the `lifesmart-staging` prefix so it never clobbers
@@ -112,6 +112,7 @@ npm test                         # Vitest: memory stores, and Postgres in proces
 npm run test:e2e                 # Playwright on desktop and phone sizes, starts its own server
 npm run test:visual              # every page beside its picture in e2e/screens (add `-- --update-snapshots`
                                  # after an intended change, then look at the pictures that changed)
+npm run lighthouse               # speed on a cheap phone on slow 4G, with limits
 npm run typecheck
 ```
 
