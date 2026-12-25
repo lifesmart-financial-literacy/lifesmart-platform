@@ -1,5 +1,6 @@
 import type { AccessStore } from "../access";
 import type { Sql } from "../db";
+import { changeToolSeats } from "../billing/actions";
 import { emailEnabled, sendAndLogMail } from "../email";
 import { wordedMail } from "../email-wording";
 import type { Env } from "../env";
@@ -285,17 +286,24 @@ export async function answerOrgRequest(
   if (answer.approve) {
     const org = await access.orgs.get(request.organisationId);
     const now = org?.entitlements.find((e) => e.toolId === request.toolId);
+    if (now?.billed && request.kind !== "seats") {
+      throw new OrgRuleError("BILLED", "A subscription pays for this. Change it under Billing.");
+    }
     if (request.kind === "renewal" && !answer.endsAt) {
       throw new OrgRuleError("INVALID_DATE", "Choose when the renewed access ends.");
     }
-    await access.orgs.upsertEntitlement(request.organisationId, {
-      toolId: request.toolId,
-      status: request.kind === "seats" ? (now?.status ?? "active") : "active",
-      seats: request.seats ?? now?.seats ?? null,
-      startsAt: now?.startsAt ?? null,
-      endsAt: answer.endsAt ?? (request.kind === "tool" ? null : (now?.endsAt ?? null)),
-      graceDays: now?.graceDays ?? 0,
-    });
+    // Seats that are paid for change what the organisation pays.
+    if (now?.billed) {
+      await changeToolSeats(deps, request.organisationId, request.toolId, request.seats);
+    } else
+      await access.orgs.upsertEntitlement(request.organisationId, {
+        toolId: request.toolId,
+        status: request.kind === "seats" ? (now?.status ?? "active") : "active",
+        seats: request.seats ?? now?.seats ?? null,
+        startsAt: now?.startsAt ?? null,
+        endsAt: answer.endsAt ?? (request.kind === "tool" ? null : (now?.endsAt ?? null)),
+        graceDays: now?.graceDays ?? 0,
+      });
   }
   await sql.query(
     `UPDATE organisation_request SET status = $2, reply = $3, decided_by = $4, decided_at = now()

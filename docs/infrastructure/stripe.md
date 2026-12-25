@@ -32,6 +32,53 @@ Public / non-secret vars:
 `apiReachable`). `GET /api/health/stripe` is the same snapshot with an
 optional Stripe `balance.retrieve()` ping. Neither endpoint returns secrets.
 
+## Accounts (organisations)
+
+Organisations pay for tools and seats here: a school buys "Live for schools, 40 seats" and
+everybody in it can open the tool. Individual teachers still pay inside each app. **Off in every
+environment** until the steps below are done.
+
+| What             | Where                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| Flag             | `STRIPE_BILLING_ENABLED` in `apps/accounts/wrangler.toml`              |
+| Webhook          | `https://accounts.lifesmartfinance.com/api/webhooks/stripe`            |
+| Webhook, staging | `https://staging-accounts.lifesmartfinance.com/api/webhooks/stripe`    |
+| Plans            | `/admin/billing`, one for each price in Stripe                         |
+| One customer     | The Billing tab of an organisation, and `/org/<slug>/billing` for them |
+| Code             | `apps/accounts/src/billing`, API version pinned in `stripe.ts`         |
+
+How it decides:
+
+- Stripe is the source of truth. A webhook only says "look again", so late, repeated or
+  out-of-order ones do no harm. The hourly `billing` job puts right any that never came.
+- A paid tool cannot be changed by hand. If staff had already turned it on, that is remembered and
+  **comes back when the subscription ends**. Other tools are never touched.
+- `trialing`, `active` and `past_due` keep the tools on. `unpaid`, `paused` and `canceled` do not.
+  Stripe's own settings (Billing, Subscriptions and emails) decide how long it tries before giving
+  up, so set those to match how patient we want to be with a school.
+- A subscription staff start by invoice turns tools on before the invoice is paid. One an owner
+  starts by card does so only once it is paid.
+- More seats are invoiced straight away for the rest of the term. Fewer come off the next invoice.
+- Turning the flag off stops every call to Stripe. Tools stay as they were, and customers can still
+  read their invoices.
+- We email when a card fails, when an invoice is 1, 7 and 14 days late, and 30 days before a yearly
+  renewal. If Stripe's own reminder emails are on too, customers get both: choose one.
+
+To switch it on, in a Stripe sandbox for staging first:
+
+1. Make one product for each plan, with a yearly price that repeats.
+2. Make a restricted key that can write Customers, Subscriptions, Checkout Sessions and Customer
+   portal sessions, and read Prices, Invoices and Charges.
+3. Add the webhook with the events in `HANDLED` (`src/billing/sync.ts`).
+4. In the Customer Portal settings, allow card, address and invoice history. Leave changing seats
+   and cancelling off: seats have to be checked against who is using them.
+5. Decide about VAT. Nothing here charges it: Stripe Tax needs an active registration first, and
+   then `automatic_tax` on both calls in `src/billing/actions.ts`.
+6. `wrangler secret put` both secrets, set the flag to `"true"`, deploy, and add the plans.
+7. Try a card that works, one that is declined, an invoice, a refund and a cancellation.
+
+Live and test customers have different numbers, so never point one database at both.
+
 ## Net Worth Tool
 
 Already has Stripe in production-shaped config, including the secrets above

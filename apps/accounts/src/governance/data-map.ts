@@ -24,6 +24,7 @@ export const KEEP = {
   alerts: 365,
   keyUse: 30,
   jobRuns: 30,
+  stripeEvents: 90,
 } as const;
 
 export type Erase =
@@ -215,6 +216,14 @@ export const DATA: { area: string; purpose: string; tables: Record<string, Held>
       organisation_connection: nothing("Settings of the school's own sign-in", ORG),
       organisation_directory: nothing("Settings of the school's own system", ORG),
       organisation_domain: nothing("Email domains", ORG),
+      billing_plan: nothing("Plans on offer"),
+      billing_customer: nothing("The organisation's number in Stripe", ORG),
+      billing_subscription: nothing("What the organisation pays for", ORG),
+      billing_invoice: nothing("The organisation's invoices. Stripe keeps the originals", ORG),
+      stripe_event: nothing(
+        "Which messages from Stripe have been dealt with",
+        days(KEEP.stripeEvents),
+      ),
       organisation_entitlement: nothing("Which tools they have", ORG),
       organisation_group: nothing("Names of groups", ORG),
       organisation_logo: nothing("Logo", ORG),
@@ -351,6 +360,12 @@ export const SUBPROCESSORS = [
     name: "Google",
     does: "Signs people in who choose Google, and Firebase signs them in to LifeSmart Home",
     data: "Name, email address and picture, only for those people",
+    where: "To be confirmed",
+  },
+  {
+    name: "Stripe",
+    does: "Takes payments, for organisations that pay through their account",
+    data: "Organisation name, billing email address, and the card or bank details given to Stripe",
     where: "To be confirmed",
   },
 ] as const;

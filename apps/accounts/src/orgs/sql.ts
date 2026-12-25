@@ -49,6 +49,8 @@ function mapSummary(row: Row, memberCount = 0, domainCount = 0): OrgSummary {
   };
 }
 
+const BILLED = "A subscription pays for this tool. Change it under Billing.";
+
 function mapEntitlement(row: Row): OrgEntitlement {
   return {
     toolId: row.tool_id as string,
@@ -58,6 +60,7 @@ function mapEntitlement(row: Row): OrgEntitlement {
     endsAt: asDate(row.ends_at),
     graceDays: Number(row.grace_days ?? 0),
     restricted: Boolean(row.restricted),
+    billed: Boolean(row.billed),
   };
 }
 
@@ -484,14 +487,15 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         );
       }
       const parsed = parseEntitlement(input);
-      await query(
+      const saved = await many(
         `INSERT INTO organisation_entitlement
            (organisation_id, tool_id, status, seats, starts_at, ends_at, grace_days)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (organisation_id, tool_id) DO UPDATE SET
            status = EXCLUDED.status, seats = EXCLUDED.seats,
            starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
-           grace_days = EXCLUDED.grace_days, updated_at = now()`,
+           grace_days = EXCLUDED.grace_days, updated_at = now()
+         WHERE NOT organisation_entitlement.billed RETURNING tool_id`,
         [
           organisationId,
           parsed.toolId,
@@ -502,13 +506,21 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
           parsed.graceDays,
         ],
       );
+      if (!saved.length) throw new OrgRuleError("BILLED", BILLED);
     },
     async removeEntitlement(organisationId, toolId) {
       const result = await many(
-        `DELETE FROM organisation_entitlement WHERE organisation_id = $1 AND tool_id = $2 RETURNING tool_id`,
+        `DELETE FROM organisation_entitlement
+         WHERE organisation_id = $1 AND tool_id = $2 AND NOT billed RETURNING tool_id`,
         [organisationId, toolId],
       );
-      return result.length > 0;
+      if (result.length) return true;
+      const [kept] = await many(
+        `SELECT 1 FROM organisation_entitlement WHERE organisation_id = $1 AND tool_id = $2`,
+        [organisationId, toolId],
+      );
+      if (kept) throw new OrgRuleError("BILLED", BILLED);
+      return false;
     },
     async listMembers(organisationId) {
       const org = await detail(organisationId);

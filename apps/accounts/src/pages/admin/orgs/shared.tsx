@@ -25,6 +25,7 @@ export interface Entitlement {
   endsAt: string | null;
   graceDays?: number;
   restricted?: boolean;
+  billed?: boolean;
 }
 
 export interface OrgFull extends OrgRow {

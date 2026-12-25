@@ -1,3 +1,5 @@
+import { listInvoices, listPlans, listSubscriptions } from "../billing/store";
+import { billingOn } from "../billing/stripe";
 import type { Child } from "hono/jsx";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
 import { type Wording, variables, WORDINGS } from "../email-wording";
@@ -47,11 +49,15 @@ export function registerOrgPages(app: App, shared: Shared) {
       const agree = await agreeFirst(deps, c, viewer);
       if (agree) return agree;
       await noteLook(deps, c, viewer);
-      const [brand, [count]] = await Promise.all([
+      const [brand, [count], [bills]] = await Promise.all([
         loadBrand(sql, portal.org.id),
         sql.query(
           `SELECT count(*)::int AS waiting FROM access_request
            WHERE organisation_id = $1 AND status = 'waiting'`,
+          [portal.org.id],
+        ),
+        sql.query(
+          `SELECT EXISTS (SELECT 1 FROM billing_customer WHERE organisation_id = $1) AS any`,
           [portal.org.id],
         ),
       ]);
@@ -63,6 +69,7 @@ export function registerOrgPages(app: App, shared: Shared) {
           portal,
           logo: brand?.logo ?? null,
           waiting: Number(count?.waiting ?? 0),
+          billing: portal.manage && (billingOn(c.env) || Boolean(bills?.any)),
         },
         c,
       );
@@ -97,15 +104,17 @@ export function registerOrgPages(app: App, shared: Shared) {
       endsAt: e.endsAt ? new Date(e.endsAt).toISOString() : null,
       graceDays: e.graceDays ?? 0,
       restricted: Boolean(e.restricted),
+      billed: Boolean(e.billed),
     }));
   };
 
   page("", async (base, c) => {
-    const [tools, history, groups, agreement] = await Promise.all([
+    const [tools, history, groups, agreement, invoices] = await Promise.all([
       toolsOf(c, base.portal),
       orgHistory(deps.sql(c.env), base.portal, new URLSearchParams(), 6),
       groupsOf(c, base.portal),
       organisationAgreement(c.env, deps.sql(c.env), base.portal.org.id),
+      base.billing ? listInvoices(deps.sql(c.env), base.portal.org.id) : [],
     ]);
     return org.overviewPage({
       ...base,
@@ -113,6 +122,7 @@ export function registerOrgPages(app: App, shared: Shared) {
       history: history.rows,
       groups: groups.length,
       agreement,
+      late: invoices.filter((i) => i.late).length,
     });
   });
 
@@ -220,6 +230,25 @@ export function registerOrgPages(app: App, shared: Shared) {
       listOrgRequests(sql, id),
     ]);
     return org.requestsPage({ ...base, access, asks });
+  });
+
+  page("/billing", async (base, c) => {
+    if (!base.billing) return null;
+    const sql = deps.sql(c.env);
+    const id = base.portal.org.id;
+    const [subscriptions, invoices, plans] = await Promise.all([
+      listSubscriptions(sql, id),
+      listInvoices(sql, id),
+      listPlans(sql),
+    ]);
+    return org.billingPage({
+      ...base,
+      on: billingOn(c.env),
+      subscriptions,
+      invoices,
+      plans: plans.filter((p) => p.selfServe && !p.archived),
+      justPaid: c.req.query("paid") === "1",
+    });
   });
 
   page("/domains", async (base) => org.domainsPage(base));

@@ -18,6 +18,7 @@ export interface HistoryRow {
 export const HISTORY_GROUPS: Record<string, { label: string; actions: string }> = {
   people: { label: "People and invitations", actions: "^(org[.](member|invite|group)|invite[.])" },
   tools: { label: "Tools", actions: "^(org[.](entitlement|tool|request)|app[.]access)" },
+  billing: { label: "Billing", actions: "^org[.](billing|entitlement[.]billed)" },
   settings: {
     label: "Settings and security",
     actions:

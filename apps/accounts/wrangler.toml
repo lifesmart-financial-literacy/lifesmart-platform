@@ -2,7 +2,8 @@
 #
 # Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
 # and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS,
-# RESEND_API_KEY, RESEND_WEBHOOK_SECRET, ERROR_WEBHOOK_URL, CF_API_TOKEN (Access Groups Edit + Organizations Revoke).
+# RESEND_API_KEY, RESEND_WEBHOOK_SECRET, ERROR_WEBHOOK_URL, CF_API_TOKEN (Access Groups Edit + Organizations Revoke),
+# STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
 # Optional vars for staging Access cuts on disable: CF_ACCOUNT_ID, CF_ACCESS_STAFF_GROUP,
 # CF_ACCESS_DENY_GROUP (see docs/zero-trust-access.md).
 #
@@ -15,6 +16,8 @@ workers_dev = false
 routes = [{ pattern = "accounts.lifesmartfinance.com", custom_domain = true }]
 
 [vars]
+# Off until Humza approves live payments. See docs/infrastructure/stripe.md.
+STRIPE_BILLING_ENABLED = "false"
 ACCOUNTS_URL = "https://accounts.lifesmartfinance.com"
 COOKIE_DOMAIN = "lifesmartfinance.com"
 COOKIE_PREFIX = "lifesmart"
@@ -62,6 +65,8 @@ workers_dev = true
 routes = [{ pattern = "staging-accounts.lifesmartfinance.com", custom_domain = true }]
 
 [env.staging.vars]
+# Ready for test mode: add the two Stripe secrets, then make this "true".
+STRIPE_BILLING_ENABLED = "false"
 ACCOUNTS_URL = "https://staging-accounts.lifesmartfinance.com"
 COOKIE_DOMAIN = "lifesmartfinance.com"
 # Different prefix so a staging sign-in never overwrites the production cookie

@@ -16,6 +16,8 @@ export interface OrgBase {
   logo: string | null;
   /** Requests waiting for this organisation to answer. */
   waiting: number;
+  /** Whether there is a Billing page to show. */
+  billing: boolean;
 }
 
 export interface Group {
@@ -36,6 +38,8 @@ export interface ToolUse {
   endsAt: string | null;
   graceDays: number;
   restricted: boolean;
+  /** A subscription pays for it. */
+  billed: boolean;
 }
 
 export const GROUP_KINDS = [
@@ -77,6 +81,7 @@ export function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
               ...people,
               item("/tools", "Tools", "apps", { dock: true }),
               item("/requests", "Requests", "mail", { count: props.waiting }),
+              ...(props.billing ? [item("/billing", "Billing", "card")] : []),
               ...(isTrust(portal) ? [item("/schools", "Schools", "building")] : []),
             ],
           },

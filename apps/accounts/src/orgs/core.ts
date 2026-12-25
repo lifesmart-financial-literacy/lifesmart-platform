@@ -69,6 +69,8 @@ export type OrgEntitlement = {
   graceDays?: number;
   /** Only admins and chosen groups or people may open it. */
   restricted?: boolean;
+  /** A subscription decides it, so it cannot be changed by hand. */
+  billed?: boolean;
 };
 
 /** When a tool really stops: its end date plus any grace. */

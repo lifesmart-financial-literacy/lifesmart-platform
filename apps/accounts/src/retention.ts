@@ -124,6 +124,7 @@ export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>
   await purge("view_as", `expires_at < now()`, []);
   await purge("job_run", older("finished_at"), [KEEP.jobRuns]);
   await purge("backup_run", older("finished_at"), [KEEP.backups]);
+  await purge("stripe_event", older("received_at"), [KEEP.stripeEvents]);
   await purge("notice", older("ends_at"), [KEEP.notices]);
   await purge("security_event", older("created_at"), [KEEP.securityActivity]);
   await purge("email_change", `status <> 'pending' AND ${older("created_at")}`, [

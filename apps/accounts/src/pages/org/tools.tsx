@@ -117,7 +117,13 @@ export function toolsPage(
                   Ask for more seats
                 </Button>
               ) : null}
-              {!portal.manage || !t.endsAt ? null : asked("renewal", t.id) ? (
+              {t.billed ? (
+                p.billing && (
+                  <Button href={`${base}/billing`} label={`Billing for ${t.name}`}>
+                    Billing
+                  </Button>
+                )
+              ) : !portal.manage || !t.endsAt ? null : asked("renewal", t.id) ? (
                 <Badge tone="info">Renewal asked for</Badge>
               ) : (
                 <Button opens={`renew-${t.id}`} label={`Ask to renew ${t.name}`}>

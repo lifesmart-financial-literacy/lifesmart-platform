@@ -1,3 +1,6 @@
+import type { Plan } from "../billing/plans";
+import type { Subscription } from "../billing/store";
+import { adminBillingPage, type OrgBilling } from "../pages/admin/billing";
 import { background } from "../observability";
 import { recordFirstParty } from "../first-party-analytics";
 import { currentRequestId, reportError } from "../observability";
@@ -290,7 +293,7 @@ export function registerAdminPages(app: App, shared: Shared) {
     const id = encodeURIComponent(c.req.param("id")!);
     const asked = c.req.query("tab");
     const tab = orgs.ORG_TABS.find((t) => t === asked) ?? "people";
-    const [found, organisations, notes, support] = await Promise.all([
+    const [found, organisations, notes, support, billing] = await Promise.all([
       read.get<OrgAnswer>(`/api/admin/orgs/${id}`),
       orgList(read),
       read.get<Records>(`/api/admin/orgs/${id}/notes`),
@@ -299,6 +302,7 @@ export function registerAdminPages(app: App, shared: Shared) {
          WHERE user_id = $1 AND organisation_id = $2 AND closed_at IS NULL AND expires_at > now()`,
         [base.viewer.id, c.req.param("id")!],
       ),
+      tab === "billing" ? read.get<OrgBilling>(`/api/admin/orgs/${id}/billing`) : null,
     ]);
     return orgs.orgPage({
       ...base,
@@ -309,8 +313,20 @@ export function registerAdminPages(app: App, shared: Shared) {
       orgs: organisations,
       records: notes,
       supporting: support.length > 0,
+      billing,
     });
   });
+  page("/admin/billing", async (base, read) =>
+    adminBillingPage({
+      ...base,
+      ...(await read.get<{
+        on: boolean;
+        mode: string;
+        plans: Plan[];
+        subscriptions: Subscription[];
+      }>("/api/admin/billing")),
+    }),
+  );
   page("/admin/requests", async (base, read) =>
     orgs.requestsPage({ ...base, ...(await read.get<orgs.RequestsData>("/api/admin/requests")) }),
   );

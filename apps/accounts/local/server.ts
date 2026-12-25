@@ -22,6 +22,7 @@ import { neonMfaStore } from "../src/mfa";
 import { oidcSchema } from "../src/oidcSchema";
 import { schema } from "../src/schema";
 import { LOCAL_PASSWORD } from "./password";
+import { FakeStripe, signStripe } from "./stripe";
 import { seed } from "./seed";
 
 const port = Number(process.env.PORT ?? 8799);
@@ -37,6 +38,9 @@ const env: Env = {
   EMAIL_FROM: "LifeSmart <hello@staff.example>",
   GOOGLE_CLIENT_ID: "local",
   GOOGLE_CLIENT_SECRET: "local",
+  STRIPE_BILLING_ENABLED: "true",
+  STRIPE_SECRET_KEY: "rk_test_local",
+  STRIPE_WEBHOOK_SECRET: "whsec_local",
 };
 
 interface Mail {
@@ -46,6 +50,7 @@ interface Mail {
   text: string;
 }
 const inbox: Mail[] = [];
+const stripe = new FakeStripe();
 
 /** Nothing leaves this machine: email lands in the inbox and every other service is "down". */
 const offline = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -55,6 +60,8 @@ const offline = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({ id: `local_${inbox.length}` });
   }
   if (url.startsWith("https://api.pwnedpasswords.com/")) return new Response("");
+  const paid = stripe.answer(url, init);
+  if (paid) return paid;
   return new Response("Not available locally", { status: 503 });
 }) as typeof fetch;
 
@@ -84,7 +91,17 @@ const app = createApp({
 const say = console.log;
 if (!process.env.VERBOSE) console.log = () => undefined;
 
-await seed(app, env, sql as Sql);
+await seed(app, env, sql as Sql, stripe, offline);
+// From here on, what the pretend Stripe does reaches the app the way the real one's news would.
+stripe.onEvent = async (event) => {
+  const body = JSON.stringify(event);
+  const signature = await signStripe("whsec_local", body);
+  await app.request(
+    `${origin}/api/webhooks/stripe`,
+    { method: "POST", headers: { "stripe-signature": signature }, body },
+    env,
+  );
+};
 inbox.length = 0;
 
 createServer(async (req, res) => {
@@ -93,6 +110,12 @@ createServer(async (req, res) => {
     if (url.pathname === "/local/mail") {
       res.setHeader("content-type", "application/json");
       return res.end(JSON.stringify(inbox));
+    }
+    // Coming back from the payment page means it was paid. There is no real page to pay on here.
+    if (url.searchParams.get("paid") === "1") {
+      for (const session of stripe.sessions.values()) {
+        if (session.status === "open") stripe.pay(session);
+      }
     }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);

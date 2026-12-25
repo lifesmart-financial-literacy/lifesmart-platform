@@ -1,3 +1,4 @@
+import { chaseBilling, reconcileBilling } from "./billing/sync";
 import { watchBackups } from "./governance/backups";
 import { resealSecrets, rotateSigningKeys } from "./secrets";
 import type { AccessStore } from "./access";
@@ -54,6 +55,18 @@ export const JOBS: Job[] = [
     title: "Warn organisations before a tool or trial ends",
     everyHours: 24,
     run: warnToolsEnding,
+  },
+  {
+    name: "billing",
+    title: "Check subscriptions and invoices with Stripe",
+    everyHours: 1,
+    run: reconcileBilling,
+  },
+  {
+    name: "billing-reminders",
+    title: "Chase late invoices and warn before a renewal",
+    everyHours: 24,
+    run: chaseBilling,
   },
   {
     name: "seats",

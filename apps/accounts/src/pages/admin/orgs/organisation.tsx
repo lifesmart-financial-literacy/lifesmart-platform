@@ -1,3 +1,4 @@
+import { BillingTab, type OrgBilling } from "../billing";
 import {
   ActionButton,
   Badge,
@@ -44,7 +45,15 @@ import { actionLabel } from "../../../labels";
 import { plural, ukDate } from "../../../ui/format";
 import { txtValue } from "../../../orgs/domains";
 
-export const ORG_TABS = ["people", "domains", "tools", "settings", "history", "notes"] as const;
+export const ORG_TABS = [
+  "people",
+  "domains",
+  "tools",
+  "billing",
+  "settings",
+  "history",
+  "notes",
+] as const;
 
 export type OrgTab = (typeof ORG_TABS)[number];
 
@@ -52,6 +61,7 @@ const TAB_LABELS: Record<OrgTab, string> = {
   people: "People",
   domains: "Domains",
   tools: "Tools",
+  billing: "Billing",
   settings: "Settings",
   history: "History",
   notes: "Notes",
@@ -75,6 +85,7 @@ export function orgPage(
     security: OrgSecurity;
     trustAccess: string;
     accountManager: string | null;
+    billing: OrgBilling | null;
   },
 ) {
   const { org, viewer, tab } = p;
@@ -172,6 +183,9 @@ export function orgPage(
       {tab === "domains" ? <Domains org={org} base={base} may={may} /> : null}
       {tab === "tools" ? (
         <Tools org={org} base={base} may={may} tools={p.tools} seats={p.seats} />
+      ) : null}
+      {tab === "billing" && p.billing ? (
+        <BillingTab billing={p.billing} base={base} name={org.name} change={may.tools} />
       ) : null}
       {tab === "settings" ? (
         <div class="stack-lg">
@@ -509,6 +523,7 @@ function Tools({
                       ? "No seat limit"
                       : `${used} of ${plural(e.seats, "seat")} used`,
                     e.endsAt ? `ends ${ukDate(e.endsAt)}` : null,
+                    e.billed ? "paid for by a subscription" : null,
                     e.restricted ? "shared with only some people" : null,
                   ]
                     .filter(Boolean)
@@ -516,7 +531,16 @@ function Tools({
                 : "People here cannot open it."
             }
           >
-            {may.tools ? (
+            {may.tools && e?.billed ? (
+              <div class="form-actions">
+                <Button
+                  href={`/admin/orgs/${org.id}?tab=billing`}
+                  label={`Change it under Billing: ${tool.name}`}
+                >
+                  Change it under Billing
+                </Button>
+              </div>
+            ) : may.tools ? (
               <Form
                 action={`${base}/entitlements`}
                 payload={{ toolId: tool.id }}

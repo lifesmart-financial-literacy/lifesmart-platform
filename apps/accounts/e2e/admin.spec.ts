@@ -201,3 +201,16 @@ test("limit an API key, add a webhook and try the API", async ({ page }) => {
   await expect(session.locator("[data-try-answer]")).toContainText('"authenticated": true');
   await expectSound(page);
 });
+
+test("staff stop a subscription renewing, then keep it", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "One server, and one subscription to stop.");
+  await signIn(page, "owner@staff.example");
+  await page.goto("/admin/billing");
+  await page.getByRole("link", { name: "Oakfield Academy" }).click();
+  await page.getByRole("button", { name: "Stop renewing" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop renewing" }).click();
+  await expect(page.getByText("Ending", { exact: true })).toBeVisible();
+  await expectSound(page);
+  await page.getByRole("button", { name: "Keep it going" }).click();
+  await expect(page.getByText("Ending", { exact: true })).toBeHidden();
+});

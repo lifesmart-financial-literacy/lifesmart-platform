@@ -13,6 +13,7 @@ import { registerSystemRoutes } from "./admin/system";
 import { registerPeopleRoutes } from "./admin/people";
 import { registerRecordRoutes } from "./admin/records";
 import { registerClientRoutes } from "./admin/clients";
+import { registerBillingAdmin } from "./billing/routes";
 import { registerWebhookRoutes } from "./admin/webhooks";
 import { registerInsightRoutes } from "./admin/insights";
 import { registerGovernanceRoutes } from "./admin/governance";
@@ -32,6 +33,7 @@ export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   registerRoleRoutes(app, ctx);
   registerKeyRoutes(app, ctx);
   registerOrgRoutes(app, ctx);
+  registerBillingAdmin(app, ctx);
   registerSystemRoutes(app, ctx);
   registerPeopleRoutes(app, ctx);
   registerRecordRoutes(app, ctx);

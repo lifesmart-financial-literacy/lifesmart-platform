@@ -45,6 +45,8 @@ Cloudflare secrets per `staging` / `production` env, names from
 - `DATABASE_URL`, `STAFF_DATABASE_URL`
 - `BETTER_AUTH_SECRET`, optional `BETTER_AUTH_API_KEY`
 - `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`
+- `STRIPE_SECRET_KEY` (a restricted key), `STRIPE_WEBHOOK_SECRET`: only once payments are switched
+  on, see [stripe.md](stripe.md)
 - `STAFF_REVIEW_TOKEN`
 - `ANALYTICS_CONTINUITY_HMAC_SECRET`
 - `TEACHER_SOCKET_PRIVATE_KEY` (public half may also be set)

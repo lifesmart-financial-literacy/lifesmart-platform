@@ -1,6 +1,7 @@
 // Better Auth's own endpoints with OIDC discovery in front, and what other servers call.
 import type { App, Shared } from "./context";
 import { type Auth, oidcEnabled } from "../auth";
+import { registerBillingWebhook } from "../billing/routes";
 import { background } from "../observability";
 import { clientIp, hitRateLimit } from "../rate-limit";
 import { connectionIdIn, noteSsoFailure } from "../orgs/connections";
@@ -14,7 +15,8 @@ import { recordFirstParty } from "../first-party-analytics";
 import { shouldUpdateEmailStatus, statusFromResendEvent, verifyResendWebhook } from "../email";
 import { slugId } from "./respond";
 
-export function registerAuthApi(app: App, { deps, selfAccess }: Shared) {
+export function registerAuthApi(app: App, shared: Shared) {
+  const { deps, selfAccess } = shared;
   // Resend delivery events (no cookie; verified with RESEND_WEBHOOK_SECRET).
   app.post("/api/webhooks/resend", async (c) => {
     const secret = c.env.RESEND_WEBHOOK_SECRET?.trim();
@@ -57,6 +59,8 @@ export function registerAuthApi(app: App, { deps, selfAccess }: Shared) {
     }
     return c.json({ ok: true });
   });
+
+  registerBillingWebhook(app, shared);
 
   // OIDC discovery (the plugin marks these server-only, so they need explicit routes).
   const publicMeta = { headers: { "Access-Control-Allow-Origin": "*" } };

@@ -12,6 +12,8 @@ export function overviewPage(
     history: HistoryRow[];
     groups: number;
     agreement: OrganisationAgreement | null;
+    /** Invoices that should have been paid by now. */
+    late: number;
   },
 ) {
   const { portal } = p;
@@ -27,6 +29,13 @@ export function overviewPage(
       button: "Read it",
     });
   }
+  if (p.late) {
+    todo.push({
+      text: `${plural(p.late, "payment is", "payments are")} late.`,
+      href: `${base}/billing`,
+      button: "Pay",
+    });
+  }
   if (p.waiting) {
     todo.push({
       text: `${plural(p.waiting, "person is", "people are")} waiting for a tool.`,
@@ -39,8 +48,8 @@ export function overviewPage(
     if (t.endsAt && daysTo(t.endsAt) <= 30) {
       todo.push({
         text: `${t.name} ${daysTo(t.endsAt) > 0 ? `ends on ${ukDate(t.endsAt)}` : "has ended"}.`,
-        href: `${base}/tools`,
-        button: "Renew",
+        href: `${base}/${t.billed && p.billing ? "billing" : "tools"}`,
+        button: t.billed ? "See billing" : "Renew",
       });
     }
     const state = seatState(t.used, t.seats);

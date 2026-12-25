@@ -2,9 +2,11 @@ import type { createApp } from "../src/app";
 import { hashInviteToken, neonAccessStore } from "../src/access";
 import type { Sql } from "../src/db";
 import type { Env } from "../src/env";
+import { seedBilling } from "./billing";
 import { LOCAL_PASSWORD } from "./password";
 import { seedPortal } from "./portal";
 import { seedRecords } from "./records";
+import type { FakeStripe } from "./stripe";
 
 const STAFF = [
   ["Olive Owner", "owner", "owner"],
@@ -22,7 +24,13 @@ const inDays = (days: number) => new Date(Date.now() + days * DAY);
  * Fake people and organisations in every state the screens have to show. Uses the real sign-up
  * endpoint and stores, so the data is always shaped the way the app writes it.
  */
-export async function seed(app: ReturnType<typeof createApp>, env: Env, sql: Sql) {
+export async function seed(
+  app: ReturnType<typeof createApp>,
+  env: Env,
+  sql: Sql,
+  stripe: FakeStripe,
+  fetch: typeof globalThis.fetch,
+) {
   const access = neonAccessStore(env);
   await access.ensureSystemRoles();
   const origin = new URL(env.ACCOUNTS_URL).origin;
@@ -141,6 +149,7 @@ export async function seed(app: ReturnType<typeof createApp>, env: Env, sql: Sql
     await access.orgs.create({ name, kind, country: "GB" });
   }
   await seedPortal(sql, ids, school.id);
+  await seedBilling({ env, sql, access, fetch }, stripe, { school: school.id, trial: trial.id });
   await seedRecords(sql, ids, school.id);
   return { ids, school, trial, paused };
 }

@@ -88,3 +88,22 @@ test("a logo is made smaller, then shown", async ({ page }) => {
   await expect(page.getByText("Logo saved.")).toBeVisible();
   await expect(page.locator("#main .avatar img")).toHaveJSProperty("naturalWidth", 512);
 });
+
+test("an owner pays by card, and the tool is on when they come back", async ({ page }, info) => {
+  // Both sizes share one server, and a plan can only be bought once.
+  const [who, where, plan] =
+    info.project.name === "phone"
+      ? ["priya@oakfield.example", SCHOOL, "Financial Quiz"]
+      : ["marcus@harbour.example", "/org/harbour-credit-union", "Net Worth Tool"];
+  await signIn(page, who!);
+  await page.goto(`${where}/billing`);
+  const card = page.locator(".card", {
+    has: page.getByRole("heading", { name: plan, exact: true }),
+  });
+  await card.getByLabel("Seats").fill("12");
+  await card.getByRole("button", { name: "Pay by card" }).click();
+  await expect(page.getByText("Thank you.")).toBeVisible();
+  await page.goto(`${where}/tools`);
+  await expect(page.getByText("of 12 seats").first()).toBeVisible();
+  await expectSound(page);
+});

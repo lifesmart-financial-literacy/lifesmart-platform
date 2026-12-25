@@ -7,6 +7,7 @@ import {
   listAccessRequests,
   listOrgRequests,
 } from "../orgs/requests";
+import { StripeError } from "../billing/stripe";
 import { seatCounts } from "../orgs/seats";
 import { readSecurity } from "../orgs/security";
 import { type OrgRole, toolLabel } from "../orgs/core";
@@ -55,7 +56,8 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
 
   function orgError(c: C, error: unknown) {
     if (!isOrgRuleError(error)) throw error;
-    const status = error.code === "NOT_FOUND" ? 404 : error.code === "SEAT_LIMIT" ? 409 : 400;
+    const status =
+      error.code === "NOT_FOUND" ? 404 : ["SEAT_LIMIT", "BILLED"].includes(error.code) ? 409 : 400;
     return c.json({ error: error.code, message: error.message }, status);
   }
 
@@ -335,6 +337,9 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       );
       return c.json({ ok: true });
     } catch (error) {
+      if (error instanceof StripeError) {
+        return c.json({ error: "PAYMENTS_DOWN", message: `Stripe said no: ${error.message}` }, 502);
+      }
       return orgError(c, error);
     }
   });
@@ -481,8 +486,12 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if ("error" in g) return g.error;
     const b = await body(c);
     const toolId = c.req.param("toolId") || String(b.toolId ?? "");
-    const removed = await g.access.orgs.removeEntitlement(c.req.param("id") ?? "", toolId);
-    if (!removed) return c.json({ error: "NOT_FOUND" }, 404);
+    try {
+      const removed = await g.access.orgs.removeEntitlement(c.req.param("id") ?? "", toolId);
+      if (!removed) return c.json({ error: "NOT_FOUND" }, 404);
+    } catch (error) {
+      return orgError(c, error);
+    }
     await log(c, g.access, g.user, "org.entitlement.removed", toolId, {
       organisationId: c.req.param("id"),
     });

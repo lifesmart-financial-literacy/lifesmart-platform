@@ -11,4 +11,5 @@ export {
   TRUST_LABELS,
   settingsPage,
 } from "./org/setup";
+export { billingPage } from "./org/billing";
 export { historyPage, type School, schoolsPage } from "./org/history";

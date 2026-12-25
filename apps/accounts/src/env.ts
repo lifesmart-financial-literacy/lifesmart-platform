@@ -112,6 +112,12 @@ export interface Env {
    * a `text` field, which Slack incoming webhooks and most relays accept as they are.
    */
   ERROR_WEBHOOK_URL?: string;
+  /** Must be "true" for organisations to pay here (var). See docs/infrastructure/stripe.md. */
+  STRIPE_BILLING_ENABLED?: string;
+  /** A restricted key, not the full one (secret). */
+  STRIPE_SECRET_KEY?: string;
+  /** Checks that a webhook really came from Stripe. Comma-separated while it is changed (secret). */
+  STRIPE_WEBHOOK_SECRET?: string;
   /** Workers rate limiting binding for public endpoints. Absent locally, where it allows. */
   EDGE_LIMITER?: RateLimit;
 }

@@ -32,6 +32,7 @@ import { acceptPolicies } from "../governance/policies";
 import { domainSnapshot, restoreDomain, restoreInvite } from "./undo";
 import { hasRecord } from "./domains";
 import { orgHistory } from "./history";
+import { registerBillingApi } from "../billing/routes";
 import { registerDirectoryApi } from "./portal-directory";
 import type { Actor } from "./people";
 import { inviteToOrg, sendOrgInvite } from "./people";
@@ -856,6 +857,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     return c.json({ ok: true });
   });
 
+  registerBillingApi(change, mailDeps);
   registerDirectoryApi(change, { bad, jobs: mailDeps });
 
   // ---- History
