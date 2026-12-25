@@ -143,7 +143,7 @@ jobs:
       # Every page beside its picture in e2e/screens. The report shows what moved.
       - run: npm run test:visual
         if: ${{ !cancelled() }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
