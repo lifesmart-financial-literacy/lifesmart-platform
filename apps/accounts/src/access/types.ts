@@ -218,6 +218,8 @@ export interface AccessStore {
   deleteRole(id: string): Promise<RbacError | true>;
   getUserRoleIds(userId: string): Promise<string[]>;
   getUsersRoleIds(userIds: string[]): Promise<Map<string, string[]>>;
+  /** How many people have each role. A role nobody has is not in it. */
+  countRoleMembers(): Promise<Map<string, number>>;
   setUserRoleIds(userId: string, roleIds: string[]): Promise<void>;
   getInviteRoleIds(inviteId: string): Promise<string[]>;
   getInvitesRoleIds(inviteIds: string[]): Promise<Map<string, string[]>>;

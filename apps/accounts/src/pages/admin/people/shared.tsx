@@ -38,12 +38,13 @@ export interface Role {
   description: string | null;
   isSystem: boolean;
   permissions: string[];
+  memberCount?: number;
 }
 
 export interface Catalogue {
   id: string;
   label: string;
-  permissions: { key: string; label: string; description: string }[];
+  permissions: { key: string; label: string; description: string; sensitive: boolean }[];
 }
 
 export const levelOptions = (levels: Level[], none: string): Option[] => [

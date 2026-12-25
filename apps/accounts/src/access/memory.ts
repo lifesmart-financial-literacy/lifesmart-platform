@@ -557,6 +557,11 @@ export function memoryAccessStore() {
     async getUserRoleIds(userId) {
       return [...(userRoles.get(userId) ?? [])];
     },
+    async countRoleMembers() {
+      const out = new Map<string, number>();
+      for (const id of [...userRoles.values()].flat()) out.set(id, (out.get(id) ?? 0) + 1);
+      return out;
+    },
     async getUsersRoleIds(userIds) {
       const out = new Map<string, string[]>();
       for (const id of userIds) out.set(id, [...(userRoles.get(id) ?? [])]);
