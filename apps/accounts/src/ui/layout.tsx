@@ -5,7 +5,7 @@ import type { Viewer } from "../viewer";
 import { themePath } from "../orgs/brand";
 import { ukTime } from "./format";
 import type { Site } from "./document";
-import { Document, FooterLinks, LanguageSwitch, Wordmark } from "./document";
+import { Document, FooterLinks, LanguageSwitch, ThemeSwitch, Wordmark } from "./document";
 import type { IconName } from "./icons";
 import { Icon } from "./icons";
 import { ActionButton, actionAttrs, Avatar, Button, Dialog } from "./kit";
@@ -199,6 +199,7 @@ export function Shell(
           >
             <Icon name="search" />
           </button>
+          <ThemeSwitch site={site} />
           <a class="btn btn-icon btn-quiet" href="/security/activity">
             <Icon name="bell" />
             <span class="sr-only">{t("Activity")}</span>
@@ -206,7 +207,10 @@ export function Shell(
           </a>
         </header>
         <aside class="rail" id="rail">
-          <Wordmark admin={props.area === "admin"} />
+          <div class="rail-head">
+            <Wordmark admin={props.area === "admin"} />
+            <ThemeSwitch site={site} />
+          </div>
           <button class="nav-search" type="button" data-palette>
             <Icon name="search" />
             {t("Search")}

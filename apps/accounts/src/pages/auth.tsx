@@ -5,7 +5,14 @@ import { TRUST_DAYS } from "../mfa";
 import { noticesFor } from "../platform";
 import { PASSWORD_MIN } from "../passwords";
 import type { DocumentProps, Site } from "../ui/document";
-import { Document, FooterLinks, LanguageSwitch, HELP_URL, Wordmark } from "../ui/document";
+import {
+  Document,
+  FooterLinks,
+  LanguageSwitch,
+  ThemeSwitch,
+  HELP_URL,
+  Wordmark,
+} from "../ui/document";
 import { Button, Checkbox, EmptyState, Field, FormError, Note } from "../ui/kit";
 import { type Brand, themePath } from "../orgs/brand";
 import { ukDay, ukTime } from "../ui/format";
@@ -44,6 +51,7 @@ function AuthPage(props: PropsWithChildren<{ ctx: AuthContext; meta: Meta }>) {
       <div class="auth" data-auth data-redirect={props.ctx.redirect || "/"}>
         <header class="auth-bar">
           {props.ctx.brand ? <OrgMark brand={props.ctx.brand} /> : <Wordmark />}
+          <ThemeSwitch site={props.ctx.site} />
         </header>
         <main class="auth-main" id="main" tabindex={-1}>
           {props.children}

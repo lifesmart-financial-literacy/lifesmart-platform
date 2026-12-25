@@ -100,3 +100,16 @@ for (const path of SIGNED_OUT) {
     await expectSound(page);
   });
 }
+
+test("light and dark swap in one press, and stay for the next visit", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/sign-in");
+  await expect(page.getByRole("button", { name: "Use light colours" })).toBeHidden();
+  await page.getByRole("button", { name: "Use dark colours" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectSound(page);
+  await page.goto("/forgot-password");
+  await page.getByRole("button", { name: "Use light colours" }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});

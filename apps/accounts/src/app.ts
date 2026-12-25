@@ -42,6 +42,7 @@ import { launcherFor, registerLauncherApi } from "./routes/launcher-api";
 import { loadViewer } from "./viewer";
 import { readJson, sameSiteRequest } from "./lib/http";
 import { inLanguage } from "./i18n";
+import { chosenTheme } from "./theme";
 import { chosenLanguage, languagesOn } from "./i18n/choose";
 import { registerAccountApi } from "./routes/account-api";
 import { registerAccountPages } from "./routes/account";
@@ -136,12 +137,16 @@ export function createApp(overrides: Partial<Deps> = {}) {
   const authContext = (c: Context<AppEnv>, redirect: string): authPages.AuthContext => {
     const ids = analyticsIds(c.env);
     const cookieDomain = (c.env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
+    // Coming back here must not bring back a destination that was just refused.
+    const { searchParams } = new URL(c.req.url);
+    if (redirect && searchParams.has("redirect")) searchParams.set("redirect", redirect);
     return {
       site: {
         origin: c.env.ACCOUNTS_URL,
         path: c.req.path,
-        here: c.req.path + new URL(c.req.url).search,
+        here: searchParams.size ? `${c.req.path}?${searchParams}` : c.req.path,
         languages: languagesOn(c.env),
+        theme: chosenTheme(c),
         privacyUrl: c.env.PRIVACY_URL || "https://lifesmartfinance.com/privacy",
         statusUrl: c.env.STATUS_URL || undefined,
         termsUrl: c.env.TERMS_URL,

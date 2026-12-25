@@ -162,6 +162,7 @@ FILES = [
     ("favicon-16.png", "image/png", "favicon-16.png"),
     ("favicon-32.png", "image/png", "favicon-32.png"),
     ("apple-touch-icon.png", "image/png", "apple-touch-icon.png"),
+    ("icon-64.png", "image/png", "icon-64.png"),
     ("icon-192.png", "image/png", "icon-192.png"),
     ("icon-512.png", "image/png", "icon-512.png"),
     ("icon-192-maskable.png", "image/png", "icon-192-maskable.png"),
@@ -186,6 +187,9 @@ def embed() -> None:
 def main() -> None:
     copy_official()
     write_ico()
+    # Beside the name on every page, at twice its size for sharp screens.
+    mark = Image.open(OUT / "icon-192.png").convert("RGBA")
+    mark.resize((64, 64), Image.Resampling.LANCZOS).save(OUT / "icon-64.png", optimize=True)
     maskable(OUT / "icon-192.png", 192, OUT / "icon-192-maskable.png")
     maskable(OUT / "icon-512.png", 512, OUT / "icon-512-maskable.png")
     write_og()
@@ -195,6 +199,7 @@ def main() -> None:
         "favicon 16/32 PNG, apple-touch-icon, icon-192/512. There is deliberately no SVG\n"
         "favicon: the old one was a placeholder, not the LifeSmart mark.\n\n"
         "Generated here (same mark, cream background, LifeSmart type):\n"
+        "- icon-64.png (beside the name on every page)\n"
         "- favicon.ico (16 and 32)\n"
         "- icon-192-maskable.png and icon-512-maskable.png (safe-zone padded, cream)\n"
         "- og-image.png (1200×630 Open Graph / Twitter card)\n"

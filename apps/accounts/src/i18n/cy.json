@@ -1769,5 +1769,7 @@
   "{0}, then {1}. Adding a passkey stops it happening again.": "{0}, yna {1}. Mae ychwanegu allwedd mynediad yn ei atal rhag digwydd eto.",
   "{0}h ago": "{0} awr yn ôl",
   "{0}m ago": "{0} mun yn ôl",
-  "“{0}” is not an email domain.": "Nid yw “{0}” yn barth e-bost."
+  "“{0}” is not an email domain.": "Nid yw “{0}” yn barth e-bost.",
+  "Use dark colours": "Defnyddio lliwiau tywyll",
+  "Use light colours": "Defnyddio lliwiau golau"
 }
