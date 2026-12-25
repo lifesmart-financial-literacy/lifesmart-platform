@@ -69,9 +69,9 @@
     "@axe-core/playwright": "4.14.1",
     "@cloudflare/workers-types": "^5.20261127.1",
     "@electric-sql/pglite": "^0.6.4",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.66.1",
     "esbuild": "^0.28.2",
-    "playwright-core": "1.63.0",
+    "playwright-core": "1.66.1",
     "typescript": "^5.8.0",
     "vitest": "^3.2.0",
     "wrangler": "^4.50.0"
