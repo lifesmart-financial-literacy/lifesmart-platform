@@ -15,6 +15,7 @@
 //   npm run sso:make-admin -- --env production --email you@lifesmartfinance.com [--revoke] --yes --database-url-file <f>
 //   npm run sso:mfa-reset -- --env production --email x@y.com --reason "Lost phone, ticket SUP-1" --yes --database-url-file <f> [--resend-key-file <f>]
 //   npm run sso:mfa-status -- --env production --database-url-file <f>
+//   npm run sso:rotate-signing-key -- --env production [--revoke] --yes --database-url-file <f>
 //
 // Production changes need --yes. Every change is written to the audit log (actor "cli:<user>").
 // sso:invite sends the branded email when RESEND_API_KEY (or --resend-key-file) is given;
@@ -377,6 +378,22 @@ export const commands = {
       return;
     }
     throw new Error(`no account or pending invite for ${email}`);
+  },
+  /** The key that signs tokens for apps. --revoke also stops tokens the old one signed. */
+  async "rotate-signing-key"(args) {
+    const { sql, audit } = setup(args, { change: true });
+    const [{ n }] = args.revoke
+      ? await sql.query(`WITH d AS (DELETE FROM jwks RETURNING 1) SELECT count(*)::int AS n FROM d`)
+      : await sql.query(
+          `WITH d AS (UPDATE jwks SET expires_at = now()
+             WHERE expires_at IS NULL OR expires_at > now() RETURNING 1)
+           SELECT count(*)::int AS n FROM d`,
+        );
+    await audit(args.revoke ? "signing_key.revoked" : "signing_key.replaced", "jwks", {
+      via: "cli",
+      keys: n,
+    });
+    console.log(`${n} key(s) ${args.revoke ? "removed" : "retired"}. The next sign-in makes one.`);
   },
   async "make-admin"(args) {
     const { sql, audit, access } = setup(args, { change: true });

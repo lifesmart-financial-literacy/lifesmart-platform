@@ -1,12 +1,13 @@
-import type { BetterAuthPlugin } from "better-auth";
+import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import type { AccessStore } from "./access";
-import { mfaRequired, wouldLeaveWithout } from "./mfa";
+import { forgetTrustedDevices, mfaRequired, wouldLeaveWithout } from "./mfa";
 
 /**
  * LifeSmart rules around Better Auth's twoFactor and passkey plugins (ENG-35):
  *
- * - No "remember this device" for the second step: every sign-in asks again.
+ * - "Remember this device" for the second step only works for people whose role does not require
+ *   a strong sign-in. Everyone else is asked every time.
  * - Someone whose role requires a strong sign-in cannot remove their last factor.
  * - Enrolment, use of a backup code, regeneration, removal and passkey changes are audited.
  *   Codes, secrets and passkey material never go in the audit detail.
@@ -23,20 +24,44 @@ const AUDITED: Record<string, string> = {
   "/passkey/update-passkey": "mfa.passkey.renamed",
 };
 
-export function mfaPlugin(deps: {
-  access: AccessStore;
-  /** Legacy admin flag is the Better Auth role, so the caller passes it through. */
-  legacyAdmin: (user: { role?: string | null }) => boolean;
-}): BetterAuthPlugin {
+export function mfaPlugin(deps: { access: AccessStore }): BetterAuthPlugin {
+  type Person = { id: string; email: string; role?: string | null };
+  const effectiveFor = (user: Person) =>
+    deps.access.effectivePermissions(user.id, {
+      email: user.email,
+    });
+  /** Who the code is for, from the signed cookie Better Auth set after the password step. */
+  async function challengedUser(ctx: GenericEndpointContext): Promise<Person | null> {
+    const cookie = ctx.context.createAuthCookie("two_factor");
+    const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+    if (!identifier) return null;
+    const row = await ctx.context.internalAdapter.findVerificationValue(identifier);
+    return row ? ctx.context.internalAdapter.findUserById(row.value) : null;
+  }
   return {
     id: "lifesmart-mfa",
     hooks: {
       before: [
         {
+          // Someone promoted to a role that needs a strong sign-in loses any earlier shortcut.
+          matcher: (ctx) => ctx.path === "/sign-in/email",
+          handler: createAuthMiddleware(async (ctx) => {
+            const cookie = ctx.context.createAuthCookie("trust_device");
+            if (!ctx.getCookie(cookie.name)) return;
+            const email = (ctx.body as { email?: unknown } | undefined)?.email;
+            if (typeof email !== "string") return;
+            const found = await ctx.context.internalAdapter.findUserByEmail(email.toLowerCase());
+            if (!found || !mfaRequired(await effectiveFor(found.user))) return;
+            await forgetTrustedDevices(ctx.context, found.user.id);
+          }),
+        },
+        {
           matcher: (ctx) => Boolean(ctx.path?.startsWith(CHALLENGE_PREFIX)),
           handler: createAuthMiddleware(async (ctx) => {
             const body = (ctx.body ?? {}) as Record<string, unknown>;
             if (!body.trustDevice) return;
+            const user = await challengedUser(ctx);
+            if (user && !mfaRequired(await effectiveFor(user))) return;
             return { context: { ...ctx, body: { ...body, trustDevice: false } } };
           }),
         },
@@ -47,11 +72,7 @@ export function mfaPlugin(deps: {
             const session = await getSessionFromCtx(ctx);
             if (!session) return;
             const user = session.user as typeof session.user & { role?: string | null };
-            const effective = await deps.access.effectivePermissions(user.id, {
-              email: user.email,
-              legacyAdmin: deps.legacyAdmin(user),
-            });
-            if (!mfaRequired(effective)) return;
+            if (!mfaRequired(await effectiveFor(user))) return;
             const body = (ctx.body ?? {}) as { id?: unknown };
             const removing =
               ctx.path === "/two-factor/disable"

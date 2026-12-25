@@ -2,7 +2,8 @@
 #
 # Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
 # and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS,
-# RESEND_API_KEY, RESEND_WEBHOOK_SECRET, CF_API_TOKEN (Access Groups Edit + Organizations Revoke).
+# RESEND_API_KEY, RESEND_WEBHOOK_SECRET, ERROR_WEBHOOK_URL, CF_API_TOKEN (Access Groups Edit + Organizations Revoke),
+# STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
 # Optional vars for staging Access cuts on disable: CF_ACCOUNT_ID, CF_ACCESS_STAFF_GROUP,
 # CF_ACCESS_DENY_GROUP (see docs/zero-trust-access.md).
 #
@@ -15,6 +16,10 @@ workers_dev = false
 routes = [{ pattern = "accounts.lifesmartfinance.com", custom_domain = true }]
 
 [vars]
+# Add "cy" once a Welsh speaker has read through it on staging. See docs/i18n.md.
+LANGUAGES = ""
+# Off until Humza approves live payments. See docs/infrastructure/stripe.md.
+STRIPE_BILLING_ENABLED = "false"
 ACCOUNTS_URL = "https://accounts.lifesmartfinance.com"
 COOKIE_DOMAIN = "lifesmartfinance.com"
 COOKIE_PREFIX = "lifesmart"
@@ -31,6 +36,8 @@ EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 SIGNUP_MODE = "invite"
 # Linked from the sign-up consent checkbox.
 PRIVACY_URL = "https://lifesmartfinance.com/privacy"
+# The status page (apps/status). Linked from the footer. Deploy that app before this one.
+STATUS_URL = "https://status.lifesmartfinance.com"
 TERMS_URL = "https://lifesmartfinance.com/terms"
 # Consent-gated GA4 (suite helper). Stream "Accounts" in the LifeSmart Suite property
 # (properties/566218074, stream 16458701260, accounts.lifesmartfinance.com).
@@ -38,9 +45,21 @@ GA_MEASUREMENT_ID = "G-JP00FY389Z"
 # Optional per-site Cloudflare Web Analytics beacon. Zone-level CWA already covers this host.
 CF_BEACON_TOKEN = ""
 
-# Drop audit and email log rows older than the admin retention setting (03:15 UTC).
+# Hourly. src/jobs.ts decides which jobs are due (invite reminders, retention).
 [triggers]
-crons = ["15 3 * * *"]
+crons = ["15 * * * *"]
+
+# Structured JSON logs (src/observability.ts), searchable under Workers Logs.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# First line of defence, per Cloudflare location and address. Durable limits with exact counts
+# live in Postgres (src/rate-limit.ts). The namespace id only has to be unique in the account.
+[[ratelimits]]
+name = "EDGE_LIMITER"
+namespace_id = "2164"
+simple = { limit = 120, period = 60 }
 
 [env.staging]
 name = "lifesmart-accounts-staging"
@@ -48,6 +67,9 @@ workers_dev = true
 routes = [{ pattern = "staging-accounts.lifesmartfinance.com", custom_domain = true }]
 
 [env.staging.vars]
+LANGUAGES = "cy"
+# Ready for test mode: add the two Stripe secrets, then make this "true".
+STRIPE_BILLING_ENABLED = "false"
 ACCOUNTS_URL = "https://staging-accounts.lifesmartfinance.com"
 COOKIE_DOMAIN = "lifesmartfinance.com"
 # Different prefix so a staging sign-in never overwrites the production cookie
@@ -66,10 +88,40 @@ EMAIL_FROM = "LifeSmart <accounts@lifesmartfinance.com>"
 SIGNUP_MODE = "invite"
 # Linked from the sign-up consent checkbox.
 PRIVACY_URL = "https://lifesmartfinance.com/privacy"
+STATUS_URL = "https://status-staging.lifesmartfinance.com"
 TERMS_URL = "https://lifesmartfinance.com/terms"
 # Same as production: leave blank until a staging/production GA4 stream is assigned.
 GA_MEASUREMENT_ID = ""
 CF_BEACON_TOKEN = ""
 
 [env.staging.triggers]
-crons = ["15 3 * * *"]
+crons = ["15 * * * *"]
+
+[env.staging.observability]
+enabled = true
+head_sampling_rate = 1
+
+[[env.staging.ratelimits]]
+name = "EDGE_LIMITER"
+namespace_id = "2165"
+simple = { limit = 120, period = 60 }
+
+# One Worker per pull request, named and pointed at its own empty database by
+# .github/workflows/accounts-preview.yml. No email, no Google, no schedule and no real data.
+[env.preview]
+name = "lifesmart-accounts-preview"
+workers_dev = true
+routes = []
+
+[env.preview.vars]
+COOKIE_PREFIX = "lifesmart-preview"
+OIDC_PROVIDER_ENABLED = "true"
+SIGNUP_MODE = "invite"
+
+[env.preview.triggers]
+crons = []
+
+[[env.preview.ratelimits]]
+name = "EDGE_LIMITER"
+namespace_id = "2166"
+simple = { limit = 120, period = 60 }

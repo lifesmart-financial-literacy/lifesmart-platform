@@ -8,14 +8,14 @@ everything below. **Owner** holds every permission, including ones added later
 Owner > Admin > Leadership > Staff > Intern > Viewer
 ```
 
-| Level          | What they can do                                                                                                                                     |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Owner**      | Everything, including future catalogue keys. Only Owners can grant or revoke Owner. Always-owner emails cannot be demoted or disabled.               |
-| **Admin**      | Every _current_ catalogue key (roles, API keys, disable users, billing, analytics). Maps to the legacy `user.role = admin` flag. Cannot grant Owner. |
-| **Leadership** | Ops across apps (billing, exports, school linking, disable users, analytics). No role catalogue or API keys.                                         |
-| **Staff**      | Invite people, run sessions, view league and app/suite analytics. Default for new `@lifesmartfinance.com` sign-ups.                                  |
-| **Intern**     | Run sessions, view staff/league and suite analytics. No accounts admin.                                                                              |
-| **Viewer**     | Suite analytics dashboard only (`analytics.view`).                                                                                                   |
+| Level          | What they can do                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Owner**      | Everything, including future catalogue keys. Only Owners can grant or revoke Owner. Always-owner emails cannot be demoted or disabled.              |
+| **Admin**      | Every _current_ catalogue key (roles, API keys, disable users, billing, analytics). Copied to the old `user.role = admin` flag. Cannot grant Owner. |
+| **Leadership** | Ops across apps (billing, exports, school linking, disable users, analytics). No role catalogue or API keys.                                        |
+| **Staff**      | Invite people, run sessions, view league and app/suite analytics. Default for new `@lifesmartfinance.com` sign-ups.                                 |
+| **Intern**     | Run sessions, view staff/league and suite analytics. No accounts admin.                                                                             |
+| **Viewer**     | Suite analytics dashboard only (`analytics.view`).                                                                                                  |
 
 Existing role names keep working: they _are_ the access levels. Custom roles still
 exist as optional extras on top of a person's level. Per-person grants and denials
@@ -49,6 +49,18 @@ New `@lifesmartfinance.com` accounts with no invite roles get **Staff**.
 - Optional custom roles and per-user grant/deny overrides
 - **Owner** badge on owners
 - You can only assign levels **below** your own; only an Owner can make Owners
+
+### Working in the console
+
+- Powerful changes (access levels, two-step resets, viewing as someone, exports, app secrets, API
+  keys) ask you to confirm it is you if you last did so more than ten minutes ago.
+- Opening `/admin` after an hour away asks the same.
+- **View as** shows the portal exactly as that person sees it. It is read only, needs a reason, ends
+  by itself, and every page opened is in the audit log. Only an Owner can view an admin or an Owner.
+- Owners get an email when someone is made, or stops being, an Admin or an Owner.
+- A leaving date on a person closes their account on that day and removes their access levels and
+  organisations. The last Owner is never closed this way.
+- Maintenance mode (`/admin/notices`) stops everyone except staff from signing in.
 
 ## OIDC claim
 

@@ -2,8 +2,10 @@
  * Central API key registry helpers (hashed secrets only).
  * Plaintext is returned once on create/rotate and never stored.
  */
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./db";
 import type { Env } from "./env";
+import { background } from "./observability";
+import { inNetworks } from "./orgs/security";
 
 export const APP_IDS = [
   "home",
@@ -39,6 +41,18 @@ export type ApiKeyRecord = {
   revokedAt: Date | null;
   replacedBy: string | null;
   replaces: string | null;
+  /** Addresses or ranges it works from. Empty means anywhere. */
+  allowedNetworks: string[];
+  maxPerMinute: number | null;
+};
+
+/** What a check decided: 'ok', or why the key was refused. */
+export type KeyOutcome = "ok" | "revoked" | "expired" | "wrong_app" | "network" | "rate";
+export type KeyUse = {
+  at: string;
+  endpoint: string | null;
+  ip: string | null;
+  outcome: KeyOutcome;
 };
 
 export type KeyAuditEntry = {
@@ -63,6 +77,8 @@ export type PublicKey = {
   expiresAt: string | null;
   revokedAt: string | null;
   status: "active" | "expired" | "revoked" | "overlapping";
+  allowedNetworks: string[];
+  maxPerMinute: number | null;
 };
 
 export type IntrospectResult = {
@@ -72,6 +88,9 @@ export type IntrospectResult = {
   label?: string;
   expires_at?: string | null;
   key_id?: string;
+  /** Why it is not active. Safe to log, not to show to whoever presented the key. */
+  reason?: Exclude<KeyOutcome, "ok">;
+  retry_after?: number;
 };
 
 export function isAppId(value: unknown): value is AppId {
@@ -98,6 +117,8 @@ export function toPublicKey(row: ApiKeyRecord, now = Date.now()): PublicKey {
     expiresAt: row.expiresAt?.toISOString() ?? null,
     revokedAt: row.revokedAt?.toISOString() ?? null,
     status: keyStatus(row, now),
+    allowedNetworks: [...row.allowedNetworks],
+    maxPerMinute: row.maxPerMinute,
   };
 }
 
@@ -173,6 +194,12 @@ export function verifyLocalAnalyticsKey(
   return ok ? "ok" : "unauthorized";
 }
 
+export type KeyLimits = {
+  allowedNetworks: string[];
+  maxPerMinute: number | null;
+  expiresAt: Date | null;
+};
+
 export type KeyStore = {
   create(input: {
     app: string;
@@ -183,7 +210,12 @@ export type KeyStore = {
     createdBy: string | null;
     expiresAt?: Date | null;
     replaces?: string | null;
+    allowedNetworks?: string[];
+    maxPerMinute?: number | null;
   }): Promise<ApiKeyRecord>;
+  setLimits(id: string, limits: KeyLimits): Promise<ApiKeyRecord | null>;
+  recordUse(id: string, use: Omit<KeyUse, "at">): Promise<void>;
+  listUse(id: string, limit?: number): Promise<KeyUse[]>;
   getById(id: string): Promise<ApiKeyRecord | null>;
   findByHash(hash: string): Promise<ApiKeyRecord | null>;
   list(app?: string): Promise<ApiKeyRecord[]>;
@@ -224,6 +256,8 @@ function toKey(r: Row): ApiKeyRecord {
     revokedAt: asDate(r.revoked_at),
     replacedBy: (r.replaced_by as string) ?? null,
     replaces: (r.replaces as string) ?? null,
+    allowedNetworks: (r.allowed_networks as string[]) ?? [],
+    maxPerMinute: r.max_per_minute == null ? null : Number(r.max_per_minute),
   };
 }
 
@@ -240,14 +274,15 @@ function toAudit(r: Row): KeyAuditEntry {
 }
 
 export function neonKeyStore(env: Pick<Env, "DATABASE_URL">): KeyStore {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   return {
     async create(input) {
       const id = crypto.randomUUID();
       const rows = (await sql.query(
         `INSERT INTO api_keys (
-           id, app, label, scopes, key_prefix, key_hash, created_by, expires_at, replaces
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           id, app, label, scopes, key_prefix, key_hash, created_by, expires_at, replaces,
+           allowed_networks, max_per_minute
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text[],$11)
          RETURNING *`,
         [
           id,
@@ -259,6 +294,8 @@ export function neonKeyStore(env: Pick<Env, "DATABASE_URL">): KeyStore {
           input.createdBy,
           input.expiresAt ?? null,
           input.replaces ?? null,
+          input.allowedNetworks ?? [],
+          input.maxPerMinute ?? null,
         ],
       )) as Row[];
       return toKey(rows[0]!);
@@ -281,6 +318,28 @@ export function neonKeyStore(env: Pick<Env, "DATABASE_URL">): KeyStore {
     },
     async markUsed(id) {
       await sql.query(`UPDATE api_keys SET last_used_at = now() WHERE id = $1`, [id]);
+    },
+    async setLimits(id, limits) {
+      const rows = (await sql.query(
+        `UPDATE api_keys SET allowed_networks = $2::text[], max_per_minute = $3, expires_at = $4
+         WHERE id = $1 AND revoked_at IS NULL RETURNING *`,
+        [id, limits.allowedNetworks, limits.maxPerMinute, limits.expiresAt?.toISOString() ?? null],
+      )) as Row[];
+      return rows[0] ? toKey(rows[0]) : null;
+    },
+    async recordUse(id, use) {
+      await sql.query(
+        `INSERT INTO api_key_use (key_id, endpoint, ip, outcome) VALUES ($1, $2, $3, $4)`,
+        [id, use.endpoint, use.ip, use.outcome],
+      );
+    },
+    async listUse(id, limit = 50) {
+      const rows = (await sql.query(
+        `SELECT at, endpoint, ip, outcome FROM api_key_use WHERE key_id = $1
+         ORDER BY at DESC, id DESC LIMIT $2`,
+        [id, limit],
+      )) as Row[];
+      return rows.map((r) => ({ ...r, at: asDate(r.at)!.toISOString() }) as KeyUse);
     },
     async revoke(id, at = new Date()) {
       const rows = (await sql.query(
@@ -331,6 +390,7 @@ export function neonKeyStore(env: Pick<Env, "DATABASE_URL">): KeyStore {
 export function memoryKeyStore(): KeyStore {
   const keys: ApiKeyRecord[] = [];
   const audits: KeyAuditEntry[] = [];
+  const uses: (KeyUse & { id: string })[] = [];
   return {
     async create(input) {
       const row: ApiKeyRecord = {
@@ -347,6 +407,8 @@ export function memoryKeyStore(): KeyStore {
         revokedAt: null,
         replacedBy: null,
         replaces: input.replaces ?? null,
+        allowedNetworks: input.allowedNetworks ?? [],
+        maxPerMinute: input.maxPerMinute ?? null,
       };
       keys.push(row);
       return row;
@@ -366,6 +428,16 @@ export function memoryKeyStore(): KeyStore {
     async markUsed(id) {
       const k = keys.find((x) => x.id === id);
       if (k) k.lastUsedAt = new Date();
+    },
+    async setLimits(id, limits) {
+      const k = keys.find((x) => x.id === id && !x.revokedAt);
+      return k ? Object.assign(k, limits) : null;
+    },
+    async recordUse(id, use) {
+      uses.unshift({ ...use, id, at: new Date().toISOString() });
+    },
+    async listUse(id, limit = 50) {
+      return uses.filter((u) => u.id === id).slice(0, limit);
     },
     async revoke(id, at = new Date()) {
       const k = keys.find((x) => x.id === id && !x.revokedAt);
@@ -414,7 +486,7 @@ export async function createApiKey(
     plaintext?: string;
     replaces?: string | null;
     auditAction?: string;
-  },
+  } & Partial<KeyLimits>,
 ): Promise<{ record: ApiKeyRecord; plaintext: string }> {
   if (!isAppId(opts.app)) throw new Error(`unknown app "${opts.app}"`);
   const plaintext = opts.plaintext ?? generatePlaintextKey(opts.app);
@@ -426,6 +498,9 @@ export async function createApiKey(
     keyHash: await hashKey(plaintext),
     createdBy: opts.createdBy ?? null,
     replaces: opts.replaces ?? null,
+    expiresAt: opts.expiresAt,
+    allowedNetworks: opts.allowedNetworks,
+    maxPerMinute: opts.maxPerMinute,
   });
   await store.audit({
     keyId: record.id,
@@ -457,9 +532,16 @@ export async function rotateApiKey(
   const retiring = opts.keyId
     ? all.filter((k) => k.id === opts.keyId && !k.revokedAt)
     : all.filter((k) => !k.revokedAt && (!k.expiresAt || k.expiresAt.getTime() > Date.now()));
+  // The new key does what the old one did: same scopes and limits, and the same lifetime again.
+  const old = opts.keyId ? retiring[0] : undefined;
+  const lifetime = old?.expiresAt && old.expiresAt.getTime() - old.createdAt.getTime();
   const { record, plaintext } = await createApiKey(store, {
     app: opts.app,
     label: opts.label,
+    scopes: old?.scopes,
+    allowedNetworks: old?.allowedNetworks,
+    maxPerMinute: old?.maxPerMinute,
+    expiresAt: lifetime ? new Date(Date.now() + lifetime) : null,
     createdBy: opts.createdBy,
     replaces: retiring[0]?.id ?? null,
     auditAction: "key.rotated_in",
@@ -501,26 +583,55 @@ export async function revokeApiKey(
   return row;
 }
 
-/** Look up a plaintext key in the registry. Updates last_used_at when active. */
+/**
+ * Checks a key and its limits, and records the use. `ip` and `endpoint` describe the request the
+ * app received, so a key tied to a network is refused when the app does not say where it came from.
+ */
 export async function introspectKey(
   store: KeyStore,
   plaintext: string,
-  opts?: { expectedApp?: string; touch?: boolean },
+  opts: {
+    expectedApp?: string;
+    ip?: string | null;
+    endpoint?: string | null;
+    /** Counts one request in this minute. */
+    hit?: (keyId: string, max: number) => Promise<{ ok: boolean; retryAfterSec: number }>;
+  } = {},
 ): Promise<IntrospectResult> {
   if (!plaintext) return { active: false };
-  const hash = await hashKey(plaintext);
-  const row = await store.findByHash(hash);
+  const row = await store.findByHash(await hashKey(plaintext));
   if (!row) return { active: false };
-  const now = Date.now();
-  const active =
-    !row.revokedAt &&
-    (!row.expiresAt || row.expiresAt.getTime() > now) &&
-    (!opts?.expectedApp || row.app === opts.expectedApp);
-  if (active && opts?.touch !== false) {
-    await store.markUsed(row.id).catch(() => {});
+  let outcome: KeyOutcome = "ok";
+  let retryAfter: number | undefined;
+  if (row.revokedAt) outcome = "revoked";
+  else if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) outcome = "expired";
+  else if (opts.expectedApp && row.app !== opts.expectedApp) outcome = "wrong_app";
+  else if (row.allowedNetworks.length && !inNetworks(opts.ip, row.allowedNetworks)) {
+    outcome = "network";
+  } else if (row.maxPerMinute && opts.hit) {
+    const hit = await opts.hit(row.id, row.maxPerMinute);
+    if (!hit.ok) {
+      outcome = "rate";
+      retryAfter = hit.retryAfterSec;
+    }
   }
-  if (!active) {
-    return { active: false, app: row.app, scopes: row.scopes, key_id: row.id };
+  const use = { endpoint: opts.endpoint ?? null, ip: opts.ip ?? null, outcome };
+  background(
+    "key-use",
+    Promise.all([
+      store.recordUse(row.id, use),
+      outcome === "ok" ? store.markUsed(row.id) : undefined,
+    ]),
+  );
+  if (outcome !== "ok") {
+    return {
+      active: false,
+      app: row.app,
+      scopes: row.scopes,
+      key_id: row.id,
+      reason: outcome,
+      ...(retryAfter ? { retry_after: retryAfter } : {}),
+    };
   }
   return {
     active: true,

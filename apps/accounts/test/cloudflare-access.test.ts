@@ -7,7 +7,7 @@ import {
   patchEmailInInclude,
   restoreStagingAccess,
 } from "../src/cloudflare-access";
-import { makeApp, makeEnv, json, cookieFrom, ACCOUNTS } from "./helpers";
+import { makeApp, makeEnv, json, cookieFrom, ACCOUNTS, grantAdmin } from "./helpers";
 
 describe("cloudflare-access helpers", () => {
   it("patches email includes without dropping other rule types", () => {
@@ -186,8 +186,7 @@ describe("cutStagingAccess / restoreStagingAccess", () => {
       json({ email: "admin@lifesmartfinance.com", password: "correct horse battery", name: "A" }),
       open,
     );
-    for (const u of made.db.user as { email: string; role?: string }[])
-      if (u.email === "admin@lifesmartfinance.com") u.role = "admin";
+    await grantAdmin(made, "admin@lifesmartfinance.com");
     const admin = cookieFrom(
       await made.app.request(
         "/api/auth/sign-in/email",

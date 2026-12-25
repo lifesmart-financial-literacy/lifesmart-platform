@@ -1,20 +1,16 @@
 import type { AdminApp, AdminRouteCtx } from "./context";
 
-import { maybeSendInviteReminders } from "../onboarding-flow";
 import { ACCESS_LEVELS, ACCESS_LEVEL_IDS, actorAccessLevel, hasKey } from "../rbac";
 import { USERS_DISABLE_PERMISSION } from "../disable-user";
 import { auditCsv, filterSummary, parseAuditFilter } from "../log-query";
-import { csvFile, maybePurgeLogs, publicAudit } from "./context";
-
+import { csvFile, everyUser, publicAudit } from "./context";
 
 export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { guard, log, body, publicInvite, publicEmail } = ctx;
   // ---- audit
   app.get("/api/admin/audit", async (c) => {
     const g = await guard(c, false, "accounts.audit.view");
     if ("error" in g) return g.error;
-    await maybePurgeLogs(g.access);
     const filter = parseAuditFilter(new URL(c.req.url));
     const page = await g.access.listAuditPage(filter);
     return c.json({
@@ -55,8 +51,12 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const b = await body(c);
     const settings = await g.access.setLogSettings(
       {
-        ...(b.auditRetentionDays != null ? { auditRetentionDays: Number(b.auditRetentionDays) } : {}),
-        ...(b.emailRetentionDays != null ? { emailRetentionDays: Number(b.emailRetentionDays) } : {}),
+        ...(b.auditRetentionDays != null
+          ? { auditRetentionDays: Number(b.auditRetentionDays) }
+          : {}),
+        ...(b.emailRetentionDays != null
+          ? { emailRetentionDays: Number(b.emailRetentionDays) }
+          : {}),
       },
       g.user.id,
     );
@@ -82,7 +82,12 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       pendingInvites?: number;
       invites?: ReturnType<typeof publicInvite>[];
       emails?: ReturnType<typeof publicEmail>[];
-      audit?: { action: string; actorEmail: string | null; target: string | null; createdAt: string }[];
+      audit?: {
+        action: string;
+        actorEmail: string | null;
+        target: string | null;
+        createdAt: string;
+      }[];
     } = {};
     const jobs: Promise<void>[] = [];
     if (hasKey(perms, "accounts.users.view")) {
@@ -98,12 +103,7 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
             out.usersTotal = directory.total;
             return;
           }
-          const result = await g.auth.api.listUsers({
-            headers: c.req.raw.headers,
-            query: { limit: 1, offset: 0 },
-          });
-          const listed = result as { total?: number; users?: unknown[] } | null;
-          out.usersTotal = listed?.total ?? listed?.users?.length ?? 0;
+          out.usersTotal = (await everyUser(g.auth)).length;
         })(),
       );
     }
@@ -145,9 +145,6 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   app.get("/api/admin/me", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
-      actorEmail: g.user.email,
-    });
     const perms = g.effective.permissionsClaim ?? g.effective.permissions;
     const level = actorAccessLevel(g.effective);
     return c.json({
@@ -188,6 +185,12 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         orgsMembers: hasKey(perms, "accounts.orgs.members"),
         orgsEntitlements: hasKey(perms, "accounts.orgs.entitlements"),
         orgsSupport: hasKey(perms, "accounts.orgs.support"),
+        usersViewAs: hasKey(perms, "accounts.users.view_as"),
+        usersExport: hasKey(perms, "accounts.users.export"),
+        usersMfaReset: hasKey(perms, "accounts.users.mfa_reset"),
+        support: hasKey(perms, "accounts.support.manage"),
+        platform: hasKey(perms, "accounts.platform.manage"),
+        clients: hasKey(perms, "accounts.clients.manage"),
       },
     });
   });
@@ -213,7 +216,8 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       const directory = await g.access.listDirectoryUsers?.({
         q: "",
         offset: 0,
-        limit: 200,
+        limit: 50,
+        withoutLevel: true,
       });
       if (directory) {
         const roleMap = await g.access.getUsersRoleIds(directory.users.map((u) => u.id));
@@ -222,11 +226,7 @@ export function registerMeRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           .slice(0, 8)
           .map((u) => ({ id: u.id, email: u.email, name: u.name }));
       } else {
-        const result = await g.auth.api.listUsers({
-          headers: c.req.raw.headers,
-          query: { limit: 400, offset: 0 },
-        });
-        const raw = result?.users ?? [];
+        const raw = await everyUser(g.auth);
         const roleMap = await g.access.getUsersRoleIds(raw.map((u: { id: string }) => u.id));
         usersWithoutRoles = raw
           .filter((u: { id: string }) => !(roleMap.get(u.id) ?? []).length)

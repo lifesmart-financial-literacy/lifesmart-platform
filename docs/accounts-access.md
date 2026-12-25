@@ -100,8 +100,7 @@ Staff can add a passkey (Face ID, Touch ID, Windows Hello, a security key) and/o
 app (TOTP, with 10 one-time backup codes) on **Security**. There is no "remember this device": a
 code or passkey is asked for at every password sign-in.
 
-**Who must have one.** Employees who are owner, admin or leadership level, hold the legacy admin
-flag, or hold any `accounts.users.*` or `api_keys.*` permission. Pupils and ordinary staff may opt in.
+**Who must have one.** Employees who are owner, admin or leadership level, or hold any `accounts.users.*` or `api_keys.*` permission. Pupils and ordinary staff may opt in.
 
 **Grace and enforcement.** The first time the server sees a required person with no factor it starts a
 14 day grace period (table `mfa_grace`, never restarted). During grace they see a banner on every
@@ -163,7 +162,7 @@ passkey made on staging does not work on production.
 See **`docs/ACCESS-LEVELS.md`** for the tiered model
 (Owner > Admin > Leadership > Staff > Intern > Viewer).
 
-The legacy `user.role` column stays `admin` or `user` so existing logins keep working.
+The old `user.role` column is a copy of the level (`admin` or `user`) and decides nothing.
 **Owner** and **Admin** map to that flag. The last owner and last admin cannot be
 removed. Always-owner emails (`humzab1711@hotmail.com`, `ali@lifesmartfinance.com`)
 always resolve to Owner and cannot be demoted or disabled.
@@ -172,7 +171,7 @@ Custom roles live in `role` / `role_permission` / `user_role`. Invites can carry
 (`invite_role`); they are copied onto the user when the invite is accepted. Per-person
 overrides (`permission_override`) grant or deny a single permission; **deny wins**.
 Effective permissions are the union of a person's roles, plus grants, minus denials.
-The Admin role (and the legacy admin flag) means every catalogue key, including ones
+The Admin role means every catalogue key, including ones
 added later. Protected admin accounts also ignore denials.
 
 The catalogue and default roles (Admin, Leadership, Staff, Intern) are defined in
@@ -219,6 +218,33 @@ A domain attached to an organisation does not create a staff account, even if it
 is also on the employee allowlist. Someone who already has a staff account is
 not added as a customer; open a support session instead. Support does not use a
 seat and does not put the employee on the organisation's member list.
+
+### The organisation portal
+
+Owners and admins run their own organisation at `/org`, apart from the staff console. LifeSmart
+staff use **Admin**; they cannot open the portal unless they view it as someone (read only).
+
+- **Who can do what.** Owners do everything. Admins run people, groups, tools, domains, branding
+  and contacts, but cannot touch owners or the sign-in rules. A group manager is an ordinary member
+  who looks after who is in their own groups. There is always at least one owner.
+- **Domains.** Anyone can add a domain; it counts only once proven, with a TXT record
+  `lifesmart-verify=<token>` on the domain itself or by staff who give a reason. We look for the
+  record every day and stop trusting the domain after a week without it. People join by domain only
+  after confirming their own email address.
+- **Seats.** One seat is one person who can open the tool: everyone, or the people and groups it is
+  shared with, plus owners and admins. The view `organisation_tool_user` is the one definition. A
+  change that would go over the limit is refused. Lowering the limit below what is used removes
+  nobody; it only stops new people. Owners and admins get an email at 80% and when it is full.
+- **Ending.** Reminders go to owners and the billing contact. A tool can keep working for up to 90
+  grace days after its end date.
+- **Sign-in rules.** Two-step sign-in, session length, password length, networks and ways to sign
+  in. Someone in several organisations is under the strictest of each. A trust can apply its rules
+  to its schools. Passkeys are always allowed.
+- **Trusts.** Each school chooses whether its trust sees nothing, looks, or manages.
+- **Branding.** Name, logo, colour, reply address and the wording of invites and the welcome email.
+  `/o/<web name>` is the organisation's own sign-in page. Email still comes from LifeSmart's
+  address.
+- **Requests.** `/admin/requests` holds what organisations and people ask for, and what ends soon.
 
 Migration `0015_organisations.sql` adds the tables and seeds the internal
 LifeSmart organisation. Apply it with the other migrations before using this.

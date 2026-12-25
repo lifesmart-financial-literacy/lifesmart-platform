@@ -1,0 +1,231 @@
+/* Native <dialog>: focus trap, Escape and inert background come from the browser. */
+.dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: min(44rem, calc(100dvh - 2rem));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--ls-radius-panel);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lift);
+}
+.dialog-wide {
+  width: min(52rem, calc(100vw - 2rem));
+}
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: ls-page-enter var(--base) both;
+}
+.dialog[open]::backdrop {
+  animation: ls-fade-in var(--base) both;
+}
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+}
+.dialog-head h2 {
+  flex: 1;
+  font-size: var(--text-xl);
+}
+.dialog-head .btn-icon {
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0;
+  color: var(--muted);
+}
+.dialog-body {
+  overflow-y: auto;
+  padding: 0 var(--space-5) var(--space-5);
+}
+.dialog-body > p:first-child {
+  color: var(--muted);
+}
+.dialog-body > * + * {
+  margin-top: var(--space-4);
+}
+@media (max-width: 599px) {
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 2.5rem);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: var(--ls-radius-panel) var(--ls-radius-panel) 0 0;
+  }
+  .dialog-body {
+    padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+  }
+}
+
+.toasts {
+  position: fixed;
+  inset: auto var(--space-4) calc(var(--dock-height) + var(--space-4));
+  z-index: 50;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+@media (min-width: 960px) {
+  .toasts {
+    bottom: var(--space-5);
+  }
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 34rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--pop);
+  color: var(--pop-text);
+  box-shadow: var(--shadow-lift);
+  animation: ls-page-enter var(--base) both;
+  pointer-events: auto;
+}
+.toast::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ls-color-green);
+  content: "";
+}
+.toast-warn::before {
+  background: var(--ls-color-gold);
+}
+.toast-error::before {
+  background: var(--ls-color-rust);
+}
+.toast button {
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--ls-radius-pill);
+  background: transparent;
+  color: inherit;
+  font: 700 var(--text-sm) var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.menu {
+  position: relative;
+}
+.menu > summary {
+  list-style: none;
+}
+.menu > summary::-webkit-details-marker {
+  display: none;
+}
+.menu-items {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: 30;
+  min-width: 13rem;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lift);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.menu-item-danger {
+  color: var(--danger);
+}
+@media (hover: hover) {
+  .menu-item:hover {
+    background: var(--surface-2);
+  }
+}
+
+.palette {
+  margin-top: 12dvh;
+}
+.palette-input {
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: var(--text-lg) var(--font);
+}
+.palette-input:focus-visible {
+  outline: none;
+}
+.palette-list {
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+.palette-group {
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.palette-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+.palette-option small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-option[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.palette-foot {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+/* One tooltip mechanism: data-tooltip on anything that already has an accessible name. */
+.tooltip {
+  position: fixed;
+  z-index: 70;
+  max-width: 16rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--pop);
+  color: var(--pop-text);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}

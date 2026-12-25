@@ -4,9 +4,9 @@
  * and only for tools entitled to the organisation they belong to.
  */
 
+import { t } from "../i18n";
+import type { Rules } from "./security";
 import {
-  evaluateTenantAccess,
-  isEntitlementActive,
   isTenantToolId,
   matchesDomainDefault,
   tenantTool,
@@ -66,17 +66,37 @@ export type OrgEntitlement = {
   seats: number | null;
   startsAt: Date | null;
   endsAt: Date | null;
+  /** Days it keeps working after the end date. */
+  graceDays?: number;
+  /** Only admins and chosen groups or people may open it. */
+  restricted?: boolean;
+  /** A subscription decides it, so it cannot be changed by hand. */
+  billed?: boolean;
 };
+
+/** When a tool really stops: its end date plus any grace. */
+export const lastDay = (e: Pick<OrgEntitlement, "endsAt" | "graceDays">): Date | null =>
+  e.endsAt && new Date(e.endsAt.getTime() + (e.graceDays ?? 0) * 86_400_000);
 
 export type OrgMember = {
   userId: string;
   email: string | null;
+  name?: string | null;
   role: OrgRole;
   createdAt: Date;
 };
 
+export type OrgDomain = {
+  domain: string;
+  verifiedAt: Date | null;
+  /** What to publish in DNS to prove it. */
+  token?: string;
+  verifiedBy?: "dns" | "staff" | null;
+  checkedAt?: Date | null;
+};
+
 export type OrgDetail = OrgSummary & {
-  domains: { domain: string; verifiedAt: Date | null }[];
+  domains: OrgDomain[];
   entitlements: OrgEntitlement[];
   members: OrgMember[];
   children: {
@@ -114,6 +134,8 @@ export type OrgResolution = {
   org: OrgClaim | null;
   memberships: OrgMembershipClaim[];
   organisationName: string | null;
+  /** Sign-in rules from every organisation the person is in. Absent for LifeSmart staff. */
+  rules?: Rules;
 };
 
 export type CreateOrgInput = {
@@ -143,6 +165,7 @@ export type EntitlementInput = {
   seats?: number | string | null;
   startsAt?: string | Date | null;
   endsAt?: string | Date | null;
+  graceDays?: number | string | null;
 };
 
 export type ParsedEntitlement = {
@@ -151,7 +174,11 @@ export type ParsedEntitlement = {
   seats: number | null;
   startsAt: Date | null;
   endsAt: Date | null;
+  graceDays: number;
 };
+
+export const NO_VERIFIED_DOMAIN =
+  "Prove you own one of your email domains first. Until then, people join by invitation.";
 
 const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
@@ -204,18 +231,18 @@ function parseWhen(value: unknown, label: string): Date | null {
   if (value == null || value === "") return null;
   const date = value instanceof Date ? value : new Date(String(value));
   if (Number.isNaN(date.getTime()))
-    throw new OrgRuleError("INVALID_DATE", `Enter a valid ${label}.`);
+    throw new OrgRuleError("INVALID_DATE", t`Enter a valid ${label}.`);
   return date;
 }
 
 export function parseEntitlement(input: EntitlementInput): ParsedEntitlement {
   const toolId = String(input.toolId ?? "").trim();
   if (!isTenantToolId(toolId)) {
-    throw new OrgRuleError("INVALID_TOOL", "Choose a tool from the organisation catalogue.");
+    throw new OrgRuleError("INVALID_TOOL", t("Choose a tool from the organisation catalogue."));
   }
   const status = String(input.status ?? "active").trim() || "active";
   if (!(ENTITLEMENT_STATUSES as readonly string[]).includes(status)) {
-    throw new OrgRuleError("INVALID_STATUS", "Tool status must be active, trial or paused.");
+    throw new OrgRuleError("INVALID_STATUS", t("Tool status must be active, trial or paused."));
   }
   let seats: number | null = null;
   if (input.seats != null && input.seats !== "") {
@@ -223,17 +250,21 @@ export function parseEntitlement(input: EntitlementInput): ParsedEntitlement {
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100000) {
       throw new OrgRuleError(
         "INVALID_SEATS",
-        "Seats must be a whole number, or left empty for no cap.",
+        t("Seats must be a whole number, or left empty for no cap."),
       );
     }
     seats = parsed;
   }
-  const startsAt = parseWhen(input.startsAt, "start date");
-  const endsAt = parseWhen(input.endsAt, "end date");
+  const startsAt = parseWhen(input.startsAt, t("start date"));
+  const endsAt = parseWhen(input.endsAt, t("end date"));
   if (startsAt && endsAt && endsAt.getTime() <= startsAt.getTime()) {
-    throw new OrgRuleError("INVALID_DATE", "The end date must be after the start date.");
+    throw new OrgRuleError("INVALID_DATE", t("The end date must be after the start date."));
   }
-  return { toolId, status: status as EntitlementStatus, seats, startsAt, endsAt };
+  const graceDays = Number(input.graceDays || 0);
+  if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 90) {
+    throw new OrgRuleError("INVALID_GRACE", t("Grace is a whole number of days, up to 90."));
+  }
+  return { toolId, status: status as EntitlementStatus, seats, startsAt, endsAt, graceDays };
 }
 
 export function employeeMembershipRole(roleIds: readonly string[]): OrgRole {
@@ -276,23 +307,49 @@ export async function applyAcceptedOrgInvites(
   if (lastOrg) await orgs.setActive(userId, lastOrg, null);
 }
 
-/** Returns true when a domain policy created an external membership (caller clears staff roles). */
-export async function provisionDomainOrganisation(
-  orgs: OrgApi,
-  userId: string,
-  email: string,
-  hasAccessLevel: boolean,
-): Promise<boolean> {
-  if ((await orgs.getPrincipal(userId)) === "external") return false;
-  if (hasAccessLevel || matchesDomainDefault(email)) return false;
-  const org = await customerDomainOrg(orgs, email);
-  if (!org) return false;
+/**
+ * Marks an account as a customer's. Every new account starts as "employee", so anything that makes
+ * one for an organisation has to call this. Check `STAFF_SQL` first for an account that exists.
+ */
+export async function makeExternal(orgs: OrgApi, userId: string): Promise<void> {
+  if ((await orgs.getPrincipal(userId)) === "external") return;
   await orgs.setPrincipal(userId, "external");
   const internal = await orgs.get(LIFESMART_ORG_ID);
   if (internal?.members.some((member) => member.userId === userId)) {
     await orgs.removeMember(LIFESMART_ORG_ID, userId);
   }
-  await orgs.addMember(org.id, userId, "member", null);
+}
+
+/** Whether the "user" row `u` works for LifeSmart: a staff account that has been given something. */
+export const STAFF_SQL = `(u.principal = 'employee' AND (coalesce(u.role, '') = 'admin'
+  OR EXISTS (SELECT 1 FROM user_role r WHERE r.user_id = u.id)))`;
+
+/**
+ * Joins the organisation that owns this email's domain, if it lets people in that way. Returns true
+ * when it did (the caller clears staff roles). Typing an address proves nothing, so until it is
+ * confirmed the account belongs to no organisation. This runs again once it is.
+ */
+export async function provisionDomainOrganisation(
+  orgs: OrgApi,
+  userId: string,
+  email: string,
+  hasAccessLevel: boolean,
+  confirmed: boolean,
+): Promise<boolean> {
+  const external = (await orgs.getPrincipal(userId)) === "external";
+  if (external && (await orgs.resolve(userId)).memberships.length) return false;
+  if (hasAccessLevel || matchesDomainDefault(email)) return false;
+  const org = await customerDomainOrg(orgs, email);
+  if (!org) return false;
+  await makeExternal(orgs, userId);
+  if (!confirmed) return true;
+  try {
+    await orgs.addMember(org.id, userId, "member", null);
+  } catch (error) {
+    // No seats left. The account still works, and an admin can add them once there is room.
+    if (isOrgRuleError(error) && error.code === "SEAT_LIMIT") return true;
+    throw error;
+  }
   await orgs.setActive(userId, org.id, null);
   return true;
 }
@@ -359,7 +416,10 @@ export function toolLabel(toolId: string): string {
 
 export function assertCustomerKind(kind: string): OrgKind {
   if (!isCustomerOrgKind(kind)) {
-    throw new OrgRuleError("INVALID_KIND", "Choose school, trust, business, charity or partner.");
+    throw new OrgRuleError(
+      "INVALID_KIND",
+      t("Choose school, trust, business, charity or partner."),
+    );
   }
   return kind as OrgKind;
 }
@@ -376,7 +436,9 @@ export interface OrgApi {
   create(input: CreateOrgInput): Promise<OrgDetail>;
   update(id: string, patch: UpdateOrgInput): Promise<OrgDetail>;
   setStatus(id: string, status: "active" | "suspended"): Promise<OrgDetail>;
+  /** Adds it unproven. Nobody joins through it until verifyDomain. */
   addDomain(organisationId: string, domain: string): Promise<void>;
+  verifyDomain(organisationId: string, domain: string, by: "dns" | "staff"): Promise<void>;
   removeDomain(organisationId: string, domain: string): Promise<boolean>;
   upsertEntitlement(organisationId: string, input: EntitlementInput): Promise<void>;
   removeEntitlement(organisationId: string, toolId: string): Promise<boolean>;
@@ -418,4 +480,3 @@ export function summaryFrom(org: MemOrg): OrgSummary {
     createdAt: org.createdAt,
   };
 }
-

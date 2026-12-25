@@ -6,37 +6,23 @@ import {
   summaryFrom,
   assertCustomerKind,
   toolLabel,
-  asDate,
   LIFESMART_ORG_ID,
   LIFESMART_ORG_SLUG,
-  isCustomerOrgKind,
-  isOrgKind,
   isOrgRole,
   isSignupPolicy,
   normalizeOrgDomain,
   slugifyOrgName,
   OrgRuleError,
-  type CreateOrgInput,
-  type EntitlementInput,
   type MemOrg,
   type MemSupport,
   type MembershipRow,
   type OrgApi,
   type OrgDetail,
-  type OrgKind,
-  type OrgMember,
-  type OrgResolution,
-  type OrgRole,
-  type OrgSummary,
-  type ParsedEntitlement,
-  type SignupPolicy,
   type StoreHooks,
-  type UpdateOrgInput,
 } from "./core";
 import {
   evaluateTenantAccess,
   isEntitlementActive,
-  isTenantToolId,
 } from "../../../../packages/permissions/src/index";
 
 export function memoryOrgStore(hooks: StoreHooks): OrgApi {
@@ -55,7 +41,7 @@ export function memoryOrgStore(hooks: StoreHooks): OrgApi {
   const byId = (id: string) => orgs.find((org) => org.id === id) ?? null;
   const bySlug = (slug: string) => orgs.find((org) => org.slug === slug) ?? null;
   const domainOwner = (domain: string) =>
-    orgs.find((org) => org.domains.some((d) => d.domain === domain)) ?? null;
+    orgs.find((org) => org.domains.some((d) => d.domain === domain && d.verifiedAt)) ?? null;
 
   function detail(org: MemOrg): OrgDetail {
     return {
@@ -250,7 +236,7 @@ export function memoryOrgStore(hooks: StoreHooks): OrgApi {
         notes: parseOptionalText(input.notes, 2000),
         createdAt: new Date(),
         updatedAt: new Date(),
-        domains: domains.map((domain) => ({ domain, verifiedAt: new Date() })),
+        domains: domains.map((domain) => ({ domain, verifiedAt: null })),
         members: [],
         entitlements,
       };
@@ -313,8 +299,16 @@ export function memoryOrgStore(hooks: StoreHooks): OrgApi {
         );
       }
       if (!org.domains.some((d) => d.domain === normalized)) {
-        org.domains.push({ domain: normalized, verifiedAt: new Date() });
+        org.domains.push({ domain: normalized, verifiedAt: null });
       }
+    },
+    async verifyDomain(organisationId, domain, by) {
+      const owner = domainOwner(domain);
+      const row = requireOrg(organisationId).domains.find((d) => d.domain === domain);
+      if (!row || (owner && owner.id !== organisationId)) {
+        throw new OrgRuleError("DOMAIN_TAKEN", `${domain} is already attached to an organisation.`);
+      }
+      Object.assign(row, { verifiedAt: row.verifiedAt ?? new Date(), verifiedBy: by });
     },
     async removeDomain(organisationId, domain) {
       const org = requireOrg(organisationId);

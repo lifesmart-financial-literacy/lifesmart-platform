@@ -1,3 +1,5 @@
+import type { Answer } from "./contracts";
+import type { Rules } from "./orgs/security";
 import {
   ACCESS_LEVELS,
   ACCESS_LEVEL_IDS,
@@ -52,7 +54,6 @@ export type EffectivePermissions = {
   permissions: string[];
   /** Permissions claim payload (may include `*` for owners). */
   permissionsClaim: string[];
-  legacyAdmin: boolean;
   protectedAdmin: boolean;
   alwaysOwner: boolean;
   accessLevel: AccessLevelId | null;
@@ -63,6 +64,8 @@ export type EffectivePermissions = {
   memberships: OrgMembershipClaim[];
   /** Active organisation name for the profile claim. Null keeps the legacy text label. */
   organisationName: string | null;
+  /** Sign-in rules from the person's organisations. Absent for LifeSmart staff. */
+  rules?: Rules;
 };
 
 /** External accounts never receive the staff ladder, including Owner `*`. */
@@ -73,7 +76,6 @@ export function externalEffective(resolution: OrgResolution): EffectivePermissio
     overrides: [],
     permissions: resolution.permissions,
     permissionsClaim: resolution.permissions,
-    legacyAdmin: false,
     protectedAdmin: false,
     alwaysOwner: false,
     accessLevel: null,
@@ -83,6 +85,7 @@ export function externalEffective(resolution: OrgResolution): EffectivePermissio
     entitlements: resolution.entitlements,
     memberships: resolution.memberships,
     organisationName: resolution.organisationName,
+    rules: resolution.rules,
   };
 }
 
@@ -198,7 +201,6 @@ export function resolveRoleTokens(
 
 /** True when the actor holds Owner (role, always-owner email, or wildcard claim). */
 export function actorIsOwner(actor: {
-  legacyAdmin?: boolean;
   roleIds?: string[];
   protectedAdmin?: boolean;
   alwaysOwner?: boolean;
@@ -216,7 +218,6 @@ export function actorIsOwner(actor: {
 
 /** Full Admin or Owner - may assign Admin (but only Owner may assign Owner). */
 export function actorIsFullAdmin(actor: {
-  legacyAdmin?: boolean;
   roleIds?: string[];
   protectedAdmin?: boolean;
   alwaysOwner?: boolean;
@@ -225,7 +226,6 @@ export function actorIsFullAdmin(actor: {
 }): boolean {
   if (actorIsOwner(actor)) return true;
   return Boolean(
-    actor.legacyAdmin ||
     actor.roleIds?.includes("admin") ||
     actor.accessLevel === "admin" ||
     (actor.effective &&
@@ -236,7 +236,6 @@ export function actorIsFullAdmin(actor: {
 
 export function actorAccessLevel(actor: {
   roleIds?: string[];
-  legacyAdmin?: boolean;
   alwaysOwner?: boolean;
   protectedAdmin?: boolean;
   accessLevel?: AccessLevelId | null;
@@ -245,7 +244,6 @@ export function actorAccessLevel(actor: {
   if (actor.accessLevel) return actor.accessLevel;
   const fromRoles = primaryAccessLevel(actor.roleIds ?? []);
   if (fromRoles) return fromRoles;
-  if (actor.legacyAdmin) return "admin";
   return null;
 }
 
@@ -310,8 +308,23 @@ export function guardRoleAssignment(opts: {
   return null;
 }
 
-export function identityClaims(effective: EffectivePermissions): Record<string, unknown> {
-  const claims: Record<string, unknown> = { principal: effective.principal };
+/** The part of a session answer that says who someone is and where they belong. */
+type IdentityClaims = Pick<
+  Answer<"session">,
+  | "principal"
+  | "access_level"
+  | "org"
+  | "org_id"
+  | "org_slug"
+  | "org_name"
+  | "org_kind"
+  | "org_role"
+  | "entitlements"
+  | "organisations"
+>;
+
+export function identityClaims(effective: EffectivePermissions): IdentityClaims {
+  const claims: IdentityClaims = { principal: effective.principal };
   if (effective.principal === "external") {
     claims.access_level = null;
     claims.entitlements = effective.entitlements;

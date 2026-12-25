@@ -1,0 +1,13 @@
+/* Code uses whichever fixed-width font the machine has, so pictures use one that we ship. */
+code,
+kbd,
+pre,
+samp,
+.mono {
+  font-family: var(--font) !important;
+}
+
+/* Fixed to the screen, the phone dock would cover the middle of a picture of the whole page. */
+.dock {
+  position: static !important;
+}

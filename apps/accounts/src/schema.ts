@@ -41,6 +41,7 @@ export const session = pgTable(
     userAgent: text("user_agent"),
     city: text("city"),
     country: text("country"),
+    deviceName: text("device_name"),
     impersonatedBy: text("impersonated_by"),
     userId: text("user_id")
       .notNull()
@@ -143,6 +144,7 @@ export const passkey = pgTable(
     transports: text("transports"),
     createdAt: timestamp("created_at", { withTimezone: true }),
     aaguid: text("aaguid"),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   },
   (t) => [
     index("passkey_user_id_idx").on(t.userId),

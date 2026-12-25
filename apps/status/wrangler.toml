@@ -1,0 +1,63 @@
+# status.lifesmartfinance.com: checks LifeSmart Accounts every minute from outside it.
+# See apps/status/README.md. It shares no code, database or email address book with Accounts, so
+# it still works when Accounts does not.
+#
+# Secrets (wrangler secret put NAME [--env staging]). Set at least one way to be told:
+#   RESEND_API_KEY      sends the emails. Use a key of its own, not the one Accounts has
+#   ALERT_WEBHOOK_URL   a Slack, Teams or Google Chat address. Gets {"text": "..."}
+#   HEARTBEAT_URL       opened after every check, by a service that tells you when it stops
+#   NOTICE_KEY          32+ random characters. Lets you post a message on the page
+name = "lifesmart-status"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "status.lifesmartfinance.com", custom_domain = true }]
+
+[assets]
+directory = "public"
+
+[triggers]
+crons = ["* * * * *"]
+
+[observability]
+enabled = true
+
+[vars]
+ACCOUNTS_URL = "https://accounts.lifesmartfinance.com"
+STATUS_URL = "https://status.lifesmartfinance.com"
+EMAIL_FROM = "LifeSmart Status <status@lifesmartfinance.com>"
+# Who is told, separated by commas. Set it before the first deploy.
+ALERT_EMAILS = ""
+
+[[durable_objects.bindings]]
+name = "MONITOR"
+class_name = "Monitor"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Monitor"]
+
+[env.staging]
+name = "lifesmart-status-staging"
+workers_dev = true
+routes = [{ pattern = "status-staging.lifesmartfinance.com", custom_domain = true }]
+
+[env.staging.triggers]
+crons = ["* * * * *"]
+
+[env.staging.observability]
+enabled = true
+
+[env.staging.vars]
+ACCOUNTS_URL = "https://staging-accounts.lifesmartfinance.com"
+STATUS_URL = "https://status-staging.lifesmartfinance.com"
+EMAIL_FROM = "LifeSmart Status (staging) <status@lifesmartfinance.com>"
+ALERT_EMAILS = ""
+
+[[env.staging.durable_objects.bindings]]
+name = "MONITOR"
+class_name = "Monitor"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Monitor"]

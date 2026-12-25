@@ -117,19 +117,25 @@ describe("launcher registry", () => {
 
 describe("launcher access and ordering", () => {
   it("shows Included for staff even without entitlements", () => {
-    const access = accessForApp(APP_REGISTRY.find((a) => a.id === "buzzer")!, {
-      principal: "employee",
-      entitlements: [],
-    });
+    const access = accessForApp(
+      APP_REGISTRY.find((a) => a.id === "buzzer")!,
+      {
+        principal: "employee",
+        entitlements: [],
+      },
+    );
     expect(access).toMatchObject({ status: "Included", locked: false });
   });
 
   it("locks tenant tools the organisation does not have", () => {
-    const access = accessForApp(APP_REGISTRY.find((a) => a.id === "networth")!, {
-      principal: "external",
-      entitlements: [{ toolId: "live", status: "active", endsAt: null }],
-      organisationName: "North School",
-    });
+    const access = accessForApp(
+      APP_REGISTRY.find((a) => a.id === "networth")!,
+      {
+        principal: "external",
+        entitlements: [{ toolId: "live", status: "active", endsAt: null }],
+        organisationName: "North School",
+      },
+    );
     expect(access.locked).toBe(true);
     expect(access.status).toBe("Not available");
     expect(access.ask).toBe("North School admin");
@@ -139,11 +145,16 @@ describe("launcher access and ordering", () => {
   it("labels an active trial with the end date", () => {
     const chip = trialChip("2026-01-12T00:00:00.000Z", new Date("2026-01-01T12:00:00.000Z"));
     expect(chip).toBe("Trial ends 12 Jan");
-    const access = accessForApp(APP_REGISTRY.find((a) => a.id === "quiz")!, {
-      principal: "external",
-      entitlements: [{ toolId: "financial-quiz", status: "trial", endsAt: "2026-01-12T00:00:00.000Z" }],
-      now: new Date("2026-01-01T12:00:00.000Z"),
-    });
+    const access = accessForApp(
+      APP_REGISTRY.find((a) => a.id === "quiz")!,
+      {
+        principal: "external",
+        entitlements: [
+          { toolId: "financial-quiz", status: "trial", endsAt: "2026-01-12T00:00:00.000Z" },
+        ],
+        now: new Date("2026-01-01T12:00:00.000Z"),
+      },
+    );
     expect(access.status).toBe("Trial ends 12 Jan");
     expect(access.statusKind).toBe("trial");
     expect(access.locked).toBe(false);

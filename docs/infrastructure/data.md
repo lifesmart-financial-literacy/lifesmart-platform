@@ -67,3 +67,35 @@ Home Firestore also stores the optional launcher override
 
 Life Balance and the calculator are client-only: they store nothing on a
 LifeSmart server.
+
+## How accounts asks its database
+
+Neon is reached over HTTP, so every query is a request of its own: a few milliseconds each, and
+Cloudflare allows a Worker 50 of them per request on the free plan (1,000 on a paid one).
+
+- **Each question once.** While a page is being read, the same query with the same values goes to
+  the database one time (`apps/accounts/src/read-once.ts`). Any write forgets the answers.
+- **Nothing is kept between requests.** Roles and connected apps change rarely, but a copy in one
+  Worker cannot be told when another changes them, so a removed permission would keep working for a
+  while. Reading the roles is now a single query, alongside others, so a copy would save nothing
+  anyone would notice.
+- **Side by side.** Queries that do not need each other's answer run together.
+
+`apps/accounts/test/queries.pg.test.ts` holds a limit for each page.
+
+Measured in December 2026 on the second visit, with 20 ms added to each query to stand in for the
+network:
+
+| Page                      | Queries before | After | Time before | After  |
+| ------------------------- | -------------- | ----- | ----------- | ------ |
+| `/api/session`, a teacher | 11             | 9     | 262 ms      | 132 ms |
+| `/api/session`, staff     | 15             | 10    | 341 ms      | 129 ms |
+| Home, a teacher           | 40             | 31    | 673 ms      | 397 ms |
+| Access                    | 32             | 23    | 633 ms      | 373 ms |
+| Organisation overview     | 31             | 28    | 533 ms      | 417 ms |
+| Admin home                | 53             | 32    | 867 ms      | 330 ms |
+| Admin, People             | 46             | 21    | 839 ms      | 254 ms |
+| Admin, Access levels      | 38             | 15    | 764 ms      | 178 ms |
+| Admin, Organisations      | 38             | 17    | 766 ms      | 223 ms |
+| Admin, Audit log          | 39             | 18    | 767 ms      | 228 ms |
+| Admin, one person         | 69             | 40    | 988 ms      | 363 ms |

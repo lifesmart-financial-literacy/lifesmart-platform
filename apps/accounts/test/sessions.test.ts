@@ -1,15 +1,17 @@
+import { inLanguage } from "../src/i18n";
 import { describe, expect, it } from "vitest";
 import { EMPTY_STAFF_PROFILE } from "../src/staff";
 import {
   deviceKindFromUa,
   deviceLabelFromUa,
+  deviceWords,
   formatLocation,
   sessionLifetimeCopy,
   signNotMeToken,
   usesAdminSessionPolicy,
   verifyNotMeToken,
 } from "../src/sessions";
-import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv, grantAdmin } from "./helpers";
 
 const open = makeEnv({ SIGNUP_MODE: "open" });
 const mailEnv = makeEnv({
@@ -36,19 +38,28 @@ function mailbox() {
   return { sent, fetchImpl };
 }
 
-function authJson(
-  body: unknown,
-  extra: Record<string, string> = {},
-  cookie?: string,
-): RequestInit {
+function authJson(body: unknown, extra: Record<string, string> = {}, cookie?: string): RequestInit {
   const init = json(body, ACCOUNTS, cookie);
   Object.assign(init.headers as Record<string, string>, extra);
   return init;
 }
 
 describe("session helpers", () => {
+  it("says what a device is in the reader's language", () => {
+    expect(deviceWords("Browser")).toBe("Browser");
+    expect(deviceWords("Chrome on Windows")).toBe("Chrome on Windows");
+    inLanguage("cy", () => {
+      expect(deviceWords("Browser")).toBe("Porwr");
+      expect(deviceWords("Browser on Linux")).toBe("Porwr ar Linux");
+      expect(deviceWords("Chrome on Windows")).toBe("Chrome ar Windows");
+      // Kept in English where it is stored and compared.
+      expect(deviceLabelFromUa(null)).toBe("Browser");
+    });
+  });
   it("classifies devices and formats city and country without an IP", () => {
-    expect(deviceKindFromUa("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe("phone");
+    expect(deviceKindFromUa("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(
+      "phone",
+    );
     expect(deviceKindFromUa("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)")).toBe("tablet");
     expect(deviceKindFromUa("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120")).toBe("laptop");
     expect(deviceLabelFromUa("Mozilla/5.0 (Linux; Android 14) Chrome/120.0.0.0 Mobile")).toBe(
@@ -58,16 +69,23 @@ describe("session helpers", () => {
     expect(formatLocation("Manchester", "GB")).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
     expect(sessionLifetimeCopy(false)).toContain("30 days");
     expect(sessionLifetimeCopy(true)).toContain("12 hours");
-    expect(usesAdminSessionPolicy({ role: "admin" })).toBe(true);
+    expect(usesAdminSessionPolicy({ permissions: ["*"] })).toBe(true);
     expect(usesAdminSessionPolicy({ permissions: ["accounts.users.view"] })).toBe(true);
-    expect(usesAdminSessionPolicy({ role: "user", permissions: ["buzzer.sessions.run"] })).toBe(
-      false,
-    );
+    expect(usesAdminSessionPolicy({ permissions: ["buzzer.sessions.run"] })).toBe(false);
   });
 
   it("round-trips a This wasn't me token", async () => {
-    const token = await signNotMeToken("secret-secret-secret-secret-012345", "u1", "s1", 1_700_000_000_000);
-    const parsed = await verifyNotMeToken("secret-secret-secret-secret-012345", token, 1_700_000_000_000);
+    const token = await signNotMeToken(
+      "secret-secret-secret-secret-012345",
+      "u1",
+      "s1",
+      1_700_000_000_000,
+    );
+    const parsed = await verifyNotMeToken(
+      "secret-secret-secret-secret-012345",
+      token,
+      1_700_000_000_000,
+    );
     expect(parsed).toEqual({ userId: "u1", sessionId: "s1" });
     expect(await verifyNotMeToken("wrong", token, 1_700_000_000_000)).toBeNull();
   });
@@ -225,12 +243,14 @@ describe("new device email", () => {
   it("does not email when security notifications are off", async () => {
     const box = mailbox();
     const { app, access, db } = makeApp(box.fetchImpl);
-    const res = await app.request(
+    await app.request(
       "/api/auth/sign-up/email",
       authJson({ email: "quiet@example.com", password: "correct horse", name: "Quiet" }),
       mailEnv,
     );
-    const user = (db.user as { id: string; email: string }[]).find((u) => u.email === "quiet@example.com");
+    const user = (db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "quiet@example.com",
+    );
     expect(user).toBeDefined();
     await access.setStaffProfile(user!.id, { ...EMPTY_STAFF_PROFILE, notifyEmailSecurity: false });
     await app.request(
@@ -266,7 +286,9 @@ describe("connected OIDC apps", () => {
       oidcMail,
     );
     const cookie = cookieFrom(signUp);
-    const user = (db.user as { id: string; email: string }[]).find((u) => u.email === "oidc@example.com");
+    const user = (db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "oidc@example.com",
+    );
     (db.oauthConsent as unknown[]).push({
       id: "consent-1",
       clientId: "buzzer-test",
@@ -278,7 +300,9 @@ describe("connected OIDC apps", () => {
     const listed = await app.request("/api/me/connected-apps", { headers: { cookie } }, oidcMail);
     expect(listed.status).toBe(200);
     const apps = (await listed.json()) as { apps: { clientId: string; name: string }[] };
-    expect(apps.apps).toEqual([expect.objectContaining({ clientId: "buzzer-test", name: "Buzzer (test)" })]);
+    expect(apps.apps).toEqual([
+      expect.objectContaining({ clientId: "buzzer-test", name: "Buzzer (test)" }),
+    ]);
     const revoke = await app.request(
       "/api/me/connected-apps/revoke",
       json({ clientId: "buzzer-test" }, ACCOUNTS, cookie),
@@ -292,7 +316,7 @@ describe("connected OIDC apps", () => {
 
 describe("admin session revoke", () => {
   it("lets an admin list and revoke a person's session, then writes the audit log", async () => {
-    const { app, db } = makeApp();
+    const { app, db, access } = makeApp();
     const adminRes = await app.request(
       "/api/auth/sign-up/email",
       authJson({
@@ -303,9 +327,7 @@ describe("admin session revoke", () => {
       open,
     );
     expect(adminRes.status).toBe(200);
-    for (const u of db.user as { email: string; role?: string }[]) {
-      if (u.email === "admin@lifesmartfinance.com") u.role = "admin";
-    }
+    await grantAdmin({ db, access }, "admin@lifesmartfinance.com");
     const adminIn = await app.request(
       "/api/auth/sign-in/email",
       authJson({ email: "admin@lifesmartfinance.com", password: "correct horse battery" }),
@@ -318,7 +340,9 @@ describe("admin session revoke", () => {
       open,
     );
     const pupilCookie = cookieFrom(pupilRes);
-    const pupil = (db.user as { id: string; email: string }[]).find((u) => u.email === "pupil@example.com");
+    const pupil = (db.user as { id: string; email: string }[]).find(
+      (u) => u.email === "pupil@example.com",
+    );
     const listed = await app.request(
       `/api/admin/users/${pupil!.id}/sessions`,
       { headers: { cookie: admin } },

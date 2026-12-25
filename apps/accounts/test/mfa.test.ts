@@ -102,30 +102,34 @@ describe("authenticator app (TOTP) enrolment and sign-in", () => {
     ).toBe(false);
   });
 
-  it("never remembers the device: trustDevice is ignored, so the next sign-in asks again", async () => {
+  it("remembers a trusted device only when asked to", async () => {
     const made = makeApp();
     const { cookie } = await signUp(made);
     const { totpURI } = await enrolTotp(made, cookie);
-    const first = await signIn(made, "ada@example.com");
-    const ok = await api(made, "/api/auth/two-factor/verify-totp", cookieFrom(first), {
-      code: await totpFromUri(totpURI),
-      trustDevice: true,
-    });
-    expect(ok.status).toBe(200);
-    expect(ok.headers.getSetCookie().some((c) => c.includes("trust_device"))).toBe(false);
-    const again = await made.app.request(
-      "/api/auth/sign-in/email",
-      {
-        ...json({ email: "ada@example.com", password: PASSWORD }),
-        headers: {
-          "content-type": "application/json",
-          origin: ACCOUNTS,
-          cookie: cookieFrom(ok),
+    const signInWith = async (cookies: string) => {
+      const res = await made.app.request(
+        "/api/auth/sign-in/email",
+        {
+          ...json({ email: "ada@example.com", password: PASSWORD }),
+          headers: { "content-type": "application/json", origin: ACCOUNTS, cookie: cookies },
         },
-      },
-      env,
-    );
-    expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
+        env,
+      );
+      return ((await res.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect === true;
+    };
+    const finish = async (trustDevice: boolean) => {
+      const first = await signIn(made, "ada@example.com");
+      return api(made, "/api/auth/two-factor/verify-totp", cookieFrom(first), {
+        code: await totpFromUri(totpURI),
+        trustDevice,
+      });
+    };
+    const once = await finish(false);
+    expect(once.headers.getSetCookie().some((c) => c.includes("trust_device"))).toBe(false);
+    expect(await signInWith(cookieFrom(once))).toBe(true);
+    const trusted = await finish(true);
+    expect(trusted.status).toBe(200);
+    expect(await signInWith(cookieFrom(trusted))).toBe(false);
   });
 
   it("locks the account after repeated wrong codes", async () => {
@@ -346,7 +350,7 @@ describe("enforcement for admin roles", () => {
   /** A signed-up person made Admin, with a fresh session (the cookie cache holds the old role). */
   async function promote(made: ReturnType<typeof makeApp>, email: string) {
     const { user } = await signUp(made, email);
-    makeAdmin(made, user);
+    await makeAdmin(made, user);
     const res = await signIn(made, email);
     expect(res.status).toBe(200);
     return { cookie: cookieFrom(res), user };
@@ -544,7 +548,7 @@ describe("support-assisted reset", () => {
       );
     const promote = async (email: string) => {
       const { user } = await signUp(made, email);
-      makeAdmin(made, user);
+      await makeAdmin(made, user);
       return { user, cookie: cookieFrom(await signIn(made, email)) };
     };
     const support = await promote("support@example.com");

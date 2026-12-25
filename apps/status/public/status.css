@@ -1,0 +1,227 @@
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url(/fonts/hanken-grotesk-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url(/fonts/schibsted-grotesk-700.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: var(--ls-color-cream);
+  --surface: var(--ls-color-paper);
+  --text: var(--ls-color-ink);
+  --muted: var(--ls-color-muted);
+  --line: var(--ls-color-line);
+  --link: var(--ls-color-teal-600);
+  --focus: var(--ls-color-teal-400);
+  --up: var(--ls-color-success);
+  --down: var(--ls-color-error);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--ls-color-ink);
+    --surface: var(--ls-color-ink-800);
+    --text: var(--ls-color-cream);
+    --muted: var(--ls-color-muted-dark);
+    --line: var(--ls-color-line-dark);
+    --link: var(--ls-color-green-200);
+    --focus: var(--ls-color-green);
+    --up: var(--ls-color-green-200);
+    --down: color-mix(in srgb, var(--ls-color-rust) 55%, var(--ls-color-paper));
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 1rem/1.5 var(--ls-font-sans);
+}
+header,
+main,
+footer {
+  width: min(100% - 2rem, 44rem);
+  margin-inline: auto;
+}
+header {
+  padding-block: 1.5rem;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  color: var(--text);
+  font: 700 1.125rem/1 var(--ls-font-ui);
+  text-decoration: none;
+}
+.wordmark img {
+  background: var(--ls-color-paper);
+  border-radius: 0.5rem;
+}
+.wordmark small,
+.muted {
+  color: var(--muted);
+}
+.wordmark small,
+.muted,
+footer {
+  font-size: 0.875rem;
+}
+.wordmark small {
+  font-family: var(--ls-font-sans);
+  font-weight: 400;
+}
+h1,
+h2,
+strong,
+.state {
+  font-family: var(--ls-font-ui);
+  font-weight: 700;
+}
+h1 {
+  font-size: clamp(1.625rem, 1.3rem + 1.2vw, 2.125rem);
+  line-height: 1.2;
+}
+h2 {
+  font-size: 1.125rem;
+}
+main {
+  display: grid;
+  gap: 1rem;
+}
+.now {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1rem 1.5rem;
+}
+.now .mark {
+  flex: none;
+  width: 3rem;
+}
+.mark {
+  width: 1.25rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--muted);
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mark.up {
+  background: var(--up);
+}
+.mark.down {
+  background: var(--down);
+}
+.card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--ls-radius-card);
+  background: var(--surface);
+}
+.notice {
+  border-color: var(--link);
+}
+.notice p {
+  white-space: pre-line;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+.days {
+  display: flex;
+  gap: 2px;
+  height: 2rem;
+  margin-top: 0.5rem;
+}
+.days i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--line);
+}
+.days .all {
+  background: var(--up);
+}
+/* Shorter as well as red, so it can be told apart without seeing colour. */
+.days .some {
+  align-self: end;
+  height: 55%;
+  background: var(--down);
+}
+.ends .short {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .days i:nth-child(-n + 60),
+  .ends .long {
+    display: none;
+  }
+  .ends .short {
+    display: inline;
+  }
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+}
+ul {
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.75rem;
+}
+li + li {
+  border-top: 1px solid var(--line);
+}
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  padding-block: 2rem;
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--link);
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+@media (forced-colors: active) {
+  .days i,
+  .mark {
+    forced-color-adjust: none;
+  }
+}

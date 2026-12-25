@@ -190,6 +190,12 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
   return patch;
 }
 
+/** Members of an outside organisation do not have work details: their organisation decides those. */
+export function withoutWorkFields(patch: ProfilePatch): ProfilePatch {
+  const { jobTitle: _job, employeeType: _type, organisation: _org, ...rest } = patch;
+  return rest;
+}
+
 export function applyProfilePatch(current: StaffProfile, patch: ProfilePatch): StaffProfile {
   return mergeStaffProfile(current, {
     jobTitle: patch.jobTitle,

@@ -4,7 +4,8 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /
+    # Each app has its own lockfile (docs/adr/0004), so each has to be named here.
+    directories: ["/", "/apps/accounts", "/apps/analytics", "/apps/status"]
     schedule:
       interval: weekly
       day: monday

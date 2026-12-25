@@ -8,18 +8,28 @@ paste them into tickets or docs, and never print them in logs.
 Cloudflare secrets (`wrangler secret put [--env staging] NAME`):
 
 - `DATABASE_URL`
-- `BETTER_AUTH_SECRET`
+- `BETTER_AUTH_SECRET`, and `BETTER_AUTH_SECRETS` once it has been replaced
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (set on production and staging; the OAuth client is in GCP project `lifesmart-accounts` on `humzabutt1711@gmail.com`)
 - `RESEND_API_KEY`
 - `FIREBASE_SERVICE_ACCOUNTS` (JSON for the Firebase projects the bridge signs tokens for: staging `{home, investing-staging}`, production `{home, investing-tool}`)
 - `ANALYTICS_API_KEY` (comma-separated OK) - Analytics API v1; see [API-KEYS.md](../API-KEYS.md)
 - `KEYS_INTROSPECT_SECRET` - `POST /api/keys/introspect`
+- `AUDIT_STREAM_SECRET` (optional) - signs the copy of the audit log sent to `AUDIT_STREAM_URL`
+- `ERROR_WEBHOOK_URL` (optional) - where unexpected errors are posted
 
 GitHub (lifesmart-platform `staging` environment, for the accounts staging
 workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,
 `CLOUDFLARE_ACCOUNT_ID`, `ACCOUNTS_DATABASE_URL`,
-`ACCOUNTS_BETTER_AUTH_SECRET`, `ACCOUNTS_GOOGLE_CLIENT_ID`,
+`ACCOUNTS_BETTER_AUTH_SECRET`, `ACCOUNTS_BETTER_AUTH_SECRETS`, `ACCOUNTS_GOOGLE_CLIENT_ID`,
 `ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
+
+Optional: `SAML_PRIVATE_KEY` and `SAML_CERTIFICATE` (PEM), only for an organisation whose provider
+insists on signed SAML requests. See [ORGANISATION-SIGN-IN.md](../ORGANISATION-SIGN-IN.md).
+
+**Never just change `BETTER_AUTH_SECRET`.** It also encrypts two-step codes, webhook secrets and
+organisations' sign-in secrets, and those could no longer be read. Add the new one to
+`BETTER_AUTH_SECRETS` instead: [replacing secrets](./secret-rotation.md) has the steps for this and
+every other secret.
 
 Local: `apps/accounts/.dev.vars` (from `.dev.vars.example`).
 
@@ -35,6 +45,8 @@ Cloudflare secrets per `staging` / `production` env, names from
 - `DATABASE_URL`, `STAFF_DATABASE_URL`
 - `BETTER_AUTH_SECRET`, optional `BETTER_AUTH_API_KEY`
 - `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`
+- `STRIPE_SECRET_KEY` (a restricted key), `STRIPE_WEBHOOK_SECRET`: only once payments are switched
+  on, see [stripe.md](stripe.md)
 - `STAFF_REVIEW_TOKEN`
 - `ANALYTICS_CONTINUITY_HMAC_SECRET`
 - `TEACHER_SOCKET_PRIVATE_KEY` (public half may also be set)

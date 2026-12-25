@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./db";
 import type { Env } from "./env";
 
 /** Storage for user -> Firebase uid links (table firebase_link). */
@@ -9,7 +9,7 @@ export interface LinkStore {
 }
 
 export function neonLinkStore(env: Env): LinkStore {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   return {
     async get(userId, projectId) {
       const rows = (await sql.query(

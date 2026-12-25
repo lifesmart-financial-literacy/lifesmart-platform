@@ -1,0 +1,166 @@
+/*
+ * Meanings, mapped onto the shared LifeSmart tokens. Every other stylesheet uses these names, so
+ * light, dark, the admin console and an organisation's own colour are each one block here.
+ */
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url(/assets/fonts/hanken-grotesk-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url(/assets/fonts/schibsted-grotesk-700.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Boldonse";
+  src: url(/assets/fonts/boldonse-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: optional;
+}
+
+:root {
+  color-scheme: light;
+
+  --bg: var(--ls-color-cream);
+  --surface: var(--ls-color-paper);
+  --surface-2: var(--ls-color-sand);
+  --text: var(--ls-color-ink);
+  --muted: var(--ls-color-muted);
+  --line: var(--ls-color-line);
+  /* Borders of controls need 3:1 against the page (WCAG 1.4.11). */
+  --line-strong: color-mix(in srgb, var(--ls-color-muted) 78%, var(--ls-color-paper));
+
+  --accent: var(--ls-color-success);
+  --accent-text: var(--ls-color-paper);
+  --accent-soft: var(--ls-color-mint-100);
+  --link: var(--ls-color-teal-600);
+  --focus: var(--ls-color-teal-400);
+
+  --ok: var(--ls-color-success);
+  --ok-soft: var(--ls-color-mint-100);
+  --warn: color-mix(in srgb, var(--ls-color-gold) 42%, var(--ls-color-ink));
+  --warn-soft: color-mix(in srgb, var(--ls-color-gold) 22%, var(--ls-color-paper));
+  --danger: var(--ls-color-error);
+  --danger-text: var(--ls-color-paper);
+  --danger-soft: color-mix(in srgb, var(--ls-color-rust) 11%, var(--ls-color-paper));
+  --info: var(--ls-color-teal);
+  --info-soft: color-mix(in srgb, var(--ls-color-teal-400) 12%, var(--ls-color-paper));
+
+  --rail-bg: var(--ls-color-cream);
+  --rail-text: var(--ls-color-ink);
+  --rail-muted: var(--ls-color-muted);
+  --rail-line: var(--ls-color-line);
+  --rail-active: var(--ls-color-paper);
+  --rail-active-text: var(--ls-color-success);
+
+  --pop: var(--ls-color-ink);
+  --pop-text: var(--ls-color-cream);
+  --backdrop: color-mix(in srgb, var(--ls-color-ink) 48%, transparent);
+  --shadow: var(--ls-shadow-card);
+  --shadow-lift: var(--ls-shadow-lift);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+
+  --radius-sm: 0.5rem;
+  --radius: 0.75rem;
+  --radius-lg: var(--ls-radius-card);
+
+  --font: var(--ls-font-sans);
+  --font-ui: var(--ls-font-ui);
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: clamp(1.625rem, 1.3rem + 1.2vw, 2.125rem);
+
+  --tap: 2.75rem;
+  --rail-width: 16rem;
+  --dock-height: 3.75rem;
+
+  --fast: var(--ls-duration-fast) var(--ls-ease-out-quick);
+  --base: var(--ls-duration-base) var(--ls-ease-out-soft);
+}
+
+/* The admin console: same parts, an ink rail and a cooler page, so staff know where they are. */
+:root[data-area="admin"] {
+  --bg: color-mix(in srgb, var(--ls-color-navy) 4%, var(--ls-color-paper));
+  --surface-2: color-mix(in srgb, var(--ls-color-navy) 7%, var(--ls-color-paper));
+  --line: color-mix(in srgb, var(--ls-color-navy) 15%, var(--ls-color-paper));
+  --rail-bg: var(--ls-color-ink);
+  --rail-text: var(--ls-color-cream);
+  --rail-muted: var(--ls-color-muted-dark);
+  --rail-line: var(--ls-color-line-dark);
+  --rail-active: var(--ls-color-navy);
+  --rail-active-text: var(--ls-color-green);
+}
+
+/* The build repeats this block for data-theme="system" on devices set to dark. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--ls-color-ink);
+  --surface: var(--ls-color-ink-800);
+  --surface-2: var(--ls-color-navy);
+  --text: var(--ls-color-cream);
+  --muted: var(--ls-color-muted-dark);
+  --line: var(--ls-color-line-dark);
+  --line-strong: color-mix(in srgb, var(--ls-color-muted-dark) 62%, var(--ls-color-ink));
+  --accent: var(--ls-color-green);
+  --accent-text: var(--ls-color-ink);
+  --accent-soft: color-mix(in srgb, var(--ls-color-green) 16%, var(--ls-color-ink-800));
+  --link: var(--ls-color-green-200);
+  --focus: var(--ls-color-green);
+  --ok: var(--ls-color-green-200);
+  --ok-soft: color-mix(in srgb, var(--ls-color-green) 16%, var(--ls-color-ink-800));
+  --warn: var(--ls-color-gold);
+  --warn-soft: color-mix(in srgb, var(--ls-color-gold) 15%, var(--ls-color-ink-800));
+  --danger: color-mix(in srgb, var(--ls-color-rust) 55%, var(--ls-color-paper));
+  --danger-text: var(--ls-color-ink);
+  --danger-soft: color-mix(in srgb, var(--ls-color-rust) 17%, var(--ls-color-ink-800));
+  --info: var(--ls-color-cyan);
+  --info-soft: color-mix(in srgb, var(--ls-color-cyan) 13%, var(--ls-color-ink-800));
+  --rail-bg: var(--ls-color-ink);
+  --rail-text: var(--ls-color-cream);
+  --rail-muted: var(--ls-color-muted-dark);
+  --rail-line: var(--ls-color-line-dark);
+  --rail-active: var(--ls-color-navy);
+  --rail-active-text: var(--ls-color-green);
+  --pop: var(--ls-color-cream);
+  --pop-text: var(--ls-color-ink);
+  --backdrop: color-mix(in srgb, var(--ls-color-ink) 72%, transparent);
+  --shadow: none;
+}
+
+:root[data-text="large"] {
+  font-size: 112.5%;
+}
+:root[data-text="larger"] {
+  font-size: 125%;
+}
+:root[data-contrast="more"] {
+  --muted: var(--text);
+  --line: var(--text);
+  --line-strong: var(--text);
+}
+@media (prefers-contrast: more) {
+  :root {
+    --muted: var(--text);
+    --line: var(--line-strong);
+  }
+}
+/* The person asked for less motion here, whatever their device says. */
+:root[data-motion="reduce"] {
+  --ls-duration-fast: 0ms;
+  --ls-duration-base: 0ms;
+  --ls-duration-slow: 0ms;
+}

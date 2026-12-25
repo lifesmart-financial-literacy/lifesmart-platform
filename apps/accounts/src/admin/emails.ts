@@ -1,18 +1,8 @@
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { AccessStore } from "../access";
-import {
-  hashInviteToken,
-  inviteStatus,
-  inviteUrl,
-  newInviteToken,
-} from "../access";
-import {
-  emailCsv,
-  filterSummary,
-  inviteIdFromMeta,
-  parseEmailFilter,
-} from "../log-query";
+import { hashInviteToken, inviteStatus, inviteUrl, newInviteToken } from "../access";
+import { emailCsv, filterSummary, inviteIdFromMeta, parseEmailFilter } from "../log-query";
 import {
   emailEnabled,
   fetchResendEmail,
@@ -21,7 +11,7 @@ import {
 } from "../email";
 import type { Env } from "../env";
 import { resolveInviteTtlSeconds } from "../onboarding-flow";
-import { csvFile, maybePurgeLogs } from "./context";
+import { csvFile } from "./context";
 
 export function registerEmailRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   const { deps, guard, log, send, publicInvite, publicEmail } = ctx;
@@ -29,7 +19,6 @@ export function registerEmailRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   app.get("/api/admin/emails", async (c) => {
     const g = await guard(c, false, "accounts.email_log.view");
     if ("error" in g) return g.error;
-    await maybePurgeLogs(g.access);
     const filter = parseEmailFilter(new URL(c.req.url));
     const page = await g.access.listEmailsPage(filter);
     return c.json({

@@ -6,8 +6,10 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "types": ["@cloudflare/workers-types"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx",
     "declaration": false,
     "declarationMap": false
   },
-  "include": ["src", "test", "vitest.config.ts", "../../packages/permissions/src/index.ts"]
+  "include": ["src", "test", "local", "vitest.config.ts", "../../packages/permissions/src/index.ts"]
 }

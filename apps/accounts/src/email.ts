@@ -1,5 +1,8 @@
 import type { AccessStore, EmailLogInput } from "./access";
 import type { Env } from "./env";
+import type { WordingId } from "./email-wording";
+import { accents } from "./orgs/brand";
+import { applyWording, wordedMail } from "./email-wording";
 
 // Transactional email for accounts (invites, verification, password reset) through Resend.
 // Only on when RESEND_API_KEY is set; without it the flows stay off and nothing changes.
@@ -15,6 +18,11 @@ export type EmailTemplate =
   | "access_request"
   | "invite_request"
   | "new_sign_in"
+  | "security_alert"
+  | "security_code"
+  | "email_change"
+  | "recovery"
+  | "support"
   | "other";
 
 export interface Mail {
@@ -24,6 +32,18 @@ export interface Mail {
   body: string;
   action: { label: string; url: string };
   template?: EmailTemplate;
+  /** Which wording it came from, so an edited version can take its place when it is sent. */
+  wording?: { id: WordingId; vars: Record<string, string>; organisationId: string | null };
+  /** Whose name, logo and colour it carries. LifeSmart's own when absent. */
+  brand?: MailBrand;
+}
+
+export interface MailBrand {
+  name: string;
+  /** Full address: emails are read somewhere else. */
+  logo: string | null;
+  colour: string | null;
+  replyTo: string | null;
 }
 
 /** Pre-rendered HTML + text (welcome email and other richer templates). */
@@ -40,6 +60,8 @@ export interface SendMailResult {
   from: string;
   template: EmailTemplate;
 }
+
+const DEFAULT_FROM = "LifeSmart <accounts@lifesmartfinance.com>";
 
 export function emailEnabled(env: Env): boolean {
   return Boolean(env.RESEND_API_KEY?.trim());
@@ -64,17 +86,24 @@ export function templateFromSubject(subject: string): EmailTemplate {
 export function renderMail(mail: Mail): { html: string; text: string } {
   // LifeSmart brand (packages/tokens): cream page, ink text, green pill button. Inline styles
   // only, so it renders the same in Gmail, Outlook and Apple Mail.
+  const { brand } = mail;
+  const face = brand?.logo
+    ? `<img src="${esc(brand.logo)}" alt="${esc(brand.name)}" height="48" style="display:block;height:48px;width:auto;max-width:220px;margin:0 0 18px">`
+    : `<p style="margin:0 0 18px;font-family:Impact,'Arial Black',sans-serif;font-size:22px;letter-spacing:.5px;color:#06081a">${esc(brand?.name ?? "LifeSmart")}</p>`;
+  const accent = brand?.colour
+    ? accents(brand.colour).light
+    : { accent: "#1fcb6a", text: "#06081a" };
   const html = `<!doctype html><html lang="en-GB"><body style="margin:0;background:#faf7f3;font-family:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#06081a">
 <div style="max-width:520px;margin:0 auto;padding:28px 16px">
-<p style="margin:0 0 18px;font-family:Impact,'Arial Black',sans-serif;font-size:22px;letter-spacing:.5px;color:#06081a">LifeSmart</p>
+${face}
 <div style="background:#ffffff;border:1px solid #ddd8d0;border-radius:22px;padding:32px">
 <h1 style="font-size:22px;line-height:1.25;margin:0 0 14px;color:#06081a">${esc(mail.heading)}</h1>
 <p style="line-height:1.55;font-size:16px;margin:0">${esc(mail.body)}</p>
-<p style="margin:28px 0"><a href="${esc(mail.action.url)}" style="display:inline-block;background:#1fcb6a;color:#06081a;padding:14px 24px;border-radius:999px;text-decoration:none;font-weight:800;font-size:16px">${esc(mail.action.label)}</a></p>
+<p style="margin:28px 0"><a href="${esc(mail.action.url)}" style="display:inline-block;background:${accent.accent};color:${accent.text};padding:14px 24px;border-radius:999px;text-decoration:none;font-weight:800;font-size:16px">${esc(mail.action.label)}</a></p>
 <p style="color:#4f5368;font-size:13px;line-height:1.5;margin:0 0 10px">If the button doesn't work, paste this link into your browser:<br><span style="word-break:break-all">${esc(mail.action.url)}</span></p>
 <p style="color:#4f5368;font-size:13px;margin:0">If you weren't expecting this email, you can ignore it.</p>
 </div>
-<p style="color:#4f5368;font-size:12px;text-align:center;margin:18px 0 0">LifeSmart · <a href="https://lifesmartfinance.com" style="color:#14616e">lifesmartfinance.com</a></p>
+<p style="color:#4f5368;font-size:12px;text-align:center;margin:18px 0 0">${brand ? `Sent by LifeSmart for ${esc(brand.name)}` : "LifeSmart"} · <a href="https://lifesmartfinance.com" style="color:#14616e">lifesmartfinance.com</a></p>
 </div></body></html>`;
   const text = `${mail.heading}\n\n${mail.body}\n\n${mail.action.label}: ${mail.action.url}\n\nIf you weren't expecting this email, you can ignore it.\n`;
   return { html, text };
@@ -82,10 +111,17 @@ export function renderMail(mail: Mail): { html: string; text: string } {
 
 async function postResend(
   env: Env,
-  payload: { to: string; subject: string; html: string; text: string; template: EmailTemplate },
+  payload: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+    template: EmailTemplate;
+    replyTo?: string | null;
+  },
   fetchImpl: typeof fetch,
 ): Promise<SendMailResult> {
-  const from = env.EMAIL_FROM?.trim() || "LifeSmart <accounts@lifesmartfinance.com>";
+  const from = env.EMAIL_FROM?.trim() || DEFAULT_FROM;
   const res = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -98,6 +134,7 @@ async function postResend(
       subject: payload.subject,
       html: payload.html,
       text: payload.text,
+      ...(payload.replyTo ? { reply_to: payload.replyTo } : {}),
     }),
   });
   if (!res.ok) throw new Error(`email send failed (${res.status})`);
@@ -118,7 +155,12 @@ export async function sendMail(
 ): Promise<SendMailResult> {
   const { html, text } = renderMail(mail);
   const template = mail.template ?? templateFromSubject(mail.subject);
-  return postResend(env, { to: mail.to, subject: mail.subject, html, text, template }, fetchImpl);
+  const replyTo = mail.brand?.replyTo;
+  return postResend(
+    env,
+    { to: mail.to, subject: mail.subject, html, text, template, replyTo },
+    fetchImpl,
+  );
 }
 
 export async function sendRenderedMail(
@@ -144,6 +186,7 @@ async function logSend(
   mail: { to: string; subject: string },
   result: SendMailResult,
   meta?: Record<string, unknown> | null,
+  status = "sent",
 ) {
   if (!access) return;
   const row: EmailLogInput = {
@@ -152,7 +195,7 @@ async function logSend(
     subject: mail.subject,
     template: result.template,
     resendId: result.id,
-    status: "sent",
+    status,
     meta: meta ?? null,
   };
   try {
@@ -160,6 +203,37 @@ async function logSend(
   } catch {
     // Logging must not break sign-up, reset or invites.
   }
+}
+
+/** Writing to an address that bounces hurts delivery for everyone, so it stops here. */
+async function held(
+  env: Env,
+  access: AccessStore | undefined,
+  mail: { to: string; subject: string },
+  template: EmailTemplate,
+  meta?: Record<string, unknown> | null,
+) {
+  if (!(await access?.isSuppressed?.(mail.to).catch(() => false))) return false;
+  const from = env.EMAIL_FROM?.trim() || DEFAULT_FROM;
+  await logSend(access, mail, { id: null, from, template }, meta, "suppressed");
+  return true;
+}
+
+async function withEdits(env: Env, unbranded: Mail, access?: AccessStore): Promise<Mail> {
+  if (!unbranded.wording || !access?.emailWording) return unbranded;
+  const { id, vars, organisationId } = unbranded.wording;
+  const own = organisationId && (await access.orgBrand?.(organisationId).catch(() => null));
+  const mail: Mail = own
+    ? {
+        ...unbranded,
+        brand: { ...own, logo: own.logo && new URL(own.logo, env.ACCOUNTS_URL).href },
+      }
+    : unbranded;
+  // Edited wording is a nicety. The email goes out either way.
+  const edited = await access.emailWording(id, organisationId).catch(() => null);
+  if (!edited) return mail;
+  const { button, ...words } = applyWording(edited, vars);
+  return { ...mail, ...words, action: { ...mail.action, label: button } };
 }
 
 /** Send, then record a row in email_log. A log failure never fails the send. */
@@ -170,8 +244,11 @@ export async function sendAndLogMail(
   access?: AccessStore,
   meta?: Record<string, unknown> | null,
 ): Promise<SendMailResult> {
-  const result = await sendMail(env, mail, fetchImpl);
-  await logSend(access, mail, result, meta);
+  const template = mail.template ?? templateFromSubject(mail.subject);
+  if (await held(env, access, mail, template, meta)) return { id: null, from: "", template };
+  const worded = await withEdits(env, mail, access);
+  const result = await sendMail(env, worded, fetchImpl);
+  await logSend(access, worded, result, meta);
   return result;
 }
 
@@ -182,6 +259,9 @@ export async function sendAndLogRenderedMail(
   access?: AccessStore,
   meta?: Record<string, unknown> | null,
 ): Promise<SendMailResult> {
+  if (await held(env, access, mail, mail.template, meta)) {
+    return { id: null, from: "", template: mail.template };
+  }
   const result = await sendRenderedMail(env, mail, fetchImpl);
   await logSend(access, mail, result, meta);
   return result;
@@ -195,19 +275,24 @@ export function accessRequestMail(input: {
   appName: string;
   orgName: string | null;
   accountsUrl: string;
+  /** Where the person reading it can answer. */
+  path?: string;
+  reason?: string;
 }): Mail {
   const who = input.requesterName?.trim()
     ? `${input.requesterName.trim()} (${input.requesterEmail})`
     : input.requesterEmail;
   const org = input.orgName?.trim() ? ` in ${input.orgName.trim()}` : "";
-  return {
+  return wordedMail("access_request", {
     to: input.to,
-    subject: `${who} asked for access to ${input.appName}`,
-    heading: "App access request",
-    body: `${who} asked for access to ${input.appName}${org}. You can review organisation tools in LifeSmart Accounts.`,
-    action: { label: "Open Accounts", url: input.accountsUrl.replace(/\/$/, "") + "/admin" },
-    template: "access_request",
-  };
+    url: input.accountsUrl.replace(/\/$/, "") + (input.path ?? "/admin/requests"),
+    vars: {
+      who,
+      app: input.appName,
+      place: org,
+      reason: input.reason ? ` They said: ${input.reason}` : "",
+    },
+  });
 }
 
 /** Notify an inviter or admin that someone needs a fresh invitation. */
@@ -216,14 +301,11 @@ export function inviteRequestMail(input: {
   requesterEmail: string;
   accountsUrl: string;
 }): Mail {
-  return {
+  return wordedMail("invite_request", {
     to: input.to,
-    subject: `${input.requesterEmail} asked for a new invite`,
-    heading: "New invite requested",
-    body: `${input.requesterEmail} said their invitation link had expired or already been used. Send them a fresh invite from LifeSmart Accounts if they should still join.`,
-    action: { label: "Open Accounts", url: input.accountsUrl.replace(/\/$/, "") + "/admin" },
-    template: "invite_request",
-  };
+    url: input.accountsUrl.replace(/\/$/, "") + "/admin/invites",
+    vars: { email: input.requesterEmail },
+  });
 }
 
 /** Rank so a later "sent" event cannot overwrite delivered/bounced. */

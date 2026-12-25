@@ -11,6 +11,7 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/.changeset/**",
       "**/.wrangler/**",
+      "apps/accounts/src/generated/**",
     ],
   },
   js.configs.recommended,
@@ -55,10 +56,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/analytics/src/**/*.{ts,tsx}", "apps/accounts/web/src/**/*.{ts,tsx}"],
+    files: ["apps/analytics/src/**/*.{ts,tsx}", "apps/accounts/client/**/*.ts"],
     languageOptions: {
       globals: { ...globals.browser },
     },
+  },
+  {
+    // Past this a file holds more than one subject. Split it by subject, as src/access is.
+    files: ["apps/accounts/{src,client,e2e,local}/**/*.{ts,tsx}"],
+    rules: { "max-lines": ["error", 900] },
   },
   prettier,
 );

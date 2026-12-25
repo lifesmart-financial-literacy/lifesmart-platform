@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   assertCustomerKind,
   employeeMembershipRole,
@@ -6,37 +7,31 @@ import {
   toolLabel,
   parseOptionalText,
   asDate,
+  lastDay,
+  NO_VERIFIED_DOMAIN,
   LIFESMART_ORG_ID,
   LIFESMART_ORG_SLUG,
-  isCustomerOrgKind,
-  isOrgKind,
   isOrgRole,
   isSignupPolicy,
   normalizeOrgDomain,
   slugifyOrgName,
   OrgRuleError,
-  type CreateOrgInput,
-  type EntitlementInput,
   type OrgApi,
   type OrgDetail,
   type OrgEntitlement,
   type OrgKind,
-  type OrgMember,
-  type OrgResolution,
   type OrgRole,
   type OrgSummary,
   type SignupPolicy,
   type SqlQuery,
-  type StoreHooks,
-  type UpdateOrgInput,
   type Row,
 } from "./core";
 import {
   evaluateTenantAccess,
   isEntitlementActive,
-  isTenantToolId,
   type EntitlementStatus,
 } from "../../../../packages/permissions/src/index";
+import { readSecurity, strictest } from "./security";
 
 function mapSummary(row: Row, memberCount = 0, domainCount = 0): OrgSummary {
   return {
@@ -55,6 +50,8 @@ function mapSummary(row: Row, memberCount = 0, domainCount = 0): OrgSummary {
   };
 }
 
+const BILLED = "A subscription pays for this tool. Change it under Billing.";
+
 function mapEntitlement(row: Row): OrgEntitlement {
   return {
     toolId: row.tool_id as string,
@@ -62,9 +59,14 @@ function mapEntitlement(row: Row): OrgEntitlement {
     seats: row.seats == null ? null : Number(row.seats),
     startsAt: asDate(row.starts_at),
     endsAt: asDate(row.ends_at),
+    graceDays: Number(row.grace_days ?? 0),
+    restricted: Boolean(row.restricted),
+    billed: Boolean(row.billed),
   };
 }
 
+/** For working out access: the end date with grace added. */
+const withGrace = (e: OrgEntitlement) => ({ ...e, endsAt: lastDay(e) });
 
 export function sqlOrgStore(query: SqlQuery): OrgApi {
   const one = async (sql: string, params: unknown[] = []) => {
@@ -87,7 +89,8 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     );
     if (!row) return null;
     const domains = await many(
-      `SELECT domain, verified_at FROM organisation_domain WHERE organisation_id = $1 ORDER BY domain`,
+      `SELECT domain, verified_at, verified_by, checked_at, token FROM organisation_domain
+       WHERE organisation_id = $1 ORDER BY domain`,
       [id],
     );
     const entitlements = await many(
@@ -95,7 +98,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       [id],
     );
     const members = await many(
-      `SELECT m.user_id, m.role, m.created_at, u.email
+      `SELECT m.user_id, m.role, m.created_at, u.email, u.name
        FROM organisation_member m JOIN "user" u ON u.id = m.user_id
        WHERE m.organisation_id = $1 ORDER BY u.email`,
       [id],
@@ -116,11 +119,15 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       domains: domains.map((d) => ({
         domain: d.domain as string,
         verifiedAt: asDate(d.verified_at),
+        verifiedBy: (d.verified_by as "dns" | "staff" | null) ?? null,
+        checkedAt: asDate(d.checked_at),
+        token: d.token as string,
       })),
       entitlements: entitlements.map(mapEntitlement),
       members: members.map((m) => ({
         userId: m.user_id as string,
         email: (m.email as string) ?? null,
+        name: (m.name as string) || null,
         role: m.role as OrgRole,
         createdAt: asDate(m.created_at) ?? new Date(),
       })),
@@ -206,7 +213,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       const row = await one(
         `SELECT o.*, 0 AS member_count, 1 AS domain_count
          FROM organisation_domain d JOIN organisation o ON o.id = d.organisation_id
-         WHERE d.domain = $1`,
+         WHERE d.domain = $1 AND d.verified_at IS NOT NULL`,
         [domain],
       );
       return row ? mapSummary(row) : null;
@@ -214,13 +221,13 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     async domainOwners() {
       const result = await many(
         `SELECT d.domain, o.name FROM organisation_domain d
-         JOIN organisation o ON o.id = d.organisation_id`,
+         JOIN organisation o ON o.id = d.organisation_id WHERE d.verified_at IS NOT NULL`,
       );
       return new Map(result.map((row) => [row.domain as string, row.name as string]));
     },
     async assertCapacity(organisationId) {
       const org = await orgRow(organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (org.kind === "internal") return;
       const entitlements = (
         await many(`SELECT * FROM organisation_entitlement WHERE organisation_id = $1`, [
@@ -240,11 +247,14 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       const used = Number(members?.n ?? 0) + Number(pending?.n ?? 0);
       const now = new Date();
       for (const entitlement of entitlements) {
-        if (!isEntitlementActive(entitlement, now) || entitlement.seats == null) continue;
+        if (!isEntitlementActive(withGrace(entitlement), now) || entitlement.seats == null)
+          continue;
+        // A shared-out tool takes a seat when it is given to someone, not when they join.
+        if (entitlement.restricted) continue;
         if (used >= entitlement.seats) {
           throw new OrgRuleError(
             "SEAT_LIMIT",
-            `No seats left for ${toolLabel(entitlement.toolId)}.`,
+            t`No seats left for ${toolLabel(entitlement.toolId)}.`,
           );
         }
       }
@@ -275,22 +285,32 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     async create(input) {
       const name = input.name.trim();
       if (!name || name.length > 160)
-        throw new OrgRuleError("INVALID_NAME", "Enter the organisation name.");
+        throw new OrgRuleError("INVALID_NAME", t("Enter the organisation name."));
       const kind = assertCustomerKind(String(input.kind ?? "").trim());
       const signupPolicy = String(input.signupPolicy ?? "invite").trim() || "invite";
       if (!isSignupPolicy(signupPolicy)) {
-        throw new OrgRuleError("INVALID_POLICY", "Sign-up is either invite or domain.");
+        throw new OrgRuleError("INVALID_POLICY", t("Sign-up is either invite or domain."));
       }
       const parentId = input.parentId?.trim() || null;
       if (parentId && !(await orgRow(parentId))) {
-        throw new OrgRuleError("INVALID_PARENT", "Choose a parent organisation that exists.");
+        throw new OrgRuleError("INVALID_PARENT", t("Choose a parent organisation that exists."));
       }
       const domains = (input.domains ?? []).map((domain) => {
         const normalized = normalizeOrgDomain(domain);
         if (!normalized)
-          throw new OrgRuleError("INVALID_DOMAIN", `“${domain}” is not an email domain.`);
+          throw new OrgRuleError("INVALID_DOMAIN", t`“${domain}” is not an email domain.`);
         return normalized;
       });
+      const taken = await one(
+        `SELECT domain FROM organisation_domain WHERE domain = ANY($1) AND verified_at IS NOT NULL`,
+        [domains],
+      );
+      if (taken) {
+        throw new OrgRuleError(
+          "DOMAIN_TAKEN",
+          t`${String(taken.domain)} is already attached to an organisation.`,
+        );
+      }
       const entitlements = (input.entitlements ?? []).map(parseEntitlement);
       const base = slugifyOrgName(input.slug?.trim() || name);
       let slug = base;
@@ -316,16 +336,16 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       );
       try {
         for (const domain of domains) {
-          await query(
-            `INSERT INTO organisation_domain (domain, organisation_id, verified_at) VALUES ($1, $2, now())`,
-            [domain, id],
-          );
+          await query(`INSERT INTO organisation_domain (domain, organisation_id) VALUES ($1, $2)`, [
+            domain,
+            id,
+          ]);
         }
         for (const entitlement of entitlements) {
           await query(
             `INSERT INTO organisation_entitlement
-               (organisation_id, tool_id, status, seats, starts_at, ends_at)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
+               (organisation_id, tool_id, status, seats, starts_at, ends_at, grace_days)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
             [
               id,
               entitlement.toolId,
@@ -333,6 +353,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
               entitlement.seats,
               entitlement.startsAt?.toISOString() ?? null,
               entitlement.endsAt?.toISOString() ?? null,
+              entitlement.graceDays,
             ],
           );
         }
@@ -342,7 +363,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         if (message.includes("duplicate") || message.includes("unique")) {
           throw new OrgRuleError(
             "DOMAIN_TAKEN",
-            "That domain is already attached to an organisation.",
+            t("That domain is already attached to an organisation."),
           );
         }
         throw error;
@@ -351,21 +372,28 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async update(id, patch) {
       const current = await orgRow(id);
-      if (!current) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!current) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       const name = patch.name != null ? patch.name.trim() : (current.name as string);
       if (!name || name.length > 160)
-        throw new OrgRuleError("INVALID_NAME", "Enter the organisation name.");
+        throw new OrgRuleError("INVALID_NAME", t("Enter the organisation name."));
       let kind = current.kind as string;
       if (patch.kind != null) {
         if (current.kind === "internal") {
-          throw new OrgRuleError("INTERNAL", "The LifeSmart organisation stays internal.");
+          throw new OrgRuleError("INTERNAL", t("The LifeSmart organisation stays internal."));
         }
         kind = assertCustomerKind(patch.kind);
       }
       let signupPolicy = current.signup_policy as string;
       if (patch.signupPolicy != null) {
         if (!isSignupPolicy(patch.signupPolicy)) {
-          throw new OrgRuleError("INVALID_POLICY", "Sign-up is either invite or domain.");
+          throw new OrgRuleError("INVALID_POLICY", t("Sign-up is either invite or domain."));
+        }
+        if (patch.signupPolicy === "domain" && signupPolicy !== "domain") {
+          const proven = await one(
+            `SELECT 1 FROM organisation_domain WHERE organisation_id = $1 AND verified_at IS NOT NULL`,
+            [id],
+          );
+          if (!proven) throw new OrgRuleError("NO_VERIFIED_DOMAIN", NO_VERIFIED_DOMAIN);
         }
         signupPolicy = patch.signupPolicy;
       }
@@ -373,10 +401,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if (patch.parentId !== undefined) {
         parentId = patch.parentId?.trim() || null;
         if (parentId && !(await orgRow(parentId))) {
-          throw new OrgRuleError("INVALID_PARENT", "Choose a parent organisation that exists.");
+          throw new OrgRuleError("INVALID_PARENT", t("Choose a parent organisation that exists."));
         }
         if (await parentCycle(id, parentId)) {
-          throw new OrgRuleError("INVALID_PARENT", "An organisation can't sit inside itself.");
+          throw new OrgRuleError("INVALID_PARENT", t("An organisation can't sit inside itself."));
         }
       }
       const country =
@@ -396,9 +424,9 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async setStatus(id, status) {
       const current = await orgRow(id);
-      if (!current) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!current) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (current.kind === "internal") {
-        throw new OrgRuleError("INTERNAL", "The LifeSmart organisation can't be suspended.");
+        throw new OrgRuleError("INTERNAL", t("The LifeSmart organisation can't be suspended."));
       }
       await query(`UPDATE organisation SET status = $2, updated_at = now() WHERE id = $1`, [
         id,
@@ -408,32 +436,41 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async addDomain(organisationId, domain) {
       if (!(await orgRow(organisationId)))
-        throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+        throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       const normalized = normalizeOrgDomain(domain);
-      if (!normalized) throw new OrgRuleError("INVALID_DOMAIN", "Enter a valid email domain.");
-      try {
-        await query(
-          `INSERT INTO organisation_domain (domain, organisation_id, verified_at) VALUES ($1, $2, now())
-           ON CONFLICT (domain) DO NOTHING`,
-          [normalized, organisationId],
-        );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (message.includes("duplicate") || message.includes("unique")) {
-          throw new OrgRuleError(
-            "DOMAIN_TAKEN",
-            `${normalized} is already attached to an organisation.`,
-          );
-        }
-        throw error;
-      }
-      const owner = await one(`SELECT organisation_id FROM organisation_domain WHERE domain = $1`, [
-        normalized,
-      ]);
+      if (!normalized) throw new OrgRuleError("INVALID_DOMAIN", t("Enter a valid email domain."));
+      const owner = await one(
+        `SELECT organisation_id FROM organisation_domain
+         WHERE domain = $1 AND verified_at IS NOT NULL`,
+        [normalized],
+      );
       if (owner && owner.organisation_id !== organisationId) {
         throw new OrgRuleError(
           "DOMAIN_TAKEN",
-          `${normalized} is already attached to an organisation.`,
+          t`${normalized} is already attached to an organisation.`,
+        );
+      }
+      await query(
+        `INSERT INTO organisation_domain (domain, organisation_id) VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [normalized, organisationId],
+      );
+    },
+    async verifyDomain(organisationId, domain, by) {
+      // The unique index settles two organisations finishing at the same moment.
+      const done = await many(
+        `UPDATE organisation_domain d SET verified_at = coalesce(verified_at, now()),
+           verified_by = $3, checked_at = now(), missed = 0
+         WHERE organisation_id = $1 AND domain = $2 AND NOT EXISTS (
+           SELECT 1 FROM organisation_domain o
+           WHERE o.domain = d.domain AND o.organisation_id <> $1 AND o.verified_at IS NOT NULL)
+         RETURNING domain`,
+        [organisationId, domain, by],
+      );
+      if (!done.length) {
+        throw new OrgRuleError(
+          "DOMAIN_TAKEN",
+          t`${domain} is already attached to an organisation.`,
         );
       }
     },
@@ -446,21 +483,23 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async upsertEntitlement(organisationId, input) {
       const org = await orgRow(organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (org.kind === "internal") {
         throw new OrgRuleError(
           "INTERNAL",
-          "LifeSmart staff tools are not organisation entitlements.",
+          t("LifeSmart staff tools are not organisation entitlements."),
         );
       }
       const parsed = parseEntitlement(input);
-      await query(
+      const saved = await many(
         `INSERT INTO organisation_entitlement
-           (organisation_id, tool_id, status, seats, starts_at, ends_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (organisation_id, tool_id, status, seats, starts_at, ends_at, grace_days)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (organisation_id, tool_id) DO UPDATE SET
            status = EXCLUDED.status, seats = EXCLUDED.seats,
-           starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at, updated_at = now()`,
+           starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+           grace_days = EXCLUDED.grace_days, updated_at = now()
+         WHERE NOT organisation_entitlement.billed RETURNING tool_id`,
         [
           organisationId,
           parsed.toolId,
@@ -468,26 +507,35 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
           parsed.seats,
           parsed.startsAt?.toISOString() ?? null,
           parsed.endsAt?.toISOString() ?? null,
+          parsed.graceDays,
         ],
       );
+      if (!saved.length) throw new OrgRuleError("BILLED", BILLED);
     },
     async removeEntitlement(organisationId, toolId) {
       const result = await many(
-        `DELETE FROM organisation_entitlement WHERE organisation_id = $1 AND tool_id = $2 RETURNING tool_id`,
+        `DELETE FROM organisation_entitlement
+         WHERE organisation_id = $1 AND tool_id = $2 AND NOT billed RETURNING tool_id`,
         [organisationId, toolId],
       );
-      return result.length > 0;
+      if (result.length) return true;
+      const [kept] = await many(
+        `SELECT 1 FROM organisation_entitlement WHERE organisation_id = $1 AND tool_id = $2`,
+        [organisationId, toolId],
+      );
+      if (kept) throw new OrgRuleError("BILLED", BILLED);
+      return false;
     },
     async listMembers(organisationId) {
       const org = await detail(organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       return org.members;
     },
     async addMember(organisationId, userId, role, createdBy, opts) {
       if (!(await orgRow(organisationId)))
-        throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+        throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (!isOrgRole(role))
-        throw new OrgRuleError("INVALID_ROLE", "Choose owner, admin or member.");
+        throw new OrgRuleError("INVALID_ROLE", t("Choose owner, admin or member."));
       const existing = await one(
         `SELECT role FROM organisation_member WHERE organisation_id = $1 AND user_id = $2`,
         [organisationId, userId],
@@ -502,13 +550,13 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async setMemberRole(organisationId, userId, role) {
       if (!isOrgRole(role))
-        throw new OrgRuleError("INVALID_ROLE", "Choose owner, admin or member.");
+        throw new OrgRuleError("INVALID_ROLE", t("Choose owner, admin or member."));
       const result = await many(
         `UPDATE organisation_member SET role = $3 WHERE organisation_id = $1 AND user_id = $2 RETURNING user_id`,
         [organisationId, userId, role],
       );
       if (!result.length)
-        throw new OrgRuleError("NOT_FOUND", "That person is not in this organisation.");
+        throw new OrgRuleError("NOT_FOUND", t("That person is not in this organisation."));
     },
     async removeMember(organisationId, userId) {
       const result = await many(
@@ -524,17 +572,23 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async openSupport(input) {
       const org = await orgRow(input.organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (org.kind === "internal") {
-        throw new OrgRuleError("INTERNAL", "Open a customer organisation, not LifeSmart itself.");
+        throw new OrgRuleError(
+          "INTERNAL",
+          t("Open a customer organisation, not LifeSmart itself."),
+        );
       }
       if (org.status !== "active") {
-        throw new OrgRuleError("SUSPENDED", "Reactivate the organisation before opening support.");
+        throw new OrgRuleError(
+          "SUSPENDED",
+          t("Reactivate the organisation before opening support."),
+        );
       }
       if ((await api.getPrincipal(input.userId)) !== "employee") {
         throw new OrgRuleError(
           "EXTERNAL_ACCOUNT",
-          "Only a LifeSmart employee can open a support session.",
+          t("Only a LifeSmart employee can open a support session."),
         );
       }
       await query(
@@ -573,7 +627,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if ((await api.getPrincipal(userId)) !== "external") {
         throw new OrgRuleError(
           "EXTERNAL_ACCOUNT",
-          "Organisation switching is for external accounts.",
+          t("Organisation switching is for external accounts."),
         );
       }
       const member = await one(
@@ -581,12 +635,16 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         [organisationId, userId],
       );
       if (!member)
-        throw new OrgRuleError("NOT_A_MEMBER", "You are not a member of that organisation.");
+        throw new OrgRuleError("NOT_A_MEMBER", t("You are not a member of that organisation."));
       await writeContext(userId, organisationId, null, sessionId);
     },
     async resolve(userId) {
-      const principal = await api.getPrincipal(userId);
-      const ctx = await one(`SELECT * FROM user_org_context WHERE user_id = $1`, [userId]);
+      const ctx = await one(
+        `SELECT u.principal, c.* FROM "user" u
+         LEFT JOIN user_org_context c ON c.user_id = u.id WHERE u.id = $1`,
+        [userId],
+      );
+      const principal = ctx?.principal === "external" ? "external" : "employee";
       if (principal === "employee") {
         const support = ctx?.support_session_id
           ? await one(
@@ -611,7 +669,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         const access = evaluateTenantAccess({
           orgStatus: "active",
           orgRole: "admin",
-          entitlements,
+          entitlements: entitlements.map(withGrace),
         });
         return {
           principal: "employee",
@@ -631,8 +689,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         };
       }
       const rows = await many(
-        `SELECT o.id, o.slug, o.name, o.kind, o.status, m.role
+        `SELECT o.id, o.slug, o.name, o.kind, o.status, m.role, o.security,
+           p.name AS parent_name, p.security AS parent_security
          FROM organisation_member m JOIN organisation o ON o.id = m.organisation_id
+         LEFT JOIN organisation p ON p.id = o.parent_id AND p.status = 'active'
          WHERE m.user_id = $1 ORDER BY o.name`,
         [userId],
       );
@@ -649,10 +709,33 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         active = memberships[0];
         await writeContext(userId, active.id, null);
       }
-      if (!active) return emptyResolution("external");
-      const entitlements = (
-        await many(`SELECT * FROM organisation_entitlement WHERE organisation_id = $1`, [active.id])
-      ).map(mapEntitlement);
+      const rules = strictest(
+        rows
+          .filter((row) => row.status === "active")
+          .flatMap((row) => {
+            const own = { name: String(row.name), security: readSecurity(row.security) };
+            // If their provider breaks, an owner still has to be able to get in and fix it.
+            if (row.role === "owner") own.security.sso = false;
+            const trust = {
+              name: String(row.parent_name),
+              security: readSecurity(row.parent_security),
+            };
+            return trust.security.schools ? [own, trust] : [own];
+          }),
+      );
+      if (!active) return { ...emptyResolution("external"), rules };
+      const [shared, tools] = await Promise.all([
+        many(
+          `SELECT tool_id FROM organisation_tool_user WHERE organisation_id = $1 AND user_id = $2`,
+          [active.id, userId],
+        ),
+        many(`SELECT * FROM organisation_entitlement WHERE organisation_id = $1`, [active.id]),
+      ]);
+      const allowed = new Set(shared.map((row) => row.tool_id));
+      const entitlements = tools
+        .map(mapEntitlement)
+        .filter((e) => !e.restricted || allowed.has(e.toolId))
+        .map(withGrace);
       const access = evaluateTenantAccess({
         orgStatus: active.status,
         orgRole: active.role,
@@ -660,6 +743,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       });
       return {
         principal: "external",
+        rules,
         permissions: access.permissions,
         entitlements: access.entitlements,
         organisationName: active.name,

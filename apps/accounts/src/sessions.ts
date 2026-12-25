@@ -1,7 +1,13 @@
+import { m, t } from "./i18n";
+import { currentSecret } from "./secrets";
+import { wordedMail } from "./email-wording";
+import { errorFields, log } from "./observability";
 import type { AccessStore } from "./access";
 import type { Auth } from "./auth";
 import { emailEnabled, sendAndLogMail } from "./email";
 import type { Env } from "./env";
+import { sessionIsOver, type Rules } from "./orgs/security";
+import { clientIp } from "./rate-limit";
 import { relativeTimeUk } from "./labels";
 
 /** Browser sessions for people who are not staff admins. */
@@ -31,13 +37,16 @@ export interface StoredSession {
   userAgent?: string | null;
   city?: string | null;
   country?: string | null;
+  deviceName?: string | null;
 }
 
 export interface PublicSession {
   id: string;
   current: boolean;
   deviceKind: DeviceKind;
+  /** The person's own name for it, or a description from the browser. */
   deviceLabel: string;
+  named: boolean;
   lastActiveAt: string;
   lastActiveLabel: string;
   location: string;
@@ -46,7 +55,7 @@ export interface PublicSession {
   ipAddress?: string;
 }
 
-export type SessionAdapter = {
+export type SessionStore = {
   findMany: (opts: {
     model: string;
     where: { field: string; value: string }[];
@@ -56,10 +65,11 @@ export type SessionAdapter = {
     where: { field: string; value: string }[];
     update: Record<string, unknown>;
   }) => Promise<unknown>;
-  delete: (opts: {
-    model: string;
-    where: { field: string; value: string }[];
-  }) => Promise<unknown>;
+};
+
+export type SessionAdapter = SessionStore & {
+  /** Deletes the session and tells the apps it signed in to. */
+  endSession: (token: string) => Promise<unknown>;
 };
 
 function asDate(value: Date | string | null | undefined): Date | null {
@@ -131,6 +141,13 @@ export function deviceLabelFromUa(ua: string | null | undefined): string {
   return browser + (os ? " on " + os : "");
 }
 
+/** A label from deviceLabelFromUa in the reader's language. It is stored and compared in English. */
+export function deviceWords(label: string): string {
+  const [name = label, os] = label.split(" on ");
+  const browser = name === "Browser" ? t("Browser") : name;
+  return os ? t`${browser} on ${os}` : browser;
+}
+
 export function locationFromHeaders(headers?: Headers | null): GeoLocation {
   if (!headers) return { city: null, country: null };
   const city = (headers.get("cf-ipcity") || "").trim() || null;
@@ -162,7 +179,10 @@ export function countryDisplayName(code: string | null | undefined): string | nu
   }
 }
 
-export function formatLocation(city: string | null | undefined, country: string | null | undefined): string {
+export function formatLocation(
+  city: string | null | undefined,
+  country: string | null | undefined,
+): string {
   const place = (city || "").trim();
   const nation = countryDisplayName(country);
   if (place && nation) return `${place}, ${nation}`;
@@ -176,15 +196,15 @@ export function sessionFingerprint(input: {
   city?: string | null;
   country?: string | null;
 }): string {
-  return [deviceLabelFromUa(input.userAgent), (input.city || "").trim().toLowerCase(), (input.country || "").trim().toUpperCase()].join("|");
+  return [
+    deviceLabelFromUa(input.userAgent),
+    (input.city || "").trim().toLowerCase(),
+    (input.country || "").trim().toUpperCase(),
+  ].join("|");
 }
 
 /** True for staff who can open Accounts admin: they get the shorter session. */
-export function usesAdminSessionPolicy(input: {
-  role?: string | null;
-  permissions?: readonly string[];
-}): boolean {
-  if (input.role === "admin") return true;
+export function usesAdminSessionPolicy(input: { permissions?: readonly string[] }): boolean {
   const perms = input.permissions ?? [];
   if (perms.includes("*")) return true;
   return perms.some((key) => key.startsWith("accounts."));
@@ -200,21 +220,21 @@ export function sessionPolicy(admin: boolean): {
     return {
       expiresSec: ADMIN_SESSION_EXPIRES_SEC,
       idleSec: ADMIN_SESSION_IDLE_SEC,
-      expiresLabel: "12 hours",
-      idleLabel: "2 hours",
+      expiresLabel: m("12 hours"),
+      idleLabel: m("2 hours"),
     };
   }
   return {
     expiresSec: MEMBER_SESSION_EXPIRES_SEC,
     idleSec: MEMBER_SESSION_IDLE_SEC,
-    expiresLabel: "30 days",
-    idleLabel: "14 days",
+    expiresLabel: m("30 days"),
+    idleLabel: m("14 days"),
   };
 }
 
 export function sessionLifetimeCopy(admin: boolean): string {
   const p = sessionPolicy(admin);
-  return `Sessions on this account last ${p.expiresLabel}, and end after ${p.idleLabel} without activity.`;
+  return t`Sessions on this account last ${t(p.expiresLabel)}, and end after ${t(p.idleLabel)} without activity.`;
 }
 
 export function isSessionIdle(row: StoredSession, idleSec: number, now = new Date()): boolean {
@@ -234,7 +254,8 @@ export function toPublicSession(
     id: row.id,
     current: row.id === opts.currentId,
     deviceKind: deviceKindFromUa(row.userAgent),
-    deviceLabel: deviceLabelFromUa(row.userAgent),
+    deviceLabel: row.deviceName || deviceLabelFromUa(row.userAgent),
+    named: Boolean(row.deviceName),
     lastActiveAt: last.toISOString(),
     lastActiveLabel: relativeTimeUk(last.toISOString(), opts.now),
     location: formatLocation(row.city ?? null, row.country ?? null),
@@ -246,7 +267,7 @@ export function toPublicSession(
 }
 
 export async function listUserSessions(
-  adapter: SessionAdapter,
+  adapter: SessionStore,
   userId: string,
 ): Promise<StoredSession[]> {
   return adapter
@@ -254,34 +275,57 @@ export async function listUserSessions(
     .catch(() => [] as StoredSession[]);
 }
 
-export async function deleteSessionById(adapter: SessionAdapter, sessionId: string): Promise<boolean> {
+export async function deleteSessionById(
+  adapter: SessionAdapter,
+  sessionId: string,
+): Promise<boolean> {
   try {
-    await adapter.delete({ model: "session", where: [{ field: "id", value: sessionId }] });
+    const [row] = await adapter.findMany({
+      model: "session",
+      where: [{ field: "id", value: sessionId }],
+    });
+    if (row?.token) await adapter.endSession(row.token);
     return true;
   } catch {
     return false;
   }
 }
 
-export async function sweepIdleSessions(
+/** Ends sessions that have been idle too long or outlived an organisation's rules. */
+export async function openSessions(
   adapter: SessionAdapter,
-  userId: string,
-  idleSec: number,
-  now = new Date(),
-): Promise<StoredSession[]> {
-  const rows = await listUserSessions(adapter, userId);
+  user: { id: string; role?: string | null },
+  effective: { permissions: string[]; permissionsClaim: string[]; rules?: Rules },
+  current?: { id: string; headers: Headers },
+  /** When the caller read them alongside something else. */
+  rows?: StoredSession[],
+): Promise<{ live: StoredSession[]; adminPolicy: boolean }> {
+  const adminPolicy = usesAdminSessionPolicy({
+    permissions: effective.permissionsClaim ?? effective.permissions,
+  });
+  const { rules } = effective;
+  const idleSec = Math.min(
+    sessionPolicy(adminPolicy).idleSec,
+    (rules?.idleMinutes ?? Infinity) * 60,
+  );
   const live: StoredSession[] = [];
-  for (const row of rows) {
-    if (isSessionIdle(row, idleSec, now)) {
-      await deleteSessionById(adapter, row.id);
-    } else {
-      live.push(row);
-    }
+  for (const row of rows ?? (await listUserSessions(adapter, user.id))) {
+    const ip = current?.id === row.id ? clientIp(current.headers) : undefined;
+    const over =
+      isSessionIdle(row, idleSec) ||
+      Boolean(rules && sessionIsOver(rules, { createdAt: row.createdAt, ip }));
+    if (over) await deleteSessionById(adapter, row.id);
+    else live.push(row);
   }
-  return live;
+  return { live, adminPolicy };
 }
 
-export async function signNotMeToken(secret: string, userId: string, sessionId: string, now = Date.now()): Promise<string> {
+export async function signNotMeToken(
+  secret: string,
+  userId: string,
+  sessionId: string,
+  now = Date.now(),
+): Promise<string> {
   const exp = Math.floor(now / 1000) + NOT_ME_TTL_SEC;
   const payload = `${userId}:${sessionId}:${exp}`;
   const sig = await hmacSha256(secret, payload);
@@ -318,43 +362,32 @@ export function newSignInMail(input: {
   deviceLabel: string;
   location: string;
   notMeUrl: string;
-}): {
-  to: string;
-  subject: string;
-  heading: string;
-  body: string;
-  action: { label: string; url: string };
-  template: "new_sign_in";
-} {
-  return {
+}) {
+  return wordedMail("new_sign_in", {
     to: input.to,
-    subject: `New sign-in on ${input.deviceLabel}`,
-    heading: `New sign-in on ${input.deviceLabel}`,
-    body: `Someone just signed in to your LifeSmart account from ${input.location} on ${input.deviceLabel}. If this was you, you can ignore this email. If it was not you, use the button to sign that device out and choose a new password.`,
-    action: { label: "This wasn't me", url: input.notMeUrl },
-    template: "new_sign_in",
-  };
+    url: input.notMeUrl,
+    vars: { device: input.deviceLabel, location: input.location },
+  });
 }
 
 export async function finishNewSession(opts: {
   env: Env;
   access: AccessStore;
   fetchImpl: typeof fetch;
-  adapter: SessionAdapter;
+  adapter: SessionStore;
   session: StoredSession & { userId: string };
   user: { id: string; email: string; name?: string | null; role?: string | null };
   permissions?: readonly string[];
   path: string;
   request?: Request | null;
   headers?: Headers | null;
-}): Promise<{ emailed: boolean; adminPolicy: boolean }> {
+}): Promise<{ emailed: boolean; adminPolicy: boolean; newDevice: boolean }> {
   const geo = (() => {
     const fromReq = locationFromRequest(opts.request ?? null);
     if (fromReq.city || fromReq.country) return fromReq;
     return locationFromHeaders(opts.headers ?? opts.request?.headers ?? null);
   })();
   const adminPolicy = usesAdminSessionPolicy({
-    role: opts.user.role,
     permissions: opts.permissions,
   });
   const policy = sessionPolicy(adminPolicy);
@@ -370,62 +403,69 @@ export async function finishNewSession(opts: {
       },
     });
   } catch (error) {
-    console.error("session geo update failed", {
-      message: error instanceof Error ? error.message : "unknown",
-    });
+    log("error", "session_geo_update_failed", { ...errorFields(error) });
   }
 
-  const signup = opts.path.includes("sign-up");
   let emailed = false;
-  if (!signup && emailEnabled(opts.env)) {
+  let newDevice = false;
+  if (!opts.path.includes("sign-up")) {
+    const others = (await listUserSessions(opts.adapter, opts.user.id)).filter(
+      (row) => row.id !== opts.session.id,
+    );
+    const mine = sessionFingerprint({
+      userAgent: opts.session.userAgent,
+      city: geo.city,
+      country: geo.country,
+    });
+    const seen = others.some(
+      (row) =>
+        sessionFingerprint({
+          userAgent: row.userAgent,
+          city: row.city,
+          country: row.country,
+        }) === mine,
+    );
+    newDevice = !seen;
+  }
+  if (newDevice && emailEnabled(opts.env)) {
     try {
       const profile = await opts.access.getStaffProfile(opts.user.id);
       if (profile.notifyEmailSecurity) {
-        const others = (await listUserSessions(opts.adapter, opts.user.id)).filter(
-          (row) => row.id !== opts.session.id,
+        const device = deviceLabelFromUa(opts.session.userAgent);
+        const token = await signNotMeToken(currentSecret(opts.env), opts.user.id, opts.session.id);
+        const notMeUrl = `${opts.env.ACCOUNTS_URL.replace(/\/$/, "")}/security/not-me?token=${encodeURIComponent(token)}`;
+        await sendAndLogMail(
+          opts.env,
+          newSignInMail({
+            to: opts.user.email,
+            deviceLabel: device,
+            location: formatLocation(geo.city, geo.country),
+            notMeUrl,
+          }),
+          opts.fetchImpl,
+          opts.access,
+          { userId: opts.user.id, sessionId: opts.session.id },
         );
-        const mine = sessionFingerprint({
-          userAgent: opts.session.userAgent,
-          city: geo.city,
-          country: geo.country,
-        });
-        const seen = others.some(
-          (row) =>
-            sessionFingerprint({
-              userAgent: row.userAgent,
-              city: row.city,
-              country: row.country,
-            }) === mine,
-        );
-        if (!seen) {
-          const device = deviceLabelFromUa(opts.session.userAgent);
-          const token = await signNotMeToken(opts.env.BETTER_AUTH_SECRET, opts.user.id, opts.session.id);
-          const notMeUrl = `${opts.env.ACCOUNTS_URL.replace(/\/$/, "")}/security/not-me?token=${encodeURIComponent(token)}`;
-          await sendAndLogMail(
-            opts.env,
-            newSignInMail({
-              to: opts.user.email,
-              deviceLabel: device,
-              location: formatLocation(geo.city, geo.country),
-              notMeUrl,
-            }),
-            opts.fetchImpl,
-            opts.access,
-            { userId: opts.user.id, sessionId: opts.session.id },
-          );
-          emailed = true;
-        }
+        emailed = true;
       }
     } catch (error) {
-      console.error("new device email failed", {
-        message: error instanceof Error ? error.message : "unknown",
-      });
+      log("error", "new_device_email_failed", { ...errorFields(error) });
     }
   }
-  return { emailed, adminPolicy };
+  return { emailed, adminPolicy, newDevice };
 }
 
 export async function sessionAdapter(auth: Auth): Promise<SessionAdapter> {
   const ctx = await auth.$context;
-  return ctx.adapter as SessionAdapter;
+  const adapter = ctx.adapter as SessionStore;
+  return {
+    findMany: (opts) => adapter.findMany(opts),
+    update: (opts) => adapter.update(opts),
+    endSession: (token) => auth.api.endSession({ body: { token } }),
+  };
+}
+
+/** Ends every session someone has, here and in the apps they signed in to. */
+export async function endUserSessions(auth: Auth, userId: string): Promise<void> {
+  await auth.api.endUserSessions({ body: { userId } });
 }

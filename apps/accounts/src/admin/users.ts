@@ -1,17 +1,13 @@
+import { background } from "../observability";
+import { tellOwners } from "./reminders";
+import { wordedMail } from "../email-wording";
+import { errorFields, log as logEvent } from "../observability";
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import type { EmployeeType } from "../staff";
-import {
-  hashInviteToken,
-  inviteStatus,
-  inviteUrl,
-  isEmail,
-  newInviteToken,
-  normalizeEmail,
-} from "../access";
-import type { SessionUser } from "./context";
-import type { Env } from "../env";
-import { neonKeyStore } from "../keys";
+import { hashInviteToken, inviteStatus, newInviteToken } from "../access";
+import { everyUser, type SessionUser } from "./context";
+import { cleanTag } from "./records";
 import { evaluateMfa, factorsFor, mfaRequired, resetFactors } from "../mfa";
 import { emailEnabled, sendAndLogMail } from "../email";
 import { resolveInviteTtlSeconds } from "../onboarding-flow";
@@ -27,7 +23,6 @@ import {
   actorIsFullAdmin,
   actorIsOwner,
   guardRoleAssignment,
-  isRbacError,
   parseAccessLevel,
   parseEffect,
   parseReason,
@@ -37,7 +32,6 @@ import {
 import {
   ACCESS_LEVELS as PERM_ACCESS_LEVELS,
   isPermissionKey,
-  isProtectedAdminEmail,
   isAlwaysOwnerEmail,
   evaluateEffectivePermissions,
   primaryAccessLevel,
@@ -45,30 +39,22 @@ import {
   holdsAllPermissions,
 } from "../../../../packages/permissions/src/index";
 import {
+  closeAccount,
   resolveDisableReason,
-  revokeApiKeysCreatedBy,
-  revokeOidcTokensForUser,
   USERS_DISABLE_PERMISSION,
+  whyNotDisable,
 } from "../disable-user";
-import {
-  cutStagingAccess,
-  eligibleForStaffAccessGroup,
-  restoreStagingAccess,
-} from "../cloudflare-access";
+import { eligibleForStaffAccessGroup, restoreStagingAccess } from "../cloudflare-access";
 import {
   deleteSessionById,
   listUserSessions,
   sessionAdapter,
-  sessionPolicy,
-  sweepIdleSessions,
+  openSessions,
   toPublicSession,
-  usesAdminSessionPolicy,
 } from "../sessions";
 
-
 export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { deps, guard, log, body, send } = ctx;
   // ---- users
   app.get("/api/admin/users", async (c) => {
     const g = await guard(c, false, "accounts.users.view");
@@ -86,9 +72,10 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         (c.req.query("employeeType") ?? "").trim().slice(0, 40) || undefined;
       const unconfirmed =
         c.req.query("unconfirmed") === "1" || c.req.query("unconfirmed") === "true";
-      const rawSort = (c.req.query("sort") ?? "newest").trim().toLowerCase();
-      const sort: "newest" | "name" | "last-active" =
-        rawSort === "name" || rawSort === "last-active" ? rawSort : "newest";
+      const rawSort = (c.req.query("sort") || "-joined").trim().toLowerCase();
+      // The names this endpoint used first.
+      const sort = { newest: "-joined", "last-active": "-active" }[rawSort] ?? rawSort;
+      const tag = cleanTag(c.req.query("tag")) || undefined;
       const directory = await g.access.listDirectoryUsers?.({
         q,
         offset,
@@ -99,6 +86,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         employeeType: employeeTypeFilter,
         unconfirmed,
         sort,
+        tag,
       });
       let raw: (SessionUser & {
         emailVerified: boolean;
@@ -126,16 +114,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           lastActiveAt: u.lastActiveAt ?? null,
         })) as typeof raw;
       } else {
-        const result = await g.auth.api.listUsers({
-          headers: c.req.raw.headers,
-          query: {
-            limit: 10000,
-            offset: 0,
-            sortBy: sort === "name" ? "name" : "createdAt",
-            sortDirection: sort === "name" ? "asc" : "desc",
-          },
-        });
-        raw = (result?.users ?? []) as typeof raw;
+        raw = (await everyUser(g.auth, sort === "name" ? "name" : "newest")) as typeof raw;
         if (q) {
           raw = raw.filter((u) => {
             const email = (u.email || "").toLowerCase();
@@ -210,14 +189,12 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         };
         const roleIds = roleMap.get(u.id) ?? [];
         const overrides = overridesByUser.get(u.id) ?? [];
-        const legacyAdmin = u.role === "admin";
         const alwaysOwner = isAlwaysOwnerEmail(u.email);
         const protectedAdmin = alwaysOwner;
         const input = {
           roleIds,
           permissionsByRole,
           overrides,
-          legacyAdmin,
           alwaysOwner,
           protectedAdmin,
         };
@@ -226,7 +203,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         const ranked = [
           alwaysOwner || owner ? ("owner" as const) : null,
           primaryAccessLevel(roleIds),
-          legacyAdmin ? ("admin" as const) : null,
         ]
           .filter((id): id is keyof typeof PERM_ACCESS_LEVELS => Boolean(id))
           .sort((a, b) => PERM_ACCESS_LEVELS[b].rank - PERM_ACCESS_LEVELS[a].rank);
@@ -262,9 +238,8 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       }
       return c.json({ users, total });
     } catch (err) {
-      console.error("list users failed", err);
-      const message = err instanceof Error ? err.message : "Could not load users.";
-      return c.json({ error: "LIST_USERS_FAILED", message }, 500);
+      logEvent("error", "admin.list_users_failed", errorFields(err));
+      return c.json({ error: "LIST_USERS_FAILED", message: "Could not load users." }, 500);
     }
   });
 
@@ -286,23 +261,17 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const roleName = new Map(roleRecords.map((r) => [r.id, r.name]));
     const permissionsByRole: Record<string, string[]> = {};
     for (const r of roleRecords) permissionsByRole[r.id] = r.permissions;
-    const legacyAdmin = (target as { role?: string }).role === "admin";
     const alwaysOwner = isAlwaysOwnerEmail(target.email);
     const input = {
       roleIds,
       permissionsByRole,
       overrides,
-      legacyAdmin,
       alwaysOwner,
       protectedAdmin: alwaysOwner,
     };
     const permissions = evaluateEffectivePermissions(input);
     const owner = holdsAllPermissions(input) || roleIds.includes("owner");
-    const ranked = [
-      alwaysOwner || owner ? ("owner" as const) : null,
-      primaryAccessLevel(roleIds),
-      legacyAdmin ? ("admin" as const) : null,
-    ]
+    const ranked = [alwaysOwner || owner ? ("owner" as const) : null, primaryAccessLevel(roleIds)]
       .filter((id): id is keyof typeof PERM_ACCESS_LEVELS => Boolean(id))
       .sort((a, b) => PERM_ACCESS_LEVELS[b].rank - PERM_ACCESS_LEVELS[a].rank);
     const created = target.createdAt ? new Date(target.createdAt) : new Date();
@@ -347,59 +316,34 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       const b = action === "disable" ? await body(c) : {};
       const reason = action === "disable" ? resolveDisableReason(parseReason(b.reason)) : null;
       if (action === "disable") {
-        if (isProtectedAdminEmail(target.email) || isAlwaysOwnerEmail(target.email)) {
-          return c.json({ error: "PROTECTED", message: "This account can't be disabled." }, 400);
-        }
-        const targetEff = await g.access.effectivePermissions(userId, {
-          email: target.email,
-          legacyAdmin: (target as { role?: string }).role === "admin",
-        });
-        if (targetEff.owner || targetEff.roleIds.includes("owner")) {
-          if ((await g.access.countOwners()) <= 1) {
-            return c.json(
-              { error: "LAST_OWNER", message: "The last owner can't be removed." },
-              400,
-            );
-          }
-        }
-        if (
-          targetEff.roleIds.includes("admin") ||
-          targetEff.roleIds.includes("owner") ||
-          targetEff.legacyAdmin
-        ) {
-          if ((await g.access.countAdmins()) <= 1) {
-            return c.json(
-              { error: "LAST_ADMIN", message: "The last admin can't be removed." },
-              400,
-            );
-          }
-        }
-        // Ban + delete browser sessions. Then revoke OIDC tokens (including
-        // offline_access refresh tokens that survive session delete) and any
-        // API keys this person created. Optionally cut Cloudflare Access for staging.
-        await g.auth.api.banUser({
-          headers: c.req.raw.headers,
-          body: { userId, banReason: reason! },
-        });
-        const oidc = await revokeOidcTokensForUser(g.auth, userId);
-        const keyStore = (deps.keys ?? ((env: Env) => neonKeyStore(env)))(c.env);
-        const apiKeys = await revokeApiKeysCreatedBy(keyStore, target.email, g.user.email);
-        const accessCut = await cutStagingAccess(c.env, target.email, deps.fetch);
-        if (!accessCut.skipped && accessCut.error) {
-          console.error("cloudflare access cut failed", {
-            email: target.email,
-            error: accessCut.error,
-          });
-        }
+        const blocked = await whyNotDisable(g.access, target);
+        if (blocked) return c.json(blocked, 400);
+        const closed = await closeAccount(
+          { ...deps, env: c.env, auth: g.auth },
+          target,
+          reason!,
+          g.user.email,
+        );
         await log(c, g.access, g.user, "user.disabled", target.email, {
           userId,
           reason,
-          oidc,
-          apiKeysRevoked: apiKeys,
-          cloudflareAccess: accessCut,
+          ...closed,
         });
       } else {
-        await g.auth.api.unbanUser({ headers: c.req.raw.headers, body: { userId } });
+        // Not auth.api.unbanUser: that has a check of its own, which only lets admins through, and
+        // the permission to do this has been checked already.
+        const { internalAdapter } = await g.auth.$context;
+        await internalAdapter.updateUser(userId, {
+          banned: false,
+          banExpires: null,
+          banReason: null,
+          updatedAt: new Date(),
+        });
+        await deps.sql(c.env).query(
+          `UPDATE user_lifecycle SET offboarded_at = NULL, leaves_at = NULL, updated_at = now()
+             WHERE user_id = $1`,
+          [userId],
+        );
         const staff = await g.access.getStaffProfile(userId);
         const restoreStaffGroup = eligibleForStaffAccessGroup({
           email: target.email,
@@ -414,8 +358,8 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           deps.fetch,
         );
         if (!accessRestore.skipped && accessRestore.error) {
-          console.error("cloudflare access restore failed", {
-            email: target.email,
+          logEvent("error", "cloudflare_access.restore_failed", {
+            userId,
             error: accessRestore.error,
           });
         }
@@ -503,7 +447,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       if (u.banned) continue;
       const effective = await g.access.effectivePermissions(u.id, {
         email: u.email,
-        legacyAdmin: u.role === "admin",
       });
       const required = mfaRequired(effective);
       const factors = await factorsFor(ctx, u.id);
@@ -562,7 +505,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     const targetEff = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     const targetIsOwner = targetEff.owner || targetEff.alwaysOwner;
     if (targetIsOwner && !(g.effective.owner || g.effective.alwaysOwner)) {
@@ -581,17 +523,10 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (emailEnabled(c.env)) {
       await sendAndLogMail(
         c.env,
-        {
+        wordedMail("two_step_reset", {
           to: target.email,
-          subject: "Your LifeSmart two-step sign-in was reset",
-          heading: "Two-step sign-in was reset",
-          body: "A LifeSmart administrator removed the authenticator app and passkeys on your account and signed you out everywhere, after a support request. Sign in again and set them up on the Security page. If you did not ask for this, contact LifeSmart straight away.",
-          action: {
-            label: "Open Security",
-            url: new URL("/security", c.env.ACCOUNTS_URL).toString(),
-          },
-          template: "other",
-        },
+          url: new URL("/security", c.env.ACCOUNTS_URL).toString(),
+        }),
         deps.fetch,
         g.access,
         { userId, via: "mfa_reset" },
@@ -609,14 +544,9 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     const targetEff = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
-    });
-    const adminPolicy = usesAdminSessionPolicy({
-      role: (target as { role?: string | null }).role,
-      permissions: targetEff.permissionsClaim ?? targetEff.permissions,
     });
     const adapter = await sessionAdapter(g.auth);
-    const live = await sweepIdleSessions(adapter, userId, sessionPolicy(adminPolicy).idleSec);
+    const { live } = await openSessions(adapter, target, targetEff);
     const sessions = live
       .map((row) => toPublicSession(row, { includeIp: true }))
       .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime());
@@ -632,13 +562,16 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     const b = await body(c);
     const sessionId = typeof b.id === "string" ? b.id.trim() : "";
-    if (!sessionId) return c.json({ error: "INVALID", message: "Choose a session to sign out." }, 400);
+    if (!sessionId)
+      return c.json({ error: "INVALID", message: "Choose a session to sign out." }, 400);
     const adapter = await sessionAdapter(g.auth);
     const rows = await listUserSessions(adapter, userId);
     const row = rows.find((s) => s.id === sessionId);
-    if (!row) return c.json({ error: "NOT_FOUND", message: "That session is already signed out." }, 404);
+    if (!row)
+      return c.json({ error: "NOT_FOUND", message: "That session is already signed out." }, 404);
     const ok = await deleteSessionById(adapter, sessionId);
-    if (!ok) return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that session." }, 500);
+    if (!ok)
+      return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that session." }, 500);
     await log(c, g.access, g.user, "session.revoked", target.email, {
       userId,
       sessionId,
@@ -751,17 +684,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       ...g.effective,
       effective: g.effective.permissionsClaim ?? g.effective.permissions,
     });
-    const prevForGuard =
-      previous.includes("admin") ||
-      previous.includes("owner") ||
-      (target as { role?: string }).role === "admin"
-        ? [
-            ...new Set([
-              ...previous,
-              ...((target as { role?: string }).role === "admin" ? ["admin"] : []),
-            ]),
-          ]
-        : previous;
     if ((await g.access.orgs.getPrincipal(userId)) === "external") {
       return c.json(
         {
@@ -774,7 +696,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const blocked = guardRoleAssignment({
       email: target.email,
       nextRoleIds: next,
-      previousRoleIds: prevForGuard,
+      previousRoleIds: previous,
       adminCount: await g.access.countAdmins(),
       ownerCount: await g.access.countOwners(),
       actorIsAdmin: actorAdmin,
@@ -789,9 +711,15 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       to: next,
       accessLevel: accessLevel ?? primaryAccessLevel(next),
     });
+    background(
+      "privilege-alert",
+      tellOwners(
+        { sql: deps.sql(c.env), env: c.env, access: g.access, fetch: deps.fetch },
+        { person: target, actor: g.user.name || g.user.email, from: previous, to: next },
+      ),
+    );
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: next.includes("admin") || next.includes("owner"),
     });
     return c.json({ ok: true, ...effective, roleIds: next });
   });
@@ -836,7 +764,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     return c.json({ ok: true, ...effective });
   });
@@ -857,7 +784,6 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     });
     const effective = await g.access.effectivePermissions(userId, {
       email: target.email,
-      legacyAdmin: (target as { role?: string }).role === "admin",
     });
     return c.json({ ok: true, ...effective });
   });

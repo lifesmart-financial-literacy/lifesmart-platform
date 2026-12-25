@@ -2,7 +2,8 @@
  * First-party product analytics for accounts (Neon). Closed event set, no personal data.
  * Schemas mirror packages/analytics EVENT_SCHEMAS for the events accounts records.
  */
-import { neon } from "@neondatabase/serverless";
+import { errorFields, log } from "./observability";
+import { connect } from "./db";
 import type { Env } from "./env";
 
 /** Events accounts records server-side / via POST /api/analytics. */
@@ -152,7 +153,7 @@ export function parseFirstPartyEvent(
 }
 
 export function neonAnalyticsStore(env: Env): AnalyticsStore {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   return {
     async record(event) {
       await sql.query(
@@ -227,10 +228,7 @@ export async function recordFirstParty(
   try {
     await store.record(parsed);
   } catch (error) {
-    console.error("analytics_event write failed", {
-      name,
-      message: error instanceof Error ? error.message : "unknown",
-    });
+    log("error", "analytics_event_write_failed", { name, ...errorFields(error) });
   }
 }
 

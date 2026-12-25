@@ -1,3 +1,4 @@
+import { languageTag, m, t } from "./i18n";
 // Human-readable labels for audit actions and email statuses, plus UK
 // relative times. Used by unit tests and inlined into the admin client.
 
@@ -7,13 +8,13 @@ export const ACTION_LABELS: Record<string, string> = {
   "admin.revoked": "Admin removed",
   "domain.added": "Domain added",
   "domain.removed": "Domain removed",
-  "invite.created": "Invite sent",
-  "invite.requested": "New invite requested",
-  "invite.reminded": "Invite reminder sent",
-  "invite.resent": "Invite resent",
-  "invite.link_copied": "Invite link copied",
-  "invite.revoked": "Invite revoked",
-  "invite.staff-set": "Staff details updated",
+  "invite.created": m("Invite sent"),
+  "invite.requested": m("New invite requested"),
+  "invite.reminded": m("Invite reminder sent"),
+  "invite.resent": m("Invite resent"),
+  "invite.link_copied": m("Invite link copied"),
+  "invite.revoked": m("Invite revoked"),
+  "invite.staff-set": m("Staff details updated"),
   "onboarding.updated": "Onboarding settings updated",
   "onboarding.test_welcome": "Test welcome email sent",
   "override.deleted": "Override removed",
@@ -31,6 +32,126 @@ export const ACTION_LABELS: Record<string, string> = {
   "email_log.exported": "Email log exported",
   "logs.purged": "Old logs removed",
   "logs.retention_updated": "Log retention updated",
+  "account.exported": "Own data downloaded",
+  "account.deleted": "Own account deleted",
+  "account.erased": "Account deleted",
+  "user.data_exported": "Copy of a person's data made",
+  "api_key.created": "API key made",
+  "api_key.limits": "API key limits changed",
+  "api_key.revoked": "API key revoked",
+  "api_key.rotated": "API key replaced",
+  "client.created": "App connected",
+  "client.disabled": "App turned off",
+  "client.enabled": "App turned on",
+  "client.removed": "App removed",
+  "client.secret_replaced": "App secret replaced",
+  "client.updated": "App updated",
+  "data.retention_updated": "Data retention updated",
+  "email.blocked": "Stopped emailing an address",
+  "email.unblocked": "Started emailing an address again",
+  "email_wording.reset": "Email wording put back",
+  "email_wording.saved": "Email wording changed",
+  "email_wording.tested": "Test email sent",
+  "flag.created": "Feature flag made",
+  "invite.restored": m("Invite brought back"),
+  "org.domain.restored": m("Domain put back"),
+  "policy.published": "Policy version added",
+  "policy.acceptance_exported": "Policy agreements exported",
+  "org.agreement.accepted": m("Data processing agreement accepted"),
+  "review.opened": "Access review started",
+  "review.kept": "Access confirmed in a review",
+  "review.exported": "Access review exported",
+  "emergency.added": "Emergency account added",
+  "emergency.removed": "Emergency account removed",
+  "emergency.used": "Emergency account signed in",
+  "flag.removed": "Feature flag removed",
+  "flag.updated": "Feature flag changed",
+  "insights.exported": "Insights exported",
+  "invite.accepted": m("Invite accepted"),
+  "invite.declined": m("Invite declined"),
+  "maintenance.ended": "Maintenance ended",
+  "maintenance.started": "Maintenance started",
+  "mfa.reset": "Two-step sign-in reset",
+  "note.added": "Note added",
+  "note.removed": "Note removed",
+  "notice.ended": "Notice taken down",
+  "notice.published": "Notice published",
+  "org.activated": m("Organisation turned back on"),
+  "org.created": m("Organisation created"),
+  "app.access.approved": m("Tool request approved"),
+  "app.access.denied": m("Tool request turned down"),
+  "org.brand.saved": m("Branding changed"),
+  "org.contacts.saved": m("Contacts changed"),
+  "org.account_manager": m("Account manager changed"),
+  "org.domain.verified": m("Domain proven"),
+  "org.domain.lost": m("Domain no longer proven"),
+  "org.email.saved": m("Email wording changed"),
+  "org.email.reset": m("Email wording put back"),
+  "org.group.created": m("Group created"),
+  "org.group.updated": m("Group changed"),
+  "org.group.removed": m("Group deleted"),
+  "org.group.people_added": m("People added to a group"),
+  "org.group.person_removed": m("Removed from a group"),
+  "org.group.manager": m("Group manager changed"),
+  "org.history.exported": m("History exported"),
+  "org.request.sent": m("Asked LifeSmart"),
+  "org.request.approved": m("LifeSmart said yes"),
+  "org.request.declined": m("LifeSmart said no"),
+  "org.security.saved": m("Security rules changed"),
+  "org.sso.saved": m("Single sign-on set up"),
+  "org.sso.switched": m("Who uses single sign-on changed"),
+  "org.sso.removed": m("Single sign-on removed"),
+  "org.sso.failed": m("Single sign-on failed"),
+  "org.directory.saved": m("Directory connected"),
+  "org.directory.token": m("Directory token made"),
+  "org.directory.answered": m("Directory changes answered"),
+  "org.directory.group": m("Directory group changed"),
+  "org.directory.removed": m("Directory disconnected"),
+  "org.tool.shared": m("Who can open a tool changed"),
+  "org.trust_access": m("What the trust can do changed"),
+  "org.domain.added": m("Organisation domain added"),
+  "org.domain.removed": m("Organisation domain removed"),
+  "org.billing.started": m("Subscription started"),
+  "org.billing.seats": m("Paid seats changed"),
+  "org.billing.cancelled": m("Subscription will not renew"),
+  "org.billing.kept": m("Subscription will renew after all"),
+  "org.billing.checked": m("Payments checked with Stripe"),
+  "org.billing.checkout": m("Went to pay by card"),
+  "billing.plan.added": "Plan added",
+  "billing.plan.changed": "Plan changed",
+  "org.entitlement.billed": m("Tool changed by a subscription"),
+  "org.entitlement.removed": m("Tool taken away"),
+  "org.entitlement.saved": m("Tool changed"),
+  "org.exported": m("Organisations exported"),
+  "org.invite.created": m("Invited to an organisation"),
+  "org.member.added": m("Added to an organisation"),
+  "org.member.removed": m("Removed from an organisation"),
+  "org.member.role": m("Organisation role changed"),
+  "org.support.closed": m("Support session ended"),
+  "org.support.opened": m("Support session started"),
+  "org.suspended": m("Organisation suspended"),
+  "org.updated": m("Organisation updated"),
+  "support.closed": "Support request closed",
+  "support.opened": "Support request opened again",
+  "tag.added": "Tag added",
+  "tag.removed": "Tag removed",
+  "user.leaving_cancelled": "Leaving date removed",
+  "user.leaving_scheduled": "Leaving date set",
+  "user.offboarded": "Leaver's access removed",
+  "user.signed_out": "Signed out everywhere",
+  "user.trust_cleared": "Trusted devices cleared",
+  "user.verification_resent": "Confirmation email sent again",
+  "users.exported": "People exported",
+  "webhook.created": "Webhook made",
+  "webhook.updated": "Webhook changed",
+  "webhook.enabled": "Webhook turned on",
+  "webhook.disabled": "Webhook turned off",
+  "webhook.secret_replaced": "Webhook secret replaced",
+  "webhook.removed": "Webhook removed",
+  "webhook.tested": "Webhook tested",
+  "webhook.replayed": "Webhook sent again",
+  "view_as.ended": "Stopped viewing an account",
+  "view_as.started": "Started viewing an account",
 };
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -70,49 +191,15 @@ export function titleCaseUnknown(code: string): string {
 
 function lookup(map: Record<string, string>, code: string): string | undefined {
   const key = normalizeCode(code);
-  return map[key] ?? map[code] ?? map[key.replace(/^delivery\./, "")];
+  return map[code] ?? map[key] ?? map[key.replace(/^delivery\./, "")];
 }
 
 export function actionLabel(code: string): string {
-  return lookup(ACTION_LABELS, code) ?? titleCaseUnknown(code);
+  return t(lookup(ACTION_LABELS, code) ?? titleCaseUnknown(code));
 }
 
 export function statusLabel(code: string): string {
   return lookup(STATUS_LABELS, code) ?? titleCaseUnknown(code);
-}
-
-export type BadgeTone =
-  "delivered" | "delayed" | "bounced" | "sent" | "pending" | "active" | "disabled";
-
-export function statusTone(code: string): BadgeTone {
-  const key = normalizeCode(code).replace(/^delivery\./, "");
-  if (["delivered", "opened", "clicked", "accepted", "active", "ok"].includes(key))
-    return "delivered";
-  if (key === "delayed" || key.includes("delay")) return "delayed";
-  if (["bounced", "failed", "complained", "suppressed", "error"].includes(key)) return "bounced";
-  if (key === "pending") return "pending";
-  if (["disabled", "expired", "revoked"].includes(key)) return "disabled";
-  return "sent";
-}
-
-export function personLabel(
-  value: string | null | undefined,
-  directory: { email?: string | null; name?: string | null; id?: string | null }[] = [],
-): string {
-  if (!value || !String(value).trim()) return "System";
-  const v = String(value).trim();
-  if (/^system$/i.test(v)) return "System";
-  const cli = v.match(/^cli:(.*)$/i);
-  if (cli) return cli[1] ? `CLI (${cli[1]})` : "CLI";
-  const needle = v.toLowerCase();
-  const hit = directory.find((p) => {
-    const email = (p.email || "").toLowerCase();
-    const id = (p.id || "").toLowerCase();
-    return (email && email === needle) || (id && id === needle);
-  });
-  if (hit && hit.name && hit.name.trim()) return hit.name.trim();
-  if (hit && hit.email && hit.email.trim()) return hit.email.trim();
-  return v;
 }
 
 const LONDON = "Europe/London";
@@ -131,7 +218,7 @@ function londonYmd(d: Date): string {
 export function exactTimeUk(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-GB", {
+  return d.toLocaleString(languageTag(), {
     timeZone: LONDON,
     weekday: "short",
     day: "numeric",
@@ -146,15 +233,15 @@ export function relativeTimeUk(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const sec = Math.round((now.getTime() - d.getTime()) / 1000);
-  if (sec < 45) return "Just now";
-  if (sec < 60 * 60) return `${Math.max(1, Math.round(sec / 60))}m ago`;
+  if (sec < 45) return t("Just now");
+  if (sec < 60 * 60) return t`${Math.max(1, Math.round(sec / 60))}m ago`;
   const that = londonYmd(d);
   const today = londonYmd(now);
   const yesterday = londonYmd(new Date(now.getTime() - 24 * 60 * 60 * 1000));
-  if (that === yesterday) return "Yesterday";
-  if (sec < 22 * 60 * 60 && that === today) return `${Math.max(1, Math.round(sec / 3600))}h ago`;
+  if (that === yesterday) return t("Yesterday");
+  if (sec < 22 * 60 * 60 && that === today) return t`${Math.max(1, Math.round(sec / 3600))}h ago`;
   const sameYear = that.slice(0, 4) === today.slice(0, 4);
-  return d.toLocaleDateString("en-GB", {
+  return d.toLocaleDateString(languageTag(), {
     timeZone: LONDON,
     day: "numeric",
     month: "short",

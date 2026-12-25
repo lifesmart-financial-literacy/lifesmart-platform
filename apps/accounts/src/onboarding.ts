@@ -1,3 +1,4 @@
+import { wordedMail } from "./email-wording";
 import type { Env } from "./env";
 import type { EmailTemplate } from "./email";
 
@@ -92,6 +93,13 @@ export function inviteNeedsReminder(
 }
 
 export function parseResourceLinks(value: unknown): ResourceLink[] {
+  // From a form: one per line, the name and then the address.
+  if (typeof value === "string") {
+    value = value.split("\n").map((line) => {
+      const [, label, url] = line.trim().match(/^(.*?)[\s,:]+(https?:\/\/\S+)$/) ?? [];
+      return { label, url };
+    });
+  }
   if (!Array.isArray(value)) return [];
   const out: ResourceLink[] = [];
   for (const item of value) {
@@ -454,18 +462,16 @@ export function inviteReminderMail(opts: {
   inviter: string;
   url: string;
   daysLeft: number;
+  organisationId?: string | null;
 }) {
-  const who = opts.name ? opts.name : "there";
-  const days =
+  const left =
     opts.daysLeft <= 1 ? "less than a day" : `${Math.max(1, Math.round(opts.daysLeft))} days`;
-  return {
+  return wordedMail("invite_reminder", {
     to: opts.to,
-    subject: "Reminder: finish setting up your LifeSmart account",
-    heading: `${who}, your LifeSmart invite is waiting`,
-    body: `${opts.inviter} invited you to LifeSmart. Your link still works for about ${days}. Set up your account when you are ready.`,
-    action: { label: "Set up your account", url: opts.url },
-    template: "invite_reminder" as const,
-  };
+    url: opts.url,
+    organisationId: opts.organisationId,
+    vars: { name: opts.name || "Hello", inviter: opts.inviter, left },
+  });
 }
 
 export function adminInviteAcceptedMail(opts: {
@@ -474,18 +480,11 @@ export function adminInviteAcceptedMail(opts: {
   inviteeName: string | null;
   accountsUrl: string;
 }) {
-  const label = opts.inviteeName?.trim() || opts.inviteeEmail;
-  return {
+  return wordedMail("invite_accepted", {
     to: opts.to,
-    subject: `${label} accepted their LifeSmart invite`,
-    heading: "Invite accepted",
-    body: `${label} (${opts.inviteeEmail}) has finished sign-up and joined LifeSmart.`,
-    action: {
-      label: "Open users",
-      url: new URL("/admin/users", opts.accountsUrl).toString(),
-    },
-    template: "invite_accepted_admin" as const,
-  };
+    url: new URL("/admin/users", opts.accountsUrl).toString(),
+    vars: { name: opts.inviteeName?.trim() || opts.inviteeEmail, email: opts.inviteeEmail },
+  });
 }
 
 export function publicOnboardingSettings(s: OnboardingSettings) {

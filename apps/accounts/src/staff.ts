@@ -18,6 +18,11 @@ export const EMPLOYEE_TYPE_LABELS: Record<EmployeeType, string> = {
   contractor: "Contractor",
 };
 
+export const EMPLOYEE_TYPE_OPTIONS = EMPLOYEE_TYPES.map((value) => ({
+  value,
+  label: EMPLOYEE_TYPE_LABELS[value],
+}));
+
 export const THEME_PREFERENCES = ["system", "light", "dark"] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 

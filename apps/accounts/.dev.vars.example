@@ -26,6 +26,13 @@ GOOGLE_CLIENT_SECRET=
 # Resend dashboard, or the team password manager. Leave empty to skip sending mail locally.
 RESEND_API_KEY=
 
+# Optional. Unhandled errors are posted here as { text, service, route, requestId } JSON
+# (a Slack incoming webhook works), at most once a minute. Leave empty to only log them.
+# ERROR_WEBHOOK_URL=
+
+# Optional. Languages offered besides English (comma-separated). See docs/i18n.md.
+# LANGUAGES=cy
+
 # Optional legal links shown on sign-in.
 TERMS_URL=
 PRIVACY_URL=
@@ -57,3 +64,8 @@ PRIVACY_URL=
 # CF_API_TOKEN=
 # CF_ACCESS_STAFF_GROUP=lifesmart-registered-staff
 # CF_ACCESS_DENY_GROUP=lifesmart-disabled-accounts
+
+# Payments (docs/infrastructure/stripe.md). A restricted key from a Stripe sandbox, never a live one.
+# STRIPE_BILLING_ENABLED=true
+# STRIPE_SECRET_KEY=
+# STRIPE_WEBHOOK_SECRET=

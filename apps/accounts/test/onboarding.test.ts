@@ -163,7 +163,8 @@ describe("onboarding settings gating (admin API)", () => {
     for (const u of db.user as { email: string; role?: string; id: string }[]) {
       if (u.email === "admin@lifesmartfinance.com") {
         u.role = "admin";
-        access.userMeta.set(u.id, { email: u.email, legacyAdmin: true });
+        access.userMeta.set(u.id, { email: u.email });
+        await access.setUserRoleIds(u.id, ["admin"]);
       }
     }
     const signIn = await app.request(
@@ -261,7 +262,8 @@ describe("welcome email on invited sign-up", () => {
     for (const u of db.user as { email: string; role?: string; id: string }[]) {
       if (u.email === "boss@lifesmartfinance.com") {
         u.role = "admin";
-        access.userMeta.set(u.id, { email: u.email, legacyAdmin: true });
+        access.userMeta.set(u.id, { email: u.email });
+        await access.setUserRoleIds(u.id, ["admin"]);
       }
     }
     const signIn = await app.request(
@@ -336,7 +338,7 @@ describe("afterInvitedSignup helper", () => {
       { welcomeEmail: false, adminNotification: false },
       "test",
     );
-    access.userMeta.set("u1", { email: "delivered@resend.dev", legacyAdmin: false });
+    access.userMeta.set("u1", { email: "delivered@resend.dev" });
     await afterInvitedSignup(open, access, box.fetchImpl, {
       userId: "u1",
       email: "delivered@resend.dev",
@@ -359,7 +361,8 @@ describe("afterInvitedSignup helper", () => {
   it("sends a test welcome only to the signed-in admin", async () => {
     const box = mailbox();
     const access = memoryAccessStore();
-    access.userMeta.set("admin1", { email: "delivered@resend.dev", legacyAdmin: true });
+    access.userMeta.set("admin1", { email: "delivered@resend.dev" });
+    await access.setUserRoleIds("admin1", ["admin"]);
     await sendTestWelcomeEmail(open, access, box.fetchImpl, {
       id: "admin1",
       email: "delivered@resend.dev",

@@ -4,10 +4,8 @@ import { emailEnabled } from "../email";
 import { sendTestWelcomeEmail } from "../onboarding-flow";
 import { parseOnboardingPatch, publicOnboardingSettings } from "../onboarding";
 
-
 export function registerOnboardingRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { deps, guard, log, body } = ctx;
   // ---- onboarding settings (Admin)
   app.get("/api/admin/onboarding", async (c) => {
     const g = await guard(c, false, "accounts.onboarding.manage");

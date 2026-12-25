@@ -33,6 +33,9 @@ respect `prefers-reduced-motion`, animate only `transform` and `opacity`,
 use token durations and easings, prefer skeletons to spinners, and add page
 transitions plus button/card micro-interactions.
 
+The accounts app shows every component and state on one staff page, `/admin/design`. Build pages
+from those (`apps/accounts/src/ui/kit.tsx`) rather than writing new markup.
+
 ## Security
 
 Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).

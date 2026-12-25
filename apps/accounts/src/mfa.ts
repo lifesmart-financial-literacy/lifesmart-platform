@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./db";
 import type { Env } from "./env";
 import type { EffectivePermissions } from "./rbac";
 
@@ -8,7 +8,7 @@ import type { EffectivePermissions } from "./rbac";
  * Who must have a second step: anyone whose access is administrative, meaning the Owner,
  * Admin and Leadership access levels (and the legacy admin flag), and anyone holding an
  * `accounts.users.*` or `api_keys.*` permission by any route (role, grant or override).
- * Employee accounts only: external organisation members never get these keys.
+ * External people need one only when an organisation they belong to asks for it.
  *
  * What counts as strong: an authenticator app (TOTP, with backup codes) or at least one
  * passkey. Either satisfies the policy.
@@ -19,6 +19,8 @@ import type { EffectivePermissions } from "./rbac";
  * OIDC and Firebase claims) until it has a factor.
  */
 export const MFA_GRACE_DAYS = 14;
+/** How long a browser can skip the second step, for people whose role does not require one. */
+export const TRUST_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const STRONG_LEVELS = new Set(["owner", "admin", "leadership"]);
@@ -46,6 +48,7 @@ export function amrForPath(path: string | undefined | null): Amr | null {
   if (p.startsWith("/two-factor/verify-totp") || p.startsWith("/two-factor/verify-backup-code")) {
     return ["pwd", "otp", "mfa"];
   }
+  if (p.startsWith("/sso/saml2/sp/acs")) return ["fed"];
   if (p.includes("/callback/") || p.startsWith("/sign-in/social")) return ["fed"];
   if (p.startsWith("/sign-in/email") || p.startsWith("/sign-up/email")) return ["pwd"];
   return null;
@@ -65,13 +68,8 @@ export function authContextClaims(amr: Amr | null | undefined) {
 }
 
 export function mfaRequired(effective: EffectivePermissions): boolean {
-  if (effective.principal !== "employee") return false;
-  if (
-    effective.owner ||
-    effective.legacyAdmin ||
-    effective.protectedAdmin ||
-    effective.alwaysOwner
-  ) {
+  if (effective.principal !== "employee") return Boolean(effective.rules?.requireMfa);
+  if (effective.owner || effective.protectedAdmin || effective.alwaysOwner) {
     return true;
   }
   if (effective.accessLevel && STRONG_LEVELS.has(effective.accessLevel)) return true;
@@ -121,11 +119,11 @@ export function withholdWhenBlocked(
     overrides: [],
     permissions: [],
     permissionsClaim: [],
-    legacyAdmin: false,
     protectedAdmin: false,
     alwaysOwner: false,
     accessLevel: null,
     owner: false,
+    entitlements: [],
   };
 }
 
@@ -150,6 +148,8 @@ type Row = Record<string, unknown>;
 export interface AuthContext {
   adapter: {
     findOne<T>(args: Record<string, unknown>): Promise<T | null>;
+    findMany<T>(args: Record<string, unknown>): Promise<T[]>;
+    delete(args: Record<string, unknown>): Promise<unknown>;
     count(args: Record<string, unknown>): Promise<number>;
     deleteMany(args: Record<string, unknown>): Promise<number>;
     update<T>(args: Record<string, unknown>): Promise<T | null>;
@@ -157,18 +157,17 @@ export interface AuthContext {
 }
 
 export function neonMfaStore(env: Pick<Env, "DATABASE_URL">): MfaStore {
-  const sql = neon(env.DATABASE_URL);
+  const sql = connect(env);
   return {
     async graceStart(userId, now = new Date()) {
+      const started = await this.getGraceStart(userId);
+      if (started) return started;
       await sql.query(
         `INSERT INTO mfa_grace (user_id, started_at) VALUES ($1, $2)
          ON CONFLICT (user_id) DO NOTHING`,
         [userId, now.toISOString()],
       );
-      const rows = (await sql.query(`SELECT started_at FROM mfa_grace WHERE user_id = $1`, [
-        userId,
-      ])) as Row[];
-      return new Date(String(rows[0]?.started_at ?? now.toISOString()));
+      return (await this.getGraceStart(userId)) ?? now;
     },
     async getGraceStart(userId) {
       const rows = (await sql.query(`SELECT started_at FROM mfa_grace WHERE user_id = $1`, [
@@ -243,14 +242,13 @@ export interface Factors {
 }
 
 export async function factorsFor(ctx: AuthContext, userId: string): Promise<Factors> {
-  const row = await ctx.adapter.findOne<{ twoFactorEnabled?: boolean | null }>({
-    model: "user",
-    where: [{ field: "id", value: userId }],
-  });
-  const passkeys = await ctx.adapter.count({
-    model: "passkey",
-    where: [{ field: "userId", value: userId }],
-  });
+  const [row, passkeys] = await Promise.all([
+    ctx.adapter.findOne<{ twoFactorEnabled?: boolean | null }>({
+      model: "user",
+      where: [{ field: "id", value: userId }],
+    }),
+    ctx.adapter.count({ model: "passkey", where: [{ field: "userId", value: userId }] }),
+  ]);
   return { totp: Boolean(row?.twoFactorEnabled), passkeys };
 }
 
@@ -260,9 +258,11 @@ export async function resolveMfa(
   userId: string,
   effective: EffectivePermissions,
   now = new Date(),
+  /** When the caller asked for these alongside something else. */
+  known?: Factors,
 ): Promise<MfaStatus> {
   const required = mfaRequired(effective);
-  const factors = await factorsFor(deps.ctx, userId);
+  const factors = known ?? (await factorsFor(deps.ctx, userId));
   let graceStartedAt: Date | null = null;
   if (required && !factors.totp && factors.passkeys === 0) {
     graceStartedAt = await deps.mfa.graceStart(userId, now);
@@ -289,6 +289,29 @@ export async function wouldLeaveWithout(
   return !totp && passkeys <= 0;
 }
 
+interface TrustedDevice {
+  id: string;
+  identifier: string;
+  expiresAt: Date | string;
+}
+/** Browsers that skip the second step. Better Auth keeps them as short-lived verification rows. */
+export async function trustedDevices(ctx: AuthContext, userId: string): Promise<TrustedDevice[]> {
+  const rows = await ctx.adapter.findMany<TrustedDevice>({
+    model: "verification",
+    where: [{ field: "value", value: userId }],
+  });
+  return rows.filter(
+    (r) => r.identifier.startsWith("trust-device-") && new Date(r.expiresAt).getTime() > Date.now(),
+  );
+}
+export async function forgetTrustedDevices(ctx: AuthContext, userId: string): Promise<number> {
+  const rows = await trustedDevices(ctx, userId);
+  for (const row of rows) {
+    await ctx.adapter.delete({ model: "verification", where: [{ field: "id", value: row.id }] });
+  }
+  return rows.length;
+}
+
 /** Support-assisted recovery: forget every factor and sign the person out everywhere. */
 export async function resetFactors(ctx: AuthContext, userId: string) {
   const before = await factorsFor(ctx, userId);
@@ -299,6 +322,7 @@ export async function resetFactors(ctx: AuthContext, userId: string) {
     where: [{ field: "id", value: userId }],
     update: { twoFactorEnabled: false },
   });
+  await forgetTrustedDevices(ctx, userId);
   await ctx.adapter.deleteMany({ model: "session", where: [{ field: "userId", value: userId }] });
   return before;
 }

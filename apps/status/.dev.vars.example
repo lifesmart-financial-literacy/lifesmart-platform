@@ -1,0 +1,4 @@
+# Copy to .dev.vars. Points the checks at a local Accounts (npm run local in apps/accounts).
+ACCOUNTS_URL=http://localhost:8787
+STATUS_URL=http://localhost:8790
+NOTICE_KEY=local-key-that-is-long-enough-to-use

@@ -123,7 +123,6 @@ async function cmdExplain(args) {
   const u = users[0];
   const effective = await access.effectivePermissions(u.id, {
     email: u.email,
-    legacyAdmin: u.role === "admin",
   });
   const level = effective.accessLevel ?? primaryAccessLevel(effective.roleIds);
   console.log(`${u.email}`);
@@ -131,7 +130,6 @@ async function cmdExplain(args) {
   console.log(
     `  owner        : ${effective.owner ? "yes" : "no"}${effective.alwaysOwner ? " (always-owner email)" : ""}`,
   );
-  console.log(`  legacy admin : ${effective.legacyAdmin ? "yes" : "no"}`);
   console.log(`  disabled     : ${u.banned ? "yes" : "no"}`);
   console.log(`  roles        : ${effective.roleIds.join(", ") || "(none)"}`);
   console.log(`  permissions  : ${effective.permissions.length} keys`);

@@ -1,7 +1,8 @@
+import { restoreInvite } from "../orgs/undo";
 import type { AdminApp, AdminRouteCtx } from "./context";
 
 import { emailEnabled } from "../email";
-import { maybeSendInviteReminders, resolveInviteTtlSeconds } from "../onboarding-flow";
+import { resolveInviteTtlSeconds } from "../onboarding-flow";
 import { hashInviteToken, isEmail, newInviteToken, normalizeEmail } from "../access";
 import { encodeListCursor, pageQuery } from "./context";
 import { parseEmployeeType, parseJobTitle } from "../staff";
@@ -15,21 +16,18 @@ import {
   withAccessLevel,
 } from "../rbac";
 
-
 export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
-  const { deps, guard, log, body, send, publicInvite, publicEmail } = ctx;
-  type C = Parameters<AdminRouteCtx["guard"]>[0];
+  const { deps, guard, log, body, send, publicInvite } = ctx;
   // ---- invites
   app.get("/api/admin/invites", async (c) => {
     const g = await guard(c, false, "accounts.invites.view");
     if ("error" in g) return g.error;
-    void maybeSendInviteReminders(c.env, g.access, deps.fetch, {
-      actorEmail: g.user.email,
-    });
     const { limit, cursor } = pageQuery(c);
-    const rows = await g.access.listInvites(limit + 1, cursor);
+    const rows = await g.access.listInvites(limit + 1, cursor, (c.req.query("q") ?? "").trim());
     const nextCursor =
-      rows.length > limit ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id) : null;
+      rows.length > limit
+        ? encodeListCursor(rows[limit - 1]!.createdAt, rows[limit - 1]!.id)
+        : null;
     return c.json({ invites: rows.slice(0, limit).map(publicInvite), nextCursor });
   });
 
@@ -145,9 +143,14 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     );
     if (!invite)
       return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
-    await log(c, g.access, g.user, "invite.resent", invite.email, { inviteId: invite.id });
+    const { organisationId } = invite;
+    await log(c, g.access, g.user, "invite.resent", invite.email, {
+      inviteId: invite.id,
+      ...(organisationId ? { organisationId } : {}),
+    });
     try {
-      await send(c, g.access, g.user, invite.email, invite.name, token, invite.id);
+      const org = organisationId ? await g.access.orgs.get(organisationId) : null;
+      await send(c, g.access, g.user, invite.email, invite.name, token, invite.id, org);
     } catch {
       return c.json({ error: "EMAIL_FAILED", message: "The email didn't send. Try again." }, 502);
     }
@@ -160,8 +163,28 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const invite = await g.access.revokeInvite(c.req.param("id"));
     if (!invite)
       return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
-    await log(c, g.access, g.user, "invite.revoked", invite.email, { inviteId: invite.id });
-    return c.json({ invite: publicInvite(invite) });
+    await log(c, g.access, g.user, "invite.revoked", invite.email, {
+      inviteId: invite.id,
+      ...(invite.organisationId ? { organisationId: invite.organisationId } : {}),
+    });
+    return c.json({
+      invite: publicInvite(invite),
+      undo: { path: `/api/admin/invites/${invite.id}/restore` },
+    });
   });
 
+  app.post("/api/admin/invites/:id/restore", async (c) => {
+    const g = await guard(c, true, "accounts.invites.revoke");
+    if ("error" in g) return g.error;
+    const invite = await restoreInvite(deps.sql(c.env), c.req.param("id"));
+    if (!invite) {
+      const message = "It is too late to undo that. Invite them again.";
+      return c.json({ error: "NOT_FOUND", message }, 404);
+    }
+    await log(c, g.access, g.user, "invite.restored", String(invite.email), {
+      inviteId: invite.id,
+      ...(invite.organisation_id ? { organisationId: invite.organisation_id } : {}),
+    });
+    return c.json({ ok: true });
+  });
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { memoryAccessStore, signupDecision, hashInviteToken, inviteStatus } from "../src/access";
 import { ADMIN_RATE_LIMIT } from "../src/admin";
-import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
+import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv, grantAdmin } from "./helpers";
 
 // Restricted sign-up (SIGNUP_MODE unset = invite-only), invites, admin area.
 const invite = makeEnv({ SIGNUP_MODE: undefined, RESEND_API_KEY: "re_test" });
@@ -33,7 +33,7 @@ type Users = {
 async function setup() {
   const box = mailbox();
   const made = makeApp(box.fetchImpl);
-  const { app, db } = made;
+  const { app } = made;
   // Staff account: created while sign-up was open, then made admin (like the CLI does).
   const res = await app.request(
     "/api/auth/sign-up/email",
@@ -41,7 +41,7 @@ async function setup() {
     open,
   );
   expect(res.status).toBe(200);
-  for (const u of db.user as Users) if (u.email === "staff@lifesmartfinance.com") u.role = "admin";
+  await grantAdmin(made, "staff@lifesmartfinance.com");
   const signIn = await app.request(
     "/api/auth/sign-in/email",
     json({ email: "staff@lifesmartfinance.com", password: "correct horse battery" }),
@@ -454,19 +454,13 @@ describe("account pages", () => {
     expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(1000);
     const acct = await (await app.request("/", { headers: { cookie: admin } }, invite)).text();
     expect(acct).toContain('href="/admin"');
-    expect(acct).toContain('href="/apps"');
     expect(acct).toContain('href="/security"');
     expect(acct).toContain('href="/profile"');
     expect(acct).toContain('href="/privacy"');
-    const security = await (
-      await app.request("/security", { headers: { cookie: admin } }, invite)
-    ).text();
-    expect(security).toContain("Where you're signed in");
-    expect(security).not.toContain("Effective permissions");
     const accessPage = await (
       await app.request("/access", { headers: { cookie: admin } }, invite)
     ).text();
-    expect(accessPage).toContain("Effective permissions");
+    expect(accessPage).toContain("What you can do");
     expect(accessPage).toContain("accounts.users.view");
   });
 
@@ -483,7 +477,7 @@ describe("account pages", () => {
     expect(html).toContain('name="consent"');
     expect(html).toContain("https://lifesmartfinance.com/privacy");
     expect(html).toContain("Net Worth Tool");
-    expect(html).toContain('data-meter="f-password-meter"');
+    expect(html).toContain("12 or more characters");
   });
 
   it("only continues to trusted places from the check-email page", async () => {

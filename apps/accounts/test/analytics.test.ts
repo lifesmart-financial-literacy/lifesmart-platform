@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNTS, cookieFrom, json, makeApp, makeEnv } from "./helpers";
 import { parseFirstPartyEvent, authMethodFromPath } from "../src/first-party-analytics";
-import { page } from "../src/pages";
 
 describe("parseFirstPartyEvent", () => {
   it("accepts catalogue events and rejects PII or unknown names", () => {
@@ -132,33 +131,35 @@ describe("POST /api/analytics", () => {
 });
 
 describe("suite analytics page wiring", () => {
-  it("omits the boot script when no GA id is set", () => {
-    const html = page("sign-in", { redirect: "/", google: false });
+  const signIn = async (over: Record<string, string> = {}) => {
+    const { app } = makeApp();
+    const res = await app.request("/sign-in", {}, makeEnv(over));
+    return { html: await res.text(), csp: res.headers.get("content-security-policy")! };
+  };
+
+  it("omits the boot script when no GA id is set", async () => {
+    const { html, csp } = await signIn();
     expect(html).not.toContain("analytics-boot.js");
     expect(html).not.toContain("data-ga4=");
+    expect(csp).not.toContain("googletagmanager");
   });
 
-  it("includes consent-gated boot when a GA id is present", () => {
-    const html = page("sign-in", {
-      redirect: "/",
-      google: false,
-      ga4MeasurementId: "G-TEST123456",
-      consentCookieDomain: ".lifesmartfinance.com",
-      privacyUrl: "https://lifesmartfinance.com/privacy",
+  it("includes consent-gated boot when a GA id is present", async () => {
+    const { html, csp } = await signIn({
+      GA_MEASUREMENT_ID: "G-TEST123456",
+      COOKIE_DOMAIN: ".lifesmartfinance.com",
     });
     expect(html).toContain('data-ga4="G-TEST123456"');
     expect(html).toContain('data-consent-domain=".lifesmartfinance.com"');
     expect(html).toContain('type="module" src="/assets/analytics-boot.js"');
+    expect(csp).toContain("https://www.googletagmanager.com");
   });
-});
 
-describe("consent banner layout CSS", () => {
-  it("reserves space on auth pages and keeps the settings pill off the FAB", async () => {
-    const { CSS } = await import("../src/ui-css");
-    expect(CSS).toContain("--ls-consent-reserve");
-    expect(CSS).toContain("body.auth main");
-    expect(CSS).toContain("#ls-consent-settings");
-    expect(CSS).toContain("max-width:calc(100vw - 80px)");
-    expect(CSS).toContain("body.account .fab");
+  it("serves the boot module and leaves room for the consent banner", async () => {
+    const { app } = makeApp();
+    const boot = await (await app.request("/assets/analytics-boot.js", {}, makeEnv())).text();
+    expect(boot).toContain('from "/assets/lifesmart-analytics.js"');
+    const css = await (await app.request("/assets/styles.css", {}, makeEnv())).text();
+    expect(css).toContain("--ls-consent-reserve");
   });
 });

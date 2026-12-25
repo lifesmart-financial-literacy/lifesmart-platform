@@ -7,10 +7,16 @@ on:
     branches: [main]
     paths:
       - "apps/accounts/**"
+      - "packages/auth-server/**"
+      - "packages/tokens/**"
+      - "docs/developers/openapi.json"
       - ".github/workflows/accounts.yml"
   pull_request:
     paths:
       - "apps/accounts/**"
+      - "packages/auth-server/**"
+      - "packages/tokens/**"
+      - "docs/developers/openapi.json"
       - ".github/workflows/accounts.yml"
 
 concurrency:
@@ -22,11 +28,96 @@ permissions:
   packages: read
 
 jobs:
+  # ESLint lives in the root project, so this job installs there and lints only this app.
+  lint:
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      lint-script: lint:accounts
+      test-script: ""
+
   checks:
     uses: ./.github/workflows/ci-node.yml
     with:
       working-directory: apps/accounts
+      # The tests run our server package against the app, and it takes jose from the root project.
+      install-command: npm ci --prefix ../.. --ignore-scripts && npm ci
+      # Covered by the lint job above.
       lint-script: ""
       typecheck-script: typecheck
       test-script: test
       build-script: build
+
+  # Backs up and restores a real Postgres database, which the other tests do not have.
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/accounts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/accounts/package-lock.json
+      - run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17 age
+      - run: npm ci
+      - run: npx vitest run test/backup.test.ts
+        env:
+          PG_BIN: /usr/lib/postgresql/17/bin
+          BACKUP_TEST_URL: postgres://postgres:test@127.0.0.1:5432
+
+  # Real browser, desktop and phone, against the whole app on in-process Postgres.
+  # The app keeps its own copy of the design tokens. This fails when the copy is out of date.
+  tokens:
+    name: Design tokens are current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @lifesmart-financial-literacy/tokens
+      - run: node packages/tokens/scripts/vendor.mjs apps/accounts/client/styles/vendor --vars --motion --check
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/accounts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/accounts/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      # Every page beside its picture in e2e/screens. The report shows what moved.
+      - run: npm run test:visual
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            apps/accounts/playwright-report
+            apps/accounts/visual-report
+          retention-days: 7

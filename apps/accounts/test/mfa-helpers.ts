@@ -142,10 +142,10 @@ export async function signUp(made: Made, email = "ada@example.com") {
   return { cookie: cookieFrom(res), user };
 }
 
-/** Makes the person an Admin (legacy admin flag, which maps to the Admin access level). */
-export function makeAdmin(made: Made, user: { id: string; email: string; role?: string }) {
-  user.role = "admin";
-  made.access.userMeta.set(user.id, { email: user.email, legacyAdmin: true });
+/** Gives the person the Admin access level. */
+export async function makeAdmin(made: Made, user: { id: string; email: string }) {
+  made.access.userMeta.set(user.id, { email: user.email });
+  await made.access.setUserRoleIds(user.id, ["admin"]);
 }
 
 export async function signIn(made: Made, email: string, password = PASSWORD) {

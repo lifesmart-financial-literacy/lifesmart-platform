@@ -1,3 +1,4 @@
+import { wordedMail } from "./email-wording";
 import type { AccessStore, Invite } from "./access";
 import { hashInviteToken, inviteStatus, inviteUrl, newInviteToken, normalizeEmail } from "./access";
 import type { Env } from "./env";
@@ -57,7 +58,23 @@ export async function afterInvitedSignup(
     const roleNames = effective.roles.map((r) => r.name);
     const accountsUrl = accountsUrlFromEnv(env);
 
-    if (settings.welcomeEmail) {
+    if (settings.welcomeEmail && effective.principal === "external" && effective.org) {
+      await sendAndLogMail(
+        env,
+        wordedMail("org_welcome", {
+          to: input.email,
+          url: accountsUrl,
+          organisationId: effective.org.id,
+          vars: {
+            name: input.name || "there",
+            organisation: effective.organisationName ?? "your organisation",
+          },
+        }),
+        fetchImpl,
+        access,
+        { userId: input.userId, via: "welcome", inviteIds: input.acceptedInviteIds },
+      );
+    } else if (settings.welcomeEmail) {
       const mail = renderWelcomeMail({
         to: input.email,
         name: input.name,
@@ -189,6 +206,7 @@ async function sendOneReminder(
       inviter: actorEmail || "LifeSmart",
       url: inviteUrl(env, token),
       daysLeft,
+      organisationId: refreshed.organisationId,
     }),
     fetchImpl,
     access,

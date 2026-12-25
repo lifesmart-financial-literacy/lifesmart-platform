@@ -4,6 +4,10 @@ export interface Env {
   DATABASE_URL: string;
   /** Better Auth signing secret, 32+ random bytes (secret). */
   BETTER_AUTH_SECRET: string;
+  /** Newer secrets while one is being replaced, newest first: "2:new,1:old" (secret). secrets.ts. */
+  BETTER_AUTH_SECRETS?: string;
+  /** "refuse" after a leak: older secrets only decrypt, so everyone signs in again (var). */
+  BETTER_AUTH_OLD_SIGNATURES?: string;
   /** Public origin of this Worker, e.g. https://accounts.lifesmartfinance.com (var). */
   ACCOUNTS_URL: string;
   /** Cookie domain shared by every app, e.g. lifesmartfinance.com (var). Empty = host-only cookie. */
@@ -51,6 +55,8 @@ export interface Env {
   SIGNUP_MODE?: string;
   /** Privacy policy and (optional) terms pages linked from sign-up (vars). */
   PRIVACY_URL?: string;
+  /** Linked from the footer. Not linked when it is not set. */
+  STATUS_URL?: string;
   TERMS_URL?: string;
   /**
    * GA4 measurement ID for consent-gated suite analytics (var, public). Blank by default:
@@ -90,6 +96,30 @@ export interface Env {
    * URL on user.image or a generated initials SVG data-URL.
    */
   PROFILE_AVATARS?: R2Bucket;
+  /** Where to send a copy of the audit log, such as a SIEM's HTTP collector (var). */
+  AUDIT_STREAM_URL?: string;
+  /** Signs those requests: x-lifesmart-signature is t=<seconds>,v1=<HMAC-SHA256 of "t.body"> (secret). */
+  AUDIT_STREAM_SECRET?: string;
+  /** Proves our SAML requests, for providers that insist. PEM, made with openssl. */
+  SAML_PRIVATE_KEY?: string;
+  SAML_CERTIFICATE?: string;
+  /** Optional R2 bucket for a write-once copy of the audit log (binding). Give it a bucket lock. */
+  AUDIT_ARCHIVE?: R2Bucket;
   /** Public base URL for objects in PROFILE_AVATARS (var), e.g. https://avatars.example.com */
   PROFILE_AVATARS_PUBLIC_BASE?: string;
+  /**
+   * Optional alert sink (secret). Unexpected errors and failed jobs are posted here as JSON with
+   * a `text` field, which Slack incoming webhooks and most relays accept as they are.
+   */
+  ERROR_WEBHOOK_URL?: string;
+  /** Languages besides English people may choose, such as "cy" (var). See docs/i18n.md. */
+  LANGUAGES?: string;
+  /** Must be "true" for organisations to pay here (var). See docs/infrastructure/stripe.md. */
+  STRIPE_BILLING_ENABLED?: string;
+  /** A restricted key, not the full one (secret). */
+  STRIPE_SECRET_KEY?: string;
+  /** Checks that a webhook really came from Stripe. Comma-separated while it is changed (secret). */
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Workers rate limiting binding for public endpoints. Absent locally, where it allows. */
+  EDGE_LIMITER?: RateLimit;
 }
