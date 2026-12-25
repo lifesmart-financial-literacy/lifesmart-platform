@@ -58,7 +58,7 @@
     "@better-auth/passkey": "^1.7.31",
     "@better-auth/sso": "^1.7.31",
     "@neondatabase/serverless": "^1.0.2",
-    "@simplewebauthn/server": "13.3.3",
+    "@simplewebauthn/server": "14.2.1",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",
