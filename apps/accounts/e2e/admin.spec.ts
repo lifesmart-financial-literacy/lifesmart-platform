@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 import { RECORDS, STAFF } from "./pages";
 import { expectSound, freshEmail, mailTo, signIn, signUp } from "./helpers";
 
-const OWNER = "owner@staff.example";
+/** One for each screen size, so that together they stay under the limit on changes a minute. */
+const owner = () =>
+  test.info().project.name === "phone" ? "owner2@staff.example" : "owner@staff.example";
 
 for (const scheme of ["light", "dark"] as const) {
   for (const half of [0, 1]) {
@@ -11,7 +13,7 @@ for (const scheme of ["light", "dark"] as const) {
     }) => {
       test.slow();
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await signIn(page, OWNER);
+      await signIn(page, owner());
       for (const path of STAFF.filter((_, i) => i % 2 === half)) {
         await test.step(path, async () => {
           await page.goto(path);
@@ -25,7 +27,7 @@ for (const scheme of ["light", "dark"] as const) {
 test("a person and an organisation have sound pages on every tab", async ({ page }) => {
   test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   for (const [list, name] of RECORDS) {
     await page.goto(list);
     await page.getByRole("link", { name }).first().click();
@@ -46,7 +48,7 @@ test("the current page shows in the menu, and the current tab in the tabs", asyn
   page,
   isMobile,
 }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   if (!isMobile) {
     await page.goto("/admin/system");
     const rail = page.locator("#rail");
@@ -65,7 +67,7 @@ test("a job title can be saved without choosing a type", async ({ page, browser 
   const theirs = await browser.newContext();
   const email = await signUp(await theirs.newPage());
   await theirs.close();
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto(`/admin/users?q=${encodeURIComponent(email)}`);
   await page.locator('main a[href^="/admin/users/"]').first().click();
   const form = page.locator('form[data-action$="/staff"]');
@@ -82,7 +84,7 @@ test("take a copy of someone's data, then delete them", async ({ page, browser }
   const theirs = await browser.newContext();
   const email = await signUp(await theirs.newPage());
   await theirs.close();
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto(`/admin/users?q=${encodeURIComponent(email)}`);
   await page.locator('main a[href^="/admin/users/"]').first().click();
   const pick = async (name: string) => {
@@ -111,7 +113,7 @@ test("take a copy of someone's data, then delete them", async ({ page, browser }
 
 test("invite someone, see them listed, then take it back", async ({ page }) => {
   const email = freshEmail("invitee");
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/invites");
   const form = page.locator('form[data-action="/api/admin/invites"]');
   await form.getByLabel("Email").fill(email);
@@ -131,7 +133,7 @@ test("invite someone, see them listed, then take it back", async ({ page }) => {
 });
 
 test("pick several people, disable them, then undo", async ({ page }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/users?q=sample+person+4&sort=name");
   const boxes = page.locator("[data-select]");
   await boxes.nth(0).check();
@@ -149,7 +151,7 @@ test("pick several people, disable them, then undo", async ({ page }) => {
 });
 
 test("download the people a filter shows", async ({ page }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/users?q=priya");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
@@ -165,7 +167,7 @@ test("download the people a filter shows", async ({ page }) => {
 
 test("connect an app and see its secret once", async ({ page }) => {
   const id = `app-${Math.random().toString(36).slice(2, 8)}`;
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/clients/new");
   await page.getByLabel("Name", { exact: true }).fill("Test App");
   await page.getByLabel("App id").fill(id);
@@ -181,7 +183,7 @@ test("connect an app and see its secret once", async ({ page }) => {
 });
 
 test("edit an email and watch the preview follow", async ({ page }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/templates/support_request");
   if (!(await page.getByRole("button", { name: "Save wording" }).count())) {
     await page.goto("/admin/templates");
@@ -195,7 +197,7 @@ test("edit an email and watch the preview follow", async ({ page }) => {
 });
 
 test("view as someone, then stop", async ({ page }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/users?q=grace");
   await page.getByRole("link", { name: "Grace Okoro" }).click();
   await page.getByRole("button", { name: "View as" }).click();
@@ -208,7 +210,7 @@ test("view as someone, then stop", async ({ page }) => {
 });
 
 test("limit an API key, add a webhook and try the API", async ({ page }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/keys");
   await page.getByRole("link", { name: "Weekly report" }).first().click();
   await page.getByLabel("Most requests a minute").fill("60");
@@ -295,7 +297,7 @@ test("a role is copied, searched and changed, and saving says who it affects", a
 });
 
 test("invite a list of people, with the problems shown first", async ({ page }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/invites?tab=several");
   const good = [freshEmail("list-a"), freshEmail("list-b")];
   await page.locator("[data-list-file]").setInputFiles({
@@ -326,7 +328,7 @@ test("invite a list of people, with the problems shown first", async ({ page }) 
 });
 
 test("make a link for a room, and join through it", async ({ page, browser }) => {
-  await signIn(page, OWNER);
+  await signIn(page, owner());
   await page.goto("/admin/invites?tab=links");
   await page.getByLabel("What it is for").fill("Staff day");
   await page.getByLabel("Organisation").selectOption({ label: "Oakfield Academy" });

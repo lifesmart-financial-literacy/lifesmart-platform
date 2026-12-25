@@ -52,7 +52,13 @@ export async function seed(
   }
 
   const ids: Record<string, string> = {};
-  for (const [name, key, role] of STAFF) {
+  // Browser tests run on two screen sizes at once. An owner each keeps them under the limit on
+  // changes a minute.
+  const staff = [
+    ...STAFF,
+    ...(process.env.SECOND_OWNER ? [["Omar Owner", "owner2", "owner"] as const] : []),
+  ];
+  for (const [name, key, role] of staff) {
     const id = await person(name, `${key}@staff.example`);
     ids[key] = id;
     await access.setUserRoleIds(id, [role]);
