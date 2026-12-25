@@ -64,6 +64,8 @@ a.row:hover .strong {
   }
   .row-wrap > .row-end {
     flex-basis: 100%;
+    /* Below the arrow of a row that is a link, which stays on the first line. */
+    order: 1;
     justify-content: flex-start;
   }
 }

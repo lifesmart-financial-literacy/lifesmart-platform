@@ -470,12 +470,15 @@ export function Avatar(props: {
 }
 
 /** Relative for scanning, exact on hover and for assistive tech. */
-export function Time({ at }: { at: string | Date | null | undefined }) {
-  if (!at) return <span class="muted">{t("Never")}</span>;
+/** How long ago. `inline` is for the middle of a sentence: "Last active just now". */
+export function Time({ at, inline }: { at: string | Date | null | undefined; inline?: boolean }) {
+  // Only words are affected, because a date starts with a number.
+  const cased = (text: string) => (inline ? text.charAt(0).toLowerCase() + text.slice(1) : text);
+  if (!at) return <span class="muted">{cased(t("Never"))}</span>;
   const iso = typeof at === "string" ? at : at.toISOString();
   return (
     <time datetime={iso} title={exactTimeUk(iso)}>
-      {relativeTimeUk(iso)}
+      {cased(relativeTimeUk(iso))}
     </time>
   );
 }

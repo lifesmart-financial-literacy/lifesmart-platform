@@ -22,7 +22,7 @@ export function rolesPage(p: AdminBase & { roles: Role[] }) {
   const list = (roles: Role[]) => (
     <ul class="rows">
       {roles.map((r) => (
-        <Row title={r.name} text={r.description} href={`/admin/roles/${r.id}`}>
+        <Row wrap title={r.name} text={r.description} href={`/admin/roles/${r.id}`}>
           <span class="muted">{plural(r.permissions.length, "permission")}</span>
         </Row>
       ))}

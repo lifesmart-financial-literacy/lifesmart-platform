@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { actionLabel, exactTimeUk, relativeTimeUk, statusLabel } from "../src/labels";
+import { Time } from "../src/ui/kit";
 
 describe("action and status labels", () => {
   it("maps known audit actions, including Humza's examples", () => {
@@ -30,5 +31,12 @@ describe("UK relative times", () => {
     expect(relativeTimeUk("2026-12-01T14:05:00Z", now)).toBe("5m ago");
     expect(relativeTimeUk("2026-11-30T18:00:00Z", now)).toBe("Yesterday");
     expect(exactTimeUk("2026-12-01T14:05:00Z")).toBe("Tue, 1 Dec 2026, 14:05");
+  });
+
+  it("has a small letter in the middle of a sentence", () => {
+    const now = new Date();
+    expect(String(Time({ at: now }))).toContain(">Just now<");
+    expect(String(Time({ at: now, inline: true }))).toContain(">just now<");
+    expect(String(Time({ at: null, inline: true }))).toContain(">never<");
   });
 });

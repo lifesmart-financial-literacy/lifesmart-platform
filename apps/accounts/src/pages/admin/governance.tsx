@@ -148,7 +148,7 @@ export function reviewsPage(
                 title={i.name || i.email}
                 text={
                   <>
-                    {i.email}. Last here <Time at={i.lastSeenAt} />
+                    {i.email}. Last here <Time inline at={i.lastSeenAt} />
                     {i.decidedBy ? `. Kept by ${i.decidedBy}` : null}
                   </>
                 }
@@ -202,7 +202,7 @@ export function reviewsPage(
                 title={e.email}
                 text={
                   <>
-                    Kept: {e.keptAt}. Last used <Time at={e.lastUsedAt} />
+                    Kept: {e.keptAt}. Last used <Time inline at={e.lastUsedAt} />
                   </>
                 }
               >
@@ -307,7 +307,7 @@ export function AuditSafetyCard({ safety }: { safety: AuditSafety }) {
               .{" "}
               {safety.checkedAt ? (
                 <>
-                  Last signed <Time at={safety.checkedAt} />
+                  Last signed <Time inline at={safety.checkedAt} />
                 </>
               ) : (
                 "Not signed yet"
@@ -324,7 +324,7 @@ export function AuditSafetyCard({ safety }: { safety: AuditSafety }) {
             text={
               <>
                 {copy.behind ? `${copy.behind} rows to send. ` : ""}Last sent{" "}
-                <Time at={copy.lastOkAt} />
+                <Time inline at={copy.lastOkAt} />
                 {copy.lastError ? `. ${copy.lastError}` : null}
               </>
             }

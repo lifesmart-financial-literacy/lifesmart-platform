@@ -50,6 +50,9 @@
 .app-tile .btn {
   position: relative;
 }
+.app-locked .app-body > .btn {
+  margin-top: var(--space-3);
+}
 .app-pin {
   margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0;
   color: var(--muted);

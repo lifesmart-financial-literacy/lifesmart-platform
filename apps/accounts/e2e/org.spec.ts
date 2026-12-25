@@ -15,6 +15,15 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+test("every page in the menu shows without scrolling on a laptop", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones have the bar at the bottom instead");
+  await signIn(page, "priya@oakfield.example");
+  await page.goto(SCHOOL);
+  const rail = page.locator("#rail");
+  for (const name of ["Overview", "History", "Sign out"])
+    await expect(rail.getByRole("link", { name })).toBeInViewport({ ratio: 1 });
+});
+
 test("an organisation's own sign-in page is sound", async ({ page }) => {
   await page.goto("/o/oakfield-academy");
   await expect(page.getByRole("heading", { name: "Sign in to Oakfield Academy" })).toBeVisible();

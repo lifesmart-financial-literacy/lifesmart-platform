@@ -300,6 +300,14 @@
     margin: calc(var(--space-1) * -1);
     padding: var(--space-1);
     overflow-y: auto;
+    /* A shade at an edge with more pages past it. The first two layers move with the pages and
+       cover it once that edge is reached. */
+    --shade: color-mix(in srgb, var(--rail-text) 14%, transparent);
+    background:
+      linear-gradient(var(--rail-bg) 40%, transparent) top / 100% 2rem no-repeat local,
+      linear-gradient(transparent, var(--rail-bg) 60%) bottom / 100% 2rem no-repeat local,
+      linear-gradient(var(--shade), transparent) top / 100% 0.75rem no-repeat scroll,
+      linear-gradient(transparent, var(--shade)) bottom / 100% 0.75rem no-repeat scroll;
   }
   .rail-foot {
     display: grid;
@@ -309,6 +317,15 @@
   }
   .main {
     padding: var(--space-6) var(--space-6) var(--space-6);
+  }
+}
+/* On a laptop, all of an organisation's pages fit without scrolling. */
+@media (min-width: 960px) and (max-height: 60rem) {
+  .rail {
+    gap: var(--space-3);
+  }
+  .rail .nav-link {
+    min-height: 2.25rem;
   }
 }
 @media (hover: hover) {

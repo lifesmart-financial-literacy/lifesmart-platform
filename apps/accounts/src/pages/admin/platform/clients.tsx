@@ -246,7 +246,7 @@ export function clientPage(p: AdminBase & { client: Client; tools: Tool[] }) {
             {plural(client.people, "person", "people")}
             {client.lastUsedAt ? (
               <>
-                , last used <Time at={client.lastUsedAt} />
+                , last used <Time inline at={client.lastUsedAt} />
               </>
             ) : null}
           </span>

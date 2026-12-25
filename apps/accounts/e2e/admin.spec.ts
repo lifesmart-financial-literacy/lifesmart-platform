@@ -115,6 +115,8 @@ test("invite someone, see them listed, then take it back", async ({ page }) => {
   await page.goto("/admin/invites");
   const form = page.locator('form[data-action="/api/admin/invites"]');
   await form.getByLabel("Email").fill(email);
+  // Nobody is recorded as an intern unless someone chooses it.
+  await expect(form.getByLabel("Type")).toHaveValue("");
   await form.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByText("Invitation sent.")).toBeVisible();
   expect((await mailTo(page.request, email, /invited/i)).link).toContain("/invite");

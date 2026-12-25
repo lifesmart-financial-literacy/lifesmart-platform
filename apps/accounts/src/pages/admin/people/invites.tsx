@@ -59,7 +59,11 @@ export function invitesPage(
                 options={levelOptions(p.levels, "Decide later")}
               />
               <Field name="jobTitle" label="Job title" optional maxlength={100} />
-              <Select name="employeeType" label="Type" options={EMPLOYEE_TYPE_OPTIONS} />
+              <Select
+                name="employeeType"
+                label="Type"
+                options={[{ value: "", label: "Not set" }, ...EMPLOYEE_TYPE_OPTIONS]}
+              />
             </div>
             <div class="form-actions">
               <Button variant="primary" type="submit">

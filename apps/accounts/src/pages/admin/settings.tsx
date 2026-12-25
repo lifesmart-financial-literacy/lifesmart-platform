@@ -197,7 +197,7 @@ export function systemPage(p: AdminBase & { info: SystemInfo; safety: AuditSafet
                     {every(j.everyHours)}.{" "}
                     {j.lastFinishedAt ? (
                       <>
-                        Last ran <Time at={j.lastFinishedAt} />
+                        Last ran <Time inline at={j.lastFinishedAt} />
                       </>
                     ) : null}
                     {j.lastError ? `. ${j.lastError}` : null}

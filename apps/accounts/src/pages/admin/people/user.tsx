@@ -693,8 +693,8 @@ function SignInHelp(p: {
                 title={row.deviceLabel}
                 text={
                   <>
-                    {[row.location, row.ipAddress].filter(Boolean).join(", ")}{" "}
-                    <Time at={row.lastActiveAt} />
+                    {[row.location, row.ipAddress].filter(Boolean).join(", ")}. Last active{" "}
+                    <Time inline at={row.lastActiveAt} />
                   </>
                 }
               >

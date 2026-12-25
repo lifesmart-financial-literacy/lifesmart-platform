@@ -433,7 +433,7 @@ function PasskeyRow({ passkey, last }: { passkey: PasskeyInfo; last: boolean }) 
         <>
           {facts.join(". ")}.{" "}
           {passkey.lastUsedAt ? (
-            <>{t`Last used ${(<Time at={passkey.lastUsedAt} />)}.`}</>
+            <>{t`Last used ${(<Time inline at={passkey.lastUsedAt} />)}.`}</>
           ) : (
             t("Not used yet.")
           )}
@@ -719,7 +719,7 @@ export function devicesPage(props: Base & { sessions: PublicSession[]; policy: s
                   {s.current ? (
                     t("Active now.")
                   ) : (
-                    <>{t`Last active ${(<Time at={s.lastActiveAt} />)}.`}</>
+                    <>{t`Last active ${(<Time inline at={s.lastActiveAt} />)}.`}</>
                   )}{" "}
                   {t`Signed in ${ukDate(s.createdAt)}.`}
                 </>
@@ -791,7 +791,9 @@ export function connectedAppsPage(props: Base & { apps: ConnectedApp[] }) {
                   <>
                     {app.scopes.map((s) => (SCOPES[s] ? t(SCOPES[s]) : s)).join(". ")}.{" "}
                     {app.grantedAt ? t`Connected ${ukDate(app.grantedAt)}. ` : ""}
-                    {app.lastUsedAt ? <>{t`Last used ${(<Time at={app.lastUsedAt} />)}.`}</> : null}
+                    {app.lastUsedAt ? (
+                      <>{t`Last used ${(<Time inline at={app.lastUsedAt} />)}.`}</>
+                    ) : null}
                   </>
                 }
               >

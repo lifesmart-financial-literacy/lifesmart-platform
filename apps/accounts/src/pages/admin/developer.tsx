@@ -90,7 +90,7 @@ export function webhooksPage(p: AdminBase & { webhooks: Webhook[] }) {
                     {new URL(w.url).host}, {plural(w.events.length, "event", "events")}
                     {w.lastAt ? (
                       <>
-                        . Last sent: <Time at={w.lastAt} />
+                        . Last sent <Time inline at={w.lastAt} />
                       </>
                     ) : null}
                   </>
