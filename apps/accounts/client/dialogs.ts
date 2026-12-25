@@ -7,15 +7,23 @@ let count = 0;
 export function modal(
   title: string,
   build: (close: (value?: string) => void) => (Node | string)[],
+  text?: string,
 ): Promise<string> {
   return new Promise((resolve) => {
     const id = `modal-${++count}`;
     const opener = document.activeElement as HTMLElement | null;
     const el = h("dialog", { class: "dialog", "aria-labelledby": id });
+    // Read out with the title, so nobody answers a question they only heard the name of.
+    if (text) el.setAttribute("aria-describedby", `${id}-text`);
     const close = (value = "") => el.close(value);
     el.append(
       h("div", { class: "dialog-head" }, h("h2", { id }, title)),
-      h("div", { class: "dialog-body" }, ...build(close)),
+      h(
+        "div",
+        { class: "dialog-body" },
+        ...(text ? [h("p", { id: `${id}-text` }, text)] : []),
+        ...build(close),
+      ),
     );
     el.addEventListener("close", () => {
       el.remove();
@@ -34,8 +42,7 @@ export async function askConfirm(opts: {
   button: string;
   danger?: boolean;
 }): Promise<boolean> {
-  const value = await modal(opts.title, (close) => [
-    h("p", {}, opts.body),
+  const buttons = (close: (value?: string) => void) => [
     h(
       "div",
       { class: "form-actions" },
@@ -54,8 +61,8 @@ export async function askConfirm(opts: {
         t("Cancel"),
       ),
     ),
-  ]);
-  return value === "yes";
+  ];
+  return (await modal(opts.title, buttons, opts.body)) === "yes";
 }
 
 function closeOnBackdrop(el: HTMLDialogElement) {
