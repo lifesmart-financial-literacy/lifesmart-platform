@@ -19,6 +19,9 @@ on:
       - "docs/developers/openapi.json"
       - ".github/workflows/accounts.yml"
 
+  # For a branch whose commits say to skip these checks.
+  workflow_dispatch:
+
 concurrency:
   group: accounts-${{ github.ref }}
   cancel-in-progress: true
@@ -93,6 +96,33 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build -w @lifesmart-financial-literacy/tokens
       - run: node packages/tokens/scripts/vendor.mjs apps/accounts/client/styles/vendor --vars --motion --check
+
+  # How fast the pages are on a cheap phone. Shared machines vary, so it warns and does not block:
+  # the sizes that decide it are checked by test/assets.test.ts, which does.
+  speed:
+    name: Speed on a phone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/accounts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/accounts/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lighthouse
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: lighthouse-report
+          path: apps/accounts/lighthouse-report
+          retention-days: 7
 
   browser:
     runs-on: ubuntu-24.04

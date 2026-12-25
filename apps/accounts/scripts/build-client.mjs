@@ -83,7 +83,12 @@ const systemDark = {
 
 const options = {
   absWorkingDir: root,
-  entryPoints: { app: "client/app.ts", auth: "client/auth.ts", styles: "client/styles/index.css" },
+  entryPoints: {
+    app: "client/app.ts",
+    auth: "client/auth.ts",
+    analytics: "client/analytics.ts",
+    styles: "client/styles/index.css",
+  },
   bundle: true,
   minify: true,
   write: false,

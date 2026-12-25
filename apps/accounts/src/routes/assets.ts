@@ -1,18 +1,11 @@
 // Scripts, styles, fonts, logos and the web manifest.
-import { ANALYTICS_BOOT_JS } from "../analytics-boot";
 import type { App, Ctx, Shared } from "./context";
 import { CLIENT_ASSETS } from "../generated/client";
-import { LIFESMART_ANALYTICS_JS } from "../analytics-vendor";
 import { brandAsset, webManifest } from "../brand-assets";
 import { fontBytes } from "../fonts";
 import { readLogo, themeCss } from "../orgs/brand";
 
 export function registerAssets(app: App, { deps }: Shared) {
-  const script = (body: string) => (c: Ctx) => {
-    c.header("content-type", "text/javascript; charset=utf-8");
-    c.header("cache-control", "public, max-age=300");
-    return c.body(body);
-  };
   // The address changes with the content, so a browser never needs to ask twice.
   for (const [name, asset] of Object.entries(CLIENT_ASSETS)) {
     app.get(`/assets/${name}`, (c) => {
@@ -25,8 +18,6 @@ export function registerAssets(app: App, { deps }: Shared) {
       return c.body(asset.body);
     });
   }
-  app.get("/assets/analytics-boot.js", script(ANALYTICS_BOOT_JS));
-  app.get("/assets/lifesmart-analytics.js", script(LIFESMART_ANALYTICS_JS));
   app.get("/assets/fonts/:name", (c) => {
     const bytes = fontBytes(c.req.param("name"));
     if (!bytes) return c.notFound();
