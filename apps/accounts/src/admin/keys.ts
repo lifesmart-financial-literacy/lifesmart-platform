@@ -115,7 +115,7 @@ export function registerKeyRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const b = await body(c);
     const appId = String(b.app ?? "").trim();
     if (!isAppId(appId))
-      return c.json({ error: "INVALID_APP", message: "Choose an app from the registry." }, 400);
+      return c.json({ error: "INVALID_APP", message: "Choose an app from the list." }, 400);
     const label = String(b.label ?? "analytics")
       .trim()
       .slice(0, 80);
@@ -166,7 +166,10 @@ export function registerKeyRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if ("error" in g) return g.error;
     const row = await revokeApiKey(keysFor(c.env), { id: c.req.param("id"), actor: g.user.email });
     if (!row)
-      return c.json({ error: "NOT_FOUND", message: "Key already revoked or unknown." }, 404);
+      return c.json(
+        { error: "NOT_FOUND", message: "That key is already off. Refresh the page." },
+        404,
+      );
     await log(c, g.access, g.user, "api_key.revoked", row.app, {
       keyId: row.id,
       prefix: row.keyPrefix,

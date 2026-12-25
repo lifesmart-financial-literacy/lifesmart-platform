@@ -178,7 +178,9 @@ export function usersPage(
                 <Button href="/admin/users">Clear filters</Button>
               </EmptyState>
             ) : (
-              <EmptyState icon="users" title="No one here yet" text="Invite someone to start." />
+              <EmptyState icon="users" title="No one here yet" text="Invite someone to start.">
+                <Button href="/admin/invites#invite">Invite someone</Button>
+              </EmptyState>
             )
           }
         />

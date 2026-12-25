@@ -1,5 +1,6 @@
 import { t } from "../../i18n";
 import {
+  Button,
   Badge,
   Card,
   DataTable,
@@ -146,7 +147,9 @@ export function schoolsPage(p: OrgBase & { schools: School[] }) {
               icon="building"
               title={t("No schools yet")}
               text={t("Ask LifeSmart to add a school to this trust.")}
-            />
+            >
+              <Button href="/help?topic=other#contact">{t("Ask us")}</Button>
+            </EmptyState>
           }
           columns={[
             {

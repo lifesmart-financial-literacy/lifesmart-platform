@@ -47,7 +47,7 @@ test("an owner invites someone and shares a tool with a new group", async ({ pag
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create group" }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Add people" }).click();
+  await page.getByRole("button", { name: "Add people" }).first().click();
   await page.getByRole("checkbox", { name: /Grace Okoro/ }).check();
   await page.getByRole("button", { name: "Add to group" }).click();
   await expect(page.locator("table")).toContainText("Grace Okoro");

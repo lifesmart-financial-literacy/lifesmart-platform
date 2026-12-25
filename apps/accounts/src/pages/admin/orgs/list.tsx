@@ -98,7 +98,9 @@ export function orgsPage(p: AdminBase & { orgs: OrgRow[]; views: SavedView[] }) 
                 icon="building"
                 title="No organisations yet"
                 text="Add a school or business to give its people access."
-              />
+              >
+                <Button href="/admin/orgs/new">Add an organisation</Button>
+              </EmptyState>
             )
           }
           columns={[

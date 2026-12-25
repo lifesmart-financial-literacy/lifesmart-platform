@@ -46,7 +46,7 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   invite_invalid: {
     title: m("This invitation has expired"),
     body: m(
-      "The link is too old, was replaced by a newer invite, or was already used. Ask whoever invited you to send a fresh invitation.",
+      "The link is too old, was replaced by a newer one, or was already used. Ask whoever invited you to send another.",
     ),
     showInviteRequest: true,
     secondary: { label: m("I already have an account"), href: "/sign-in" },
@@ -61,7 +61,7 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   invite_expired: {
     title: m("This invitation has expired"),
     body: m(
-      "The link is too old, was replaced by a newer invite, or was already used. Ask whoever invited you to send a fresh invitation.",
+      "The link is too old, was replaced by a newer one, or was already used. Ask whoever invited you to send another.",
     ),
     showInviteRequest: true,
     secondary: { label: m("I already have an account"), href: "/sign-in" },
@@ -135,7 +135,7 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   user_not_found: {
     title: m("No account for that email"),
     body: m(
-      "We could not find a LifeSmart account with those details. Check the address, or ask for an invite if you are new.",
+      "We could not find a LifeSmart account with those details. Check the address, or ask for an invitation if you are new.",
     ),
     action: SIGN_IN,
   },
@@ -184,7 +184,7 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     action: { label: m("Check your email"), href: "/check-email" },
   },
   session_expired: {
-    title: m("Your session has ended"),
+    title: m("You have been signed out"),
     body: m("Sign in again to keep going. This happens after a period of inactivity."),
     action: SIGN_IN,
   },
@@ -201,12 +201,12 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     secondary: CONTACT,
   },
   failed_to_create_session: {
-    title: m("We could not start a session"),
+    title: m("We could not sign you in"),
     body: m("Refresh and sign in again. If it keeps happening, contact LifeSmart."),
     action: SIGN_IN,
   },
   failed_to_get_session: {
-    title: m("We could not read your session"),
+    title: m("We could not tell if you are signed in"),
     body: m("Sign in again. If this keeps happening, try another browser or contact LifeSmart."),
     action: SIGN_IN,
   },
@@ -261,19 +261,17 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   },
   id_token_not_supported: {
     title: m("This sign-in method is not supported"),
-    body: m("Use the LifeSmart sign-in page instead of an ID token from another app."),
+    body: m("Use the LifeSmart sign-in page instead."),
     action: SIGN_IN,
   },
   missing_or_null_origin: {
     title: m("This request was blocked"),
-    body: m(
-      "Open Accounts in the browser and try again from this site, not from a bookmarklet or another origin.",
-    ),
+    body: m("Go to the LifeSmart sign-in page and start again from there."),
     action: SIGN_IN,
   },
   invalid_origin: {
     title: m("This request was blocked"),
-    body: m("Open Accounts in the browser and try again from this site."),
+    body: m("Go to the LifeSmart sign-in page and start again from there."),
     action: SIGN_IN,
   },
   too_many_requests: {
@@ -288,7 +286,7 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   },
   state_mismatch: {
     title: m("Sign-in did not finish"),
-    body: m("The sign-in session did not match. Close extra tabs and try again."),
+    body: m("You may have more than one sign-in page open. Close the others and try again."),
     action: SIGN_IN,
   },
   invalid_request: {
@@ -298,12 +296,16 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   },
   unauthorized_client: {
     title: m("This app is not allowed to sign you in"),
-    body: m("The app is not registered for LifeSmart sign-in. Contact whoever gave you the link."),
+    body: m(
+      "It has not been connected to LifeSmart. Tell whoever gave you the link, or contact LifeSmart.",
+    ),
     action: CONTACT,
   },
   unsupported_response_type: {
-    title: m("This app used an unsupported sign-in flow"),
-    body: m("Ask the app team to use the LifeSmart authorization-code flow."),
+    title: m("This app could not sign you in"),
+    body: m(
+      "The app is set up in a way we cannot use. Tell whoever runs it, or contact LifeSmart.",
+    ),
     action: CONTACT,
   },
   invalid_scope: {
@@ -319,7 +321,9 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   },
   invalid_client: {
     title: m("This app is not recognised"),
-    body: m("The app is missing or misconfigured. Contact whoever sent you here."),
+    body: m(
+      "We do not know this app, or it is not set up properly. Tell whoever sent you here, or contact LifeSmart.",
+    ),
     action: CONTACT,
   },
   invalid_grant: {
@@ -328,8 +332,10 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     action: SIGN_IN,
   },
   unsupported_grant_type: {
-    title: m("This app used an unsupported sign-in flow"),
-    body: m("Ask the app team to use the LifeSmart authorization-code flow."),
+    title: m("This app could not sign you in"),
+    body: m(
+      "The app is set up in a way we cannot use. Tell whoever runs it, or contact LifeSmart.",
+    ),
     action: CONTACT,
   },
   sso_not_found: {

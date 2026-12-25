@@ -108,7 +108,7 @@ export function passwordPlugin(fetchImpl: typeof fetch, access: AccessStore): Be
               reject(
                 "PASSWORD_COMPROMISED",
                 t(
-                  "That password has appeared in a data breach, so it is easy to guess. Choose a different one.",
+                  "That password has been leaked from another site, so it is easy to guess. Use three or more words that do not belong together, such as “teapot gravel sunny”. Pick your own words, not these.",
                 ),
               );
             }

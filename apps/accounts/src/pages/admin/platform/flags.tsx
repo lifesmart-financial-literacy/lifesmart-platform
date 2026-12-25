@@ -152,7 +152,9 @@ export function flagsPage(p: AdminBase & { flags: Flag[]; orgs: OrgOption[] }) {
           icon="flag"
           title="No flags yet"
           text="Make one before you ship something risky."
-        />
+        >
+          <Button opens="flag-new">New flag</Button>
+        </EmptyState>
       )}
       <Dialog id="flag-new" title="New flag" wide>
         <FlagForm orgs={p.orgs} />

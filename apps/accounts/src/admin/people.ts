@@ -259,7 +259,7 @@ export function registerPeopleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (!target) return c.json({ error: "NOT_FOUND" }, 404);
     if (!(target as { banned?: boolean | null }).banned) {
       return c.json(
-        { error: "STILL_OPEN", message: "Disable or offboard the account before deleting it." },
+        { error: "STILL_OPEN", message: "Disable the account first, then delete it." },
         409,
       );
     }

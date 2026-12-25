@@ -45,7 +45,7 @@ const NAV: [string | undefined, Item[]][] = [
     "People",
     [
       ["/admin/users", "People", "users", "accounts.users.view", true],
-      ["/admin/invites", "Invites", "mail", "accounts.invites.view"],
+      ["/admin/invites", "Invitations", "mail", "accounts.invites.view"],
       ["/admin/support", "Support requests", "help", "accounts.support.manage"],
       ["/admin/roles", "Access levels", "access", "accounts.roles.manage"],
     ],

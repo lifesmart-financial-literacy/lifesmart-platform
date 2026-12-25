@@ -63,7 +63,9 @@ export function keysPage(p: AdminBase & { keys: ApiKey[]; apps: string[] }) {
           url={p.url}
           rows={p.keys}
           empty={
-            <EmptyState icon="key" title="No keys yet" text="Make one when a service needs it." />
+            <EmptyState icon="key" title="No keys yet" text="Make one when a service needs it.">
+              <Button opens="new-key">New key</Button>
+            </EmptyState>
           }
           columns={[
             {

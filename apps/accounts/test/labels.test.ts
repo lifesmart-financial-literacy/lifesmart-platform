@@ -4,9 +4,9 @@ import { Time } from "../src/ui/kit";
 
 describe("action and status labels", () => {
   it("maps known audit actions, including Humza's examples", () => {
-    expect(actionLabel("override.deleted")).toBe("Override removed");
-    expect(actionLabel("override.set")).toBe("Override added");
-    expect(actionLabel("invite.created")).toBe("Invite sent");
+    expect(actionLabel("override.deleted")).toBe("Exception removed");
+    expect(actionLabel("override.set")).toBe("Exception added");
+    expect(actionLabel("invite.created")).toBe("Invitation sent");
     expect(actionLabel("invite.staff-set")).toBe("Staff details updated");
     expect(actionLabel("roles.updated")).toBe("Roles updated");
     expect(actionLabel("session.revoked")).toBe("Session signed out");

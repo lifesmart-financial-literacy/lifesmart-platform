@@ -30,7 +30,14 @@ export function registerOnboardingRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const g = await guard(c, true, "accounts.onboarding.manage");
     if ("error" in g) return g.error;
     if (!emailEnabled(c.env))
-      return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
+      return c.json(
+        {
+          error: "EMAIL_DISABLED",
+          message:
+            "Email is not set up here, so nothing was sent. Copy the link and send it yourself.",
+        },
+        503,
+      );
     try {
       await sendTestWelcomeEmail(c.env, g.access, deps.fetch, {
         id: g.user.id,
@@ -38,7 +45,13 @@ export function registerOnboardingRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         name: g.user.name || null,
       });
     } catch {
-      return c.json({ error: "EMAIL_FAILED", message: "The test email didn't send." }, 502);
+      return c.json(
+        {
+          error: "EMAIL_FAILED",
+          message: "The test email didn't send. Check the email settings, then try again.",
+        },
+        502,
+      );
     }
     await log(c, g.access, g.user, "onboarding.test_welcome", g.user.email, { via: "admin" });
     return c.json({ ok: true, to: g.user.email });

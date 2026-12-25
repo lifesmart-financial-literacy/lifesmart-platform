@@ -73,7 +73,14 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const g = await guard(c, true, orgId ? "accounts.orgs.members" : "accounts.invites.send");
     if ("error" in g) return g.error;
     if (!emailEnabled(c.env))
-      return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
+      return c.json(
+        {
+          error: "EMAIL_DISABLED",
+          message:
+            "Email is not set up here, so nothing was sent. Copy the link and send it yourself.",
+        },
+        503,
+      );
     const email = normalizeEmail(String(b.email ?? ""));
     const name =
       String(b.name ?? "")
@@ -135,7 +142,10 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       const known = new Set((await g.access.listRoles()).map((r) => r.id));
       if (requested.some((id) => !known.has(id))) {
         return c.json(
-          { error: "INVALID_ROLES", message: "One of those roles doesn't exist." },
+          {
+            error: "INVALID_ROLES",
+            message: "One of those roles has gone. Refresh the page and choose again.",
+          },
           400,
         );
       }
@@ -164,7 +174,7 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       return c.json(
         {
           error: "EMAIL_FAILED",
-          message: "Invite saved, but the email didn't send. Try Resend.",
+          message: "The invitation is saved, but the email didn't send. Press Resend.",
           invite: publicInvite(invite),
         },
         502,
@@ -186,7 +196,13 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       new Date(Date.now() + ttl * 1000),
     );
     if (!invite)
-      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+      return c.json(
+        {
+          error: "NOT_FOUND",
+          message: "That invitation was already accepted or cancelled. Refresh the page.",
+        },
+        404,
+      );
     const { organisationId } = invite;
     await log(c, g.access, g.user, "invite.resent", invite.email, {
       inviteId: invite.id,
@@ -206,7 +222,13 @@ export function registerInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if ("error" in g) return g.error;
     const invite = await g.access.revokeInvite(c.req.param("id"));
     if (!invite)
-      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+      return c.json(
+        {
+          error: "NOT_FOUND",
+          message: "That invitation was already accepted or cancelled. Refresh the page.",
+        },
+        404,
+      );
     await log(c, g.access, g.user, "invite.revoked", invite.email, {
       inviteId: invite.id,
       ...(invite.organisationId ? { organisationId: invite.organisationId } : {}),

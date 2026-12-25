@@ -58,7 +58,8 @@ export async function askConfirm(opts: {
       h(
         "button",
         { class: "btn", type: "button", autofocus: true, click: () => close() },
-        t("Cancel"),
+        // Two buttons that both say cancel would leave people guessing.
+        opts.button.startsWith(t("Cancel")) ? t("Go back") : t("Cancel"),
       ),
     ),
   ];

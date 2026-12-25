@@ -282,7 +282,7 @@ describe("consent, expired invite and error pages (ENG-23)", () => {
     const expired = await (
       await app.request("/error?error=invite_invalid&token=expired-token", {}, env)
     ).text();
-    expect(expired).toContain("Ask for a new invite");
+    expect(expired).toContain("Ask for a new invitation");
     expect(expired).toContain('data-token="expired-token"');
     expect(expired).toContain("I already have an account");
     expect((expired.match(/btn-primary/g) ?? []).length).toBe(1);

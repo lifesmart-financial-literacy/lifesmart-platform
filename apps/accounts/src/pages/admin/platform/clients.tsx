@@ -62,7 +62,9 @@ export function clientsPage(p: AdminBase & { clients: Client[]; issuer: string }
               icon="apps"
               title="No apps connected"
               text="Connect one so people can use their LifeSmart account in it."
-            />
+            >
+              <Button href="/admin/clients/new">Connect an app</Button>
+            </EmptyState>
           }
           columns={[
             {

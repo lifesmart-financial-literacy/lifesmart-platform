@@ -200,6 +200,12 @@ export function Shell(
             <Icon name="search" />
           </button>
           <ThemeSwitch site={site} />
+          {props.area ? null : (
+            <a class="btn btn-icon btn-quiet topbar-help" href="/help">
+              <Icon name="help" />
+              <span class="sr-only">{t("Help")}</span>
+            </a>
+          )}
           <a class="btn btn-icon btn-quiet" href="/security/activity">
             <Icon name="bell" />
             <span class="sr-only">{t("Activity")}</span>
@@ -270,7 +276,10 @@ export function Shell(
           <PageHead {...props} />
           {props.children}
           <footer class="foot">
-            <FooterLinks site={site} />
+            <FooterLinks site={site} help="/help" />
+            <a href={`/help?topic=problem&from=${encodeURIComponent(path)}#contact`}>
+              {t("Report a problem")}
+            </a>
             {props.area ? null : <LanguageSwitch site={site} />}
             <button class="foot-keys" type="button" data-shortcuts>
               {t("Keyboard shortcuts")}

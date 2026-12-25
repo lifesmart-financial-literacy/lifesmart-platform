@@ -327,3 +327,16 @@ test("choose emails, and the choice is kept", async ({ page }) => {
   await page.reload();
   await expect(box).not.toBeChecked();
 });
+
+test("report a problem from the page it is on", async ({ page }) => {
+  await signUp(page, freshEmail("report"));
+  await page.goto("/security");
+  await page.getByRole("link", { name: "Report a problem" }).click();
+  await expect(page.getByLabel("What is it about?")).toHaveValue("problem");
+  await expect(page.getByText(/We also send the page you came from/)).toBeVisible();
+  await page.getByLabel("What happened?").fill("The list of devices is empty.");
+  const sent = page.waitForRequest("**/api/me/support");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ topic: "problem", page: "/security" });
+  await expect(page.getByText("Sent. We will reply by email.")).toBeVisible();
+});

@@ -442,7 +442,7 @@ describe("account pages", () => {
     expect(err).toContain("You need an invitation");
     const expired = await (await app.request("/invite?token=nope", {}, invite)).text();
     expect(expired).toContain("This invitation has expired");
-    expect(expired).toContain("Ask for a new invite");
+    expect(expired).toContain("Ask for a new invitation");
     expect(expired).toContain("I already have an account");
     expect(expired).not.toMatch(/class="btn btn-primary"[^>]*>Sign in</);
     expect((await app.request("/admin", {}, invite)).status).toBe(302);

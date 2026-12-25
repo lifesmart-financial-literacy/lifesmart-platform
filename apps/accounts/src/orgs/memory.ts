@@ -202,7 +202,10 @@ export function memoryOrgStore(hooks: StoreHooks): OrgApi {
       const kind = assertCustomerKind(String(input.kind ?? "").trim());
       const signupPolicy = String(input.signupPolicy ?? "invite").trim() || "invite";
       if (!isSignupPolicy(signupPolicy)) {
-        throw new OrgRuleError("INVALID_POLICY", "Sign-up is either invite or domain.");
+        throw new OrgRuleError(
+          "INVALID_POLICY",
+          "Choose who can join: people you invite, or anyone at your domain.",
+        );
       }
       const parentId = input.parentId?.trim() || null;
       if (parentId && !byId(parentId)) {
@@ -259,7 +262,10 @@ export function memoryOrgStore(hooks: StoreHooks): OrgApi {
       }
       if (patch.signupPolicy != null) {
         if (!isSignupPolicy(patch.signupPolicy)) {
-          throw new OrgRuleError("INVALID_POLICY", "Sign-up is either invite or domain.");
+          throw new OrgRuleError(
+            "INVALID_POLICY",
+            "Choose who can join: people you invite, or anyone at your domain.",
+          );
         }
         org.signupPolicy = patch.signupPolicy;
       }
@@ -321,7 +327,7 @@ export function memoryOrgStore(hooks: StoreHooks): OrgApi {
       if (org.kind === "internal") {
         throw new OrgRuleError(
           "INTERNAL",
-          "LifeSmart staff tools are not organisation entitlements.",
+          "That tool is only for LifeSmart staff. Choose another.",
         );
       }
       const parsed = parseEntitlement(input);
@@ -375,7 +381,7 @@ export function memoryOrgStore(hooks: StoreHooks): OrgApi {
       if ((await api.getPrincipal(input.userId)) !== "employee") {
         throw new OrgRuleError(
           "EXTERNAL_ACCOUNT",
-          "Only a LifeSmart employee can open a support session.",
+          "Only someone who works at LifeSmart can do this.",
         );
       }
       const now = new Date();

@@ -285,7 +285,7 @@ function People({ org, base, may, url }: OrgProps & { url: URL }) {
   return (
     <div class="stack-lg">
       {may.members && org.kind !== "internal" ? (
-        <Card title="Invite someone" text="They join once they accept.">
+        <Card title="Invite someone" text="They join once they accept." id="invite">
           <Form action={`${base}/invites`} done="Invitation sent.">
             <div class="toolbar">
               <Field name="email" type="email" label="Email" required autocomplete="off" />
@@ -320,10 +320,10 @@ function People({ org, base, may, url }: OrgProps & { url: URL }) {
                   size="sm"
                   variant="danger"
                   action={`/api/admin/invites/${i.id}/revoke`}
-                  done="Invitation revoked."
-                  label={`Revoke the invitation to ${i.email}`}
+                  done="Invitation cancelled."
+                  label={`Cancel the invitation to ${i.email}`}
                 >
-                  Revoke
+                  Cancel
                 </ActionButton>
               </Row>
             ))}
@@ -336,7 +336,9 @@ function People({ org, base, may, url }: OrgProps & { url: URL }) {
           url={url}
           rows={org.members}
           empty={
-            <EmptyState icon="users" title="No one here yet" text="Invite the first person." />
+            <EmptyState icon="users" title="No one here yet" text="Invite the first person.">
+              <Button href="#invite">Invite someone</Button>
+            </EmptyState>
           }
           columns={[
             {

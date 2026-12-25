@@ -433,7 +433,9 @@ export function accessPage(props: Base & { apps: LauncherApp[] }) {
             icon="apps"
             title={t("No apps yet")}
             text={t("Ask your organisation for access.")}
-          />
+          >
+            <Button href="/help?topic=app#contact">{t("Get help")}</Button>
+          </EmptyState>
         )}
       </Card>
       <Card
@@ -449,8 +451,10 @@ export function accessPage(props: Base & { apps: LauncherApp[] }) {
       </Card>
       {viewer.isStaff && viewer.permissions.length ? (
         <Card
-          title={t("Permission keys")}
-          text={t("The raw keys LifeSmart apps check. Only staff see this list.")}
+          title={t("Codes for developers")}
+          text={t(
+            "What LifeSmart apps check before they let you do something. Only staff see this list.",
+          )}
           id="keys"
         >
           <ul class="cluster">
@@ -567,6 +571,13 @@ export function helpPage(
           />
           {props.reference ? (
             <p class="hint">{t`Error reference ${props.reference} goes with your message.`}</p>
+          ) : null}
+          {props.from ? (
+            <p class="hint">
+              {t(
+                "We also send the page you came from and which browser you use, so we can find the problem.",
+              )}
+            </p>
           ) : null}
           <div class="form-actions">
             <Button type="submit" variant="primary">

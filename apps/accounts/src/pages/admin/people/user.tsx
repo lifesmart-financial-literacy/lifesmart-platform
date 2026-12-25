@@ -353,7 +353,7 @@ export function userPage(
           <Dialog
             id="leaving"
             title="Set a leaving date"
-            text="At the end of that day the account is offboarded: closed, signed out everywhere, and taken out of every role and organisation."
+            text="At the end of that day the account is closed, signed out everywhere, and taken out of every role and organisation."
           >
             <Form action={`${base}/leaving`} done="Leaving date set.">
               <Field
