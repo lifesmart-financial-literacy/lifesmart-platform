@@ -234,7 +234,7 @@ export function sessionPolicy(admin: boolean): {
 
 export function sessionLifetimeCopy(admin: boolean): string {
   const p = sessionPolicy(admin);
-  return t`Sessions on this account last ${t(p.expiresLabel)}, and end after ${t(p.idleLabel)} without activity.`;
+  return t`You stay signed in for up to ${t(p.expiresLabel)}, or until you have not used it for ${t(p.idleLabel)}.`;
 }
 
 export function isSessionIdle(row: StoredSession, idleSec: number, now = new Date()): boolean {

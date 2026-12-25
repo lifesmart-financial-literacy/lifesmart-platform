@@ -91,7 +91,7 @@ export function adminHomePage(p: AdminBase & HomeData) {
           ...(viewer.can("accounts.invites.view")
             ? [
                 {
-                  label: "Invites waiting",
+                  label: "Invitations waiting",
                   value: p.pendingInvites.length,
                   href: "/admin/invites",
                 },
@@ -439,7 +439,9 @@ export function emailsPage(
                   icon="mail"
                   title="No emails here"
                   text="Nothing matches, or none sent yet."
-                />
+                >
+                  <Button href="/admin/emails">Clear filters</Button>
+                </EmptyState>
               }
               columns={[
                 {

@@ -112,7 +112,9 @@ export function rolesPage(p: AdminBase & { roles: Role[]; catalogue: Catalogue[]
               icon="access"
               title="No extra roles"
               text="Make one when a few people need the same extra permissions."
-            />
+            >
+              <Button opens="new-role">New role</Button>
+            </EmptyState>
           )}
         </Card>
         <Compare

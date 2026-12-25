@@ -397,7 +397,11 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
 
   const ownInvite = (g: Guarded, id: string) => {
     const invite = g.portal.org.invites.find((i) => i.id === id);
-    if (!invite) throw new OrgRuleError("NOT_FOUND", t("That invite was accepted or cancelled."));
+    if (!invite)
+      throw new OrgRuleError(
+        "NOT_FOUND",
+        t("That invitation is no longer waiting. Refresh the page."),
+      );
     if (invite.role === "owner") ownerOnly(g);
     return invite;
   };
@@ -423,7 +427,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   change("invites/:invite/restore", "manage", async (c, g) => {
     const invite = await g.access.getInvite(c.req.param("invite")!);
     if (!invite || invite.organisationId !== g.portal.org.id) {
-      throw new OrgRuleError("NOT_FOUND", t("That invite no longer exists."));
+      throw new OrgRuleError("NOT_FOUND", t("That invitation has gone. Refresh the page."));
     }
     if (invite.orgRole === "owner") ownerOnly(g);
     if (!(await restoreInvite(g.sql, invite.id))) {

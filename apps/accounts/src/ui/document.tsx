@@ -168,10 +168,11 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
 
 export const HELP_URL = "https://lifesmartfinance.com/contact";
 
-export function FooterLinks({ site }: { site: Site }) {
+/** `help`: our own page, for people who are signed in. */
+export function FooterLinks({ site, help = HELP_URL }: { site: Site; help?: string }) {
   return (
     <>
-      <a href={HELP_URL}>{t("Help")}</a>
+      <a href={help}>{t("Help")}</a>
       {site.statusUrl ? <a href={site.statusUrl}>{t("Status")}</a> : null}
       <a href={site.privacyUrl}>{t("Privacy")}</a>
       {site.termsUrl ? <a href={site.termsUrl}>{t("Terms")}</a> : null}

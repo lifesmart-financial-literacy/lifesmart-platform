@@ -155,7 +155,14 @@ export function registerBulkInviteRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     }
 
     if (!emailEnabled(c.env))
-      return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
+      return c.json(
+        {
+          error: "EMAIL_DISABLED",
+          message:
+            "Email is not set up here, so nothing was sent. Copy the link and send it yourself.",
+        },
+        503,
+      );
     const rows = Array.isArray(b.rows) ? (b.rows as Record<string, unknown>[]) : [];
     if (!rows.length || rows.length > SEND_AT_ONCE)
       return fail(`Send between 1 and ${SEND_AT_ONCE} people at a time.`);

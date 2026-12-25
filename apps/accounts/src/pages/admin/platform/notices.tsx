@@ -118,7 +118,9 @@ export function noticesPage(
             })}
           </ul>
         ) : (
-          <EmptyState icon="bell" title="No notices" text="Pages show nothing extra." />
+          <EmptyState icon="bell" title="No notices" text="Pages show nothing extra.">
+            <Button opens="new-notice">New notice</Button>
+          </EmptyState>
         )}
       </Card>
       <Dialog id="new-notice" title="New notice">

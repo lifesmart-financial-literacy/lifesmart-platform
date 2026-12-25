@@ -40,7 +40,7 @@ export function registerRoleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const permissions = parsePermissionList(b.permissions);
     if (!permissions)
       return c.json(
-        { error: "INVALID_PERMISSIONS", message: "Choose permissions from the catalogue." },
+        { error: "INVALID_PERMISSIONS", message: "Choose permissions from the list." },
         400,
       );
     const description =
@@ -72,7 +72,7 @@ export function registerRoleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       const permissions = parsePermissionList(b.permissions);
       if (!permissions)
         return c.json(
-          { error: "INVALID_PERMISSIONS", message: "Choose permissions from the catalogue." },
+          { error: "INVALID_PERMISSIONS", message: "Choose permissions from the list." },
           400,
         );
       patch.permissions = permissions;

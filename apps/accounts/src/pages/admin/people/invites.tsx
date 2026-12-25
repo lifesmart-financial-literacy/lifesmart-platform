@@ -84,7 +84,11 @@ export function invitesPage(p: Props) {
   const tab = send ? p.tab : "one";
   const at = (id: Tab) => (id === "one" ? "/admin/invites" : `/admin/invites?tab=${id}`);
   return (
-    <AdminPage {...p} title="Invites" intro="People asked to join LifeSmart or an organisation.">
+    <AdminPage
+      {...p}
+      title="Invitations"
+      intro="People asked to join LifeSmart or an organisation."
+    >
       {send ? (
         <Tabs
           label="Ways to invite"
@@ -575,12 +579,12 @@ function Sent(p: Props) {
               attrs={{
                 "data-sweep": "revoke",
                 "data-organisation": org,
-                "data-title": `Revoke ${plural(p.counts.pending, "pending invitation")}?`,
+                "data-title": `Cancel ${plural(p.counts.pending, "waiting invitation")}?`,
                 "data-body": `Every unused link to join ${place} stops working.`,
-                "data-button": "Revoke all",
+                "data-button": "Cancel them all",
               }}
             >
-              Revoke all pending for {place}
+              Cancel all waiting for {place}
             </Button>
           ) : null}
         </div>
@@ -595,7 +599,13 @@ function Sent(p: Props) {
               icon="mail"
               title={filtered ? "No invitations match" : "No invitations yet"}
               text={filtered ? "Try another status or search." : "Anyone you invite appears here."}
-            />
+            >
+              {filtered ? (
+                <Button href="/admin/invites">Clear filters</Button>
+              ) : (
+                <Button href="#invite">Invite someone</Button>
+              )}
+            </EmptyState>
           }
           columns={[
             {
@@ -653,16 +663,16 @@ function Sent(p: Props) {
                         size="sm"
                         variant="danger"
                         action={`/api/admin/invites/${i.id}/revoke`}
-                        done="Invitation revoked."
-                        label={`Revoke the invitation to ${i.email}`}
+                        done="Invitation cancelled."
+                        label={`Cancel the invitation to ${i.email}`}
                         confirm={{
-                          title: "Revoke this invitation?",
+                          title: "Cancel this invitation?",
                           body: `The link sent to ${i.email} stops working.`,
-                          button: "Revoke",
+                          button: "Cancel invitation",
                           danger: true,
                         }}
                       >
-                        Revoke
+                        Cancel
                       </ActionButton>
                     ) : null}
                   </span>

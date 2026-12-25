@@ -118,7 +118,7 @@ export async function inviteToOrg(
     return {
       status: 502,
       error: "EMAIL_FAILED",
-      message: t("The invite is saved, but the email didn't send. Try again."),
+      message: t("The invitation is saved, but the email didn't send. Try again."),
     };
   }
   return { invite, emailed: true };

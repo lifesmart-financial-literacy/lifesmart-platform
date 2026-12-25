@@ -103,7 +103,7 @@ export function registerEmailRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       return c.json(
         {
           error: "NOTHING_TO_RESEND",
-          message: "There is no pending invite to resend for this email.",
+          message: "No invitation is waiting for this email. Send a new one.",
         },
         400,
       );
@@ -116,7 +116,13 @@ export function registerEmailRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       new Date(Date.now() + ttl * 1000),
     );
     if (!invite)
-      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+      return c.json(
+        {
+          error: "NOT_FOUND",
+          message: "That invitation was already accepted or cancelled. Refresh the page.",
+        },
+        404,
+      );
     await log(c, g.access, g.user, "invite.resent", invite.email, {
       inviteId: invite.id,
       emailId: row.id,
@@ -140,7 +146,7 @@ export function registerEmailRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       : await g.access.findPendingInviteByEmail(row.toEmail);
     if (!pending || (inviteStatus(pending) !== "pending" && inviteStatus(pending) !== "expired")) {
       return c.json(
-        { error: "NO_INVITE", message: "There is no pending invite link for this email." },
+        { error: "NO_INVITE", message: "No invitation is waiting for this email. Send a new one." },
         400,
       );
     }
@@ -152,7 +158,13 @@ export function registerEmailRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       new Date(Date.now() + ttl * 1000),
     );
     if (!invite)
-      return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+      return c.json(
+        {
+          error: "NOT_FOUND",
+          message: "That invitation was already accepted or cancelled. Refresh the page.",
+        },
+        404,
+      );
     await log(c, g.access, g.user, "invite.link_copied", invite.email, {
       inviteId: invite.id,
       emailId: row.id,

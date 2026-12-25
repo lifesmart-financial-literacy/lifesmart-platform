@@ -124,10 +124,16 @@ export async function whyNotDisable(access: AccessStore, target: CloseTarget) {
   });
   const owner = effective.owner || effective.roleIds.includes("owner");
   if (owner && (await access.countOwners()) <= 1) {
-    return { error: "LAST_OWNER", message: "The last owner can't be removed." };
+    return {
+      error: "LAST_OWNER",
+      message: "The last owner can't be removed. Make someone else an owner first.",
+    };
   }
   if ((owner || effective.roleIds.includes("admin")) && (await access.countAdmins()) <= 1) {
-    return { error: "LAST_ADMIN", message: "The last admin can't be removed." };
+    return {
+      error: "LAST_ADMIN",
+      message: "The last admin can't be removed. Make someone else an admin first.",
+    };
   }
   return null;
 }

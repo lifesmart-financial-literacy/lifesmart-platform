@@ -167,7 +167,7 @@ async function sweep(button: HTMLElement) {
     skip.push(...now.failed);
     if (now.left > 0 && now.done + now.failed.length > 0) continue;
     const failed = skip.length ? ` ${skip.length} did not work.` : "";
-    toast(`${done} ${danger ? "revoked" : "sent again"}.${failed}`);
+    toast(`${done} ${danger ? "cancelled" : "sent again"}.${failed}`);
     break;
   }
   setBusy(button, false);

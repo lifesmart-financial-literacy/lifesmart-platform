@@ -79,8 +79,7 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Accounts",
     key: "accounts.users.disable",
     label: "Disable or enable users",
-    description:
-      "Disable or re-enable a LifeSmart account (signs them out everywhere and blocks SSO).",
+    description: "Close or reopen a LifeSmart account. Closing it signs them out of everything.",
   },
   {
     group: "accounts",
@@ -88,14 +87,14 @@ export const PERMISSIONS: PermissionDef[] = [
     key: "accounts.users.staff",
     label: "Edit staff profile",
     description:
-      "View and edit another staff member's global profile (name, photo, title, organisation, timezone, preferences).",
+      "See and change another staff member's name, photo, job title, organisation and preferences.",
   },
   {
     group: "accounts",
     groupLabel: "Accounts",
     key: "accounts.users.roles",
-    label: "Assign roles and overrides",
-    description: "Attach roles and per-person grants or denials.",
+    label: "Give roles and exceptions",
+    description: "Give someone a role, or an exception that is only for them.",
   },
   {
     group: "accounts",
@@ -103,14 +102,14 @@ export const PERMISSIONS: PermissionDef[] = [
     key: "accounts.users.mfa_reset",
     label: "Reset two-step sign-in",
     description:
-      "Support-assisted recovery: remove someone's authenticator app and passkeys, sign them out everywhere and email them. Audited.",
+      "For someone who is locked out: remove their authenticator app and passkeys, sign them out everywhere and email them. It goes in the audit log.",
   },
   {
     group: "accounts",
     groupLabel: "Accounts",
     key: "accounts.invites.view",
     label: "View invites",
-    description: "See pending and accepted invites.",
+    description: "See invitations that are waiting or accepted.",
   },
   {
     group: "accounts",
@@ -124,7 +123,7 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Accounts",
     key: "accounts.invites.revoke",
     label: "Revoke invites",
-    description: "Invalidate a pending invite.",
+    description: "Cancel an invitation that is waiting.",
   },
   {
     group: "accounts",
@@ -152,14 +151,14 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Accounts",
     key: "accounts.email_log.view",
     label: "View email log",
-    description: "Read outbound accounts emails and their delivery status.",
+    description: "See the emails accounts sent, and whether they arrived.",
   },
   {
     group: "accounts",
     groupLabel: "Accounts",
     key: "accounts.email_log.refresh",
     label: "Refresh email status",
-    description: "Pull the latest delivery status from Resend.",
+    description: "Check again whether emails arrived.",
   },
   {
     group: "accounts",
@@ -173,7 +172,7 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Accounts",
     key: "accounts.roles.manage",
     label: "Manage roles",
-    description: "Create, rename, edit and delete custom roles and their permission checklists.",
+    description: "Make, change and delete extra roles, and choose what they allow.",
   },
   {
     group: "accounts",
@@ -250,14 +249,14 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Accounts",
     key: "accounts.clients.manage",
     label: "Manage connected apps",
-    description: "Register apps that sign people in with LifeSmart, and rotate their secrets.",
+    description: "Connect apps that sign people in with LifeSmart, and replace their secrets.",
   },
   {
     group: "accounts",
     groupLabel: "Accounts",
     key: "api_keys.manage",
     label: "Manage API keys",
-    description: "View, create, rotate and revoke Analytics API keys for every LifeSmart app.",
+    description: "See, make, replace and turn off Analytics API keys for every LifeSmart app.",
   },
 
   // Buzzer (LifeSmart.live) - mirrors teacher vs staff vs admin gates in the Buzzer app
@@ -388,7 +387,7 @@ export const PERMISSIONS: PermissionDef[] = [
     groupLabel: "Financial Quiz",
     key: "fq.billing.manage",
     label: "Manage FQ billing",
-    description: "Manage Financial Quiz billing and entitlements.",
+    description: "Manage Financial Quiz billing, and what each customer has paid for.",
   },
   {
     group: "fq",
@@ -573,58 +572,57 @@ export const ACCESS_LEVELS: Record<AccessLevelId, AccessLevelDef> = {
   owner: {
     id: "owner",
     name: "Owner",
-    description: "Super-admin. Every permission, including ones added later. Can grant Owner.",
+    description:
+      "Can do everything, including anything added later. Can make someone else an owner.",
     rank: 100,
     permissions: [...PERMISSION_KEYS],
     implicitAll: true,
-    summary: "Full control of accounts, keys, every app admin surface, and future permissions.",
+    summary: "Everything, now and in future.",
   },
   admin: {
     id: "admin",
     name: "Admin",
-    description:
-      "Full access to every current permission. Maps to the legacy admin flag. Cannot grant Owner.",
+    description: "Can do everything there is today. Cannot make someone an owner.",
     rank: 80,
     permissions: [...ADMIN_PERMISSIONS],
-    summary:
-      "All current catalogue permissions (roles, API keys, disable users, billing, analytics).",
+    summary: "Everything there is today, including roles, API keys, billing and closing accounts.",
   },
   leadership: {
     id: "leadership",
     name: "Leadership",
     description:
-      "Operational access across apps, including billing, exports and school linking. Cannot edit the role catalogue or API keys.",
+      "Can run every app, including billing, downloads and linking schools. Cannot change roles or API keys.",
     rank: 60,
     permissions: [...LEADERSHIP_PERMISSIONS],
     summary:
-      "Ops across apps (billing, exports, disable users, analytics). No role catalogue or API keys.",
+      "Running every app, including billing, downloads and closing accounts. Not roles or API keys.",
   },
   staff: {
     id: "staff",
     name: "Staff",
     description:
-      "Day-to-day work: invite people, run sessions, view league and app analytics. No billing, exports, school linking or staff admin.",
+      "Can do day-to-day work: invite people, run sessions, and see the league and how apps are used. No billing, downloads or linking schools.",
     rank: 40,
     permissions: [...STAFF_PERMISSIONS],
     summary:
-      "Invite people, run sessions, view league and app analytics. Default for @lifesmartfinance.com.",
+      "Inviting people, running sessions, and seeing how apps are used. New LifeSmart staff start here.",
   },
   intern: {
     id: "intern",
     name: "Intern",
     description:
-      "Limited: run sessions and view staff/league plus suite analytics. No accounts admin.",
+      "Can run sessions, and see the league and how apps are used. Cannot see people's accounts.",
     rank: 20,
     permissions: [...INTERN_PERMISSIONS],
-    summary: "Run sessions, view staff/league and suite analytics. No accounts admin.",
+    summary: "Running sessions, and seeing the league and how apps are used.",
   },
   viewer: {
     id: "viewer",
     name: "Viewer",
-    description: "Read-only suite analytics. No accounts or app admin tools.",
+    description: "Can see how apps are used, and nothing else.",
     rank: 10,
     permissions: [...VIEWER_PERMISSIONS],
-    summary: "Open the suite analytics dashboard only.",
+    summary: "Seeing how apps are used, and nothing else.",
   },
 };
 

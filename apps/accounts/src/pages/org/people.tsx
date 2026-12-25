@@ -321,7 +321,9 @@ export function groupsPage(p: OrgBase & { groups: Group[] }) {
             icon="users"
             title={t("No groups yet")}
             text={t("Add one for each department or class that needs its own tools.")}
-          />
+          >
+            {portal.manage ? <Button opens="new-group">{t("New group")}</Button> : null}
+          </EmptyState>
         )}
       </Card>
       {portal.manage ? (
@@ -415,11 +417,11 @@ export function groupPage(
           url={p.url}
           rows={p.people}
           empty={
-            <EmptyState
-              icon="users"
-              title={t("Nobody here yet")}
-              text={t("Add the first people.")}
-            />
+            <EmptyState icon="users" title={t("Nobody here yet")} text={t("Add the first people.")}>
+              {mayChange && others.length ? (
+                <Button opens="add-people">{t("Add people")}</Button>
+              ) : null}
+            </EmptyState>
           }
           columns={[
             {

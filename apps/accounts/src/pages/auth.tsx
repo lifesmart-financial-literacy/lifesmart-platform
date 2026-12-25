@@ -571,7 +571,7 @@ export function errorPage(
           {copy.showInviteRequest ? (
             <AuthForm
               name="invite-request"
-              submit={t("Ask for a new invite")}
+              submit={t("Ask for a new invitation")}
               attrs={opts.token ? { "data-token": opts.token } : {}}
             >
               <Field

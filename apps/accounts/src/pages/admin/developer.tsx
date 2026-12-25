@@ -107,7 +107,9 @@ export function webhooksPage(p: AdminBase & { webhooks: Webhook[] }) {
             icon="link"
             title="No webhooks yet"
             text="Without one, apps only notice a change the next time someone signs in."
-          />
+          >
+            <Button opens="new-webhook">New webhook</Button>
+          </EmptyState>
         </Card>
       )}
       <Dialog id="new-webhook" title="New webhook">

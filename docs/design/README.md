@@ -165,6 +165,34 @@ import {
   as appropriate, and the finished content is in the tab order.
 - Hit targets are at least 40px (48px on primary actions and forms).
 
+## Words
+
+Write for a teacher in a hurry, on a phone, who has never seen the app.
+
+- Say what a thing does, in everyday words. If a colleague outside the tech team would ask what a
+  word means, change it.
+- UK spelling. Short sentences. Talk to the reader as "you", and to LifeSmart as "we".
+- Never use an em dash. Use a comma, a colon or two sentences.
+- **An error says what happened and what to do next.** "That link is too old. Ask for a new one."
+- **An empty list says what will appear there, and offers the first step** when there is one.
+- A button says what it does: "Send invitation", not "Submit". The message after it matches:
+  "Invitation sent."
+
+| Say                                 | Not                             |
+| ----------------------------------- | ------------------------------- |
+| sign in, sign out                   | log in, login, log out          |
+| invitation (the thing), invite (do) | an invite                       |
+| organisation; school when it is one | tenant, customer, org           |
+| two-step sign-in                    | 2FA, MFA                        |
+| signed in, signed out, device       | session                         |
+| exception                           | override, grant, denial         |
+| level, role, permission             | access level key, entitlement   |
+| cancel (an invitation), turn off    | revoke, invalidate, deprovision |
+
+Pages that ask an IT team to copy something from another service use that service's own words, such
+as "Client ID", so the two can be matched. `test/wording.test.ts` in `apps/accounts` checks the
+pages customers see.
+
 ## Adding this to an app
 
 1. Vendor or install tokens (and `motion.css` if the app is not on the

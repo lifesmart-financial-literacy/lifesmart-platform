@@ -239,7 +239,10 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       return c.json({ users, total });
     } catch (err) {
       logEvent("error", "admin.list_users_failed", errorFields(err));
-      return c.json({ error: "LIST_USERS_FAILED", message: "Could not load users." }, 500);
+      return c.json(
+        { error: "LIST_USERS_FAILED", message: "The list of people did not load. Try again." },
+        500,
+      );
     }
   });
 
@@ -376,7 +379,14 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const g = await guard(c, true, "accounts.invites.send");
     if ("error" in g) return g.error;
     if (!emailEnabled(c.env))
-      return c.json({ error: "EMAIL_DISABLED", message: "Email sending isn't configured." }, 503);
+      return c.json(
+        {
+          error: "EMAIL_DISABLED",
+          message:
+            "Email is not set up here, so nothing was sent. Copy the link and send it yourself.",
+        },
+        503,
+      );
     const userId = c.req.param("id");
     const ctx = await g.auth.$context;
     const target = await ctx.internalAdapter.findUserById(userId);
@@ -396,7 +406,13 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
         new Date(Date.now() + ttl * 1000),
       );
       if (!refreshed)
-        return c.json({ error: "NOT_FOUND", message: "That invite was accepted or revoked." }, 404);
+        return c.json(
+          {
+            error: "NOT_FOUND",
+            message: "That invitation was already accepted or cancelled. Refresh the page.",
+          },
+          404,
+        );
       await log(c, g.access, g.user, "invite.resent", refreshed.email, {
         inviteId: refreshed.id,
         userId,
@@ -412,7 +428,7 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       return c.json(
         {
           error: "NOTHING_TO_RESEND",
-          message: "This person is already confirmed and has no pending invite.",
+          message: "This person has already joined, so there is no invitation to send again.",
         },
         400,
       );
@@ -563,15 +579,18 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const b = await body(c);
     const sessionId = typeof b.id === "string" ? b.id.trim() : "";
     if (!sessionId)
-      return c.json({ error: "INVALID", message: "Choose a session to sign out." }, 400);
+      return c.json({ error: "INVALID", message: "Choose a device to sign out." }, 400);
     const adapter = await sessionAdapter(g.auth);
     const rows = await listUserSessions(adapter, userId);
     const row = rows.find((s) => s.id === sessionId);
     if (!row)
-      return c.json({ error: "NOT_FOUND", message: "That session is already signed out." }, 404);
+      return c.json({ error: "NOT_FOUND", message: "That device is already signed out." }, 404);
     const ok = await deleteSessionById(adapter, sessionId);
     if (!ok)
-      return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that session." }, 500);
+      return c.json(
+        { error: "REVOKE_FAILED", message: "That device could not be signed out. Try again." },
+        500,
+      );
     await log(c, g.access, g.user, "session.revoked", target.email, {
       userId,
       sessionId,
@@ -675,7 +694,13 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     if (accessLevel) next = withAccessLevel(next, accessLevel);
     const known = new Set((await g.access.listRoles()).map((r) => r.id));
     if (next.some((id) => !known.has(id)))
-      return c.json({ error: "INVALID_ROLES", message: "One of those roles doesn't exist." }, 400);
+      return c.json(
+        {
+          error: "INVALID_ROLES",
+          message: "One of those roles has gone. Refresh the page and choose again.",
+        },
+        400,
+      );
     const actorOwner = actorIsOwner({
       ...g.effective,
       effective: g.effective.permissionsClaim ?? g.effective.permissions,
@@ -688,7 +713,8 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       return c.json(
         {
           error: "EXTERNAL_ACCOUNT",
-          message: "External accounts use organisation roles, not staff access levels.",
+          message:
+            "People from outside LifeSmart cannot have a staff level. Give them a role in their organisation instead.",
         },
         400,
       );
@@ -735,25 +761,33 @@ export function registerUserRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       return c.json(
         {
           error: "EXTERNAL_ACCOUNT",
-          message: "External accounts use organisation roles, not staff access levels.",
+          message:
+            "People from outside LifeSmart cannot have a staff level. Give them a role in their organisation instead.",
         },
         400,
       );
     }
     if (isAlwaysOwnerEmail(target.email)) {
       return c.json(
-        { error: "PROTECTED", message: "Don't add overrides on an always-owner account." },
+        {
+          error: "PROTECTED",
+          message: "This account always has every permission, so it cannot have exceptions.",
+        },
         400,
       );
     }
     const b = await body(c);
     if (!isPermissionKey(b.permission))
       return c.json(
-        { error: "INVALID_PERMISSION", message: "Choose a permission from the catalogue." },
+        { error: "INVALID_PERMISSION", message: "Choose a permission from the list." },
         400,
       );
     const effect = parseEffect(b.effect);
-    if (!effect) return c.json({ error: "INVALID_EFFECT", message: "Choose grant or deny." }, 400);
+    if (!effect)
+      return c.json(
+        { error: "INVALID_EFFECT", message: "Choose whether they can or cannot do this." },
+        400,
+      );
     const reason = parseReason(b.reason);
     await g.access.setOverride(userId, { permission: b.permission, effect, reason });
     await log(c, g.access, g.user, "override.set", target.email, {

@@ -214,7 +214,9 @@ export function adminBillingPage(
               icon="card"
               title="No subscriptions yet"
               text="Start one from the Billing tab of an organisation."
-            />
+            >
+              <Button href="/admin/orgs">Choose an organisation</Button>
+            </EmptyState>
           }
           columns={[
             {

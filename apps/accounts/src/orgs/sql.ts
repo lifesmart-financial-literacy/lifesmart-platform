@@ -289,7 +289,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       const kind = assertCustomerKind(String(input.kind ?? "").trim());
       const signupPolicy = String(input.signupPolicy ?? "invite").trim() || "invite";
       if (!isSignupPolicy(signupPolicy)) {
-        throw new OrgRuleError("INVALID_POLICY", t("Sign-up is either invite or domain."));
+        throw new OrgRuleError(
+          "INVALID_POLICY",
+          t("Choose who can join: people you invite, or anyone at your domain."),
+        );
       }
       const parentId = input.parentId?.trim() || null;
       if (parentId && !(await orgRow(parentId))) {
@@ -386,7 +389,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       let signupPolicy = current.signup_policy as string;
       if (patch.signupPolicy != null) {
         if (!isSignupPolicy(patch.signupPolicy)) {
-          throw new OrgRuleError("INVALID_POLICY", t("Sign-up is either invite or domain."));
+          throw new OrgRuleError(
+            "INVALID_POLICY",
+            t("Choose who can join: people you invite, or anyone at your domain."),
+          );
         }
         if (patch.signupPolicy === "domain" && signupPolicy !== "domain") {
           const proven = await one(
@@ -487,7 +493,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if (org.kind === "internal") {
         throw new OrgRuleError(
           "INTERNAL",
-          t("LifeSmart staff tools are not organisation entitlements."),
+          t("That tool is only for LifeSmart staff. Choose another."),
         );
       }
       const parsed = parseEntitlement(input);
@@ -588,7 +594,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if ((await api.getPrincipal(input.userId)) !== "employee") {
         throw new OrgRuleError(
           "EXTERNAL_ACCOUNT",
-          t("Only a LifeSmart employee can open a support session."),
+          t("Only someone who works at LifeSmart can do this."),
         );
       }
       await query(

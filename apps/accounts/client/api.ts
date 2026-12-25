@@ -55,12 +55,12 @@ const COPY: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: m("That email and password do not match."),
   PASSWORD_TOO_SHORT: m("Use at least 12 characters."),
   PASSWORD_COMPROMISED: m(
-    "That password has appeared in a data breach, so it is easy to guess. Choose a different one.",
+    "That password has been leaked from another site, so it is easy to guess. Use three or more words that do not belong together, such as “teapot gravel sunny”. Pick your own words, not these.",
   ),
   USER_ALREADY_EXISTS: m("That email already has an account. Sign in instead."),
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: m("That email already has an account. Sign in instead."),
   INVITE_REQUIRED: m(
-    "LifeSmart accounts are by invitation. Use the link in your invitation email, or ask for an invite.",
+    "LifeSmart accounts are by invitation. Use the link in your invitation email, or ask for an invitation.",
   ),
   INVITE_INVALID: m("This invitation has expired or was already used. Ask for a new one."),
   BANNED_USER: m(

@@ -529,7 +529,10 @@ export function registerOrgRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const account = (await ctx.internalAdapter.findUserByEmail(email))?.user;
     if (!account) {
       return c.json(
-        { error: "NOT_FOUND", message: "No account with that email yet. Send an invite instead." },
+        {
+          error: "NOT_FOUND",
+          message: "No account with that email yet. Send an invitation instead.",
+        },
         404,
       );
     }

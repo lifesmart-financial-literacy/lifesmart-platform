@@ -123,14 +123,11 @@ test("invite someone, see them listed, then take it back", async ({ page }) => {
 
   await page.goto(`/admin/invites?q=${encodeURIComponent(email)}`);
   await page
-    .getByRole("button", { name: /Revoke/ })
+    .getByRole("button", { name: /Cancel/ })
     .first()
     .click();
-  await page
-    .locator("dialog[open]")
-    .getByRole("button", { name: /Revoke/ })
-    .click();
-  await expect(page.locator("table, .rows").getByText("Revoked").first()).toBeVisible();
+  await page.locator("dialog[open]").getByRole("button", { name: "Cancel invitation" }).click();
+  await expect(page.locator("table, .rows").getByText("Cancelled").first()).toBeVisible();
 });
 
 test("pick several people, disable them, then undo", async ({ page }) => {

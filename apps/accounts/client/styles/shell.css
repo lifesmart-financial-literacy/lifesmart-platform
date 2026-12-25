@@ -434,3 +434,10 @@ body {
     bottom: calc(var(--dock-height) + var(--space-3)) !important;
   }
 }
+
+/* On the narrowest phones Help stays in the More menu and at the foot of the page. */
+@media (max-width: 359px) {
+  .topbar .topbar-help {
+    display: none;
+  }
+}
