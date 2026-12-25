@@ -9,12 +9,17 @@ import { connectionForEmail, connectionOf } from "../orgs/connections";
 import { consentAppFor } from "../apps";
 import { emailEnabled } from "../email";
 import { inviteForToken, isEmail, normalizeEmail } from "../access";
+import { RATE_LIMITS, clientIp, hitRateLimit } from "../rate-limit";
+import { isOrgRuleError } from "../orgs";
+import { joinByLinkPage } from "../pages/join-link";
 import { loadBrand } from "../orgs/brand";
 import { oidcEnabled } from "../auth";
-import { readJson } from "../lib/http";
+import { openLink, useLink } from "../invites/links";
+import { readJson, sameSiteRequest } from "../lib/http";
 import { readSecurity } from "../orgs/security";
 import { safeRedirect } from "../origins";
 import { sessionUser } from "../admin";
+import { tooMany } from "./respond";
 
 export function registerSignInPages(app: App, { deps, send, errorPage, authContext }: Shared) {
   // Pages. `redirect` is validated against the same origin policy as CORS.
@@ -119,6 +124,57 @@ export function registerSignInPages(app: App, { deps, send, errorPage, authConte
         organisation: org?.name,
       }),
     );
+  });
+  // A link several people share. It sends each of them an invitation like any other.
+  app.get("/invite/link", async (c) => {
+    c.header("referrer-policy", "no-referrer");
+    const token = c.req.query("token") ?? "";
+    const sql = deps.sql(c.env);
+    const link = await openLink(sql, token);
+    if (!link) return errorPage(c, "link_invalid", 410);
+    const org = await loadBrand(sql, link.organisationId);
+    const page = { token, organisation: link.organisation };
+    return send(c, joinByLinkPage(branded(authContext(c, ""), org), page));
+  });
+  app.post("/api/invite-link", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const body = await readJson<{ token: string; email: string; name: string }>(c);
+    const email = normalizeEmail(String(body.email ?? ""));
+    if (!isEmail(email)) {
+      const message = t("Enter a valid email address.");
+      return c.json({ error: "INVALID_EMAIL", field: "email", message }, 400);
+    }
+    const sql = deps.sql(c.env);
+    const ip = clientIp(c.req.raw.headers);
+    for (const [limit, key] of [
+      [RATE_LIMITS.inviteLinkIp, ip],
+      [RATE_LIMITS.inviteLinkEmail, email],
+    ] as const) {
+      const hit = await hitRateLimit(sql, limit, key);
+      if (!hit.ok) return tooMany(c, hit.retryAfterSec);
+    }
+    if (!emailEnabled(c.env)) {
+      const message = t("We cannot send email right now. Try again later.");
+      return c.json({ error: "EMAIL_DISABLED", message }, 503);
+    }
+    const name =
+      String(body.name ?? "")
+        .trim()
+        .slice(0, 100) || null;
+    const { env } = c;
+    const tools = { env, sql, access: deps.access(env), auth: deps.auth(env), fetch: deps.fetch };
+    try {
+      const out = await useLink(tools, String(body.token ?? ""), { email, name }, ip);
+      if ("error" in out) return c.json({ error: out.error, message: out.message }, out.status);
+      return c.json(out);
+    } catch (error) {
+      if (!isOrgRuleError(error)) throw error;
+      const message = t(
+        "This organisation cannot take anyone else yet. Tell the person who shared the link.",
+      );
+      return c.json({ error: error.code, message }, 409);
+    }
   });
   // "Check your email" after sign-up, with resend.
   app.get("/check-email", (c) =>

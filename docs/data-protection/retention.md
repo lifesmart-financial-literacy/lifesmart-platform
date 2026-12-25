@@ -9,17 +9,19 @@ The nightly jobs `data-retention`, `log-retention` and `closed-accounts` do the 
 
 Knowing who somebody is, and showing them their account.
 
-| Table                 | Holds                                                     | Kept                                           | When the account is deleted | In the download |
-| --------------------- | --------------------------------------------------------- | ---------------------------------------------- | --------------------------- | --------------- |
-| `user`                | Name, email, picture, job title, time zone, email choices | Until the account is deleted                   | With account                | `account`       |
-| `user_setting`        | Text size, contrast, motion and language                  | Until the account is deleted                   | With account                | `display`       |
-| `onboarding_progress` | Which first steps are done                                | Until the account is deleted                   | With account                | `firstSteps`    |
-| `saved_view`          | Searches they saved in Admin                              | Until the account is deleted                   | With account                | `savedSearches` |
-| `user_lifecycle`      | Leaving date and reason                                   | Until the account is deleted                   | With account                | `leaving`       |
-| `email_change`        | Old and new address of an email change                    | 1 year                                         | With account                | `emailChanges`  |
-| `invite`              | Name, email and job title on an invitation                | 1 year after it is used, withdrawn or runs out | Deleted                     | `invitations`   |
-| `invite_role`         | Roles an invitation gives                                 | As long as the invitation                      | Nothing personal            |                 |
-| `firebase_link`       | Their id in LifeSmart Home                                | Until the account is deleted                   | With account                | `homeAccount`   |
+| Table                 | Holds                                                     | Kept                                           | When the account is deleted | In the download                                       |
+| --------------------- | --------------------------------------------------------- | ---------------------------------------------- | --------------------------- | ----------------------------------------------------- |
+| `user`                | Name, email, picture, job title, time zone, email choices | Until the account is deleted                   | With account                | `account`                                             |
+| `user_setting`        | Text size, contrast, motion and language                  | Until the account is deleted                   | With account                | `display`                                             |
+| `onboarding_progress` | Which first steps are done                                | Until the account is deleted                   | With account                | `firstSteps`                                          |
+| `saved_view`          | Searches they saved in Admin                              | Until the account is deleted                   | With account                | `savedSearches`                                       |
+| `user_lifecycle`      | Leaving date and reason                                   | Until the account is deleted                   | With account                | `leaving`                                             |
+| `email_change`        | Old and new address of an email change                    | 1 year                                         | With account                | `emailChanges`                                        |
+| `invite`              | Name, email and job title on an invitation                | 1 year after it is used, withdrawn or runs out | Deleted                     | `invitations`                                         |
+| `invite_link`         | Links they made for a group to join an organisation       | 1 year after it is used, withdrawn or runs out | With account                | No. It holds nothing about them but that they made it |
+| `invite_template`     | Saved answers for the invitation form                     | While it is in use                             | Nothing personal            |                                                       |
+| `invite_role`         | Roles an invitation gives                                 | As long as the invitation                      | Nothing personal            |                                                       |
+| `firebase_link`       | Their id in LifeSmart Home                                | Until the account is deleted                   | With account                | `homeAccount`                                         |
 
 ## Signing in
 

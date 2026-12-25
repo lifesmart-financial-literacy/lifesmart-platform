@@ -50,7 +50,17 @@ export async function inviteToOrg(
   deps: { env: Env; access: AccessStore; auth: Auth; fetch: typeof fetch },
   actor: Actor,
   org: { id: string; name: string },
-  person: { email: string; name: string | null; role: OrgRole },
+  person: {
+    email: string;
+    name: string | null;
+    role: OrgRole;
+    message?: string | null;
+    days?: number | null;
+    /** The shared link they asked through, for the log. */
+    linkId?: string;
+    /** One of many sent together, so it does not count towards the limit on single changes. */
+    bulk?: boolean;
+  },
   ip: string | null = null,
 ): Promise<Invited | Refusal> {
   const { env, access, auth } = deps;
@@ -74,7 +84,7 @@ export async function inviteToOrg(
   }
   await access.orgs.assertCapacity(org.id);
   const token = newInviteToken();
-  const ttl = await resolveInviteTtlSeconds(access);
+  const ttl = await resolveInviteTtlSeconds(access, person.days);
   const invite = await access.createInvite({
     email: person.email,
     name: person.name,
@@ -84,13 +94,21 @@ export async function inviteToOrg(
     organisationId: org.id,
     orgRole: person.role,
     principal: "external",
+    message: person.message,
+    validDays: person.days,
   });
   await access.audit({
     actorId: actor.id,
     actorEmail: actor.email,
     action: "org.invite.created",
     target: person.email,
-    detail: { organisationId: org.id, inviteId: invite.id, role: person.role },
+    detail: {
+      organisationId: org.id,
+      inviteId: invite.id,
+      role: person.role,
+      ...(person.linkId ? { linkId: person.linkId } : {}),
+      ...(person.bulk ? { bulk: true } : {}),
+    },
     ip,
   });
   if (!emailEnabled(env)) return { invite, emailed: false };
@@ -106,11 +124,25 @@ export async function inviteToOrg(
   return { invite, emailed: true };
 }
 
+/** Sends a waiting invitation again, with a new link. The old one stops working. */
+export async function resendToOrg(
+  deps: { env: Env; access: AccessStore; fetch: typeof fetch },
+  actor: Actor,
+  org: { id: string; name: string },
+  invite: Invited["invite"],
+) {
+  const token = newInviteToken();
+  const ttl = await resolveInviteTtlSeconds(deps.access, invite.validDays);
+  const until = new Date(Date.now() + ttl * 1000);
+  const fresh = await deps.access.refreshInvite(invite.id, await hashInviteToken(token), until);
+  if (fresh) await sendOrgInvite(deps, actor, org, fresh, token, ttl);
+}
+
 export function sendOrgInvite(
   { env, access, fetch }: { env: Env; access: AccessStore; fetch: typeof globalThis.fetch },
   actor: Actor,
   organisation: { id: string; name: string },
-  invite: { id: string; email: string; name: string | null },
+  invite: { id: string; email: string; name: string | null; message?: string | null },
   token: string,
   ttl: number,
 ) {
@@ -123,6 +155,7 @@ export function sendOrgInvite(
       url: inviteUrl(env, token),
       days: Math.round(ttl / 86400),
       organisation,
+      message: invite.message,
     }),
     fetch,
     access,

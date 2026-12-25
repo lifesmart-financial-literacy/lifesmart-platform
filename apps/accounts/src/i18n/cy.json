@@ -1771,5 +1771,19 @@
   "{0}m ago": "{0} mun yn ôl",
   "“{0}” is not an email domain.": "Nid yw “{0}” yn barth e-bost.",
   "Use dark colours": "Defnyddio lliwiau tywyll",
-  "Use light colours": "Defnyddio lliwiau golau"
+  "Use light colours": "Defnyddio lliwiau golau",
+  "Get your invitation by email.": "Cewch eich gwahoddiad drwy e-bost.",
+  "Type your email and we will send you your own invitation.": "Teipiwch eich e-bost ac fe anfonwn ni eich gwahoddiad eich hun atoch.",
+  "Send my invitation": "Anfon fy ngwahoddiad",
+  "Use your work or school address if you have one.": "Defnyddiwch eich cyfeiriad gwaith neu ysgol os oes gennych un.",
+  "If you can join, your invitation is on its way. Already a member? Just sign in.": "Os gallwch ymuno, mae eich gwahoddiad ar ei ffordd. Eisoes yn aelod? Mewngofnodwch.",
+  "This link has run out or been used up. Ask for a new one.": "Mae'r ddolen hon wedi dod i ben neu wedi'i defnyddio'n llawn. Gofynnwch am un newydd.",
+  "We cannot send email right now. Try again later.": "Ni allwn anfon e-bost ar hyn o bryd. Rhowch gynnig arall arni nes ymlaen.",
+  "This organisation cannot take anyone else yet. Tell the person who shared the link.": "Ni all y sefydliad hwn dderbyn neb arall eto. Rhowch wybod i'r person a rannodd y ddolen.",
+  "This link no longer works": "Nid yw'r ddolen hon yn gweithio mwyach",
+  "It has run out, been used up or been turned off. Ask whoever shared it for a new one.": "Mae wedi dod i ben, wedi'i defnyddio'n llawn neu wedi'i diffodd. Gofynnwch i bwy bynnag a'i rhannodd am un newydd.",
+  "Invite link made": "Dolen wahodd wedi'i chreu",
+  "Invite link turned off": "Dolen wahodd wedi'i diffodd",
+  "Invite link used": "Dolen wahodd wedi'i defnyddio",
+  "Links you made for a group to join an organisation": "Dolenni a wnaethoch i grŵp ymuno â sefydliad"
 }

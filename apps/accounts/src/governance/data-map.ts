@@ -87,6 +87,13 @@ export const DATA: { area: string; purpose: string; tables: Record<string, Held>
         erase: "deleted",
         file: "invitations",
       },
+      invite_link: own(
+        "Links they made for a group to join an organisation",
+        undefined,
+        `${days(KEEP.invites)} after it is used, withdrawn or runs out`,
+        "It holds nothing about them but that they made it",
+      ),
+      invite_template: nothing("Saved answers for the invitation form"),
       invite_role: nothing("Roles an invitation gives", "As long as the invitation"),
       firebase_link: own("Their id in LifeSmart Home", "homeAccount"),
     },

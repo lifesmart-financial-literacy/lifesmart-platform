@@ -142,6 +142,8 @@ export function memoryAccessStore() {
         organisationId: i.organisationId ?? null,
         orgRole: i.orgRole ?? null,
         principal: i.principal ?? ("employee" as const),
+        message: i.message ?? null,
+        validDays: i.validDays ?? null,
       };
       invites.push(invite);
       if (i.roleIds?.length) inviteRoles.set(invite.id, [...i.roleIds]);
@@ -227,6 +229,11 @@ export function memoryAccessStore() {
         .slice(0, limit)
         .map((i) => ({ ...i, roleIds: inviteRoles.get(i.id) ?? i.roleIds ?? [] }));
       return rows;
+    },
+    async countInvites() {
+      const counts = { pending: 0, accepted: 0, expired: 0, revoked: 0 };
+      for (const i of invites) counts[inviteStatus(i)] += 1;
+      return counts;
     },
     async countPendingInvites() {
       return invites.filter((i) => inviteStatus(i) === "pending").length;

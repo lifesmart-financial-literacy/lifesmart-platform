@@ -122,10 +122,11 @@ export function inviteMail(
     url: string;
     days?: number;
     organisation?: { id: string; name: string } | null;
+    message?: string | null;
   },
 ) {
   const days = Math.max(1, Math.round(opts.days ?? INVITE_TTL_SECONDS / 86400));
-  return wordedMail("invite", {
+  const mail = wordedMail("invite", {
     to: opts.to,
     url: opts.url,
     organisationId: opts.organisation?.id,
@@ -136,6 +137,7 @@ export function inviteMail(
       days: String(days),
     },
   });
+  return opts.message ? { ...mail, note: { from: opts.inviter, text: opts.message } } : mail;
 }
 
 export function inviteUrl(env: Env, token: string): string {

@@ -15,6 +15,12 @@ import {
   toProgress,
 } from "./shared";
 
+const STATUS = `CASE WHEN accepted_at IS NOT NULL THEN 'accepted' WHEN revoked_at IS NOT NULL THEN 'revoked'
+  WHEN expires_at <= now() THEN 'expired' ELSE 'pending' END`;
+const MATCHES = `(lower(email) LIKE $1 OR lower(coalesce(name, '')) LIKE $1)
+  AND ($2 = '' OR coalesce(organisation_id, 'staff') = $2)`;
+const like = (q: string) => `%${q.toLowerCase().replace(/[%_\\]/g, "\\$&")}%`;
+
 /** Invitations, onboarding progress and allowed domains. */
 export function neonInvites({
   sql,
@@ -29,6 +35,7 @@ export function neonInvites({
   | "findPendingInviteByEmail"
   | "acceptInvites"
   | "listInvites"
+  | "countInvites"
   | "countPendingInvites"
   | "markInviteReminded"
   | "getOnboardingSettings"
@@ -55,9 +62,9 @@ export function neonInvites({
       const invite = (await one(
         `INSERT INTO invite (
            id, email, name, token_hash, invited_by, expires_at, job_title, employee_type,
-           organisation_id, org_role, principal
+           organisation_id, org_role, principal, message, valid_days
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
         [
           id,
           i.email,
@@ -70,6 +77,8 @@ export function neonInvites({
           i.organisationId ?? null,
           i.orgRole ?? null,
           i.principal ?? "employee",
+          i.message ?? null,
+          i.validDays ?? null,
         ],
       ))!;
       if (i.roleIds?.length) await this.setInviteRoleIds(id, i.roleIds);
@@ -153,22 +162,31 @@ export function neonInvites({
       await finishInvites(this, userId, email, summaries);
       return summaries;
     },
-    async listInvites(limit = 200, cursor, q = "") {
+    async listInvites(limit = 200, cursor, q = "", filter = {}) {
       const cur = decodeListCursor(cursor);
-      const like = `%${q.toLowerCase().replace(/[%_\\]/g, "\\$&")}%`;
-      const params: unknown[] = [limit, like];
-      let where = `WHERE (lower(email) LIKE $2 OR lower(coalesce(name, '')) LIKE $2)`;
+      const params: unknown[] = [like(q), filter.organisationId ?? "", filter.status ?? "", limit];
+      let where = `WHERE ${MATCHES} AND ($3 = '' OR ${STATUS} = $3)`;
       if (cur) {
-        where += ` AND (created_at, id) < ($3::timestamptz, $4)`;
+        where += ` AND (created_at, id) < ($5::timestamptz, $6)`;
         params.push(cur.at.toISOString(), cur.id);
       }
       const rows = (await sql.query(
-        `SELECT * FROM invite ${where} ORDER BY created_at DESC, id DESC LIMIT $1`,
+        `SELECT * FROM invite ${where} ORDER BY created_at DESC, id DESC LIMIT $4`,
         params,
       )) as Row[];
       const invites = rows.map(toInvite);
       const roleMap = await this.getInvitesRoleIds(invites.map((i) => i.id));
       return invites.map((i) => ({ ...i, roleIds: roleMap.get(i.id) ?? [] }));
+    },
+    async countInvites(q = "", organisationId) {
+      const rows = await sql.query(
+        `SELECT ${STATUS} AS status, count(*)::int AS n FROM invite WHERE ${MATCHES} GROUP BY 1`,
+        [like(q), organisationId ?? ""],
+      );
+      return {
+        ...{ pending: 0, accepted: 0, expired: 0, revoked: 0 },
+        ...Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])),
+      };
     },
     async countPendingInvites() {
       const rows = (await sql.query(

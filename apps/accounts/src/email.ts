@@ -31,6 +31,8 @@ export interface Mail {
   heading: string;
   body: string;
   action: { label: string; url: string };
+  /** Something a person typed to go with it. Always shown as theirs, never as LifeSmart's words. */
+  note?: { from: string; text: string };
   template?: EmailTemplate;
   /** Which wording it came from, so an edited version can take its place when it is sent. */
   wording?: { id: WordingId; vars: Record<string, string>; organisationId: string | null };
@@ -93,19 +95,23 @@ export function renderMail(mail: Mail): { html: string; text: string } {
   const accent = brand?.colour
     ? accents(brand.colour).light
     : { accent: "#1fcb6a", text: "#06081a" };
+  const { note } = mail;
+  const quoted = note
+    ? `<blockquote style="margin:20px 0 0;padding:2px 0 2px 16px;border-left:3px solid #ddd8d0"><p style="line-height:1.55;font-size:16px;margin:0">${esc(note.text).replace(/\n/g, "<br>")}</p><p style="color:#4f5368;font-size:13px;margin:6px 0 0">${esc(note.from)}</p></blockquote>`
+    : "";
   const html = `<!doctype html><html lang="en-GB"><body style="margin:0;background:#faf7f3;font-family:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#06081a">
 <div style="max-width:520px;margin:0 auto;padding:28px 16px">
 ${face}
 <div style="background:#ffffff;border:1px solid #ddd8d0;border-radius:22px;padding:32px">
 <h1 style="font-size:22px;line-height:1.25;margin:0 0 14px;color:#06081a">${esc(mail.heading)}</h1>
-<p style="line-height:1.55;font-size:16px;margin:0">${esc(mail.body)}</p>
+<p style="line-height:1.55;font-size:16px;margin:0">${esc(mail.body)}</p>${quoted}
 <p style="margin:28px 0"><a href="${esc(mail.action.url)}" style="display:inline-block;background:${accent.accent};color:${accent.text};padding:14px 24px;border-radius:999px;text-decoration:none;font-weight:800;font-size:16px">${esc(mail.action.label)}</a></p>
 <p style="color:#4f5368;font-size:13px;line-height:1.5;margin:0 0 10px">If the button doesn't work, paste this link into your browser:<br><span style="word-break:break-all">${esc(mail.action.url)}</span></p>
 <p style="color:#4f5368;font-size:13px;margin:0">If you weren't expecting this email, you can ignore it.</p>
 </div>
 <p style="color:#4f5368;font-size:12px;text-align:center;margin:18px 0 0">${brand ? `Sent by LifeSmart for ${esc(brand.name)}` : "LifeSmart"} · <a href="https://lifesmartfinance.com" style="color:#14616e">lifesmartfinance.com</a></p>
 </div></body></html>`;
-  const text = `${mail.heading}\n\n${mail.body}\n\n${mail.action.label}: ${mail.action.url}\n\nIf you weren't expecting this email, you can ignore it.\n`;
+  const text = `${mail.heading}\n\n${mail.body}\n\n${note ? `${note.from} says:\n${note.text}\n\n` : ""}${mail.action.label}: ${mail.action.url}\n\nIf you weren't expecting this email, you can ignore it.\n`;
   return { html, text };
 }
 

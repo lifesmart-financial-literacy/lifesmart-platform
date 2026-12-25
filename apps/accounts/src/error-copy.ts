@@ -44,6 +44,13 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     showInviteRequest: true,
     secondary: { label: m("I already have an account"), href: "/sign-in" },
   },
+  link_invalid: {
+    title: m("This link no longer works"),
+    body: m(
+      "It has run out, been used up or been turned off. Ask whoever shared it for a new one.",
+    ),
+    action: SIGN_IN,
+  },
   invite_expired: {
     title: m("This invitation has expired"),
     body: m(

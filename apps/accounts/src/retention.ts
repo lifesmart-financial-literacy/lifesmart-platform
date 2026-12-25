@@ -131,6 +131,7 @@ export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>
     KEEP.emailChanges,
   ]);
   await purge("recovery_request", older("created_at"), [KEEP.recoveryRequests]);
+  await purge("invite_link", older("expires_at"), [KEEP.invites]);
   await purge("invite", older("coalesce(accepted_at, revoked_at, expires_at)"), [KEEP.invites]);
   await purge("support_request", older("closed_at"), [KEEP.support]);
   await purge("access_request", `status <> 'waiting' AND ${older("decided_at")}`, [KEEP.requests]);

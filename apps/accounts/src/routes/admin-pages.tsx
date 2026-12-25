@@ -239,17 +239,30 @@ export function registerAdminPages(app: App, shared: Shared) {
   });
 
   page("/admin/invites", async (base, read) => {
-    const [list, allLevels, allRoles] = await Promise.all([
-      read.get<{ invites: people.AdminInvite[]; nextCursor: string | null }>(
-        `/api/admin/invites${query(base.url, ["q", "cursor"])}`,
-      ),
+    const tab = people.INVITE_TABS.find((t) => t === base.url.searchParams.get("tab")) ?? "one";
+    const [list, allLevels, allRoles, organisations, templates, links] = await Promise.all([
+      read.get<{
+        invites: people.AdminInvite[];
+        nextCursor: string | null;
+        counts: people.InviteCounts;
+      }>(`/api/admin/invites${query(base.url, ["q", "cursor", "status", "organisation"])}`),
       levels(read),
       roles(read),
+      orgList(read),
+      read.maybe<{ templates: people.InviteTemplate[] }>("/api/admin/invites/templates"),
+      tab === "links"
+        ? read.maybe<{ links: people.InviteLink[] }>("/api/admin/invites/links")
+        : null,
     ]);
     return people.invitesPage({
       ...base,
+      tab,
       invites: list.invites,
+      counts: list.counts,
       next: list.nextCursor,
+      orgs: organisations.map((o) => ({ id: o.id, name: o.name })),
+      templates: templates?.templates ?? [],
+      links: links?.links ?? [],
       levels: allLevels,
       roles: allRoles,
     });

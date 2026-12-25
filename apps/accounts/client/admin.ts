@@ -3,6 +3,7 @@ import { download, refresh, send } from "./actions";
 import { api, messageFor } from "./api";
 import { $, $$, on, setBusy } from "./dom";
 import { showFormError, values } from "./forms";
+import { bindInvites } from "./invites";
 import { stepUp } from "./stepup";
 import { toast } from "./toast";
 
@@ -153,6 +154,7 @@ export function bindAdmin() {
   });
 
   bindRole();
+  bindInvites();
 
   // API reference: links to a shape, and to an endpoint, open what they point at.
   const reveal = () => {

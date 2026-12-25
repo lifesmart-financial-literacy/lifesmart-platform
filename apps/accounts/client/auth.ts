@@ -259,6 +259,12 @@ handle(
   () => step("second"),
 );
 
+handle(
+  "form[data-form=join]",
+  (body, form) => api("/api/invite-link", { body: { ...body, token: form.dataset.token ?? "" } }),
+  () => step("second"),
+);
+
 /** The check-email page when it was opened without an address, such as from an error. */
 handle(
   "form[data-form=confirm-email]",

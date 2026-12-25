@@ -1,6 +1,8 @@
 import type { Hono } from "hono";
 import { createAdminContext, type AdminDeps, type AppEnv } from "./admin/context";
+import { registerBulkInviteRoutes } from "./admin/invite-lists";
 import { registerInviteRoutes } from "./admin/invites";
+import { registerInviteToolRoutes } from "./admin/invite-tools";
 import { registerUserRoutes } from "./admin/users";
 import { registerDomainRoutes } from "./admin/domains";
 import { registerEmailRoutes } from "./admin/emails";
@@ -25,6 +27,8 @@ export { ADMIN_RATE_LIMIT, sessionUser, type AdminDeps } from "./admin/context";
 export function registerAdminRoutes(app: Hono<AppEnv>, deps: AdminDeps) {
   const ctx = createAdminContext(deps);
   registerInviteRoutes(app, ctx);
+  registerBulkInviteRoutes(app, ctx);
+  registerInviteToolRoutes(app, ctx);
   registerUserRoutes(app, ctx);
   registerDomainRoutes(app, ctx);
   registerEmailRoutes(app, ctx);

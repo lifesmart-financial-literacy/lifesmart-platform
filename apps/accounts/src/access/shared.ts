@@ -74,6 +74,8 @@ export function toInvite(r: Row): Invite {
         ? r.org_role
         : null,
     principal: r.principal === "external" ? "external" : "employee",
+    message: (r.message as string) ?? null,
+    validDays: r.valid_days ? Number(r.valid_days) : null,
   };
 }
 

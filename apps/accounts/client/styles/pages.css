@@ -100,6 +100,10 @@
   border-radius: var(--radius);
   background: var(--ls-color-paper);
 }
+.qr-large {
+  width: min(18rem, 100%);
+  margin-inline: auto;
+}
 .codes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));

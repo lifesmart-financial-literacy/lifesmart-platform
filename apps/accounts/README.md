@@ -65,6 +65,8 @@ resend it, and `/forgot-password` → `/reset-password` resets a password (link 
 other sessions revoked). Sign-in never requires a confirmed email, so existing users are not
 locked out; apps that need a proven email (Buzzer, Firebase email matching) check
 `emailVerified` / the `email_verified` claim. Sender: `EMAIL_FROM` (Resend-verified domain).
+`EMAIL_DAILY_LIMIT` is how many emails a day the Resend plan allows (100 when unset). Admin warns
+before a list of invitations would go over it.
 
 ## OIDC provider (apps on other domains)
 
