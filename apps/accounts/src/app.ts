@@ -37,7 +37,7 @@ import { cors } from "hono/cors";
 import { currentViewAs } from "./admin/view-as";
 import { deliverWebhooks, webhooksDue } from "./developer/webhooks";
 import { emailEnabled } from "./email";
-import { isTrustedOrigin } from "./origins";
+import { isTrustedOrigin, safeRedirect } from "./origins";
 import { launcherFor, registerLauncherApi } from "./routes/launcher-api";
 import { loadViewer } from "./viewer";
 import { readJson, sameSiteRequest } from "./lib/http";
@@ -137,9 +137,12 @@ export function createApp(overrides: Partial<Deps> = {}) {
   const authContext = (c: Context<AppEnv>, redirect: string): authPages.AuthContext => {
     const ids = analyticsIds(c.env);
     const cookieDomain = (c.env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
-    // Coming back here must not bring back a destination that was just refused.
+    // Coming back here must not bring back an address on a site we do not trust.
     const { searchParams } = new URL(c.req.url);
-    if (redirect && searchParams.has("redirect")) searchParams.set("redirect", redirect);
+    for (const [name, value] of [...searchParams]) {
+      if (/^(\w+:|[\\/]{2})/.test(value) && !safeRedirect(c.env, value, ""))
+        searchParams.delete(name);
+    }
     return {
       site: {
         origin: c.env.ACCOUNTS_URL,
