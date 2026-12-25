@@ -37,9 +37,13 @@ describe("pages", () => {
 
   it("only offers Google when it is configured", async () => {
     const { app } = makeApp();
-    expect(await (await app.request("/sign-in", {}, env)).text()).not.toContain("data-google");
+    expect(await (await app.request("/sign-in", {}, env)).text()).not.toContain(
+      'data-social="google"',
+    );
     const withGoogle = makeEnv({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" });
-    expect(await (await app.request("/sign-in", {}, withGoogle)).text()).toContain("data-google");
+    expect(await (await app.request("/sign-in", {}, withGoogle)).text()).toContain(
+      'data-social="google"',
+    );
   });
 
   it("redirects / to sign-in when signed out, and serves the client script", async () => {
@@ -129,7 +133,9 @@ describe("pages", () => {
     const { app } = makeApp();
     const google = makeEnv({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" });
     const html = await (await app.request("/sign-in", {}, google)).text();
-    const at = ["data-passkey", "data-google", 'data-form="sign-in"'].map((s) => html.indexOf(s));
+    const at = ["data-passkey", 'data-social="google"', 'data-form="sign-in"'].map((s) =>
+      html.indexOf(s),
+    );
     expect(at.every((i) => i > 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });

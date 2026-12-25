@@ -61,6 +61,13 @@ export const EVENT_KINDS = {
     email: "always",
   },
   google_linked: { title: m("Google connected"), icon: "link", notable: true, email: true },
+  microsoft_linked: { title: m("Microsoft connected"), icon: "link", notable: true, email: true },
+  microsoft_unlinked: {
+    title: m("Microsoft disconnected"),
+    icon: "link",
+    notable: true,
+    email: true,
+  },
   google_unlinked: { title: m("Google disconnected"), icon: "link", notable: true, email: true },
   device_signed_out: { title: m("Signed a device out"), icon: "laptop" },
   others_signed_out: { title: m("Signed out every other device"), icon: "laptop" },

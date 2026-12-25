@@ -14,6 +14,9 @@ export interface OrgSecurity {
   /** Passkeys are always allowed, so nobody can be left with no way in. */
   password: boolean;
   google: boolean;
+  microsoft: boolean;
+  /** A code sent by email. */
+  code: boolean;
   /** Everyone but the owners must come through the organisation's own sign-in. */
   sso: boolean;
   /** A trust's rules also cover its schools. */
@@ -28,14 +31,22 @@ export const NO_RULES: OrgSecurity = {
   networks: [],
   password: true,
   google: true,
+  microsoft: true,
+  code: true,
   sso: false,
   schools: false,
 };
 
-export const readSecurity = (raw: unknown): OrgSecurity => ({
-  ...NO_RULES,
-  ...((typeof raw === "string" ? JSON.parse(raw) : raw) as Partial<OrgSecurity> | null),
-});
+export function readSecurity(raw: unknown): OrgSecurity {
+  const saved = ((typeof raw === "string" ? JSON.parse(raw) : raw) ?? {}) as Partial<OrgSecurity>;
+  return {
+    ...NO_RULES,
+    // Rules saved before these existed: turning off passwords or Google meant ways like these too.
+    microsoft: saved.google ?? true,
+    code: saved.password ?? true,
+    ...saved,
+  };
+}
 
 /** Every set of rules someone is under, kept apart because each network list must be satisfied. */
 export interface Rules {
@@ -46,6 +57,8 @@ export interface Rules {
   networks: { name: string; list: string[] }[];
   password: boolean;
   google: boolean;
+  microsoft: boolean;
+  code: boolean;
   /** Organisations that limit how people sign in, to name in messages. */
   names: string[];
   /** Organisations that insist on their own sign-in. */
@@ -64,6 +77,10 @@ export const hasRules = (r: Rules) =>
     r.sso.length,
   );
 
+/** The ways an organisation can turn off. */
+const LIMITED = ["password", "google", "microsoft", "code"] as const;
+type Limited = (typeof LIMITED)[number];
+
 const least = (values: (number | null)[]) => {
   const set = values.filter((v): v is number => v != null);
   return set.length ? Math.min(...set) : null;
@@ -71,10 +88,9 @@ const least = (values: (number | null)[]) => {
 
 export function strictest(all: { name: string; security: OrgSecurity }[]): Rules {
   const rules = all.map((o) => o.security);
-  const password = rules.every((r) => r.password);
-  const google = rules.every((r) => r.google);
+  const allowed = (way: Limited) => rules.every((r) => r[way]);
   // Two organisations can disagree. Shutting the person out of both helps neither.
-  const clash = !password && !google;
+  const clash = !LIMITED.some(allowed);
   const minimums = rules.map((r) => r.passwordMin ?? 0);
   return {
     requireMfa: rules.some((r) => r.requireMfa),
@@ -84,9 +100,11 @@ export function strictest(all: { name: string; security: OrgSecurity }[]): Rules
     networks: all
       .filter((o) => o.security.networks.length)
       .map((o) => ({ name: o.name, list: o.security.networks })),
-    password: password || clash,
-    google: google || clash,
-    names: all.filter((o) => !o.security.password || !o.security.google).map((o) => o.name),
+    password: allowed("password") || clash,
+    google: allowed("google") || clash,
+    microsoft: allowed("microsoft") || clash,
+    code: allowed("code") || clash,
+    names: all.filter((o) => LIMITED.some((way) => !o.security[way])).map((o) => o.name),
     sso: all.filter((o) => o.security.sso).map((o) => o.name),
   };
 }
@@ -140,7 +158,14 @@ export function inNetworks(ip: string | null | undefined, list: string[]): boole
 
 // ---- Enforcing
 
-export type SignInWay = "password" | "google" | "passkey" | "sso";
+export type SignInWay = Limited | "passkey" | "sso";
+
+const WAY_NAMES: Record<Limited, { off: string; use: string }> = {
+  password: { off: "passwords", use: "your password" },
+  google: { off: "Google", use: "Google" },
+  microsoft: { off: "Microsoft", use: "Microsoft" },
+  code: { off: "emailed codes", use: "an emailed code" },
+};
 
 /** Why this sign-in is not allowed, or null. `way` is how they proved who they are. */
 export function whyNotSignIn(
@@ -151,17 +176,14 @@ export function whyNotSignIn(
   if (outside) {
     return `${outside.name} only allows signing in from its own network. Connect to it, then try again.`;
   }
-  if (rules.sso.length && (attempt.way === "password" || attempt.way === "google")) {
+  const way = LIMITED.find((w) => w === attempt.way);
+  if (!way) return null;
+  if (rules.sso.length) {
     return `${rules.sso.join(" and ")} has its own sign-in. Choose "Sign in with your organisation", or use a passkey.`;
   }
-  const who = rules.names.join(" and ");
-  if (attempt.way === "password" && !rules.password) {
-    return `${who} does not allow passwords. Sign in with ${rules.google ? "Google or " : ""}a passkey.`;
-  }
-  if (attempt.way === "google" && !rules.google) {
-    return `${who} does not allow Google. Sign in with your password or a passkey.`;
-  }
-  return null;
+  if (rules[way]) return null;
+  const others = LIMITED.filter((w) => rules[w]).map((w) => WAY_NAMES[w].use);
+  return `${rules.names.join(" and ")} does not allow ${WAY_NAMES[way].off}. Sign in with ${others.join(", ")} or a passkey.`;
 }
 
 /** Whether a session that is already open has outlived the rules. */

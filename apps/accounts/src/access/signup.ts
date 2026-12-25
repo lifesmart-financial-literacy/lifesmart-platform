@@ -74,7 +74,7 @@ export type SignupDecision =
       reason: "open" | "invite" | "domain" | "legacy" | "org-domain";
       emailVerified?: boolean;
     }
-  | { ok: false; code: "INVITE_REQUIRED" | "INVITE_INVALID" };
+  | { ok: false; code: "INVITE_REQUIRED" | "INVITE_INVALID" | "EMAIL_NOT_PROVEN" };
 
 /**
  * May a new account be created for `email`? `path` is the Better Auth route creating it.
@@ -86,7 +86,13 @@ export type SignupDecision =
 export async function signupDecision(
   store: AccessStore,
   env: Env,
-  input: { email: string; path?: string; inviteToken?: string | null },
+  input: {
+    email: string;
+    path?: string;
+    inviteToken?: string | null;
+    /** False: the company they signed in with does not vouch for the address. */
+    proven?: boolean;
+  },
 ): Promise<SignupDecision> {
   const email = normalizeEmail(input.email);
   const path = input.path ?? "";
@@ -103,6 +109,8 @@ export async function signupDecision(
   }
   if (signupMode(env) === "open") return { ok: true, reason: "open" };
   if (path.startsWith("/callback/") && (await store.findPendingInviteByEmail(email))) {
+    // Otherwise anyone could take up an invitation by typing its address into their own account.
+    if (input.proven === false) return { ok: false, code: "EMAIL_NOT_PROVEN" };
     return { ok: true, reason: "invite" };
   }
   // A domain attached to an organisation is not a staff allowlist, even if it

@@ -75,7 +75,9 @@ export function accountPlugin(deps: EventDeps): BetterAuthPlugin {
                 ? before && !before.twoFactorEnabled
                   ? "totp_on"
                   : null
-                : EVENTS[ctx.path ?? ""];
+                : ctx.path === "/unlink-account" && ctx.body?.providerId === "microsoft"
+                  ? "microsoft_unlinked"
+                  : EVENTS[ctx.path ?? ""];
             const now = ctx.context.newSession ?? ctx.context.session;
             if (!type || !now) return;
             await recordEvent(deps, now.user, type, {

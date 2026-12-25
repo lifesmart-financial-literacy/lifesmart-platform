@@ -30,6 +30,9 @@ export const RATE_LIMITS = {
   inviteLinkEmail: { scope: "invite-link:email", max: 3, windowSec: 3600 },
   passwordResetIp: { scope: "password-reset:ip", max: 10, windowSec: 3600 },
   passwordResetEmail: { scope: "password-reset:email", max: 5, windowSec: 3600 },
+  /** A class can share one address, so this only stops someone working through a list. */
+  signInCodeIp: { scope: "sign-in-code:ip", max: 200, windowSec: 3600 },
+  signInCodeEmail: { scope: "sign-in-code:email", max: 6, windowSec: 3600 },
   stepUpUser: { scope: "step-up:user", max: 15, windowSec: 900 },
   securityCodeUser: { scope: "security-code:user", max: 5, windowSec: 900 },
   emailChangeUser: { scope: "email-change:user", max: 5, windowSec: 3600 },

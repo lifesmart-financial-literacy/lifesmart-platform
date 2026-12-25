@@ -370,6 +370,12 @@ export const SUBPROCESSORS = [
     where: "To be confirmed",
   },
   {
+    name: "Microsoft",
+    does: "Signs people in who choose Microsoft",
+    data: "Name and email address, only for those people",
+    where: "To be confirmed",
+  },
+  {
     name: "Stripe",
     does: "Takes payments, for organisations that pay through their account",
     data: "Organisation name, billing email address, and the card or bank details given to Stripe",

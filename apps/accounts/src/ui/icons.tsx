@@ -77,7 +77,19 @@ export function Icon({ name, class: className }: { name: IconName; class?: strin
   );
 }
 
-/** Google's brand rules ask for the four-colour mark, so this is the one icon with its own colours. */
+/** Microsoft's four squares, in the colours its brand rules ask for. */
+export function MicrosoftMark() {
+  return (
+    <svg class="icon" viewBox="0 0 21 21" aria-hidden="true">
+      <path fill="#F25022" d="M1 1h9v9H1z" />
+      <path fill="#7FBA00" d="M11 1h9v9h-9z" />
+      <path fill="#00A4EF" d="M1 11h9v9H1z" />
+      <path fill="#FFB900" d="M11 11h9v9h-9z" />
+    </svg>
+  );
+}
+
+/** Google's brand rules ask for the four-colour mark, so this and Microsoft's have their own colours. */
 export function GoogleMark() {
   return (
     <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">

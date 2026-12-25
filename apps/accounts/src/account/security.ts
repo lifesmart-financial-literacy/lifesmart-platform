@@ -1,3 +1,4 @@
+import { waysOn } from "../sign-in-ways";
 import { t } from "../i18n";
 import { emailEnabled } from "../email";
 import type { Env } from "../env";
@@ -18,6 +19,8 @@ export interface SecurityState {
   password: boolean;
   google: boolean;
   googleAvailable: boolean;
+  microsoft: boolean;
+  microsoftAvailable: boolean;
   passkeys: PasskeyInfo[];
   totp: boolean;
   backupCodesLeft: number | null;
@@ -51,7 +54,9 @@ export async function loadSecurity(env: Env, sql: Sql, viewer: Viewer): Promise<
   return {
     password: accounts.some((a) => a.providerId === "credential" && a.password),
     google: accounts.some((a) => a.providerId === "google"),
-    googleAvailable: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    googleAvailable: waysOn(env).google,
+    microsoft: accounts.some((a) => a.providerId === "microsoft"),
+    microsoftAvailable: waysOn(env).microsoft,
     passkeys,
     totp: viewer.twoFactorEnabled,
     backupCodesLeft: codes,
@@ -64,6 +69,10 @@ export async function loadSecurity(env: Env, sql: Sql, viewer: Viewer): Promise<
   };
 }
 
+/** How many separate ways someone has set up to get in. */
+export const waysIn = (s: SecurityState) =>
+  [s.password, s.google, s.microsoft, s.passkeys.length > 0].filter(Boolean).length;
+
 export interface HealthItem {
   ok: boolean;
   title: string;
@@ -74,7 +83,7 @@ export interface HealthItem {
 /** The few things worth doing, most important first. */
 export function securityHealth(viewer: Viewer, s: SecurityState): HealthItem[] {
   const strong = s.passkeys.length > 0 || s.totp;
-  const routes = [s.password, s.google, s.passkeys.length > 0].filter(Boolean).length;
+  const routes = waysIn(s);
   const recoverable = Boolean(s.recovery?.verified) || routes > 1 || s.passkeys.length > 1;
   return [
     {

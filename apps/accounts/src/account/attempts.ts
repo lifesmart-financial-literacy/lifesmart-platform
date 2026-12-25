@@ -1,3 +1,4 @@
+import { EMAIL_CODE_PATH, socialOf } from "../sign-in-ways";
 import { t } from "../i18n";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -23,6 +24,7 @@ const METHODS: Record<string, string> = {
   "/two-factor/verify-backup-code": "backup code",
   "/passkey/verify-authentication": "passkey",
   "/callback/:id": "google",
+  [EMAIL_CODE_PATH]: "email code",
 };
 
 export const TOO_MANY = {
@@ -119,7 +121,7 @@ export function attemptsPlugin(deps: EventDeps): BetterAuthPlugin {
     hooks: {
       before: [
         {
-          matcher: (ctx) => ctx.path === "/sign-in/email",
+          matcher: (ctx) => ctx.path === "/sign-in/email" || ctx.path === EMAIL_CODE_PATH,
           handler: createAuthMiddleware(async (ctx) => {
             const email = (ctx.body as { email?: unknown } | undefined)?.email;
             if (typeof email !== "string") return;
@@ -151,7 +153,7 @@ export function attemptsPlugin(deps: EventDeps): BetterAuthPlugin {
                 email,
                 user: made ? { id: made.user.id, email: made.user.email } : null,
                 ok: Boolean(made),
-                method: METHODS[ctx.path!]!,
+                method: socialOf(ctx) ?? METHODS[ctx.path!]!,
                 reason: made ? null : String(failure?.body?.code ?? "FAILED"),
                 headers: ctx.request?.headers ?? ctx.headers ?? null,
               });

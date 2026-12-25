@@ -87,7 +87,7 @@ test("set up an authenticator app, keep the codes, then trust this device", asyn
     await page.goto("/sign-out");
     await expect(page.getByRole("heading", { name: /signed out/i })).toBeVisible();
     await page.goto("/sign-in");
-    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
   };
@@ -265,4 +265,30 @@ test("read the site in Welsh, before and after signing in", async ({ page }) => 
   await page.goto("/profile");
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+});
+
+test("sign in with a code from an email", async ({ page }) => {
+  const email = await signUp(page, freshEmail("code"));
+  await page.goto((await mailTo(page.request, email, /confirm/i)).link);
+  await page.context().clearCookies();
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Email me a code instead" }).click();
+  await expect(page.getByText("Enter your email address first.")).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Email me a code instead" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expectSound(page);
+  const field = page.getByLabel("Code from the email");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("autocomplete", "one-time-code");
+  await field.fill("000000");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(field).toBeVisible();
+  const { subject } = await mailTo(page.request, email, /is your LifeSmart code/);
+  await field.fill(/\d{6}/.exec(subject)![0]);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.context().clearCookies();
+  await page.goto("/sign-in");
+  await expect(page.getByRole("button", { name: /code instead/ })).toContainText("Last used");
 });

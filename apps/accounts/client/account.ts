@@ -345,12 +345,12 @@ export function bindAccount() {
     if (settings) settings.click();
     else toast(t("Analytics are off on this site, so there is nothing to choose."));
   });
-  on("click", "[data-link-google]", async (_event, button) => {
+  on("click", "[data-link-social]", async (_event, button) => {
     if (isBusy(button)) return;
     setBusy(button, true);
     const res = await send("/api/auth/link-social", {
-      provider: "google",
-      callbackURL: "/?linked=google",
+      provider: button.dataset.linkSocial,
+      callbackURL: `/?linked=${button.dataset.linkSocial}`,
       errorCallbackURL: `${location.origin}/error`,
     });
     const url = (res.data as { url?: string }).url;

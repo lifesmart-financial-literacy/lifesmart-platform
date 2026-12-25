@@ -2,6 +2,7 @@
  * First-party product analytics for accounts (Neon). Closed event set, no personal data.
  * Schemas mirror packages/analytics EVENT_SCHEMAS for the events accounts records.
  */
+import { EMAIL_CODE_PATH } from "./sign-in-ways";
 import { errorFields, log } from "./observability";
 import { connect } from "./db";
 import type { Env } from "./env";
@@ -235,7 +236,7 @@ export async function recordFirstParty(
 /** Infer login / sign_up method from a Better Auth request path. */
 export function authMethodFromPath(
   path: string | undefined | null,
-): "password" | "google" | "sso" | null {
+): "password" | "google" | "code" | "sso" | null {
   const p = (path ?? "").toLowerCase();
   if (!p) return null;
   // OIDC authorize/consent is recorded as sso_authorize, not login.
@@ -247,6 +248,8 @@ export function authMethodFromPath(
   ) {
     return "google";
   }
+  if (p.includes("callback/microsoft")) return "sso";
+  if (p.includes(EMAIL_CODE_PATH)) return "code";
   if (p.includes("sign-in/email") || p.includes("sign-up/email")) return "password";
   return null;
 }

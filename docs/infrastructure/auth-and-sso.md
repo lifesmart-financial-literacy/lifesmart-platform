@@ -45,7 +45,33 @@ Authorised redirect URIs:
 
 Authorised JavaScript origins: the same three origins without the path.
 
-New apps never need a Google change; only accounts does. An app's own
+**Microsoft sign-in on the accounts site** is for schools on Microsoft 365. **Continue with
+Microsoft** appears when both `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` are set. To set
+it up in the [Entra admin centre](https://entra.microsoft.com):
+
+1. App registrations, New registration. Choose accounts in any organisational directory and
+   personal Microsoft accounts.
+2. Add the Web redirect URIs `https://accounts.lifesmartfinance.com/api/auth/callback/microsoft` and
+   `https://staging-accounts.lifesmartfinance.com/api/auth/callback/microsoft`.
+3. Token configuration, Add optional claim, ID: add `email` and `xms_edov`. If `xms_edov` is not in
+   the list, add it to `optionalClaims.idToken` in the app's manifest.
+4. Certificates & secrets, New client secret. Note when it runs out.
+5. Put the application ID and the secret in the two Worker secrets.
+6. Try it on staging with a real school account before production.
+
+`xms_edov` says that the domain of the address belongs to the Microsoft customer who vouches for it.
+Any Microsoft customer can type any address on an account, so without that claim we never join an
+existing account or accept an invitation by email. Those people sign in the way they do now, then
+connect Microsoft on their Sign-in methods page. Do not add Microsoft to `trustedProviders`.
+
+**A code by email** is offered whenever email is set up. It only works for people who already have an
+account, still asks for the second step, and lasts 10 minutes. An unconfirmed address gets the usual
+confirmation link instead.
+
+**What an organisation allows** is on its Sign-in rules page. Once someone types their address, the
+sign-in page hides what the organisation with that domain does not allow.
+
+New apps never need a Google or Microsoft change; only accounts does. An app's own
 existing “Sign in with Google” (Net Worth, or Firebase Google on Home,
 Financial Quiz and Balinca) keeps its own client.
 

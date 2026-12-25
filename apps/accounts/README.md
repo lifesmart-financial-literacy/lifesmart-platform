@@ -131,7 +131,8 @@ Use `npm run dev` for the real Worker runtime against a dev Neon branch. It need
 Run the **Accounts staging deploy** workflow (Actions → workflow_dispatch). It needs, in the
 repo's `staging` environment: secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
 `ACCOUNTS_DATABASE_URL`, `ACCOUNTS_BETTER_AUTH_SECRET`; optional `ACCOUNTS_GOOGLE_CLIENT_ID`,
-`ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
+`ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_MICROSOFT_CLIENT_ID`,
+`ACCOUNTS_MICROSOFT_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
 
 Production (`accounts.lifesmartfinance.com`, the default env) is deployed by a maintainer with
 `npx wrangler deploy` and the same secrets set via `wrangler secret put`.

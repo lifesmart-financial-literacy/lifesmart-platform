@@ -25,6 +25,9 @@ export interface Env {
   /** Google OAuth client (secrets). Google sign-in is only offered when both are set. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Microsoft Entra ID app (secrets). Microsoft sign-in is only offered when both are set. */
+  MICROSOFT_CLIENT_ID?: string;
+  MICROSOFT_CLIENT_SECRET?: string;
   /**
    * Legacy Firebase project whose email/password users are migrated on first sign-in
    * (Home: lifesmart-home). Web API key is public (it ships in Home's bundle), so it is a var.

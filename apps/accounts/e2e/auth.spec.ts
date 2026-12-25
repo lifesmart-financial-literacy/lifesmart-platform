@@ -30,7 +30,7 @@ test("a wrong password is explained and the right one signs in", async ({ page, 
   const email = await signUp(page);
   await context.clearCookies();
   await page.goto("/sign-in");
-  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("not the right one");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(/email and password do not match/);
@@ -80,7 +80,7 @@ test("a browser without passkeys is not offered one", async ({ page }) => {
     Object.defineProperty(window, "PublicKeyCredential", { value: undefined });
   });
   await page.goto("/sign-in");
-  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeHidden();
 });
 
@@ -112,4 +112,23 @@ test("light and dark swap in one press, and stay for the next visit", async ({ p
   await page.getByRole("button", { name: "Use light colours" }).click();
   await expect(page).toHaveURL(/\/forgot-password$/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("only shows what someone's organisation allows", async ({ page }) => {
+  await page.route("**/api/sign-in/ways", (route) =>
+    route.fulfill({
+      json: { password: false, google: false, microsoft: true, code: true, organisation: null },
+    }),
+  );
+  await page.goto("/sign-in");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill("ada@school.example");
+  await page.getByLabel("Email", { exact: true }).press("Tab");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeHidden();
+  await expect(page.getByLabel("Password", { exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Email me a code instead" })).toBeVisible();
+  await expect(page.getByText("does not use passwords")).toBeVisible();
+  await expectSound(page);
 });

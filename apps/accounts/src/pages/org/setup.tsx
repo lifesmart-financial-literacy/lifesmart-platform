@@ -167,8 +167,16 @@ export function ruleFacts(s: {
   networks: unknown[];
   password: boolean;
   google: boolean;
+  microsoft: boolean;
+  code: boolean;
 }): [string, Child][] {
-  const ways = [s.password && "password", s.google && t("Google"), "passkey"].filter(Boolean);
+  const ways = [
+    s.password && "password",
+    s.google && t("Google"),
+    s.microsoft && "Microsoft",
+    s.code && t("emailed code"),
+    "passkey",
+  ].filter(Boolean);
   return [
     [t("Two-step sign-in"), s.requireMfa ? t("Required") : t("Up to each person")],
     [t("Ways to sign in"), ways.join(", ").replace(/^./, (ch) => ch.toUpperCase())],
@@ -182,7 +190,9 @@ export function ruleFacts(s: {
   ];
 }
 
-export function securityPage(p: OrgBase & { ip: string; without: number }) {
+export function securityPage(
+  p: OrgBase & { ip: string; without: number; on: { microsoft: boolean; code: boolean } },
+) {
   const { portal } = p;
   const s = portal.settings.security;
   if (!portal.owner) {
@@ -237,6 +247,17 @@ export function securityPage(p: OrgBase & { ip: string; without: number }) {
               hint={t("Passkeys are always allowed.")}
             />
             <Checkbox name="google" checked={s.google} label={t("Allow Google")} />
+            {p.on.microsoft ? (
+              <Checkbox name="microsoft" checked={s.microsoft} label={t("Allow Microsoft")} />
+            ) : null}
+            {p.on.code ? (
+              <Checkbox
+                name="code"
+                checked={s.code}
+                label={t("Allow codes sent by email")}
+                hint={t("For people who forget passwords. Two-step sign-in still applies.")}
+              />
+            ) : null}
             <Field
               name="passwordMin"
               type="number"

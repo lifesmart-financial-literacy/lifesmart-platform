@@ -1,4 +1,6 @@
 // Every page a signed-out person can see. `redirect` is checked against the same origin policy as CORS.
+import { emailDomain } from "../access";
+import { waysForDomain } from "../orgs/ways";
 import { t } from "../i18n";
 import type { App, Ctx, Shared } from "./context";
 import type { Env } from "../env";
@@ -11,6 +13,7 @@ import { emailEnabled } from "../email";
 import { inviteForToken, isEmail, normalizeEmail } from "../access";
 import { RATE_LIMITS, clientIp, hitRateLimit } from "../rate-limit";
 import { isOrgRuleError } from "../orgs";
+import { signInPage } from "../pages/sign-in";
 import { joinByLinkPage } from "../pages/join-link";
 import { loadBrand } from "../orgs/brand";
 import { oidcEnabled } from "../auth";
@@ -33,7 +36,7 @@ export function registerSignInPages(app: App, { deps, send, errorPage, authConte
       : c.req.query("reset")
         ? t("Your password has been changed. Sign in with the new one.")
         : undefined;
-    return send(c, authPages.signInPage(authContext(c, returnTo(c)), { notice }));
+    return send(c, signInPage(authContext(c, returnTo(c)), { notice }));
   });
   // For people whose school or company has its own sign-in.
   app.get("/sign-in/organisation", (c) =>
@@ -63,6 +66,16 @@ export function registerSignInPages(app: App, { deps, send, errorPage, authConte
     });
     return c.json({ url });
   });
+  // Which ways suit this address, going by its domain alone, so it never says who has an account.
+  app.post("/api/sign-in/ways", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const { email } = await readJson<{ email: string }>(c);
+    const address = normalizeEmail(String(email ?? ""));
+    return c.json(
+      await waysForDomain(deps.sql(c.env), isEmail(address) ? emailDomain(address) : ""),
+    );
+  });
   app.get("/sign-up", (c) => send(c, authPages.signUpPage(authContext(c, returnTo(c)))));
   // Signs out of this browser, then goes back to the app that asked or says that it is done.
   app.get("/sign-out", (c) => {
@@ -91,13 +104,19 @@ export function registerSignInPages(app: App, { deps, send, errorPage, authConte
     if (!org) return c.redirect("/sign-in");
     if (await sessionUser(deps.auth(c.env), c.req.raw.headers))
       return c.redirect(returnTo(c) || "/");
-    const { google, password, sso } = readSecurity(row!.security);
+    const { google, microsoft, code, password, sso } = readSecurity(row!.security);
     const ctx = branded(authContext(c, returnTo(c)), org);
     const own = (await connectionOf(deps.sql(c.env), String(row!.id)))?.enabled;
     return send(
       c,
-      authPages.signInPage(
-        { ...ctx, google: ctx.google && google, password },
+      signInPage(
+        {
+          ...ctx,
+          google: ctx.google && google,
+          microsoft: ctx.microsoft && microsoft,
+          code: ctx.code && code,
+          password,
+        },
         { own: own ? { id: String(row!.id), only: sso } : undefined },
       ),
     );

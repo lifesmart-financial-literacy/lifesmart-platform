@@ -67,6 +67,7 @@ export interface SupportInfo {
   signIn: {
     password: boolean;
     google: boolean;
+    microsoft: boolean;
     totp: boolean;
     passkeys: number;
     trustedDevices: number;

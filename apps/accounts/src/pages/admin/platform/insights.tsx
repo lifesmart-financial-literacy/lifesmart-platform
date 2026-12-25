@@ -9,6 +9,8 @@ import { plural } from "../../../ui/format";
 const METHOD_NAMES: Record<string, string> = {
   password: "Password",
   google: "Google",
+  microsoft: "Microsoft",
+  "email code": "Emailed code",
   passkey: "Passkey",
   authenticator: "Password and authenticator",
   "backup code": "Password and backup code",
@@ -17,6 +19,8 @@ const METHOD_NAMES: Record<string, string> = {
 const REASON_NAMES: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "Wrong email or password",
   INVALID_CODE: "Wrong code",
+  INVALID_OTP: "Wrong emailed code",
+  OTP_EXPIRED: "Emailed code ran out",
   INVALID_BACKUP_CODE: "Wrong backup code",
   BANNED_USER: "Account disabled",
   EMAIL_NOT_VERIFIED: "Email not confirmed",

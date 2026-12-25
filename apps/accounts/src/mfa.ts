@@ -1,3 +1,4 @@
+import { EMAIL_CODE_PATH } from "./sign-in-ways";
 import { connect } from "./db";
 import type { Env } from "./env";
 import type { EffectivePermissions } from "./rbac";
@@ -39,7 +40,7 @@ export interface MfaStatus {
   daysLeft: number | null;
 }
 
-/** Authentication method references (RFC 8176 values, plus "fed" for Google). */
+/** Authentication method references (RFC 8176 values, plus "fed" for Google and Microsoft). */
 export type Amr = string[];
 
 export function amrForPath(path: string | undefined | null): Amr | null {
@@ -50,6 +51,8 @@ export function amrForPath(path: string | undefined | null): Amr | null {
   }
   if (p.startsWith("/sso/saml2/sp/acs")) return ["fed"];
   if (p.includes("/callback/") || p.startsWith("/sign-in/social")) return ["fed"];
+  // Before the password rule, whose path is the start of this one.
+  if (p.startsWith(EMAIL_CODE_PATH)) return ["otp"];
   if (p.startsWith("/sign-in/email") || p.startsWith("/sign-up/email")) return ["pwd"];
   return null;
 }
