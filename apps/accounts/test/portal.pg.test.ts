@@ -645,7 +645,7 @@ describe("branding", () => {
     });
     const res = await t.request("/api/auth/sign-up/email", {
       ...init,
-      headers: { ...init.headers, "x-invite-token": decodeURIComponent(token) },
+      headers: { ...init.headers, "x-lifesmart-invite": decodeURIComponent(token) },
     });
     expect(res.status).toBe(200);
     expect(cookieFrom(res)).toBeTruthy();

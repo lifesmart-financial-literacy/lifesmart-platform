@@ -1,3 +1,4 @@
+import { EMAIL_CODE_PATH } from "./sign-in-ways";
 import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import type { AccessStore } from "./access";
@@ -44,7 +45,7 @@ export function mfaPlugin(deps: { access: AccessStore }): BetterAuthPlugin {
       before: [
         {
           // Someone promoted to a role that needs a strong sign-in loses any earlier shortcut.
-          matcher: (ctx) => ctx.path === "/sign-in/email",
+          matcher: (ctx) => ctx.path === "/sign-in/email" || ctx.path === EMAIL_CODE_PATH,
           handler: createAuthMiddleware(async (ctx) => {
             const cookie = ctx.context.createAuthCookie("trust_device");
             if (!ctx.getCookie(cookie.name)) return;

@@ -1,7 +1,8 @@
 # accounts.lifesmartfinance.com: LifeSmart single sign-on (see docs/adr/0001-single-sign-on.md).
 #
 # Secrets (wrangler secret put [--env staging]): DATABASE_URL, BETTER_AUTH_SECRET,
-# and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNTS,
+# and optionally GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MICROSOFT_CLIENT_ID,
+# MICROSOFT_CLIENT_SECRET (docs/infrastructure/auth-and-sso.md), FIREBASE_SERVICE_ACCOUNTS,
 # RESEND_API_KEY, RESEND_WEBHOOK_SECRET, ERROR_WEBHOOK_URL, CF_API_TOKEN (Access Groups Edit + Organizations Revoke),
 # STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
 # Optional vars for staging Access cuts on disable: CF_ACCOUNT_ID, CF_ACCESS_STAFF_GROUP,

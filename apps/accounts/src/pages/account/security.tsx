@@ -1,3 +1,5 @@
+import { SOCIAL_NAMES, type SocialProvider } from "../../sign-in-ways";
+import { waysIn } from "../../account/security";
 import { m, t } from "../../i18n";
 import type { Child, PropsWithChildren } from "hono/jsx";
 import type { SecurityEvent } from "../../account/events";
@@ -137,10 +139,42 @@ const NewPasswordField = () => (
   />
 );
 
+function SocialRow({ id, on, last }: { id: SocialProvider; on: boolean; last: boolean }) {
+  const name = SOCIAL_NAMES[id];
+  return (
+    <Row icon="link" title={name} text={t`Sign in with a ${name} account.`} wrap>
+      <State on={on} yes={t("Connected")} no={t("Not connected")} />
+      {on ? (
+        <ActionButton
+          size="sm"
+          action="/api/auth/unlink-account"
+          payload={{ providerId: id }}
+          done={t`${name} disconnected.`}
+          disabled={last}
+          confirm={{
+            title: t`Disconnect ${name}?`,
+            body: t(
+              "You will no longer be able to sign in with it. Your other ways to sign in keep working.",
+            ),
+            button: t("Disconnect"),
+            danger: true,
+          }}
+        >
+          {t("Disconnect")}
+        </ActionButton>
+      ) : (
+        <Button size="sm" attrs={{ "data-link-social": id }}>
+          {t("Connect")}
+        </Button>
+      )}
+    </Row>
+  );
+}
+
 export function signInMethodsPage(props: Base & { security: SecurityState }) {
   const { viewer, security: s } = props;
   const strong = s.passkeys.length > 0 || s.totp;
-  const ways = [s.password, s.google, s.passkeys.length > 0].filter(Boolean).length;
+  const ways = waysIn(s);
   return (
     <SecurityPage
       {...props}
@@ -179,34 +213,9 @@ export function signInMethodsPage(props: Base & { security: SecurityState }) {
               {s.password ? t("Change password") : t("Add password")}
             </Button>
           </Row>
-          {s.googleAvailable || s.google ? (
-            <Row icon="link" title={t("Google")} text={t("Sign in with a Google account.")} wrap>
-              <State on={s.google} yes={t("Connected")} no={t("Not connected")} />
-              {s.google ? (
-                <ActionButton
-                  size="sm"
-                  action="/api/auth/unlink-account"
-                  payload={{ providerId: "google" }}
-                  done={t("Google disconnected.")}
-                  disabled={ways < 2}
-                  confirm={{
-                    title: t("Disconnect Google?"),
-                    body: t(
-                      "You will no longer be able to sign in with it. Your other ways to sign in keep working.",
-                    ),
-                    button: t("Disconnect"),
-                    danger: true,
-                  }}
-                >
-                  {t("Disconnect")}
-                </ActionButton>
-              ) : (
-                <Button size="sm" attrs={{ "data-link-google": true }}>
-                  {t("Connect")}
-                </Button>
-              )}
-            </Row>
-          ) : null}
+          {(["google", "microsoft"] as const).map((id) =>
+            s[`${id}Available`] || s[id] ? <SocialRow id={id} on={s[id]} last={ways < 2} /> : null,
+          )}
           <Row
             icon="shield"
             title={t("Authenticator app")}
@@ -219,8 +228,10 @@ export function signInMethodsPage(props: Base & { security: SecurityState }) {
             </Button>
           </Row>
         </ul>
-        {s.google && ways < 2 ? (
-          <p class="hint">{t("Add a password or passkey before you disconnect Google.")}</p>
+        {(s.google || s.microsoft) && ways < 2 ? (
+          <p class="hint">
+            {t`Add a password or passkey before you disconnect ${SOCIAL_NAMES[s.google ? "google" : "microsoft"]}.`}
+          </p>
         ) : null}
       </Card>
 

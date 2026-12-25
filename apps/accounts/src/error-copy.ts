@@ -15,6 +15,13 @@ const CONTACT = { label: m("Contact LifeSmart"), href: HELP_URL };
 
 /** Canonical Better Auth and LifeSmart error codes, with aliases merged in errorCopy(). */
 export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
+  email_not_proven: {
+    title: m("Use the link in your invitation"),
+    body: m(
+      "Microsoft could not confirm that this email address is yours. Open your invitation email and choose a password. You can connect Microsoft afterwards.",
+    ),
+    action: SIGN_IN,
+  },
   invite_required: {
     title: m("You need an invitation"),
     body: m(
@@ -102,9 +109,9 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     action: SIGN_IN,
   },
   social_account_already_linked: {
-    title: m("That Google account is already connected"),
+    title: m("That account is already connected"),
     body: m(
-      "This Google account is linked to a different LifeSmart user. Sign in with the account you already use, or contact LifeSmart.",
+      "It is linked to a different LifeSmart user. Sign in with the account you already use, or contact LifeSmart.",
     ),
     action: SIGN_IN,
     secondary: CONTACT,
@@ -204,23 +211,25 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
     action: SIGN_IN,
   },
   failed_to_get_user_info: {
-    title: m("Google did not return your details"),
-    body: m("Try signing in with Google again, or use email and password instead."),
+    title: m("We did not get your details"),
+    body: m("Try again, or use email and password instead."),
     action: SIGN_IN,
   },
   user_email_not_found: {
-    title: m("Google did not share an email"),
-    body: m("Allow email access on the Google screen, or sign in with email and password."),
+    title: m("We did not get your email address"),
+    body: m(
+      "Allow email access on the Google or Microsoft screen, or sign in with email and password.",
+    ),
     action: SIGN_IN,
   },
   provider_not_found: {
     title: m("That sign-in method is not available"),
-    body: m("Use email and password, or contact LifeSmart if you expected Google sign-in."),
+    body: m("Use email and password, or contact LifeSmart if you expected this to work."),
     action: SIGN_IN,
   },
   oauth_provider_not_found: {
     title: m("That sign-in method is not available"),
-    body: m("Use email and password, or contact LifeSmart if you expected Google sign-in."),
+    body: m("Use email and password, or contact LifeSmart if you expected this to work."),
     action: SIGN_IN,
   },
   credential_account_not_found: {
@@ -274,7 +283,7 @@ export const AUTH_ERROR_COPY: Record<string, AuthErrorCopy> = {
   },
   invalid_callback_request: {
     title: m("Sign-in did not finish"),
-    body: m("The return from Google was incomplete. Start sign-in again from this site."),
+    body: m("The return from the other site was incomplete. Start sign-in again from this site."),
     action: SIGN_IN,
   },
   state_mismatch: {

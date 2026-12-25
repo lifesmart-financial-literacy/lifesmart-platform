@@ -1,7 +1,7 @@
+import { SOCIAL_NAMES } from "../sign-in-ways";
 import { t } from "../i18n";
 import type { Child, PropsWithChildren } from "hono/jsx";
 import type { AuthErrorCopy } from "../error-copy";
-import { TRUST_DAYS } from "../mfa";
 import { noticesFor } from "../platform";
 import { PASSWORD_MIN } from "../passwords";
 import type { DocumentProps, Site } from "../ui/document";
@@ -26,6 +26,9 @@ export interface AuthContext {
   /** Name of the app the person is on their way to. */
   appName?: string | null;
   google: boolean;
+  microsoft: boolean;
+  /** A code can be sent by email instead of using a password. */
+  code: boolean;
   /** Email is configured, so resets and confirmations work. */
   mail: boolean;
   inviteOnly: boolean;
@@ -77,7 +80,7 @@ function OrgMark({ brand }: { brand: Brand }) {
 }
 
 /** Links between these pages keep where the person was heading. */
-function withRedirect(path: string, ctx: AuthContext) {
+export function withRedirect(path: string, ctx: AuthContext) {
   const home = new URL("/", ctx.site.origin).toString();
   if (!ctx.redirect || ctx.redirect === home) return path;
   return `${path}?redirect=${encodeURIComponent(ctx.redirect)}`;
@@ -98,6 +101,7 @@ export function AuthForm(
     submit: string;
     attrs?: Record<string, string>;
     hidden?: boolean;
+    submitAttrs?: Record<string, string>;
   }>,
 ) {
   return (
@@ -111,22 +115,32 @@ export function AuthForm(
     >
       <FormError />
       {props.children}
-      <Button type="submit" variant="primary" block>
+      <Button type="submit" variant="primary" block attrs={props.submitAttrs}>
         {props.submit}
       </Button>
     </form>
   );
 }
 
-function GoogleButton(props: { children: string; next?: string }) {
+export function SocialButtons(props: {
+  ctx: AuthContext;
+  label: (name: string) => string;
+  next?: string;
+}) {
   return (
-    <Button
-      block
-      icon="google"
-      attrs={{ "data-google": true, "data-way": "google", "data-next": props.next }}
-    >
-      {props.children}
-    </Button>
+    <>
+      {(["google", "microsoft"] as const).map((id) =>
+        props.ctx[id] ? (
+          <Button
+            block
+            icon={id}
+            attrs={{ "data-social": id, "data-way": id, "data-next": props.next }}
+          >
+            {props.label(SOCIAL_NAMES[id])}
+          </Button>
+        ) : null,
+      )}
+    </>
   );
 }
 
@@ -166,123 +180,8 @@ function Agree({ site }: { site: Site }) {
   );
 }
 
-const going = (ctx: AuthContext, otherwise: string) =>
+export const going = (ctx: AuthContext, otherwise: string) =>
   ctx.appName ? t`to continue to ${ctx.appName}` : otherwise;
-
-export function signInPage(
-  ctx: AuthContext,
-  opts: {
-    notice?: string;
-    email?: string;
-    /** This organisation signs people in itself. `only`: and wants everyone to use that. */
-    own?: { id: string; only: boolean };
-  } = {},
-) {
-  const others = !opts.own?.only;
-  return (
-    <AuthPage
-      ctx={ctx}
-      meta={{
-        title: t("Sign in"),
-        description: t("Sign in to your LifeSmart account to use every LifeSmart tool."),
-        index: true,
-      }}
-    >
-      {opts.notice ? (
-        <Note tone="ok" role="status">
-          {opts.notice}
-        </Note>
-      ) : null}
-      <div class="auth-card" data-step="first">
-        <Heading title={ctx.brand ? t`Sign in to ${ctx.brand.name}` : t("Sign in")}>
-          {going(ctx, t("One account for every LifeSmart tool."))}
-        </Heading>
-        <div class="stack" data-other-ways>
-          {opts.own ? (
-            <Button variant="primary" block icon="building" attrs={{ "data-sso": opts.own.id }}>
-              {t`Continue with ${ctx.brand?.name ?? t("your organisation")}`}
-            </Button>
-          ) : null}
-          <Button block icon="fingerprint" attrs={{ "data-passkey": true, "data-way": "passkey" }}>
-            {t("Sign in with a passkey")}
-          </Button>
-          {ctx.google && others ? <GoogleButton>{t("Continue with Google")}</GoogleButton> : null}
-          {opts.own ? null : (
-            <a
-              class="btn btn-block"
-              href={withRedirect("/sign-in/organisation", ctx)}
-              data-keep-query
-            >
-              <Icon name="building" />
-              <span class="btn-label">{t("Sign in with your organisation")}</span>
-            </a>
-          )}
-          {ctx.password === false || !others ? null : (
-            <p class="divider">{t("or use your email")}</p>
-          )}
-        </div>
-        <AuthForm name="sign-in" submit={t("Sign in")} hidden={ctx.password === false || !others}>
-          <Field
-            name="email"
-            label={t("Email")}
-            type="email"
-            required
-            value={opts.email}
-            autocomplete="username webauthn"
-          />
-          <Field
-            name="password"
-            label={t("Password")}
-            type="password"
-            required
-            maxlength={128}
-            autocomplete="current-password"
-          />
-          {ctx.mail ? (
-            <p>
-              <a href={withRedirect("/forgot-password", ctx)}>{t("Forgot your password?")}</a>
-            </p>
-          ) : null}
-        </AuthForm>
-      </div>
-      <div class="auth-card" data-step="second" hidden>
-        <Heading title={t("Check it is you")}>
-          {t("Your account has two-step sign-in, so we need a code as well.")}
-        </Heading>
-        <AuthForm name="second-step" submit={t("Sign in")}>
-          <Field
-            name="code"
-            label={t("Code from your authenticator app")}
-            required
-            maxlength={16}
-            inputmode="numeric"
-            autocomplete="one-time-code"
-          />
-          <Checkbox
-            name="trustDevice"
-            label={t`Do not ask again on this device for ${TRUST_DAYS} days`}
-            hint={t("Only on a device nobody else uses. Some staff roles are always asked.")}
-          />
-          <button class="link-btn" type="button" data-backup-toggle>
-            {t("Use a backup code")}
-          </button>
-          <p class="hint">{t`Lost both? ${(<a href="/recover">{t("Recover your account")}</a>)}.`}</p>
-        </AuthForm>
-      </div>
-      {others ? (
-        <p class="center">{t`New to LifeSmart? ${(
-          <a href={withRedirect("/sign-up", ctx)} data-keep-query>
-            {t("Create an account")}
-          </a>
-        )}`}</p>
-      ) : (
-        <p class="center">
-          <a href={withRedirect("/sign-in", ctx)}>{t("Owners can sign in another way")}</a>
-        </p>
-      )}
-    </AuthPage>
-  );
-}
 
 export function organisationSignInPage(ctx: AuthContext) {
   return (
@@ -338,9 +237,9 @@ export function signUpPage(ctx: AuthContext) {
             )}
           </Note>
         ) : null}
-        {ctx.google ? (
+        {ctx.google || ctx.microsoft ? (
           <div class="stack">
-            <GoogleButton>{t("Sign up with Google")}</GoogleButton>
+            <SocialButtons ctx={ctx} label={(name) => t`Sign up with ${name}`} />
             <p class="divider">{t("or use your email")}</p>
           </div>
         ) : null}
@@ -384,10 +283,14 @@ export function invitePage(
         <Heading title={t`Join ${joining}`}>
           {t("Choose a password and your account is ready to use.")}
         </Heading>
-        {ctx.google ? (
+        {ctx.google || ctx.microsoft ? (
           <div class="stack">
-            <GoogleButton next="/?welcome=1">{t("Continue with Google")}</GoogleButton>
-            <p class="hint center">{t`Use the Google account for ${invite.email}.`}</p>
+            <SocialButtons
+              ctx={ctx}
+              label={(name) => t`Continue with ${name}`}
+              next="/?welcome=1"
+            />
+            <p class="hint center">{t`Use the account for ${invite.email}.`}</p>
             <p class="divider">{t("or choose a password")}</p>
           </div>
         ) : null}

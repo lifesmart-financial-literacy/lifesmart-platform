@@ -43,6 +43,8 @@ function configProblems(env: Env): string[] {
     problems.push("ACCOUNTS_URL is not https");
   if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET))
     problems.push("Only one of GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET is set");
+  if (Boolean(env.MICROSOFT_CLIENT_ID) !== Boolean(env.MICROSOFT_CLIENT_SECRET))
+    problems.push("Only one of MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET is set");
   return problems;
 }
 

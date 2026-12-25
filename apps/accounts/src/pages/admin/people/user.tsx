@@ -98,7 +98,7 @@ export function diagnose(user: AdminUser, s: SupportInfo): { tone: Tone; text: s
           : `${plural(recent.length, "wrong password")} today. Suggest they reset it from the sign-in page.`,
     };
   }
-  if (!s.signIn.password && !s.signIn.google && !s.signIn.passkeys) {
+  if (!s.signIn.password && !s.signIn.google && !s.signIn.microsoft && !s.signIn.passkeys) {
     return { tone: "warn", text: "They have no way to sign in yet. Suggest a password reset." };
   }
   return { tone: "ok", text: "Nothing looks wrong with this account." };
@@ -663,6 +663,7 @@ function SignInHelp(p: {
             items={[
               ["Password", yes(s.signIn.password)],
               ["Google", yes(s.signIn.google)],
+              ["Microsoft", yes(s.signIn.microsoft)],
               ["Passkeys", s.signIn.passkeys || yes(false)],
               ["Authenticator app", yes(s.signIn.totp)],
               [

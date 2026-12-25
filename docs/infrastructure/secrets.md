@@ -10,6 +10,7 @@ Cloudflare secrets (`wrangler secret put [--env staging] NAME`):
 - `DATABASE_URL`
 - `BETTER_AUTH_SECRET`, and `BETTER_AUTH_SECRETS` once it has been replaced
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (set on production and staging; the OAuth client is in GCP project `lifesmart-accounts` on `humzabutt1711@gmail.com`)
+- `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` (optional, not set yet; see [auth-and-sso.md](auth-and-sso.md))
 - `RESEND_API_KEY`
 - `FIREBASE_SERVICE_ACCOUNTS` (JSON for the Firebase projects the bridge signs tokens for: staging `{home, investing-staging}`, production `{home, investing-tool}`)
 - `ANALYTICS_API_KEY` (comma-separated OK) - Analytics API v1; see [API-KEYS.md](../API-KEYS.md)
@@ -21,7 +22,8 @@ GitHub (lifesmart-platform `staging` environment, for the accounts staging
 workflow when Actions is working): `CLOUDFLARE_API_TOKEN`,
 `CLOUDFLARE_ACCOUNT_ID`, `ACCOUNTS_DATABASE_URL`,
 `ACCOUNTS_BETTER_AUTH_SECRET`, `ACCOUNTS_BETTER_AUTH_SECRETS`, `ACCOUNTS_GOOGLE_CLIENT_ID`,
-`ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
+`ACCOUNTS_GOOGLE_CLIENT_SECRET`, `ACCOUNTS_MICROSOFT_CLIENT_ID`,
+`ACCOUNTS_MICROSOFT_CLIENT_SECRET`, `ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS`.
 
 Optional: `SAML_PRIVATE_KEY` and `SAML_CERTIFICATE` (PEM), only for an organisation whose provider
 insists on signed SAML requests. See [ORGANISATION-SIGN-IN.md](../ORGANISATION-SIGN-IN.md).

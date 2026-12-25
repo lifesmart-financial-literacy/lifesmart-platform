@@ -58,7 +58,7 @@ function handle(
 }
 
 /** Moves from one panel of the page to another and puts focus there. */
-function step(to: "second" | "failed") {
+function step(to: "first" | "second" | "failed" | "code") {
   for (const el of $$("[data-step]")) el.hidden = el.dataset.step !== to;
   const next = $(`[data-step=${to}]`);
   ($<HTMLElement>("input", next ?? document) ?? next)?.focus();
@@ -66,7 +66,7 @@ function step(to: "second" | "failed") {
 
 /** The way someone signed in last time, so they do not have to remember which it was. */
 const METHOD = "ls-sign-in-method";
-function rememberMethod(method: "password" | "google" | "passkey") {
+function rememberMethod(method: string) {
   try {
     localStorage.setItem(METHOD, method);
   } catch {
@@ -75,8 +75,11 @@ function rememberMethod(method: "password" | "google" | "passkey") {
 }
 try {
   const last = localStorage.getItem(METHOD);
-  const button = last ? $(`[data-other-ways] [data-way=${CSS.escape(last)}]`) : null;
-  button?.append(h("span", { class: "badge badge-ok" }, t("Last used")));
+  for (const button of last ? $$(`[data-way=${CSS.escape(last)}]`) : []) {
+    button.append(h("span", { class: "badge badge-ok" }, t("Last used")));
+    const ways = button.closest("[data-other-ways]");
+    ways?.prepend(button);
+  }
 } catch {
   // As above.
 }
@@ -156,22 +159,129 @@ on("click", "[data-backup-toggle]", (_event, button) => {
   input.focus();
 });
 
-on("click", "[data-google]", async (_event, button) => {
+// A code by email instead of a password.
+const codePanel = $("[data-step=code]");
+let codeEmail = "";
+async function sendCode() {
+  const res = await api(`/api/auth/email-otp/send-verification-otp`, {
+    body: { email: codeEmail, type: "sign-in" },
+  });
+  return res;
+}
+function showCodeStep(email: string) {
+  waiting?.abort();
+  $("[data-code-to]", codePanel!)!.textContent = email;
+  $("[data-code-status]", codePanel!)!.textContent = "";
+  step("code");
+}
+handle(
+  "form[data-form=send-code]",
+  ({ codeEmail: email }) => {
+    codeEmail = String(email).trim();
+    return sendCode();
+  },
+  () => showCodeStep(codeEmail),
+);
+on("click", "[data-code]", async (_event, button) => {
+  const form = $<HTMLFormElement>("form[data-form=sign-in]")!;
+  const email = $<HTMLInputElement>("[name=email]", form)!;
   if (isBusy(button)) return;
+  if (!email.value.trim() || !email.checkValidity()) {
+    showFieldError(form, "email", t("Enter your email address first."));
+    return email.focus();
+  }
+  setBusy(button, true);
+  codeEmail = email.value.trim();
+  const res = await sendCode();
+  setBusy(button, false);
+  if (res.ok) return showCodeStep(codeEmail);
+  showFormError(form, messageFor(res));
+});
+on("click", "[data-code-again]", async (_event, button) => {
+  if (isBusy(button)) return;
+  setBusy(button, true);
+  const res = await sendCode();
+  setBusy(button, false);
+  $("[data-code-status]", codePanel!)!.textContent = res.ok
+    ? t("We sent a new code. Only the newest one works.")
+    : messageFor(res);
+});
+on("click", "[data-code-back]", () => step("first"));
+handle(
+  "form[data-form=email-code]",
+  ({ otp }) =>
+    api("/api/auth/sign-in/email-otp", {
+      body: withOAuth({ email: codeEmail, otp: String(otp).replace(/\D+/g, "") }),
+    }),
+  ({ data }) => {
+    rememberMethod("code");
+    if ((data as { twoFactorRedirect?: boolean }).twoFactorRedirect) return step("second");
+    track("login", { method: "code" });
+    location.assign(continuation(data));
+  },
+);
+
+// Once we know the address, only show the ways that its organisation allows.
+interface Ways {
+  password: boolean;
+  google: boolean;
+  microsoft: boolean;
+  code: boolean;
+  organisation: { id: string; name: string; only: boolean } | null;
+}
+let askedFor = "";
+on("change", "form[data-form=sign-in] [name=email]", async (_event, input) => {
+  const email = (input as HTMLInputElement).value.trim();
+  const domain = email.split("@")[1]?.toLowerCase() ?? "";
+  if (!domain || domain === askedFor) return;
+  askedFor = domain;
+  const res = await api<Ways>("/api/sign-in/ways", { body: { email } });
+  if (!res.ok || domain !== askedFor) return;
+  const { organisation: own, ...ways } = res.data as unknown as Ways;
+  const only = Boolean(own?.only);
+  for (const way of ["google", "microsoft", "code"] as const) {
+    for (const el of $$(`[data-step=first] [data-way=${way}]`)) el.hidden = only || !ways[way];
+  }
+  const link = $("[data-other-ways] [data-way=organisation]");
+  const label = link && $(".btn-label", link);
+  if (label) {
+    label.textContent = own ? t`Continue with ${own.name}` : t("Sign in with your organisation");
+    if (own) link.dataset.sso = own.id;
+    else delete link.dataset.sso;
+    if (own) link.parentElement!.prepend(link);
+  }
+  const form = $<HTMLFormElement>("form[data-form=sign-in]")!;
+  const usePassword = ways.password && !only;
+  $("[data-field=password]", form)!.hidden = !usePassword;
+  const submit = $<HTMLButtonElement>("[type=submit]", form)!;
+  submit.hidden = !usePassword;
+  // Or Enter would still press it.
+  submit.disabled = !usePassword;
+  // An owner has to be able to get in when their organisation's own sign-in breaks.
+  const note = $("[data-ways-note]", form)!;
+  note.hidden = usePassword;
+  note.textContent = own?.only
+    ? t`${own.name} has its own sign-in. Owners can also use a passkey.`
+    : t("Your organisation does not use passwords. Choose another way.");
+});
+
+on("click", "[data-social]", async (_event, button) => {
+  if (isBusy(button)) return;
+  const provider = button.dataset.social!;
   setBusy(button, true);
   const res = await api<{ url?: string }>("/api/auth/sign-in/social", {
     body: withOAuth({
-      provider: "google",
+      provider,
       callbackURL: button.dataset.next || redirect,
       errorCallbackURL: `${location.origin}/error`,
     }),
   });
   if (res.ok && res.data.url) {
-    rememberMethod("google");
+    rememberMethod(provider);
     return location.assign(res.data.url);
   }
   setBusy(button, false);
-  failed(t("Google sign-in is not available right now. Use another way to sign in."));
+  failed(t("That is not available right now. Use another way to sign in."));
 });
 
 // An organisation's own sign-in. An app waiting for an answer gets it once they are back here.
@@ -179,15 +289,22 @@ const afterSso = () => (oauthQuery ? `/api/auth/oauth2/authorize${location.searc
 handle(
   "form[data-form=organisation]",
   (body) => api("/api/sso/start", { body: { ...body, redirect: afterSso() } }),
-  ({ data }) => location.assign(String(data.url)),
+  ({ data }) => {
+    rememberMethod("organisation");
+    location.assign(String(data.url));
+  },
 );
-on("click", "[data-sso]", async (_event, button) => {
+on("click", "[data-sso]", async (event, button) => {
+  event.preventDefault();
   if (isBusy(button)) return;
   setBusy(button, true);
   const res = await api<{ url?: string }>("/api/sso/start", {
     body: { organisation: button.dataset.sso, redirect: afterSso() },
   });
-  if (res.ok && res.data.url) return location.assign(res.data.url);
+  if (res.ok && res.data.url) {
+    rememberMethod("organisation");
+    return location.assign(res.data.url);
+  }
   setBusy(button, false);
   failed(t("Your organisation's sign-in is not available right now. Use another way."));
 });

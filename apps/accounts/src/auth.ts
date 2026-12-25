@@ -1,3 +1,14 @@
+import { emailOTP } from "better-auth/plugins";
+import {
+  CODE_DISABLED_PATHS,
+  EMAIL_CODE_MINUTES,
+  EMAIL_CODE_PATH,
+  isSocial,
+  microsoftProvider,
+  socialOf,
+  type SocialProvider,
+  waysOn,
+} from "./sign-in-ways";
 import { rememberingClient } from "./read-once";
 import { SIGNING_KEY_DAYS, versionedSecrets } from "./secrets";
 import { wordedMail } from "./email-wording";
@@ -71,11 +82,14 @@ export function oidcEnabled(env: Env): boolean {
   return env.OIDC_PROVIDER_ENABLED?.trim().toLowerCase() === "true";
 }
 
-function signInWay(path: string): SignInWay | null {
+function signInWay(path: string, social: SocialProvider | null): SignInWay | null {
   if (isSsoPath(path)) return "sso";
+  if (path.startsWith(EMAIL_CODE_PATH)) return "code";
+  // The first step has been checked, and it may not have been a password.
+  if (path.startsWith("/two-factor/")) return null;
   const amr = amrForPath(path);
   if (amr?.includes("hwk")) return "passkey";
-  if (amr?.includes("fed")) return "google";
+  if (amr?.includes("fed")) return social ?? "google";
   return amr?.includes("pwd") ? "password" : null;
 }
 
@@ -122,10 +136,13 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
   const orgSignIn = organisationSignIn({ env, sql, access });
   const events: EventDeps = { env, sql, access, fetch: fetchImpl };
   const domain = (env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
-  const google =
-    env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-      ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
-      : undefined;
+  const on = waysOn(env);
+  const socialProviders = {
+    ...(on.google
+      ? { google: { clientId: env.GOOGLE_CLIENT_ID!, clientSecret: env.GOOGLE_CLIENT_SECRET! } }
+      : {}),
+    ...(on.microsoft ? { microsoft: microsoftProvider(env) } : {}),
+  };
   const oidc = oidcEnabled(env);
   // Roles and disabled ("banned") accounts. Its HTTP endpoints are blocked in app.ts; the
   // admin area calls auth.api.* server-side so every action is checked and audit-logged.
@@ -147,6 +164,45 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     trustDeviceMaxAge: 60 * 60 * 24 * TRUST_DAYS,
     totpOptions: { digits: 6, period: 30 },
     backupCodeOptions: { amount: 10, length: 10 },
+  });
+  // The library only asks for the second step after a password. An emailed code needs it as well.
+  const secondStep = twoFactorPlugin.hooks.after[0]!;
+  const afterPassword = secondStep.matcher;
+  secondStep.matcher = (ctx) => ctx.path === EMAIL_CODE_PATH || afterPassword(ctx);
+  const codePlugin = emailOTP({
+    otpLength: 6,
+    expiresIn: EMAIL_CODE_MINUTES * 60,
+    storeOTP: "hashed",
+    // People join by an invitation or the sign-up form, which ask for a name and agreement.
+    disableSignUp: true,
+    // By address, and a whole class shares one. The lasting limits are in app.ts and attempts.ts.
+    rateLimit: { window: 60, max: 40 },
+    sendVerificationOTP: async ({ email, otp, type }) => {
+      if (type !== "sign-in") return;
+      const found = await (await instance.$context).internalAdapter.findUserByEmail(email);
+      if (!found) return;
+      // Using a code on an unconfirmed address would delete its password. The usual link confirms
+      // it, signs them in and keeps the password.
+      if (!found.user.emailVerified) {
+        await instance.api.sendVerificationEmail({ body: { email, callbackURL: "/?verified=1" } });
+        return;
+      }
+      await sendAndLogMail(
+        env,
+        wordedMail("security_code", {
+          to: email,
+          url: env.ACCOUNTS_URL,
+          vars: {
+            code: otp,
+            why: "Use it to sign in.",
+            minutes: String(EMAIL_CODE_MINUTES),
+          },
+        }),
+        fetchImpl,
+        access,
+        { userId: found.user.id },
+      );
+    },
   });
   const passkeyPlugin = passkey({
     rpID: accountsOrigin.hostname,
@@ -213,6 +269,23 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     };
   };
 
+  /** Takes up any invitation for a proven address, with the welcome that goes with it. */
+  const joinInvited = async (user: { id: string; email: string; name?: string | null }) => {
+    const accepted = await access.acceptInvites(normalizeEmail(user.email), user.id);
+    if (accepted.length) {
+      background(
+        "welcome-email",
+        afterInvitedSignup(env, access, fetchImpl, {
+          userId: user.id,
+          email: user.email,
+          name: user.name ?? null,
+          acceptedInviteIds: accepted.map((a) => a.id),
+        }),
+      );
+    }
+    return accepted;
+  };
+
   const instance = betterAuth({
     appName: "LifeSmart",
     baseURL: env.ACCOUNTS_URL,
@@ -255,6 +328,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             autoSignInAfterVerification: true,
             expiresIn: 60 * 60 * 24,
             afterEmailVerification: async (user) => {
+              await joinInvited(user);
               await access.provisionDomainOrganisation(user.id, normalizeEmail(user.email), true);
             },
             sendVerificationEmail: async ({ user, url }, request) => {
@@ -272,7 +346,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           },
         }
       : {}),
-    ...(google ? { socialProviders: google } : {}),
+    socialProviders,
     user: {
       // Email changes go through account/email-change.ts, which also warns the old address.
       deleteUser: {
@@ -317,6 +391,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               email: user.email,
               path: ctx?.path,
               inviteToken: headers?.get(INVITE_HEADER) ?? null,
+              proven: socialOf(ctx) === "microsoft" ? Boolean(user.emailVerified) : undefined,
             });
             if (!decision.ok) {
               throw new APIError("FORBIDDEN", {
@@ -324,7 +399,9 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
                 message:
                   decision.code === "INVITE_INVALID"
                     ? "This invitation link has expired or was already used."
-                    : "LifeSmart accounts are by invitation only.",
+                    : decision.code === "EMAIL_NOT_PROVEN"
+                      ? "Microsoft did not confirm that address. Use the link in your invitation."
+                      : "LifeSmart accounts are by invitation only.",
               });
             }
             return decision.emailVerified
@@ -338,7 +415,9 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               await access.orgs.setPrincipal(user.id, "external");
               return;
             }
-            const accepted = await access.acceptInvites(normalizeEmail(user.email), user.id);
+            // An invitation belongs to whoever reads that mailbox, not to whoever types its address.
+            // The rest get theirs when they confirm. With no email set up nobody ever could.
+            if (user.emailVerified || !mail) await joinInvited(user);
             await access.applyAccessDefaults(user.id, normalizeEmail(user.email));
             await access.provisionDomainOrganisation(
               user.id,
@@ -359,19 +438,9 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               target: user.id,
               detail: { via: ctx?.path ?? "unknown" },
             });
-            if (accepted.length) {
-              background(
-                "welcome-email",
-                afterInvitedSignup(env, access, fetchImpl, {
-                  userId: user.id,
-                  email: user.email,
-                  name: user.name ?? null,
-                  acceptedInviteIds: accepted.map((a) => a.id),
-                }),
-              );
-            }
             if (analytics) {
-              const method = authMethodFromPath(ctx?.path) ?? "password";
+              const from = ctx?.path?.replace(":id", socialOf(ctx) ?? "");
+              const method = authMethodFromPath(from) ?? "password";
               await recordFirstParty(analytics, "sign_up", { method });
             }
           },
@@ -380,11 +449,11 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
       account: {
         create: {
           after: async (row, ctx) => {
-            if (row.providerId !== "google") return;
+            if (!isSocial(row.providerId)) return;
             const user = await ctx?.context.internalAdapter.findUserById(row.userId);
-            // Signing up with Google creates both at once; only linking later is news.
+            // Signing up this way creates both at once; only linking later is news.
             if (!user || Date.now() - new Date(user.createdAt).getTime() < 60_000) return;
-            await recordEvent(events, user, "google_linked", {
+            await recordEvent(events, user, `${row.providerId}_linked`, {
               headers: ctx?.headers ?? ctx?.request?.headers ?? null,
             });
           },
@@ -403,7 +472,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
               const refusal =
                 rules &&
                 whyNotSignIn(rules, {
-                  way: signInWay(path),
+                  way: signInWay(path, socialOf(ctx)),
                   ip: clientIp(ctx?.headers ?? ctx?.request?.headers ?? new Headers()),
                 });
               if (refusal) throw new APIError("FORBIDDEN", { code: "ORG_RULES", message: refusal });
@@ -480,7 +549,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             if (!analytics) return;
             // Sign-up also creates a session; skip so we do not double-count as login.
             if (path.includes("sign-up")) return;
-            const method = authMethodFromPath(path);
+            const method = authMethodFromPath(path.replace(":id", socialOf(ctx) ?? ""));
             if (!method) return;
             await recordFirstParty(analytics, "login", { method });
           },
@@ -489,6 +558,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     },
     account: {
       // Linking and unlinking have their own step-up rule, for every session age.
+      // Microsoft is left out on purpose: see microsoftProvider().
       accountLinking: { enabled: true, trustedProviders: ["google"] },
     },
     session: {
@@ -519,7 +589,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
     // browser never gets a session JWT signed with the same key.
     ...(oidc
       ? {
-          disabledPaths: ["/token", ...SSO_DISABLED_PATHS],
+          disabledPaths: ["/token", ...SSO_DISABLED_PATHS, ...CODE_DISABLED_PATHS],
           plugins: [
             adminPlugin,
             twoFactorPlugin,
@@ -528,6 +598,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             activityPlugin,
             sessionPlugin,
             attempts,
+            ...(on.code ? [codePlugin] : []),
             passwordPlugin(fetchImpl, access),
             ...orgSignIn.plugins,
             jwt({
@@ -598,7 +669,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
           ],
         }
       : {
-          disabledPaths: SSO_DISABLED_PATHS,
+          disabledPaths: [...SSO_DISABLED_PATHS, ...CODE_DISABLED_PATHS],
           plugins: [
             adminPlugin,
             twoFactorPlugin,
@@ -607,6 +678,7 @@ export function createAuth(env: Env, deps: AuthDeps = {}) {
             activityPlugin,
             sessionPlugin,
             attempts,
+            ...(on.code ? [codePlugin] : []),
             passwordPlugin(fetchImpl, access),
             ...orgSignIn.plugins,
           ],

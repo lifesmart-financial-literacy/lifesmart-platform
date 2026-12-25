@@ -1,3 +1,4 @@
+import { waysOn } from "../sign-in-ways";
 import { m, plural, t } from "../i18n";
 import {
   type AccessStore,
@@ -38,7 +39,7 @@ import { inviteToOrg, sendOrgInvite } from "./people";
 import type { RequestKind } from "./requests";
 import { askLifeSmart, decideAccess, REQUEST_KINDS } from "./requests";
 import { assertSeats } from "./seats";
-import { inNetworks, isNetwork, type OrgSecurity, readSecurity } from "./security";
+import { inNetworks, isNetwork, type OrgSecurity, readSecurity, NO_RULES } from "./security";
 
 export const CONTACT_KINDS = {
   main: m("Main contact"),
@@ -170,8 +171,9 @@ const text = (value: unknown, max: number): Text =>
 export function readSecurityForm(
   b: Record<string, unknown>,
   ip: string,
-  /** Set on the single sign-on page, so this form leaves it alone. */
-  sso = false,
+  /** What is saved now. Single sign-on has its own page, and a way this environment does not offer is not on the form. */
+  before: OrgSecurity = NO_RULES,
+  on: { microsoft: boolean; code: boolean } = { microsoft: true, code: true },
 ): { security: OrgSecurity } | { field: string; message: string } {
   const number = (field: string, min: number, max: number, unit: string) => {
     const raw = b[field];
@@ -203,10 +205,12 @@ export function readSecurityForm(
   }
   const password = b.password !== false;
   const google = b.google !== false;
-  if (!password && !google) {
+  const microsoft = typeof b.microsoft === "boolean" ? b.microsoft : google && before.microsoft;
+  const code = typeof b.code === "boolean" ? b.code : password && before.code;
+  if (!password && !google && !(microsoft && on.microsoft) && !(code && on.code)) {
     return {
       field: "google",
-      message: t("Keep passwords or Google on. Someone without a passkey could not sign in."),
+      message: t("Keep at least one of these on. Someone without a passkey could not sign in."),
     };
   }
   return {
@@ -218,7 +222,9 @@ export function readSecurityForm(
       networks,
       password,
       google,
-      sso,
+      microsoft,
+      code,
+      sso: before.sso,
       schools: b.schools === true,
     },
   };
@@ -779,7 +785,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     "security",
     "owner",
     async (c, g, b) => {
-      const read = readSecurityForm(b, g.ip, g.portal.settings.security.sso);
+      const read = readSecurityForm(b, g.ip, g.portal.settings.security, waysOn(c.env));
       if ("field" in read) return bad(c, read.field, read.message);
       const before = g.portal.settings.security;
       const changed = (Object.keys(read.security) as (keyof OrgSecurity)[]).filter(

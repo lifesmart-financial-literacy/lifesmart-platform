@@ -9,6 +9,7 @@ How to replace each secret of the accounts app without locking anyone out. Names
 | Key that signs app tokens   | By itself, every 90 days     | Nothing                               | Not yet                   |
 | `DATABASE_URL`              | Every year, or after a leak  | Nothing                               | Not yet                   |
 | `GOOGLE_CLIENT_SECRET`      | Every year, or after a leak  | Nothing                               | Not yet                   |
+| `MICROSOFT_CLIENT_SECRET`   | Before the end date in Entra | Nothing                               | Not set yet               |
 | `FIREBASE_SERVICE_ACCOUNTS` | Every 90 days, or after leak | Nothing                               | Not yet                   |
 | `RESEND_API_KEY`            | Every year, or after a leak  | Nothing                               | Not yet                   |
 | `KEYS_INTROSPECT_SECRET`    | Every year, or after a leak  | See below                             | Not yet                   |

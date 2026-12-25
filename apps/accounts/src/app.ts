@@ -1,3 +1,4 @@
+import { SEND_CODE_PATH, waysOn } from "./sign-in-ways";
 import { readOnce } from "./read-once";
 import { APP_GIT_SHA } from "./app-version";
 import { olderSecrets, withCurrentSignatures } from "./secrets";
@@ -160,7 +161,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       },
       redirect,
       appName: appNameFor(redirect, c.req.query("client_id")),
-      google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+      ...waysOn(c.env),
       mail: emailEnabled(c.env),
       inviteOnly: signupMode(c.env) === "invite",
     };
@@ -257,7 +258,11 @@ export function createApp(overrides: Partial<Deps> = {}) {
             // Profile photos can be a web address, so images may come from any secure site.
             imgSrc: ["'self'", "data:", "blob:", "https:"],
             connectSrc,
-            formAction: ["'self'", "https://accounts.google.com"],
+            formAction: [
+              "'self'",
+              "https://accounts.google.com",
+              "https://login.microsoftonline.com",
+            ],
             frameSrc: ["'self'"],
             frameAncestors: ["'none'"],
             reportUri: "/api/csp-report",
@@ -364,6 +369,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
     ["/api/analytics", "analytics"],
     ["/api/invite-request", "invite-request"],
     ["/api/auth/sign-in/*", "sign-in"],
+    [`/api/auth${SEND_CODE_PATH}`, "sign-in-code"],
+    ["/api/sign-in/ways", "sign-in-ways"],
     ["/api/sso/start", "sign-in"],
     ["/api/auth/sign-up/*", "sign-up"],
     ["/api/auth/request-password-reset", "password-reset"],
@@ -374,6 +381,22 @@ export function createApp(overrides: Partial<Deps> = {}) {
       await next();
     });
   }
+  app.post(`/api/auth${SEND_CODE_PATH}`, async (c, next) => {
+    const sql = deps.sql(c.env);
+    const ip = await hitRateLimit(sql, RATE_LIMITS.signInCodeIp, clientIp(c.req.raw.headers));
+    if (!ip.ok) return tooMany(c, ip.retryAfterSec);
+    const body = (await c.req.raw
+      .clone()
+      .json()
+      .catch(() => null)) as { email?: unknown; type?: unknown } | null;
+    if (body?.type !== "sign-in" || typeof body.email !== "string") {
+      return c.json({ error: "BAD_REQUEST" }, 400);
+    }
+    const perEmail = await hitRateLimit(sql, RATE_LIMITS.signInCodeEmail, body.email);
+    // The same for every address, so it says nothing about who has an account.
+    if (!perEmail.ok) return tooMany(c, perEmail.retryAfterSec);
+    await next();
+  });
   app.post("/api/auth/request-password-reset", async (c, next) => {
     const sql = deps.sql(c.env);
     const ip = await hitRateLimit(sql, RATE_LIMITS.passwordResetIp, clientIp(c.req.raw.headers));

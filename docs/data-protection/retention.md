@@ -164,4 +164,5 @@ Nothing here is about a customer.
 | Neon       | Keeps the database                                                              | Everything in the list above                                                           | London                             |
 | Resend     | Sends our emails                                                                | Name, email address and the email itself                                               | To be confirmed                    |
 | Google     | Signs people in who choose Google, and Firebase signs them in to LifeSmart Home | Name, email address and picture, only for those people                                 | To be confirmed                    |
+| Microsoft  | Signs people in who choose Microsoft                                            | Name and email address, only for those people                                          | To be confirmed                    |
 | Stripe     | Takes payments, for organisations that pay through their account                | Organisation name, billing email address, and the card or bank details given to Stripe | To be confirmed                    |

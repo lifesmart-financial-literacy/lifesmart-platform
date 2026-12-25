@@ -6,6 +6,10 @@ The step by step for registering an app. Start with the [developer guide](develo
 (accounts.lifesmartfinance.com) in any tool. It is always **added next to** the app's existing
 login, never instead of it, and it is behind an on/off flag per environment.
 
+The ways to sign in on the accounts site (password, passkey, Google, Microsoft, a code by email, an
+organisation's own sign-in) are added next to each other in the same way. None replaces another, and
+an app needs no change when one is added.
+
 Pick the pattern that matches the app:
 
 | The app signs people in with…               | Use                                          | Copy from                                                                       |

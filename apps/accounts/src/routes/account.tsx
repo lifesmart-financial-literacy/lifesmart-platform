@@ -38,7 +38,7 @@ import type { App, Ctx, Shared } from "./context";
 const NOTICES: Record<string, string> = {
   verified: m("Thanks, your email is confirmed."),
   "email-changed": m("Your email address has been changed and confirmed."),
-  linked: m("Google is now connected to your account."),
+  linked: m("Your account is now connected."),
   welcome: m("Welcome to LifeSmart! Your account is ready."),
 };
 const ACTIVITY_PAGE = 30;

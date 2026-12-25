@@ -85,6 +85,7 @@ export function registerPeopleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
       signIn: {
         password: accounts.some((a) => a.providerId === "credential" && a.password),
         google: accounts.some((a) => a.providerId === "google"),
+        microsoft: accounts.some((a) => a.providerId === "microsoft"),
         totp: factors.totp,
         passkeys: factors.passkeys,
         trustedDevices: trusted.length,

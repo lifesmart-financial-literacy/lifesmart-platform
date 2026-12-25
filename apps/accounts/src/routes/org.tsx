@@ -1,3 +1,4 @@
+import { waysOn } from "../sign-in-ways";
 import { listInvoices, listPlans, listSubscriptions } from "../billing/store";
 import { billingOn } from "../billing/stripe";
 import type { Child } from "hono/jsx";
@@ -264,6 +265,7 @@ export function registerOrgPages(app: App, shared: Shared) {
       ...base,
       ip: clientIp(c.req.raw.headers),
       without: Number(row?.without ?? 0),
+      on: waysOn(c.env),
     });
   });
 

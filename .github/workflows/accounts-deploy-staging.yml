@@ -107,6 +107,8 @@ jobs:
           BETTER_AUTH_SECRETS: ${{ secrets.ACCOUNTS_BETTER_AUTH_SECRETS }}
           GOOGLE_CLIENT_ID: ${{ secrets.ACCOUNTS_GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.ACCOUNTS_GOOGLE_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.ACCOUNTS_MICROSOFT_CLIENT_ID }}
+          MICROSOFT_CLIENT_SECRET: ${{ secrets.ACCOUNTS_MICROSOFT_CLIENT_SECRET }}
           FIREBASE_SERVICE_ACCOUNTS: ${{ secrets.ACCOUNTS_FIREBASE_SERVICE_ACCOUNTS }}
           STAGING_CHECK_URL: ${{ vars.ACCOUNTS_STAGING_WORKERS_DEV_URL }}
           MIGRATE: ${{ github.event_name == 'workflow_run' || inputs.migrate }}

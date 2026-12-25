@@ -39,6 +39,8 @@ const env: Env = {
   EMAIL_FROM: "LifeSmart <hello@staff.example>",
   GOOGLE_CLIENT_ID: "local",
   GOOGLE_CLIENT_SECRET: "local",
+  MICROSOFT_CLIENT_ID: "local",
+  MICROSOFT_CLIENT_SECRET: "local",
   LANGUAGES: "cy",
   STRIPE_BILLING_ENABLED: "true",
   STRIPE_SECRET_KEY: "rk_test_local",
