@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { Button, Card, EmptyState, Row, Stats } from "../../ui/kit";
 import { HistoryList } from "./history";
 import type { HistoryRow } from "../../orgs/history";
@@ -23,80 +24,86 @@ export function overviewPage(
   if (p.agreement?.due && portal.owner && !portal.trust) {
     todo.push({
       text: p.agreement.accepted
-        ? "Our data processing agreement has changed. Please read it and agree again."
-        : "Agree to our data processing agreement.",
+        ? t("Our data processing agreement has changed. Please read it and agree again.")
+        : t("Agree to our data processing agreement."),
       href: `${base}/settings#agreement`,
-      button: "Read it",
+      button: t("Read it"),
     });
   }
   if (p.late) {
     todo.push({
-      text: `${plural(p.late, "payment is", "payments are")} late.`,
+      text: t`${plural(p.late, "payment is", "payments are")} late.`,
       href: `${base}/billing`,
-      button: "Pay",
+      button: t("Pay"),
     });
   }
   if (p.waiting) {
     todo.push({
-      text: `${plural(p.waiting, "person is", "people are")} waiting for a tool.`,
+      text: t`${plural(p.waiting, "person is", "people are")} waiting for a tool.`,
       href: `${base}/requests`,
-      button: "Answer",
+      button: t("Answer"),
     });
   }
-  for (const t of p.tools) {
-    if (t.status === "paused") continue;
-    if (t.endsAt && daysTo(t.endsAt) <= 30) {
+  for (const tool of p.tools) {
+    if (tool.status === "paused") continue;
+    if (tool.endsAt && daysTo(tool.endsAt) <= 30) {
       todo.push({
-        text: `${t.name} ${daysTo(t.endsAt) > 0 ? `ends on ${ukDate(t.endsAt)}` : "has ended"}.`,
-        href: `${base}/${t.billed && p.billing ? "billing" : "tools"}`,
-        button: t.billed ? "See billing" : "Renew",
+        text:
+          daysTo(tool.endsAt) > 0
+            ? t`${tool.name} ends on ${ukDate(tool.endsAt)}.`
+            : t`${tool.name} has ended.`,
+        href: `${base}/${tool.billed && p.billing ? "billing" : "tools"}`,
+        button: tool.billed ? t("See billing") : t("Renew"),
       });
     }
-    const state = seatState(t.used, t.seats);
+    const state = seatState(tool.used, tool.seats);
     if (state !== "ok") {
       todo.push({
-        text: `${t.name} has used ${t.used} of its ${plural(t.seats!, "seat")}.`,
+        text: t`${tool.name} has used ${tool.used} of its ${plural(tool.seats!, "seat")}.`,
         href: `${base}/tools`,
-        button: "See seats",
+        button: t("See seats"),
       });
     }
   }
   const unproven = org.domains.filter((d) => !d.verifiedAt);
   if (unproven.length) {
     todo.push({
-      text: `${unproven.map((d) => d.domain).join(", ")} ${unproven.length === 1 ? "is" : "are"} not proven yet.`,
+      text:
+        unproven.length === 1
+          ? t`${unproven[0]!.domain} is not proven yet.`
+          : t`${unproven.map((d) => d.domain).join(", ")} are not proven yet.`,
       href: `${base}/domains`,
-      button: "Finish",
+      button: t("Finish"),
     });
   }
   if (org.members.filter((m) => m.role === "owner").length < 2) {
     todo.push({
-      text: "Only one person is an owner. Add a second, in case they leave.",
+      text: t("Only one person is an owner. Add a second, in case they leave."),
       href: `${base}/people`,
-      button: "Choose",
+      button: t("Choose"),
     });
   }
   return (
-    <OrgPage {...p} title="Overview" intro={`${org.name} on LifeSmart.`}>
+    <OrgPage {...p} title={t("Overview")} intro={t`${org.name} on LifeSmart.`}>
       <Stats
         items={[
-          { label: "People", value: org.members.length, href: `${base}/people` },
-          { label: "Invited", value: org.invites.length, href: `${base}/people` },
-          { label: "Groups", value: p.groups, href: `${base}/groups` },
+          { label: t("People"), value: org.members.length, href: `${base}/people` },
+          { label: t("Invited"), value: org.invites.length, href: `${base}/people` },
+          { label: t("Groups"), value: p.groups, href: `${base}/groups` },
           {
-            label: "Tools on",
-            value: p.tools.filter((t) => t.status !== "paused").length,
+            label: t("Tools on"),
+            value: p.tools.filter((tool) => tool.status !== "paused").length,
             href: `${base}/tools`,
           },
         ]}
       />
       {todo.length ? (
-        <Card title="To do">
+        <Card title={t("To do")}>
           <ul class="rows">
-            {todo.map((t) => (
-              <Row wrap icon="alert" tone="warn" title={t.text}>
-                <Button size="sm" href={t.href} label={`${t.button}: ${t.text}`}>
-                  {t.button}
+            {todo.map((tool) => (
+              <Row wrap icon="alert" tone="warn" title={tool.text}>
+                <Button size="sm" href={tool.href} label={`${tool.button}: ${tool.text}`}>
+                  {tool.button}
                 </Button>
               </Row>
             ))}
@@ -104,29 +111,33 @@ export function overviewPage(
         </Card>
       ) : null}
       <div class="grid-2">
-        <Card title="Tools">
+        <Card title={t("Tools")}>
           {p.tools.length ? (
             <ul class="rows">
-              {p.tools.map((t) => (
+              {p.tools.map((tool) => (
                 <Row
                   icon="apps"
-                  title={t.name}
-                  text={<Seats tool={t} />}
-                  href={`${base}/tools/${t.id}`}
+                  title={tool.name}
+                  text={<Seats tool={tool} />}
+                  href={`${base}/tools/${tool.id}`}
                 />
               ))}
             </ul>
           ) : (
-            <EmptyState icon="apps" title="No tools yet" text="Ask LifeSmart to turn one on.">
-              <Button href={`${base}/tools`}>See the tools</Button>
+            <EmptyState
+              icon="apps"
+              title={t("No tools yet")}
+              text={t("Ask LifeSmart to turn one on.")}
+            >
+              <Button href={`${base}/tools`}>{t("See the tools")}</Button>
             </EmptyState>
           )}
         </Card>
         <Card
-          title="Recent changes"
+          title={t("Recent changes")}
           aside={
             <Button size="sm" variant="quiet" href={`${base}/history`}>
-              All history
+              {t("All history")}
             </Button>
           }
         >

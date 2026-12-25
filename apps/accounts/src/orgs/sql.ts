@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   assertCustomerKind,
   employeeMembershipRole,
@@ -226,7 +227,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async assertCapacity(organisationId) {
       const org = await orgRow(organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (org.kind === "internal") return;
       const entitlements = (
         await many(`SELECT * FROM organisation_entitlement WHERE organisation_id = $1`, [
@@ -253,7 +254,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         if (used >= entitlement.seats) {
           throw new OrgRuleError(
             "SEAT_LIMIT",
-            `No seats left for ${toolLabel(entitlement.toolId)}.`,
+            t`No seats left for ${toolLabel(entitlement.toolId)}.`,
           );
         }
       }
@@ -284,20 +285,20 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     async create(input) {
       const name = input.name.trim();
       if (!name || name.length > 160)
-        throw new OrgRuleError("INVALID_NAME", "Enter the organisation name.");
+        throw new OrgRuleError("INVALID_NAME", t("Enter the organisation name."));
       const kind = assertCustomerKind(String(input.kind ?? "").trim());
       const signupPolicy = String(input.signupPolicy ?? "invite").trim() || "invite";
       if (!isSignupPolicy(signupPolicy)) {
-        throw new OrgRuleError("INVALID_POLICY", "Sign-up is either invite or domain.");
+        throw new OrgRuleError("INVALID_POLICY", t("Sign-up is either invite or domain."));
       }
       const parentId = input.parentId?.trim() || null;
       if (parentId && !(await orgRow(parentId))) {
-        throw new OrgRuleError("INVALID_PARENT", "Choose a parent organisation that exists.");
+        throw new OrgRuleError("INVALID_PARENT", t("Choose a parent organisation that exists."));
       }
       const domains = (input.domains ?? []).map((domain) => {
         const normalized = normalizeOrgDomain(domain);
         if (!normalized)
-          throw new OrgRuleError("INVALID_DOMAIN", `“${domain}” is not an email domain.`);
+          throw new OrgRuleError("INVALID_DOMAIN", t`“${domain}” is not an email domain.`);
         return normalized;
       });
       const taken = await one(
@@ -307,7 +308,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if (taken) {
         throw new OrgRuleError(
           "DOMAIN_TAKEN",
-          `${String(taken.domain)} is already attached to an organisation.`,
+          t`${String(taken.domain)} is already attached to an organisation.`,
         );
       }
       const entitlements = (input.entitlements ?? []).map(parseEntitlement);
@@ -362,7 +363,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         if (message.includes("duplicate") || message.includes("unique")) {
           throw new OrgRuleError(
             "DOMAIN_TAKEN",
-            "That domain is already attached to an organisation.",
+            t("That domain is already attached to an organisation."),
           );
         }
         throw error;
@@ -371,21 +372,21 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async update(id, patch) {
       const current = await orgRow(id);
-      if (!current) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!current) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       const name = patch.name != null ? patch.name.trim() : (current.name as string);
       if (!name || name.length > 160)
-        throw new OrgRuleError("INVALID_NAME", "Enter the organisation name.");
+        throw new OrgRuleError("INVALID_NAME", t("Enter the organisation name."));
       let kind = current.kind as string;
       if (patch.kind != null) {
         if (current.kind === "internal") {
-          throw new OrgRuleError("INTERNAL", "The LifeSmart organisation stays internal.");
+          throw new OrgRuleError("INTERNAL", t("The LifeSmart organisation stays internal."));
         }
         kind = assertCustomerKind(patch.kind);
       }
       let signupPolicy = current.signup_policy as string;
       if (patch.signupPolicy != null) {
         if (!isSignupPolicy(patch.signupPolicy)) {
-          throw new OrgRuleError("INVALID_POLICY", "Sign-up is either invite or domain.");
+          throw new OrgRuleError("INVALID_POLICY", t("Sign-up is either invite or domain."));
         }
         if (patch.signupPolicy === "domain" && signupPolicy !== "domain") {
           const proven = await one(
@@ -400,10 +401,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if (patch.parentId !== undefined) {
         parentId = patch.parentId?.trim() || null;
         if (parentId && !(await orgRow(parentId))) {
-          throw new OrgRuleError("INVALID_PARENT", "Choose a parent organisation that exists.");
+          throw new OrgRuleError("INVALID_PARENT", t("Choose a parent organisation that exists."));
         }
         if (await parentCycle(id, parentId)) {
-          throw new OrgRuleError("INVALID_PARENT", "An organisation can't sit inside itself.");
+          throw new OrgRuleError("INVALID_PARENT", t("An organisation can't sit inside itself."));
         }
       }
       const country =
@@ -423,9 +424,9 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async setStatus(id, status) {
       const current = await orgRow(id);
-      if (!current) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!current) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (current.kind === "internal") {
-        throw new OrgRuleError("INTERNAL", "The LifeSmart organisation can't be suspended.");
+        throw new OrgRuleError("INTERNAL", t("The LifeSmart organisation can't be suspended."));
       }
       await query(`UPDATE organisation SET status = $2, updated_at = now() WHERE id = $1`, [
         id,
@@ -435,9 +436,9 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async addDomain(organisationId, domain) {
       if (!(await orgRow(organisationId)))
-        throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+        throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       const normalized = normalizeOrgDomain(domain);
-      if (!normalized) throw new OrgRuleError("INVALID_DOMAIN", "Enter a valid email domain.");
+      if (!normalized) throw new OrgRuleError("INVALID_DOMAIN", t("Enter a valid email domain."));
       const owner = await one(
         `SELECT organisation_id FROM organisation_domain
          WHERE domain = $1 AND verified_at IS NOT NULL`,
@@ -446,7 +447,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if (owner && owner.organisation_id !== organisationId) {
         throw new OrgRuleError(
           "DOMAIN_TAKEN",
-          `${normalized} is already attached to an organisation.`,
+          t`${normalized} is already attached to an organisation.`,
         );
       }
       await query(
@@ -467,7 +468,10 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         [organisationId, domain, by],
       );
       if (!done.length) {
-        throw new OrgRuleError("DOMAIN_TAKEN", `${domain} is already attached to an organisation.`);
+        throw new OrgRuleError(
+          "DOMAIN_TAKEN",
+          t`${domain} is already attached to an organisation.`,
+        );
       }
     },
     async removeDomain(organisationId, domain) {
@@ -479,11 +483,11 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async upsertEntitlement(organisationId, input) {
       const org = await orgRow(organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (org.kind === "internal") {
         throw new OrgRuleError(
           "INTERNAL",
-          "LifeSmart staff tools are not organisation entitlements.",
+          t("LifeSmart staff tools are not organisation entitlements."),
         );
       }
       const parsed = parseEntitlement(input);
@@ -524,14 +528,14 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async listMembers(organisationId) {
       const org = await detail(organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       return org.members;
     },
     async addMember(organisationId, userId, role, createdBy, opts) {
       if (!(await orgRow(organisationId)))
-        throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+        throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (!isOrgRole(role))
-        throw new OrgRuleError("INVALID_ROLE", "Choose owner, admin or member.");
+        throw new OrgRuleError("INVALID_ROLE", t("Choose owner, admin or member."));
       const existing = await one(
         `SELECT role FROM organisation_member WHERE organisation_id = $1 AND user_id = $2`,
         [organisationId, userId],
@@ -546,13 +550,13 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async setMemberRole(organisationId, userId, role) {
       if (!isOrgRole(role))
-        throw new OrgRuleError("INVALID_ROLE", "Choose owner, admin or member.");
+        throw new OrgRuleError("INVALID_ROLE", t("Choose owner, admin or member."));
       const result = await many(
         `UPDATE organisation_member SET role = $3 WHERE organisation_id = $1 AND user_id = $2 RETURNING user_id`,
         [organisationId, userId, role],
       );
       if (!result.length)
-        throw new OrgRuleError("NOT_FOUND", "That person is not in this organisation.");
+        throw new OrgRuleError("NOT_FOUND", t("That person is not in this organisation."));
     },
     async removeMember(organisationId, userId) {
       const result = await many(
@@ -568,17 +572,23 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
     },
     async openSupport(input) {
       const org = await orgRow(input.organisationId);
-      if (!org) throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+      if (!org) throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
       if (org.kind === "internal") {
-        throw new OrgRuleError("INTERNAL", "Open a customer organisation, not LifeSmart itself.");
+        throw new OrgRuleError(
+          "INTERNAL",
+          t("Open a customer organisation, not LifeSmart itself."),
+        );
       }
       if (org.status !== "active") {
-        throw new OrgRuleError("SUSPENDED", "Reactivate the organisation before opening support.");
+        throw new OrgRuleError(
+          "SUSPENDED",
+          t("Reactivate the organisation before opening support."),
+        );
       }
       if ((await api.getPrincipal(input.userId)) !== "employee") {
         throw new OrgRuleError(
           "EXTERNAL_ACCOUNT",
-          "Only a LifeSmart employee can open a support session.",
+          t("Only a LifeSmart employee can open a support session."),
         );
       }
       await query(
@@ -617,7 +627,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
       if ((await api.getPrincipal(userId)) !== "external") {
         throw new OrgRuleError(
           "EXTERNAL_ACCOUNT",
-          "Organisation switching is for external accounts.",
+          t("Organisation switching is for external accounts."),
         );
       }
       const member = await one(
@@ -625,7 +635,7 @@ export function sqlOrgStore(query: SqlQuery): OrgApi {
         [organisationId, userId],
       );
       if (!member)
-        throw new OrgRuleError("NOT_A_MEMBER", "You are not a member of that organisation.");
+        throw new OrgRuleError("NOT_A_MEMBER", t("You are not a member of that organisation."));
       await writeContext(userId, organisationId, null, sessionId);
     },
     async resolve(userId) {

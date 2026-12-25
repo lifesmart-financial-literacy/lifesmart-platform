@@ -11,7 +11,8 @@ export interface UserSettings {
   textSize: string;
   contrast: string;
   motion: string;
-  language: string;
+  /** Empty until they choose one. */
+  language: string | null;
   setupFinished: boolean;
 }
 
@@ -19,7 +20,7 @@ const DEFAULTS: UserSettings = {
   textSize: "normal",
   contrast: "normal",
   motion: "system",
-  language: "en-GB",
+  language: null,
   setupFinished: false,
 };
 
@@ -30,7 +31,7 @@ export async function getUserSettings(sql: Sql, userId: string): Promise<UserSet
     textSize: String(row.text_size),
     contrast: String(row.contrast),
     motion: String(row.motion),
-    language: String(row.language),
+    language: (row.language as string | null) ?? null,
     setupFinished: Boolean(row.setup_finished_at),
   };
 }
@@ -42,7 +43,7 @@ export async function saveUserSettings(
 ) {
   await sql.query(
     `INSERT INTO user_setting (user_id, text_size, contrast, motion, language)
-     VALUES ($1, COALESCE($2, 'normal'), COALESCE($3, 'normal'), COALESCE($4, 'system'), COALESCE($5, 'en-GB'))
+     VALUES ($1, COALESCE($2, 'normal'), COALESCE($3, 'normal'), COALESCE($4, 'system'), $5)
      ON CONFLICT (user_id) DO UPDATE SET
        text_size = COALESCE($2, user_setting.text_size),
        contrast = COALESCE($3, user_setting.contrast),

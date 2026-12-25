@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Sql } from "../db";
 import { OrgRuleError, toolLabel, type OrgEntitlement } from "./core";
 import { isEntitlementActive } from "../../../../packages/permissions/src/index";
@@ -66,7 +67,7 @@ export async function assertSeats(
     if (total > have.size && total > seats) {
       throw new OrgRuleError(
         "SEAT_LIMIT",
-        `${toolLabel(toolId)} has ${seats} seats and this would need ${total}. Ask for more seats, or choose fewer people.`,
+        t`${toolLabel(toolId)} has ${seats} seats and this would need ${total}. Ask for more seats, or choose fewer people.`,
       );
     }
   }

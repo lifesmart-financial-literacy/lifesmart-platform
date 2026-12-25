@@ -1,3 +1,6 @@
+import { type Language, language, LANGUAGES, languageTag, messagesFor, t } from "../i18n";
+import { raw } from "hono/html";
+import { CLIENT_MESSAGES } from "../generated/client-messages";
 import type { PropsWithChildren } from "hono/jsx";
 import { CLIENT_ASSETS } from "../generated/client";
 import type { ThemePreference } from "../staff";
@@ -10,6 +13,10 @@ export interface Site {
   origin: string;
   /** Path without the query string. */
   path: string;
+  /** The path with its query string: where changing language comes back to. */
+  here: string;
+  /** Languages to choose from. */
+  languages: Language[];
   privacyUrl: string;
   termsUrl?: string;
   statusUrl?: string;
@@ -52,10 +59,10 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
   const { site, prefs } = props;
   const url = new URL(site.path, site.origin).toString();
   const image = new URL("/brand/og-image.png", site.origin).toString();
-  const title = `${props.title} · LifeSmart Accounts`;
+  const title = t`${props.title} · LifeSmart Accounts`;
   return (
     <html
-      lang="en-GB"
+      lang={languageTag()}
       data-area={props.area}
       data-theme={prefs?.theme || "system"}
       data-text={prefs?.text || undefined}
@@ -111,6 +118,11 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
         />
         <link rel="stylesheet" href={assetUrl("styles.css")} />
         {props.theme ? <link rel="stylesheet" href={props.theme} id="org-theme" /> : null}
+        {language() === "en" ? null : (
+          <script type="application/json" id="messages">
+            {raw(JSON.stringify(messagesFor(CLIENT_MESSAGES)).replace(/</g, "\\u003c"))}
+          </script>
+        )}
         <script src={assetUrl(props.script)} defer />
         {site.ga4 || site.cfBeacon ? (
           <script type="module" src="/assets/analytics-boot.js" />
@@ -118,16 +130,16 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
       </head>
       <body>
         <a class="skip" href="#main">
-          Skip to content
+          {t("Skip to content")}
         </a>
         {props.notices?.length ? (
-          <section class="notices" aria-label="Notices">
+          <section class="notices" aria-label={t("Notices")}>
             {props.notices.map((n) => (
               <p class={`notice notice-${n.kind}`}>
                 <Icon name={n.kind === "info" ? "info" : "alert"} />
                 <span>
-                  {n.kind === "incident" ? <strong>Incident: </strong> : null}
-                  {n.message} {n.link ? <a href={n.link}>Find out more</a> : null}
+                  {n.kind === "incident" ? <strong>{t("Incident:")} </strong> : null}
+                  {n.message} {n.link ? <a href={n.link}>{t("Find out more")}</a> : null}
                 </span>
               </p>
             ))}
@@ -135,7 +147,7 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
         ) : null}
         {props.children}
         <noscript>
-          <p class="banner">This page needs JavaScript to save changes and sign you in.</p>
+          <p class="banner">{t("This page needs JavaScript to save changes and sign you in.")}</p>
         </noscript>
       </body>
     </html>
@@ -147,11 +159,27 @@ export const HELP_URL = "https://lifesmartfinance.com/contact";
 export function FooterLinks({ site }: { site: Site }) {
   return (
     <>
-      <a href={HELP_URL}>Help</a>
-      {site.statusUrl ? <a href={site.statusUrl}>Status</a> : null}
-      <a href={site.privacyUrl}>Privacy</a>
-      {site.termsUrl ? <a href={site.termsUrl}>Terms</a> : null}
+      <a href={HELP_URL}>{t("Help")}</a>
+      {site.statusUrl ? <a href={site.statusUrl}>{t("Status")}</a> : null}
+      <a href={site.privacyUrl}>{t("Privacy")}</a>
+      {site.termsUrl ? <a href={site.termsUrl}>{t("Terms")}</a> : null}
     </>
+  );
+}
+
+/** Offers each other language in its own words, so people who need it can read it. */
+export function LanguageSwitch({ site }: { site: Site }) {
+  const others = site.languages.filter((code) => code !== language());
+  if (!others.length) return null;
+  return (
+    <form class="language" method="post" action="/language">
+      <input type="hidden" name="next" value={site.here} />
+      {others.map((code) => (
+        <button type="submit" name="to" value={code} lang={LANGUAGES[code].tag}>
+          {LANGUAGES[code].name}
+        </button>
+      ))}
+    </form>
   );
 }
 
@@ -160,7 +188,7 @@ export function Wordmark({ admin }: { admin?: boolean }) {
     <a class="wordmark" href={admin ? "/admin" : "/"}>
       <img src="/brand/icon-192.png" width="28" height="28" alt="" />
       LifeSmart
-      {admin ? <small>Admin</small> : null}
+      {admin ? <small>{t("Admin")}</small> : null}
     </a>
   );
 }

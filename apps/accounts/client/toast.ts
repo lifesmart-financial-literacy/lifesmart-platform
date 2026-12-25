@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { h } from "./dom";
 
 let region: HTMLElement | null = null;
@@ -39,7 +40,7 @@ export function toast(
       ),
     );
   }
-  el.append(h("button", { type: "button", click: close }, "Dismiss"));
+  el.append(h("button", { type: "button", click: close }, t("Dismiss")));
   // A modal dialog makes the rest of the page inert, so the toast goes inside it.
   const modal = document.querySelector("dialog[open]");
   (modal ?? region).append(el);

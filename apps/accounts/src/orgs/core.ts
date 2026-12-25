@@ -4,6 +4,7 @@
  * and only for tools entitled to the organisation they belong to.
  */
 
+import { t } from "../i18n";
 import type { Rules } from "./security";
 import {
   isTenantToolId,
@@ -230,18 +231,18 @@ function parseWhen(value: unknown, label: string): Date | null {
   if (value == null || value === "") return null;
   const date = value instanceof Date ? value : new Date(String(value));
   if (Number.isNaN(date.getTime()))
-    throw new OrgRuleError("INVALID_DATE", `Enter a valid ${label}.`);
+    throw new OrgRuleError("INVALID_DATE", t`Enter a valid ${label}.`);
   return date;
 }
 
 export function parseEntitlement(input: EntitlementInput): ParsedEntitlement {
   const toolId = String(input.toolId ?? "").trim();
   if (!isTenantToolId(toolId)) {
-    throw new OrgRuleError("INVALID_TOOL", "Choose a tool from the organisation catalogue.");
+    throw new OrgRuleError("INVALID_TOOL", t("Choose a tool from the organisation catalogue."));
   }
   const status = String(input.status ?? "active").trim() || "active";
   if (!(ENTITLEMENT_STATUSES as readonly string[]).includes(status)) {
-    throw new OrgRuleError("INVALID_STATUS", "Tool status must be active, trial or paused.");
+    throw new OrgRuleError("INVALID_STATUS", t("Tool status must be active, trial or paused."));
   }
   let seats: number | null = null;
   if (input.seats != null && input.seats !== "") {
@@ -249,19 +250,19 @@ export function parseEntitlement(input: EntitlementInput): ParsedEntitlement {
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100000) {
       throw new OrgRuleError(
         "INVALID_SEATS",
-        "Seats must be a whole number, or left empty for no cap.",
+        t("Seats must be a whole number, or left empty for no cap."),
       );
     }
     seats = parsed;
   }
-  const startsAt = parseWhen(input.startsAt, "start date");
-  const endsAt = parseWhen(input.endsAt, "end date");
+  const startsAt = parseWhen(input.startsAt, t("start date"));
+  const endsAt = parseWhen(input.endsAt, t("end date"));
   if (startsAt && endsAt && endsAt.getTime() <= startsAt.getTime()) {
-    throw new OrgRuleError("INVALID_DATE", "The end date must be after the start date.");
+    throw new OrgRuleError("INVALID_DATE", t("The end date must be after the start date."));
   }
   const graceDays = Number(input.graceDays || 0);
   if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 90) {
-    throw new OrgRuleError("INVALID_GRACE", "Grace is a whole number of days, up to 90.");
+    throw new OrgRuleError("INVALID_GRACE", t("Grace is a whole number of days, up to 90."));
   }
   return { toolId, status: status as EntitlementStatus, seats, startsAt, endsAt, graceDays };
 }
@@ -415,7 +416,10 @@ export function toolLabel(toolId: string): string {
 
 export function assertCustomerKind(kind: string): OrgKind {
   if (!isCustomerOrgKind(kind)) {
-    throw new OrgRuleError("INVALID_KIND", "Choose school, trust, business, charity or partner.");
+    throw new OrgRuleError(
+      "INVALID_KIND",
+      t("Choose school, trust, business, charity or partner."),
+    );
   }
   return kind as OrgKind;
 }

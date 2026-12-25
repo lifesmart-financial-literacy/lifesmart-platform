@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { seal } from "../secrets";
 import type { Auth } from "../auth";
 import type { Env } from "../env";
@@ -42,7 +43,7 @@ export function registerDirectoryApi(
   const text = (value: unknown, max: number) =>
     (typeof value === "string" ? value.trim().slice(0, max) : "") || null;
   const none = (c: Ctx) =>
-    c.json({ error: "NOT_FOUND", message: "Set this up first, then try again." }, 404);
+    c.json({ error: "NOT_FOUND", message: t("Set this up first, then try again.") }, 404);
 
   // ---- Single sign-on
   change(
@@ -66,10 +67,10 @@ export function registerDirectoryApi(
       let secret: string | null = null;
       if (kind === "oidc") {
         const clientId = text(b.clientId, 300);
-        if (!clientId) return bad(c, "clientId", "Enter the client ID from your provider.");
+        if (!clientId) return bad(c, "clientId", t("Enter the client ID from your provider."));
         config.clientId = clientId;
         const typed = text(b.clientSecret, 1000);
-        if (!typed && !same) return bad(c, "clientSecret", "Enter the client secret.");
+        if (!typed && !same) return bad(c, "clientSecret", t("Enter the client secret."));
         secret = typed ? await seal(c.env, typed) : null;
       }
       // Pointing at another provider starts again: it has to be tried before anyone is sent there.
@@ -111,7 +112,7 @@ export function registerDirectoryApi(
     const connection = await connectionOf(g.sql, g.portal.org.id);
     if (!connection) return none(c);
     if (!connection.domains.length) {
-      const message = "Prove a domain first, so we know which addresses are yours.";
+      const message = t("Prove a domain first, so we know which addresses are yours.");
       return c.json({ error: "NO_DOMAIN", message }, 409);
     }
     await g.sql.query(
@@ -136,9 +137,13 @@ export function registerDirectoryApi(
       const enabled = b.use === "offer" || b.use === "require";
       const required = b.use === "require";
       if (enabled && !connection.lastOkAt) {
-        return bad(c, "use", "Try it first. Once you have signed in with it, you can turn it on.");
+        return bad(
+          c,
+          "use",
+          t("Try it first. Once you have signed in with it, you can turn it on."),
+        );
       }
-      if (enabled && !connection.domains.length) return bad(c, "use", "Prove a domain first.");
+      if (enabled && !connection.domains.length) return bad(c, "use", t("Prove a domain first."));
       await g.sql.transaction([
         {
           text: `UPDATE organisation_connection SET enabled = $2, updated_at = now() WHERE id = $1`,
@@ -176,13 +181,13 @@ export function registerDirectoryApi(
     async (c, g, b) => {
       const orgId = g.portal.org.id;
       const source = String(b.source ?? "") as DirectorySource;
-      if (!Object.hasOwn(SOURCES, source)) return bad(c, "source", "Choose where your list is.");
+      if (!Object.hasOwn(SOURCES, source)) return bad(c, "source", t("Choose where your list is."));
       const [was] = await g.sql.query(
         `SELECT source, secret FROM organisation_directory WHERE organisation_id = $1`,
         [orgId],
       );
       if (was && was.source !== source) {
-        const message = "Disconnect the list you have now before connecting another.";
+        const message = t("Disconnect the list you have now before connecting another.");
         return c.json({ error: "ONE_ONLY", message }, 409);
       }
       if (source === "scim") {
@@ -211,7 +216,7 @@ export function registerDirectoryApi(
       const out = await syncRoster(jobs(c, g), orgId, { preview: true });
       return out.status === "failed"
         ? c.json({ error: "NOT_READ", message: out.message }, 409)
-        : c.json({ ok: true, said: "Read. Look at the changes below before anything happens." });
+        : c.json({ ok: true, said: t("Read. Look at the changes below before anything happens.") });
     },
     true,
   );
@@ -227,7 +232,7 @@ export function registerDirectoryApi(
       const yes = b.yes === true;
       const out = await answerRun(jobs(c, g), g.portal.org.id, c.req.param("run")!, yes);
       if (!out) {
-        const message = "That list has been replaced by a newer one. Look at the latest.";
+        const message = t("That list has been replaced by a newer one. Look at the latest.");
         return c.json({ error: "NOT_FOUND", message }, 409);
       }
       await g.audit("org.directory.answered", g.portal.org.name, { applied: yes });
@@ -235,10 +240,10 @@ export function registerDirectoryApi(
       return c.json({
         ok: true,
         said: !yes
-          ? "Nothing was changed."
+          ? t("Nothing was changed.")
           : left
-            ? `Started. ${left} more changes will follow over the next hours.`
-            : "Done. We will check the list every day from now on.",
+            ? t`Started. ${left} more changes will follow over the next hours.`
+            : t("Done. We will check the list every day from now on."),
       });
     },
     true,
@@ -256,7 +261,7 @@ export function registerDirectoryApi(
             [groupId, orgId],
           )
         : [true];
-      if (!mine) return bad(c, "groupId", "That group no longer exists.");
+      if (!mine) return bad(c, "groupId", t("That group no longer exists."));
       const [row] = await g.sql.query(
         `UPDATE directory_group SET role = $3, group_id = $4, updated_at = now()
          WHERE id = $1 AND organisation_id = $2 RETURNING name`,

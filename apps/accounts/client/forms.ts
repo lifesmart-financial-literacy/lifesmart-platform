@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { $, $$, h, on } from "./dom";
 
 export function clearErrors(form: HTMLElement) {
@@ -39,29 +40,29 @@ function problemWith(input: HTMLInputElement): string | null {
   const label = input.labels?.[0]?.firstChild?.textContent?.trim().toLowerCase() ?? "this";
   const value = input.type === "password" ? input.value : input.value.trim();
   if (input.required && input.type === "checkbox" && !input.checked)
-    return "Tick this to continue.";
+    return t("Tick this to continue.");
   if (input.required && !value) {
-    return input.tagName === "SELECT" ? "Choose an option." : `Enter ${withArticle(label)}.`;
+    return input.tagName === "SELECT" ? t("Choose an option.") : t`Enter ${withArticle(label)}.`;
   }
   if (!value) return null;
   if (input.type === "email" && !EMAIL.test(value)) {
-    return "Enter an email address like name@school.org.uk.";
+    return t("Enter an email address like name@school.org.uk.");
   }
   if (input.dataset.meter !== undefined && value.length < Number(input.dataset.min || 12)) {
-    return `Use at least ${input.dataset.min || 12} characters.`;
+    return t`Use at least ${input.dataset.min || 12} characters.`;
   }
   if (input.type === "number" && input.validity && !input.validity.valid) {
     return input.validationMessage;
   }
-  if (input.pattern && input.validity.patternMismatch) return input.title || "Check this value.";
+  if (input.pattern && input.validity.patternMismatch) return input.title || t("Check this value.");
   return null;
 }
 const withArticle = (label: string) =>
   /^(your|a|an|the|this|new|current)\b/.test(label)
     ? label.replace(/^(new|current)\b/, "your $1")
     : /^[aeiou]/.test(label)
-      ? `an ${label}`
-      : `a ${label}`;
+      ? t`an ${label}`
+      : t`a ${label}`;
 
 /** Checks every field, marks the problems, and puts the cursor in the first one. */
 export function validate(form: HTMLFormElement): boolean {
@@ -122,18 +123,18 @@ export function strength(password: string, personal: string[], min = 12) {
     const left = min - password.length;
     return {
       level: password ? 1 : 0,
-      tip: `${left} more character${left === 1 ? "" : "s"} needed.`,
+      tip: left === 1 ? t("1 more character needed.") : t`${left} more characters needed.`,
     };
   }
   if (personal.some((word) => word.length >= 4 && lower.includes(word.toLowerCase()))) {
-    return { level: 1, tip: "Leave out your name and email address." };
+    return { level: 1, tip: t("Leave out your name and email address.") };
   }
   if (COMMON.test(password) || new Set(lower).size < 6) {
-    return { level: 1, tip: "Easy to guess. Try three or four unrelated words." };
+    return { level: 1, tip: t("Easy to guess. Try three or four unrelated words.") };
   }
-  if (password.length >= 20) return { level: 4, tip: "Very strong." };
-  if (password.length >= 16) return { level: 3, tip: "Strong." };
-  return { level: 2, tip: "Good enough. Another word would make it strong." };
+  if (password.length >= 20) return { level: 4, tip: t("Very strong.") };
+  if (password.length >= 16) return { level: 3, tip: t("Strong.") };
+  return { level: 2, tip: t("Good enough. Another word would make it strong.") };
 }
 
 function meter(input: HTMLInputElement) {
@@ -166,7 +167,7 @@ export function bindForms() {
       "aria-label",
       (button.getAttribute("aria-label") ?? "").replace(/^(Show|Hide)/, show ? "Hide" : "Show"),
     );
-    button.firstElementChild!.textContent = show ? "Hide" : "Show";
+    button.firstElementChild!.textContent = show ? t("Hide") : t("Show");
   });
   on("input", "[data-meter]", (_event, el) => meter(el as HTMLInputElement));
   on("input", "[aria-invalid]", (_event, el) => {
@@ -179,9 +180,9 @@ export function bindForms() {
     const before = label.textContent;
     try {
       await navigator.clipboard.writeText(button.dataset.copy!);
-      label.textContent = "Copied";
+      label.textContent = t("Copied");
     } catch {
-      label.textContent = "Press Ctrl+C";
+      label.textContent = t("Press Ctrl+C");
       const code = button.previousElementSibling;
       if (code) getSelection()?.selectAllChildren(code);
     }

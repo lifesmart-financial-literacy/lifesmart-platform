@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { modal } from "./dialogs";
 import { h } from "./dom";
 
@@ -41,7 +42,7 @@ export async function cropPhoto(file: Blob): Promise<Blob | null> {
       class: "crop",
       tabindex: "0",
       role: "img",
-      "aria-label": "Your photo. Drag, or use the arrow keys, to move it.",
+      "aria-label": t("Your photo. Drag, or use the arrow keys, to move it."),
     },
     canvas,
   );
@@ -80,18 +81,18 @@ export async function cropPhoto(file: Blob): Promise<Blob | null> {
     draw();
   });
   draw();
-  const choice = await modal("Frame your photo", (close) => [
+  const choice = await modal(t("Frame your photo"), (close) => [
     frame,
-    h("div", { class: "field" }, h("label", { for: "crop-zoom" }, "Zoom"), range),
+    h("div", { class: "field" }, h("label", { for: "crop-zoom" }, t("Zoom")), range),
     h(
       "div",
       { class: "form-actions" },
       h(
         "button",
         { class: "btn btn-primary", type: "button", click: () => close("yes") },
-        "Save photo",
+        t("Save photo"),
       ),
-      h("button", { class: "btn", type: "button", click: () => close() }, "Cancel"),
+      h("button", { class: "btn", type: "button", click: () => close() }, t("Cancel")),
     ),
   ]);
   if (choice !== "yes") return null;

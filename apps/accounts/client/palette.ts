@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { api } from "./api";
 import { $, $$, h, on } from "./dom";
 import { lettersOn, typing } from "./shortcuts";
@@ -16,7 +17,7 @@ function pages(): Hit[] {
     const label = (a.dataset.label ?? a.textContent ?? "").trim();
     if (!label || seen.has(href)) return [];
     seen.add(href);
-    return [{ label, href, hint: a.dataset.hint ?? "Page" }];
+    return [{ label, href, hint: a.dataset.hint ?? t("Page") }];
   });
 }
 
@@ -29,11 +30,11 @@ function open() {
     role: "combobox",
     "aria-expanded": "true",
     "aria-controls": "palette-list",
-    "aria-label": "Search pages, people and organisations",
-    placeholder: "Search pages, people and organisations",
+    "aria-label": t("Search pages, people and organisations"),
+    placeholder: t("Search pages, people and organisations"),
     autocomplete: "off",
   });
-  const el = h("dialog", { class: "dialog palette", "aria-label": "Search" }, input, list);
+  const el = h("dialog", { class: "dialog palette", "aria-label": t("Search") }, input, list);
   const search = document.documentElement.dataset.search;
   const all = pages();
   let hits: Hit[] = [];
@@ -71,11 +72,11 @@ function open() {
     const mine = ++turn;
     window.clearTimeout(timer);
     const remote = Boolean(search && q.length >= 2);
-    show(local, remote ? "Searching..." : "Nothing matches that.");
+    show(local, remote ? t("Searching...") : t("Nothing matches that."));
     if (!remote) return;
     timer = window.setTimeout(async () => {
       const res = await api<{ results?: Hit[] }>(`${search}?q=${encodeURIComponent(q)}`);
-      if (mine === turn) show([...local, ...(res.data.results ?? [])], "Nothing matches that.");
+      if (mine === turn) show([...local, ...(res.data.results ?? [])], t("Nothing matches that."));
     }, 200);
   };
   input.addEventListener("input", update);

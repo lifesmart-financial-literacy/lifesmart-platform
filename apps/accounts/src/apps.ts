@@ -1,3 +1,4 @@
+import { languageTag, m, t } from "./i18n";
 // Friendly names and launcher metadata for every LifeSmart app.
 //
 // Built-in seed covers the suite that always ships. Extra tiles come from
@@ -66,7 +67,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: "home",
     name: "LifeSmart Home",
-    description: "Tools, lessons and resources.",
+    description: m("Tools, lessons and resources."),
     url: "https://home.lifesmartfinance.com",
     stagingUrl: "https://home-staging.lifesmartfinance.com",
     icon: "H",
@@ -77,7 +78,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: "buzzer",
     name: "Buzzer",
-    description: "Live classroom quizzes and games.",
+    description: m("Live classroom quizzes and games."),
     url: "https://www.lifesmart.live",
     stagingUrl: "https://staging.lifesmart.live",
     icon: "B",
@@ -88,7 +89,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: "networth",
     name: "Net Worth Tool",
-    description: "Track assets, debts and net worth.",
+    description: m("Track assets, debts and net worth."),
     url: "https://networthtool.lifesmartfinance.com",
     stagingUrl: "https://networthtool-staging.lifesmartfinance.com",
     icon: "N",
@@ -99,7 +100,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: "spzero",
     name: "SPZero",
-    description: "Spending, saving and budgeting practice.",
+    description: m("Spending, saving and budgeting practice."),
     url: "https://spzero.lifesmartfinance.com",
     stagingUrl: "https://spzero-staging.lifesmartfinance.com",
     icon: "S",
@@ -110,7 +111,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: "quiz",
     name: "Financial Quiz",
-    description: "Quick financial literacy checks.",
+    description: m("Quick financial literacy checks."),
     url: "https://financial-quiz.lifesmartfinance.com",
     stagingUrl: "https://staging.financial-quiz.lifesmartfinance.com",
     icon: "Q",
@@ -121,7 +122,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: "cafe",
     name: "Keep the Cafe Open",
-    description: "Run a cafe and balance cash flow.",
+    description: m("Run a cafe and balance cash flow."),
     url: "https://cafe.lifesmartfinance.com",
     stagingUrl: "https://cafe-staging.lifesmartfinance.com",
     icon: "C",
@@ -132,7 +133,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: "calculator",
     name: "Calculator",
-    description: "Interactive money calculators.",
+    description: m("Interactive money calculators."),
     url: "https://calculator.lifesmartfinance.com",
     stagingUrl: "https://calculator-staging.lifesmartfinance.com",
     icon: "£",
@@ -208,7 +209,8 @@ export function registryFromClients(clients: readonly LauncherClientRecord[]): A
     const next: AppRegistryEntry = {
       id,
       name,
-      description: meta.description || existing?.description || "Open with your LifeSmart account.",
+      description:
+        meta.description || existing?.description || m("Open with your LifeSmart account."),
       url: existing?.url && client.uri ? client.uri : url,
       stagingUrl: meta.stagingUrl || existing?.stagingUrl,
       icon: iconLetter(name, meta.icon || client.icon || existing?.icon),
@@ -338,16 +340,16 @@ export function trialChip(
   endsAt: Date | string | null | undefined,
   now = new Date(),
 ): string | null {
-  if (!endsAt) return "Trial";
+  if (!endsAt) return t("Trial");
   const end = endsAt instanceof Date ? endsAt : new Date(endsAt);
-  if (Number.isNaN(end.getTime())) return "Trial";
+  if (Number.isNaN(end.getTime())) return t("Trial");
   if (end.getTime() <= now.getTime()) return null;
-  const label = end.toLocaleDateString("en-GB", {
+  const label = end.toLocaleDateString(languageTag(), {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
   });
-  return `Trial ends ${label}`;
+  return t`Trial ends ${label}`;
 }
 
 export function accessForApp(
@@ -360,11 +362,11 @@ export function accessForApp(
   },
 ): Pick<LauncherApp, "status" | "statusKind" | "locked" | "ask" | "reason"> {
   const askName = ctx.organisationName?.trim()
-    ? `${ctx.organisationName.trim()} admin`
-    : "your organisation admin";
+    ? t`${ctx.organisationName.trim()} admin`
+    : t("your organisation admin");
   if (!entry.toolId || ctx.principal !== "external") {
     return {
-      status: "Included",
+      status: t("Included"),
       statusKind: "included",
       locked: false,
       ask: null,
@@ -375,54 +377,54 @@ export function accessForApp(
   const row = ctx.entitlements.find((e) => e.toolId === entry.toolId);
   if (!row) {
     return {
-      status: "Not available",
+      status: t("Not available"),
       statusKind: "unavailable",
       locked: true,
       ask: askName,
-      reason: `${entry.name} is not included for your organisation. Ask ${askName} to turn it on.`,
+      reason: t`${entry.name} is not included for your organisation. Ask ${askName} to turn it on.`,
     };
   }
   if (row.status === "paused") {
     return {
-      status: "Not available",
+      status: t("Not available"),
       statusKind: "unavailable",
       locked: true,
       ask: askName,
-      reason: `${entry.name} is paused for your organisation. Ask ${askName} to switch it back on.`,
+      reason: t`${entry.name} is paused for your organisation. Ask ${askName} to switch it back on.`,
     };
   }
   const start = row.startsAt ? new Date(row.startsAt) : null;
   const end = row.endsAt ? new Date(row.endsAt) : null;
   if (start && !Number.isNaN(start.getTime()) && start.getTime() > now.getTime()) {
     return {
-      status: "Not available",
+      status: t("Not available"),
       statusKind: "unavailable",
       locked: true,
       ask: askName,
-      reason: `${entry.name} is not available yet. Ask ${askName} if you need it sooner.`,
+      reason: t`${entry.name} is not available yet. Ask ${askName} if you need it sooner.`,
     };
   }
   if (end && !Number.isNaN(end.getTime()) && end.getTime() <= now.getTime()) {
     return {
-      status: "Not available",
+      status: t("Not available"),
       statusKind: "unavailable",
       locked: true,
       ask: askName,
-      reason: `The ${entry.name} trial has ended. Ask ${askName} to renew access.`,
+      reason: t`The ${entry.name} trial has ended. Ask ${askName} to renew access.`,
     };
   }
   if (row.notShared) {
     return {
-      status: "Not available",
+      status: t("Not available"),
       statusKind: "unavailable",
       locked: true,
       ask: askName,
-      reason: `${entry.name} is only shared with some people. Ask ${askName} to add you.`,
+      reason: t`${entry.name} is only shared with some people. Ask ${askName} to add you.`,
     };
   }
   if (row.status === "trial") {
     return {
-      status: trialChip(row.endsAt, now) ?? "Trial",
+      status: trialChip(row.endsAt, now) ?? t("Trial"),
       statusKind: "trial",
       locked: false,
       ask: null,
@@ -431,7 +433,7 @@ export function accessForApp(
   }
   if (row.status === "active") {
     return {
-      status: "Included",
+      status: t("Included"),
       statusKind: "included",
       locked: false,
       ask: null,
@@ -439,11 +441,11 @@ export function accessForApp(
     };
   }
   return {
-    status: "Not available",
+    status: t("Not available"),
     statusKind: "unavailable",
     locked: true,
     ask: askName,
-    reason: `${entry.name} is not available. Ask ${askName} for access.`,
+    reason: t`${entry.name} is not available. Ask ${askName} for access.`,
   };
 }
 
@@ -469,7 +471,7 @@ export function buildLauncherApps(input: {
     return {
       id: entry.id,
       name: entry.name,
-      description: entry.description,
+      description: t(entry.description),
       url: pickUrl(entry, Boolean(input.staging)),
       icon: entry.icon,
       toolId: entry.toolId,

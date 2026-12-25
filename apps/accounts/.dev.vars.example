@@ -30,6 +30,9 @@ RESEND_API_KEY=
 # (a Slack incoming webhook works), at most once a minute. Leave empty to only log them.
 # ERROR_WEBHOOK_URL=
 
+# Optional. Languages offered besides English (comma-separated). See docs/i18n.md.
+# LANGUAGES=cy
+
 # Optional legal links shown on sign-in.
 TERMS_URL=
 PRIVACY_URL=

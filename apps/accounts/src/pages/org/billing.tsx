@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { Plan } from "../../billing/plans";
 import { priceText } from "../../billing/plans";
 import type { Invoice, Subscription } from "../../billing/store";
@@ -31,25 +32,28 @@ export function billingPage(p: OrgBase & Billing & { justPaid: boolean }) {
   return (
     <OrgPage
       {...p}
-      title="Billing"
-      intro="What you pay for, and your invoices."
+      title={t("Billing")}
+      intro={t("What you pay for, and your invoices.")}
       actions={
         owner && (current.length || p.invoices.length) ? (
-          <ActionButton action={`${api}/billing/manage`}>Payment details</ActionButton>
+          <ActionButton action={`${api}/billing/manage`}>{t("Payment details")}</ActionButton>
         ) : null
       }
     >
       {p.justPaid ? (
         <Note tone={live.length ? "ok" : "info"} role="status">
           {live.length
-            ? "Thank you. Your payment went through and your tools are on."
-            : "Thank you. Your tools come on as soon as the payment is confirmed, normally within a minute."}
+            ? t("Thank you. Your payment went through and your tools are on.")
+            : t(
+                "Thank you. Your tools come on as soon as the payment is confirmed, normally within a minute.",
+              )}
         </Note>
       ) : null}
       {late ? (
         <Note tone="danger">
-          A payment is late. Your tools still work for now. Pay the invoice below, or check your
-          card, to keep them on.
+          {t(
+            "A payment is late. Your tools still work for now. Pay the invoice below, or check your card, to keep them on.",
+          )}
         </Note>
       ) : null}
       {current.map((s) => {
@@ -59,7 +63,7 @@ export function billingPage(p: OrgBase & Billing & { justPaid: boolean }) {
             <SubscriptionFacts subscription={s} />
             {s.plans.some((x) => x.seats != null) && portal.manage ? (
               <div class="form-actions">
-                <Button href={`/org/${portal.org.slug}/tools`}>Seats in use</Button>
+                <Button href={`/org/${portal.org.slug}/tools`}>{t("Seats in use")}</Button>
               </div>
             ) : null}
           </Card>
@@ -69,10 +73,10 @@ export function billingPage(p: OrgBase & Billing & { justPaid: boolean }) {
         <Card>
           <EmptyState
             icon="card"
-            title="Nothing to pay for"
-            text="Ask LifeSmart for a tool, and what it costs shows here."
+            title={t("Nothing to pay for")}
+            text={t("Ask LifeSmart for a tool, and what it costs shows here.")}
           >
-            <Button href={`/org/${portal.org.slug}/tools`}>See the tools</Button>
+            <Button href={`/org/${portal.org.slug}/tools`}>{t("See the tools")}</Button>
           </EmptyState>
         </Card>
       ) : null}
@@ -86,15 +90,15 @@ export function billingPage(p: OrgBase & Billing & { justPaid: boolean }) {
                     name="seats"
                     id={`${plan.id}-seats`}
                     type="number"
-                    label="Seats"
-                    hint="One for each person who opens it."
+                    label={t("Seats")}
+                    hint={t("One for each person who opens it.")}
                     required
                     attrs={{ min: 1 }}
                   />
                 ) : null}
                 <div class="form-actions">
-                  <Button type="submit" variant="primary" label={`Pay by card: ${plan.name}`}>
-                    Pay by card
+                  <Button type="submit" variant="primary" label={t`Pay by card: ${plan.name}`}>
+                    {t("Pay by card")}
                   </Button>
                 </div>
               </Form>
@@ -103,7 +107,7 @@ export function billingPage(p: OrgBase & Billing & { justPaid: boolean }) {
         : null}
       <Invoices invoices={p.invoices} />
       {portal.owner ? null : (
-        <p class="muted">Only an owner of {portal.org.name} can pay or change the card.</p>
+        <p class="muted">{t`Only an owner of ${portal.org.name} can pay or change the card.`}</p>
       )}
     </OrgPage>
   );

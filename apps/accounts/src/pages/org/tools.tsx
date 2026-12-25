@@ -1,4 +1,5 @@
-import { type AccessRequest, type OrgRequest, requestText } from "../../orgs/requests";
+import { m, t } from "../../i18n";
+import { type AccessRequest, type OrgRequest, askTitle } from "../../orgs/requests";
 import {
   Avatar,
   Badge,
@@ -25,7 +26,7 @@ import {
   daysTo,
   toolState,
 } from "./shared";
-import { ORG_ROLE_LABELS } from "../../ui/layout";
+import { orgRole } from "../../ui/layout";
 import { Picker } from "./people";
 import type { Portal } from "../../orgs/portal";
 import { plural, ukDate } from "../../ui/format";
@@ -41,22 +42,22 @@ function AskDialog(props: {
 }) {
   const { kind, tool, id } = props;
   const title = {
-    seats: `More seats for ${tool.name}`,
-    tool: `Ask for ${tool.name}`,
-    renewal: `Renew ${tool.name}`,
+    seats: t`More seats for ${tool.name}`,
+    tool: t`Ask for ${tool.name}`,
+    renewal: t`Renew ${tool.name}`,
   }[kind];
   return (
-    <Dialog id={id} title={title} text="This goes to LifeSmart. The answer comes by email.">
+    <Dialog id={id} title={title} text={t("This goes to LifeSmart. The answer comes by email.")}>
       <Form
         action={`${apiOf(props.portal)}/requests`}
         payload={{ kind, toolId: tool.id }}
-        done="Sent to LifeSmart."
+        done={t("Sent to LifeSmart.")}
       >
         <Field
           name="seats"
           id={`${id}-seats`}
           type="number"
-          label={kind === "seats" ? "Seats you need in total" : "Seats you need"}
+          label={kind === "seats" ? t("Seats you need in total") : t("Seats you need")}
           required={kind === "seats"}
           optional={kind !== "seats"}
           attrs={{ min: 1, max: 100_000 }}
@@ -64,13 +65,13 @@ function AskDialog(props: {
         <TextArea
           name="note"
           id={`${id}-note`}
-          label="Anything we should know"
+          label={t("Anything we should know")}
           optional
           maxlength={1000}
         />
         <div class="form-actions">
           <Button variant="primary" type="submit">
-            Send request
+            {t("Send request")}
           </Button>
         </div>
       </Form>
@@ -88,71 +89,75 @@ export function toolsPage(
   return (
     <OrgPage
       {...p}
-      title="Tools and seats"
-      intro="One seat is one person who can open the tool. Owners and admins can open them all."
+      title={t("Tools and seats")}
+      intro={t(
+        "One seat is one person who can open the tool. Owners and admins can open them all.",
+      )}
     >
-      {p.tools.map((t) => {
-        const state = toolState(t);
+      {p.tools.map((tool) => {
+        const state = toolState(tool);
         return (
           <Card
-            title={t.name}
-            id={`tool-${t.id}`}
+            title={tool.name}
+            id={`tool-${tool.id}`}
             text={
               <>
-                {t.restricted ? "Only some people can open it." : "Everyone here can open it."}
-                {t.endsAt && daysTo(t.endsAt) > 0 ? ` Ends on ${ukDate(t.endsAt)}.` : ""}
+                {tool.restricted
+                  ? t("Only some people can open it.")
+                  : t("Everyone here can open it.")}
+                {tool.endsAt && daysTo(tool.endsAt) > 0 ? t` Ends on ${ukDate(tool.endsAt)}.` : ""}
               </>
             }
             aside={<Badge tone={state.tone}>{state.label}</Badge>}
           >
-            <Seats tool={t} />
+            <Seats tool={tool} />
             <div class="form-actions">
-              <Button href={`${base}/tools/${t.id}`} label={`Who can open it: ${t.name}`}>
-                Who can open it
+              <Button href={`${base}/tools/${tool.id}`} label={t`Who can open it: ${tool.name}`}>
+                {t("Who can open it")}
               </Button>
-              {!portal.manage ? null : asked("seats", t.id) ? (
-                <Badge tone="info">More seats asked for</Badge>
-              ) : t.seats != null ? (
-                <Button opens={`seats-${t.id}`} label={`Ask for more seats for ${t.name}`}>
-                  Ask for more seats
+              {!portal.manage ? null : asked("seats", tool.id) ? (
+                <Badge tone="info">{t("More seats asked for")}</Badge>
+              ) : tool.seats != null ? (
+                <Button opens={`seats-${tool.id}`} label={t`Ask for more seats for ${tool.name}`}>
+                  {t("Ask for more seats")}
                 </Button>
               ) : null}
-              {t.billed ? (
+              {tool.billed ? (
                 p.billing && (
-                  <Button href={`${base}/billing`} label={`Billing for ${t.name}`}>
-                    Billing
+                  <Button href={`${base}/billing`} label={t`Billing for ${tool.name}`}>
+                    {t("Billing")}
                   </Button>
                 )
-              ) : !portal.manage || !t.endsAt ? null : asked("renewal", t.id) ? (
-                <Badge tone="info">Renewal asked for</Badge>
+              ) : !portal.manage || !tool.endsAt ? null : asked("renewal", tool.id) ? (
+                <Badge tone="info">{t("Renewal asked for")}</Badge>
               ) : (
-                <Button opens={`renew-${t.id}`} label={`Ask to renew ${t.name}`}>
-                  Ask to renew
+                <Button opens={`renew-${tool.id}`} label={t`Ask to renew ${tool.name}`}>
+                  {t("Ask to renew")}
                 </Button>
               )}
             </div>
-            <AskDialog portal={portal} id={`seats-${t.id}`} kind="seats" tool={t} />
-            <AskDialog portal={portal} id={`renew-${t.id}`} kind="renewal" tool={t} />
+            <AskDialog portal={portal} id={`seats-${tool.id}`} kind="seats" tool={tool} />
+            <AskDialog portal={portal} id={`renew-${tool.id}`} kind="renewal" tool={tool} />
           </Card>
         );
       })}
       {p.more.length ? (
-        <Card title="Other LifeSmart tools">
+        <Card title={t("Other LifeSmart tools")}>
           <ul class="rows">
-            {p.more.map((t) => (
-              <Row icon="apps" title={t.name}>
-                {asked("tool", t.id) ? (
-                  <Badge tone="info">Asked for</Badge>
+            {p.more.map((tool) => (
+              <Row icon="apps" title={tool.name}>
+                {asked("tool", tool.id) ? (
+                  <Badge tone="info">{t("Asked for")}</Badge>
                 ) : portal.manage ? (
-                  <Button size="sm" opens={`ask-${t.id}`} label={`Ask for it: ${t.name}`}>
-                    Ask for it
+                  <Button size="sm" opens={`ask-${tool.id}`} label={t`Ask for it: ${tool.name}`}>
+                    {t("Ask for it")}
                   </Button>
                 ) : null}
               </Row>
             ))}
           </ul>
-          {p.more.map((t) => (
-            <AskDialog portal={portal} id={`ask-${t.id}`} kind="tool" tool={t} />
+          {p.more.map((tool) => (
+            <AskDialog portal={portal} id={`ask-${tool.id}`} kind="tool" tool={tool} />
           ))}
         </Card>
       ) : null}
@@ -177,7 +182,7 @@ export function toolPage(
     <OrgPage
       {...p}
       title={tool.name}
-      crumbs={[{ href: `${baseOf(portal)}/tools`, label: "Tools and seats" }]}
+      crumbs={[{ href: `${baseOf(portal)}/tools`, label: t("Tools and seats") }]}
       intro={
         <span class="cluster">
           <Badge tone={state.tone}>{state.label}</Badge>
@@ -186,28 +191,28 @@ export function toolPage(
       }
     >
       {portal.manage ? (
-        <Card title="Who can open it">
+        <Card title={t("Who can open it")}>
           <Form
             action={`${apiOf(portal)}/tools/${tool.id}/access`}
-            done={`${tool.name} saved.`}
+            done={t`${tool.name} saved.`}
             guard
           >
             <Choices
               name="who"
-              legend={`Who can open ${tool.name}`}
+              legend={t`Who can open ${tool.name}`}
               value={tool.restricted ? "some" : "everyone"}
               options={[
-                { value: "everyone", label: "Everyone here" },
-                { value: "some", label: "Only the people and groups below" },
+                { value: "everyone", label: t("Everyone here") },
+                { value: "some", label: t("Only the people and groups below") },
               ]}
-              hint="Owners and admins can always open it, and use a seat."
+              hint={t("Owners and admins can always open it, and use a seat.")}
             />
             <div class="grid-2">
               {p.groups.length ? (
                 <Picker
                   id="pick-groups"
                   name="groupIds"
-                  label="Groups"
+                  label={t("Groups")}
                   options={p.groups.map((g) => ({
                     value: g.id,
                     label: g.name,
@@ -216,20 +221,17 @@ export function toolPage(
                   }))}
                 />
               ) : (
-                <p class="hint">
-                  No groups yet. <a href={`${baseOf(portal)}/groups`}>Add one</a> to share a tool
-                  with a class or team.
-                </p>
+                <p class="hint">{t`No groups yet. ${(<a href={`${baseOf(portal)}/groups`}>{t("Add one")}</a>)} to share a tool with a class or team.`}</p>
               )}
               <Picker
                 id="pick-users"
                 name="userIds"
-                label="People"
+                label={t("People")}
                 options={org.members
                   .filter((m) => m.role === "member")
                   .map((m) => ({
                     value: m.userId,
-                    label: m.name || m.email || "Unknown",
+                    label: m.name || m.email || t("Unknown"),
                     hint: m.name ? (m.email ?? undefined) : undefined,
                     checked: p.shared.people.includes(m.userId),
                   }))}
@@ -237,13 +239,13 @@ export function toolPage(
             </div>
             <div class="form-actions">
               <Button variant="primary" type="submit">
-                Save who can open it
+                {t("Save who can open it")}
               </Button>
             </div>
           </Form>
         </Card>
       ) : null}
-      <Card title={`${plural(users.length, "person", "people")} can open it now`}>
+      <Card title={t`${plural(users.length, "person", "people")} can open it now`}>
         <ul class="rows">
           {users.slice(0, 200).map((m) => (
             <Row
@@ -251,11 +253,11 @@ export function toolPage(
               text={m.name ? m.email : undefined}
               lead={<Avatar name={m.name} email={m.email} size="sm" />}
             >
-              {m.role === "member" ? null : <Badge>{ORG_ROLE_LABELS[m.role]}</Badge>}
+              {m.role === "member" ? null : <Badge>{orgRole(m.role)}</Badge>}
             </Row>
           ))}
         </ul>
-        {users.length > 200 ? <p class="muted">And {users.length - 200} more.</p> : null}
+        {users.length > 200 ? <p class="muted">{t`And ${users.length - 200} more.`}</p> : null}
       </Card>
     </OrgPage>
   );
@@ -264,11 +266,11 @@ export function toolPage(
 // ---- Requests
 
 const ANSWER: Record<string, { label: string; tone: Tone }> = {
-  waiting: { label: "Waiting", tone: "warn" },
-  approved: { label: "Approved", tone: "ok" },
-  done: { label: "Yes", tone: "ok" },
-  denied: { label: "Turned down", tone: "neutral" },
-  declined: { label: "Not this time", tone: "neutral" },
+  waiting: { label: m("Waiting"), tone: "warn" },
+  approved: { label: m("Approved"), tone: "ok" },
+  done: { label: m("Yes"), tone: "ok" },
+  denied: { label: m("Turned down"), tone: "neutral" },
+  declined: { label: m("Not this time"), tone: "neutral" },
 };
 
 /** One question and its answer buttons. Staff see the same thing in the console. */
@@ -278,20 +280,20 @@ export function AccessRow(props: { request: AccessRequest; action: string | null
   const dialog = (approve: boolean) => (
     <Dialog
       id={`${approve ? "yes" : "no"}-${r.id}`}
-      title={approve ? `Give ${who} ${r.appName}?` : `Turn down ${who}?`}
-      text="We email them your answer."
+      title={approve ? t`Give ${who} ${r.appName}?` : t`Turn down ${who}?`}
+      text={t("We email them your answer.")}
     >
-      <Form action={props.action!} payload={{ approve }} done="Answered.">
+      <Form action={props.action!} payload={{ approve }} done={t("Answered.")}>
         <TextArea
           name="reply"
           id={`${approve ? "yes" : "no"}-${r.id}-reply`}
-          label="Message to them"
+          label={t("Message to them")}
           optional
           maxlength={500}
         />
         <div class="form-actions">
           <Button variant={approve ? "primary" : "danger"} type="submit">
-            {approve ? "Give access" : "Turn down"}
+            {approve ? t("Give access") : t("Turn down")}
           </Button>
         </div>
       </Form>
@@ -301,27 +303,27 @@ export function AccessRow(props: { request: AccessRequest; action: string | null
     <Row
       wrap
       icon="user"
-      title={`${who} asked for ${r.appName}`}
+      title={t`${who} asked for ${r.appName}`}
       text={
         <>
           {r.name ? `${r.email}. ` : ""}
           {props.org && r.organisationName ? `${r.organisationName}. ` : ""}
           {r.reason ? `"${r.reason}", ` : ""}
           <Time at={r.createdAt} />
-          {r.decidedBy ? `. Answered by ${r.decidedBy}` : ""}
+          {r.decidedBy ? t`. Answered by ${r.decidedBy}` : ""}
           {r.reply ? `: "${r.reply}"` : ""}
         </>
       }
     >
       {r.status !== "waiting" || !props.action ? (
-        <Badge tone={ANSWER[r.status]!.tone}>{ANSWER[r.status]!.label}</Badge>
+        <Badge tone={ANSWER[r.status]!.tone}>{t(ANSWER[r.status]!.label)}</Badge>
       ) : (
         <>
-          <Button size="sm" variant="primary" opens={`yes-${r.id}`} label={`Approve ${who}`}>
-            Approve
+          <Button size="sm" variant="primary" opens={`yes-${r.id}`} label={t`Approve ${who}`}>
+            {t("Approve")}
           </Button>
-          <Button size="sm" opens={`no-${r.id}`} label={`Turn down ${who}`}>
-            Turn down
+          <Button size="sm" opens={`no-${r.id}`} label={t`Turn down ${who}`}>
+            {t("Turn down")}
           </Button>
           {dialog(true)}
           {dialog(false)}
@@ -342,40 +344,44 @@ export function requestsPage(p: OrgBase & { access: AccessRequest[]; asks: OrgRe
     />
   );
   return (
-    <OrgPage {...p} title="Requests" intro="Who is asking for a tool, and what you asked us for.">
-      <Card title="Waiting for you">
+    <OrgPage
+      {...p}
+      title={t("Requests")}
+      intro={t("Who is asking for a tool, and what you asked us for.")}
+    >
+      <Card title={t("Waiting for you")}>
         {waiting.length ? (
           <ul class="rows">{waiting.map(row)}</ul>
         ) : (
           <EmptyState
             icon="check"
-            title="Nothing waiting"
-            text="When someone asks for a tool they cannot open, it shows here."
+            title={t("Nothing waiting")}
+            text={t("When someone asks for a tool they cannot open, it shows here.")}
           />
         )}
       </Card>
       {p.asks.length ? (
-        <Card title="Asked of LifeSmart">
+        <Card title={t("Asked of LifeSmart")}>
           <ul class="rows">
             {p.asks.map((r) => (
               <Row
                 icon="mail"
-                title={requestText(r).replace(/^./, (ch) => ch.toUpperCase())}
+                title={askTitle(r)}
                 text={
                   <>
                     {r.createdBy}, <Time at={r.createdAt} />
-                    {r.reply ? `. LifeSmart said: "${r.reply}"` : ""}
+                    {r.reply ? t`. LifeSmart said: "${r.reply}"` : ""}
                   </>
                 }
               >
-                <Badge tone={ANSWER[r.status]!.tone}>{ANSWER[r.status]!.label}</Badge>
+                <Badge tone={ANSWER[r.status]!.tone}>{t(ANSWER[r.status]!.label)}</Badge>
               </Row>
             ))}
           </ul>
         </Card>
       ) : null}
       {answered.length ? (
-        <Card title="Answered">
+        <Card title={t("Answered")}>
           <ul class="rows">{answered.map(row)}</ul>
         </Card>
       ) : null}

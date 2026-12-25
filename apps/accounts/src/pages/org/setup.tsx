@@ -1,3 +1,4 @@
+import { m, t } from "../../i18n";
 import {
   ActionButton,
   Avatar,
@@ -34,39 +35,41 @@ export function domainsPage(p: OrgBase) {
     <OrgPage
       {...p}
       narrow
-      title="Domains"
-      intro="Prove your email domain is yours, and people who use it can join without an invitation."
+      title={t("Domains")}
+      intro={t(
+        "Prove your email domain is yours, and people who use it can join without an invitation.",
+      )}
     >
-      <Card title="Who can join">
+      <Card title={t("Who can join")}>
         {manage ? (
-          <Form action={`${api}/joining`} done="Saved.">
+          <Form action={`${api}/joining`} done={t("Saved.")}>
             <Choices
               name="signupPolicy"
-              legend="Who can join"
+              legend={t("Who can join")}
               value={org.signupPolicy}
               options={[
-                { value: "invite", label: "Only people you invite" },
+                { value: "invite", label: t("Only people you invite") },
                 {
                   value: "domain",
-                  label: "Anyone with a proven domain in their email",
+                  label: t("Anyone with a proven domain in their email"),
                   disabled: !proven && org.signupPolicy !== "domain",
                 },
               ]}
               hint={
                 proven
-                  ? "They still have to confirm the email address is theirs."
-                  : "Prove a domain first to turn the second one on."
+                  ? t("They still have to confirm the email address is theirs.")
+                  : t("Prove a domain first to turn the second one on.")
               }
             />
             <div class="form-actions">
-              <Button type="submit">Save</Button>
+              <Button type="submit">{t("Save")}</Button>
             </div>
           </Form>
         ) : (
           <p>
             {org.signupPolicy === "domain"
-              ? "Anyone with a proven domain in their email."
-              : "Only people who are invited."}
+              ? t("Anyone with a proven domain in their email.")
+              : t("Only people who are invited.")}
           </p>
         )}
       </Card>
@@ -75,34 +78,31 @@ export function domainsPage(p: OrgBase) {
           title={d.domain}
           aside={
             <Badge tone={d.verifiedAt ? "ok" : "warn"}>
-              {d.verifiedAt ? "Proven" : "Not proven yet"}
+              {d.verifiedAt ? t("Proven") : t("Not proven yet")}
             </Badge>
           }
         >
           {d.verifiedAt ? (
             <p class="muted">
               {d.verifiedBy === "staff"
-                ? "LifeSmart checked this one for you."
-                : "Keep the DNS record in place. We look for it every day."}
+                ? t("LifeSmart checked this one for you.")
+                : t("Keep the DNS record in place. We look for it every day.")}
             </p>
           ) : (
             <>
-              <p>
-                Add this TXT record to the DNS for {d.domain}, or send it to whoever runs your
-                website. Then check it here.
-              </p>
+              <p>{t`Add this TXT record to the DNS for ${d.domain}, or send it to whoever runs your website. Then check it here.`}</p>
               <Facts
                 items={[
-                  ["Type", "TXT"],
-                  ["Name", "@ (the domain itself)"],
+                  [t("Type"), "TXT"],
+                  [t("Name"), t("@ (the domain itself)")],
                   [
-                    "Value",
+                    t("Value"),
                     <CopyText
                       value={txtValue(d.token ?? "")}
-                      label={`the value for ${d.domain}`}
+                      label={t`the value for ${d.domain}`}
                     />,
                   ],
-                  ["Last checked", <Time at={d.checkedAt} />],
+                  [t("Last checked"), <Time at={d.checkedAt} />],
                 ]}
               />
             </>
@@ -114,37 +114,39 @@ export function domainsPage(p: OrgBase) {
                   variant="primary"
                   action={`${api}/domains/check`}
                   payload={{ domain: d.domain }}
-                  done={`${d.domain} is yours.`}
-                  label={`Check now: ${d.domain}`}
+                  done={t`${d.domain} is yours.`}
+                  label={t`Check now: ${d.domain}`}
                 >
-                  Check now
+                  {t("Check now")}
                 </ActionButton>
               )}
               <ActionButton
                 variant="danger"
                 action={`${api}/domains/remove`}
                 payload={{ domain: d.domain }}
-                done={`Removed ${d.domain}.`}
-                label={`Remove ${d.domain}`}
+                done={t`Removed ${d.domain}.`}
+                label={t`Remove ${d.domain}`}
                 confirm={{
-                  title: `Remove ${d.domain}?`,
-                  body: "People already here stay. New people with this address will need an invitation.",
-                  button: "Remove",
+                  title: t`Remove ${d.domain}?`,
+                  body: t(
+                    "People already here stay. New people with this address will need an invitation.",
+                  ),
+                  button: t("Remove"),
                   danger: true,
                 }}
               >
-                Remove
+                {t("Remove")}
               </ActionButton>
             </div>
           ) : null}
         </Card>
       ))}
       {manage ? (
-        <Card title="Add a domain">
-          <Form action={`${api}/domains`} done="Added. Now prove it is yours.">
+        <Card title={t("Add a domain")}>
+          <Form action={`${api}/domains`} done={t("Added. Now prove it is yours.")}>
             <div class="toolbar">
-              <Field name="domain" label="Domain" required placeholder="oakfield.sch.uk" />
-              <Button type="submit">Add domain</Button>
+              <Field name="domain" label={t("Domain")} required placeholder="oakfield.sch.uk" />
+              <Button type="submit">{t("Add domain")}</Button>
             </div>
           </Form>
         </Card>
@@ -165,14 +167,17 @@ export function ruleFacts(s: {
   password: boolean;
   google: boolean;
 }): [string, Child][] {
-  const ways = [s.password && "password", s.google && "Google", "passkey"].filter(Boolean);
+  const ways = [s.password && "password", s.google && t("Google"), "passkey"].filter(Boolean);
   return [
-    ["Two-step sign-in", s.requireMfa ? "Required" : "Up to each person"],
-    ["Ways to sign in", ways.join(", ").replace(/^./, (ch) => ch.toUpperCase())],
-    ["Password length", `At least ${s.passwordMin ?? 12} characters`],
-    ["Signed out after", s.maxHours ? plural(s.maxHours, "hour") : "30 days"],
-    ["Signed out when not used for", s.idleMinutes ? plural(s.idleMinutes, "minute") : "14 days"],
-    ["Where from", s.networks.length ? "Only chosen networks" : "Anywhere"],
+    [t("Two-step sign-in"), s.requireMfa ? t("Required") : t("Up to each person")],
+    [t("Ways to sign in"), ways.join(", ").replace(/^./, (ch) => ch.toUpperCase())],
+    [t("Password length"), t`At least ${s.passwordMin ?? 12} characters`],
+    [t("Signed out after"), s.maxHours ? plural(s.maxHours, "hour") : "30 days"],
+    [
+      t("Signed out when not used for"),
+      s.idleMinutes ? plural(s.idleMinutes, "minute") : "14 days",
+    ],
+    [t("Where from"), s.networks.length ? t("Only chosen networks") : t("Anywhere")],
   ];
 }
 
@@ -181,8 +186,13 @@ export function securityPage(p: OrgBase & { ip: string; without: number }) {
   const s = portal.settings.security;
   if (!portal.owner) {
     return (
-      <OrgPage {...p} narrow title="Sign-in rules" intro="Only an owner can change these.">
-        <Card title="Rules in force">
+      <OrgPage
+        {...p}
+        narrow
+        title={t("Sign-in rules")}
+        intro={t("Only an owner can change these.")}
+      >
+        <Card title={t("Rules in force")}>
           <Facts items={ruleFacts(s)} />
         </Card>
       </OrgPage>
@@ -192,98 +202,100 @@ export function securityPage(p: OrgBase & { ip: string; without: number }) {
     <OrgPage
       {...p}
       narrow
-      title="Sign-in rules"
-      intro="These apply to everyone here, wherever they use their LifeSmart account."
+      title={t("Sign-in rules")}
+      intro={t("These apply to everyone here, wherever they use their LifeSmart account.")}
     >
       <Form
         action={`${apiOf(portal)}/security`}
-        done="Sign-in rules saved."
+        done={t("Sign-in rules saved.")}
         guard
         confirm={{
-          title: "Change the sign-in rules?",
-          body: "They apply straight away. Anyone who no longer meets them has to sign in again.",
-          button: "Save rules",
+          title: t("Change the sign-in rules?"),
+          body: t(
+            "They apply straight away. Anyone who no longer meets them has to sign in again.",
+          ),
+          button: t("Save rules"),
         }}
       >
-        <Card title="How people sign in">
+        <Card title={t("How people sign in")}>
           <div class="form">
             <Checkbox
               name="requireMfa"
               checked={s.requireMfa}
-              label="Require two-step sign-in or a passkey"
+              label={t("Require two-step sign-in or a passkey")}
               hint={
                 p.without
-                  ? `${plural(p.without, "person has", "people have")} neither yet. They get 14 days to set one up.`
-                  : "Everyone here already has one."
+                  ? t`${plural(p.without, "person has", "people have")} neither yet. They get 14 days to set one up.`
+                  : t("Everyone here already has one.")
               }
             />
             <Checkbox
               name="password"
               checked={s.password}
-              label="Allow passwords"
-              hint="Passkeys are always allowed."
+              label={t("Allow passwords")}
+              hint={t("Passkeys are always allowed.")}
             />
-            <Checkbox name="google" checked={s.google} label="Allow Google" />
+            <Checkbox name="google" checked={s.google} label={t("Allow Google")} />
             <Field
               name="passwordMin"
               type="number"
-              label="Shortest password"
+              label={t("Shortest password")}
               optional
               value={s.passwordMin}
               placeholder="12"
               attrs={{ min: 12, max: 64 }}
-              hint="In characters. Applies when someone next sets a password."
+              hint={t("In characters. Applies when someone next sets a password.")}
             />
           </div>
         </Card>
-        <Card title="How long they stay signed in">
+        <Card title={t("How long they stay signed in")}>
           <div class="form">
             <Field
               name="maxHours"
               type="number"
-              label="Sign out after, in hours"
+              label={t("Sign out after, in hours")}
               optional
               value={s.maxHours}
-              placeholder="720 (30 days)"
+              placeholder={t("720 (30 days)")}
               attrs={{ min: 1, max: 720 }}
             />
             <Field
               name="idleMinutes"
               type="number"
-              label="Sign out when not used for, in minutes"
+              label={t("Sign out when not used for, in minutes")}
               optional
               value={s.idleMinutes}
-              placeholder="20160 (14 days)"
+              placeholder={t("20160 (14 days)")}
               attrs={{ min: 15, max: 20160 }}
             />
           </div>
         </Card>
-        <Card title="Where they can sign in from">
+        <Card title={t("Where they can sign in from")}>
           <TextArea
             name="networks"
-            label="Networks"
+            label={t("Networks")}
             optional
             value={s.networks.join("\n")}
             placeholder="203.0.113.0/24"
-            hint={`One address or range on each line. Leave empty for anywhere. You are at ${p.ip}.`}
+            hint={t`One address or range on each line. Leave empty for anywhere. You are at ${p.ip}.`}
           />
           <p class="hint">
-            Outside these, people cannot sign in at all, including from home or a phone.
+            {t("Outside these, people cannot sign in at all, including from home or a phone.")}
           </p>
         </Card>
         {isTrust(portal) ? (
-          <Card title="Schools">
+          <Card title={t("Schools")}>
             <Checkbox
               name="schools"
               checked={s.schools}
-              label="Also apply these to every school in the trust"
-              hint="A school can be stricter, but not looser."
+              label={t("Also apply these to every school in the trust")}
+              hint={t("A school can be stricter, but not looser.")}
             />
           </Card>
         ) : null}
         <div class="form-actions">
           <Button variant="primary" type="submit">
-            Save rules
+            {t("Save rules")}
           </Button>
         </div>
       </Form>
@@ -302,18 +314,20 @@ export function brandingPage(p: OrgBase & { wordings: TemplateFull[]; signIn: st
   return (
     <OrgPage
       {...p}
-      title="Branding"
-      intro="Your name, logo and colour on your sign-in page, in emails to your people and in their account."
+      title={t("Branding")}
+      intro={t(
+        "Your name, logo and colour on your sign-in page, in emails to your people and in their account.",
+      )}
     >
       <div class="grid-2">
-        <Card title="Logo" text="A square picture works best. PNG, JPEG or WebP.">
+        <Card title={t("Logo")} text={t("A square picture works best. PNG, JPEG or WebP.")}>
           <div class="cluster">
             <Avatar name={name} image={p.logo} size="lg" square />
             {manage ? (
               <>
                 <label class="btn" for="logo-file">
                   <Icon name="upload" />
-                  <span class="btn-label">{p.logo ? "Change logo" : "Add a logo"}</span>
+                  <span class="btn-label">{p.logo ? t("Change logo") : t("Add a logo")}</span>
                 </label>
                 <input
                   class="sr-only"
@@ -323,24 +337,28 @@ export function brandingPage(p: OrgBase & { wordings: TemplateFull[]; signIn: st
                   data-logo={`${api}/logo`}
                 />
                 {p.logo ? (
-                  <ActionButton action={`${api}/logo/remove`} variant="danger" done="Logo removed.">
-                    Remove logo
+                  <ActionButton
+                    action={`${api}/logo/remove`}
+                    variant="danger"
+                    done={t("Logo removed.")}
+                  >
+                    {t("Remove logo")}
                   </ActionButton>
                 ) : null}
               </>
             ) : null}
           </div>
         </Card>
-        <Card title="Your sign-in page" text="Share this link with your people.">
-          <CopyText value={p.signIn} label="the sign-in link" />
+        <Card title={t("Your sign-in page")} text={t("Share this link with your people.")}>
+          <CopyText value={p.signIn} label={t("the sign-in link")} />
         </Card>
       </div>
       {manage ? (
-        <Card title="Name and colour">
-          <Form action={`${api}/brand`} done="Branding saved." next={here} guard>
+        <Card title={t("Name and colour")}>
+          <Form action={`${api}/brand`} done={t("Branding saved.")} next={here} guard>
             <Field
               name="displayName"
-              label="Name to show"
+              label={t("Name to show")}
               optional
               value={settings.displayName}
               placeholder={org.name}
@@ -348,86 +366,90 @@ export function brandingPage(p: OrgBase & { wordings: TemplateFull[]; signIn: st
             />
             <Field
               name="colour"
-              label="Colour"
+              label={t("Colour")}
               optional
               value={settings.colour}
               placeholder="#14616e"
               maxlength={7}
-              hint="We darken or lighten it where needed so text stays readable."
+              hint={t("We darken or lighten it where needed so text stays readable.")}
             />
             <Field
               name="replyTo"
               type="email"
-              label="Replies to emails go to"
+              label={t("Replies to emails go to")}
               optional
               value={settings.replyTo}
-              hint="Emails still come from LifeSmart's own address."
+              hint={t("Emails still come from LifeSmart's own address.")}
             />
             <div class="form-actions">
               <Button variant="primary" type="submit">
-                Save branding
+                {t("Save branding")}
               </Button>
             </div>
           </Form>
         </Card>
       ) : null}
-      {p.wordings.map((t) => (
+      {p.wordings.map((letter) => (
         <Card
-          title={`Email: ${t.title}`}
-          text={`Sent when: ${t.when.replace(/^./, (ch) => ch.toLowerCase())}.`}
-          aside={t.edited ? <Badge tone="info">Your wording</Badge> : <Badge>Standard</Badge>}
+          title={t`Email: ${t(letter.title)}`}
+          text={t`Sent when: ${t(letter.when).replace(/^./, (ch) => ch.toLowerCase())}.`}
+          aside={
+            letter.edited ? (
+              <Badge tone="info">{t("Your wording")}</Badge>
+            ) : (
+              <Badge>{t("Standard")}</Badge>
+            )
+          }
         >
           {manage ? (
             <details class="more">
-              <summary>Change the wording</summary>
-              <Form action={`${api}/emails/${t.id}`} done="Wording saved.">
+              <summary>{t("Change the wording")}</summary>
+              <Form action={`${api}/emails/${letter.id}`} done={t("Wording saved.")}>
                 {(["subject", "heading"] as const).map((part) => (
                   <Field
                     name={part}
-                    id={`${t.id}-${part}`}
-                    label={part === "subject" ? "Subject" : "Heading"}
-                    value={t.words[part]}
+                    id={`${letter.id}-${part}`}
+                    label={part === "subject" ? t("Subject") : t("Heading")}
+                    value={letter.words[part]}
                     required
                     maxlength={150}
                   />
                 ))}
                 <TextArea
                   name="body"
-                  id={`${t.id}-body`}
-                  label="Message"
-                  value={t.words.body}
+                  id={`${letter.id}-body`}
+                  label={t("Message")}
+                  value={letter.words.body}
                   required
                 />
                 <Field
                   name="button"
-                  id={`${t.id}-button`}
-                  label="Button"
-                  value={t.words.button}
+                  id={`${letter.id}-button`}
+                  label={t("Button")}
+                  value={letter.words.button}
                   required
                   maxlength={40}
                 />
-                <p class="hint">
-                  Filled in when it is sent: {t.variables.map((v) => `{{${v}}}`).join(", ")}
-                </p>
+                <p class="hint">{t`Filled in when it is sent: ${letter.variables.map((v) => `{{${v}}}`).join(", ")}`}</p>
                 <div class="form-actions">
-                  <Button type="submit" label={`Save the wording for ${t.title}`}>
-                    Save the wording
+                  <Button type="submit" label={t`Save the wording for ${t(letter.title)}`}>
+                    {t("Save the wording")}
                   </Button>
-                  {t.edited ? (
+                  {letter.edited ? (
                     <ActionButton
                       variant="quiet"
-                      action={`${api}/emails/${t.id}`}
+                      action={`${api}/emails/${letter.id}`}
                       payload={{ reset: true }}
-                      done="Back to the standard wording."
+                      done={t("Back to the standard wording.")}
                     >
-                      Use the standard wording
+                      {t("Use the standard wording")}
                     </ActionButton>
                   ) : null}
                 </div>
               </Form>
             </details>
           ) : (
-            <p>{t.words.subject}</p>
+            <p>{letter.words.subject}</p>
           )}
         </Card>
       ))}
@@ -442,12 +464,12 @@ export const ContactFields = ({ contacts }: { contacts: Portal["settings"]["cont
   <>
     {(Object.entries(CONTACT_KINDS) as [ContactKind, string][]).map(([kind, label]) => (
       <fieldset class="field">
-        <legend>{label}</legend>
+        <legend>{t(label)}</legend>
         <div class="toolbar">
           <Field
             name={`${kind}.name`}
             id={`${kind}-name`}
-            label="Name"
+            label={t("Name")}
             optional
             maxlength={100}
             value={contacts[kind]?.name}
@@ -456,7 +478,7 @@ export const ContactFields = ({ contacts }: { contacts: Portal["settings"]["cont
             name={`${kind}.email`}
             id={`${kind}-email`}
             type="email"
-            label="Email"
+            label={t("Email")}
             optional
             value={contacts[kind]?.email}
           />
@@ -464,7 +486,7 @@ export const ContactFields = ({ contacts }: { contacts: Portal["settings"]["cont
             name={`${kind}.phone`}
             id={`${kind}-phone`}
             type="tel"
-            label="Phone"
+            label={t("Phone")}
             optional
             maxlength={30}
             value={contacts[kind]?.phone}
@@ -476,9 +498,9 @@ export const ContactFields = ({ contacts }: { contacts: Portal["settings"]["cont
 );
 
 export const TRUST_LABELS: Record<string, string> = {
-  none: "See nothing",
-  view: "See people, seats and history",
-  manage: "See and change everything",
+  none: m("See nothing"),
+  view: m("See people, seats and history"),
+  manage: m("See and change everything"),
 };
 
 export function settingsPage(
@@ -491,32 +513,35 @@ export function settingsPage(
   const { portal, parent, manager, agreement } = p;
   const { org, settings } = portal;
   return (
-    <OrgPage {...p} narrow title="Settings">
-      <Card title="About you">
+    <OrgPage {...p} narrow title={t("Settings")}>
+      <Card title={t("About you")}>
         <Facts
           items={[
-            ["Name", org.name],
-            ["Kind", KIND_LABELS[org.kind] ?? org.kind],
-            ["Part of", parent ?? "Nothing, it stands alone"],
+            [t("Name"), org.name],
+            [t("Kind"), t(KIND_LABELS[org.kind] ?? org.kind)],
+            [t("Part of"), parent ?? t("Nothing, it stands alone")],
             [
-              "Your contact at LifeSmart",
+              t("Your contact at LifeSmart"),
               manager ? (
                 <a href={`mailto:${manager.email}`}>{manager.name || manager.email}</a>
               ) : (
-                <a href="/help">Ask for help</a>
+                <a href="/help">{t("Ask for help")}</a>
               ),
             ],
           ]}
         />
-        <p class="hint">Ask LifeSmart to change any of these.</p>
+        <p class="hint">{t("Ask LifeSmart to change any of these.")}</p>
       </Card>
-      <Card title="Who we should contact" text="Billing also hears when a tool is about to end.">
+      <Card
+        title={t("Who we should contact")}
+        text={t("Billing also hears when a tool is about to end.")}
+      >
         {portal.manage ? (
-          <Form action={`${apiOf(portal)}/contacts`} done="Contacts saved." guard>
+          <Form action={`${apiOf(portal)}/contacts`} done={t("Contacts saved.")} guard>
             <ContactFields contacts={settings.contacts} />
             <div class="form-actions">
               <Button variant="primary" type="submit">
-                Save contacts
+                {t("Save contacts")}
               </Button>
             </div>
           </Form>
@@ -525,7 +550,7 @@ export function settingsPage(
             items={(Object.entries(CONTACT_KINDS) as [ContactKind, string][]).map(
               ([kind, label]) => {
                 const c = settings.contacts[kind];
-                return [label, c ? [c.name, c.email, c.phone].filter(Boolean).join(", ") : null];
+                return [t(label), c ? [c.name, c.email, c.phone].filter(Boolean).join(", ") : null];
               },
             )}
           />
@@ -534,51 +559,50 @@ export function settingsPage(
       {agreement ? (
         <Card
           id="agreement"
-          title="Data processing agreement"
-          text="How LifeSmart looks after your people's information."
+          title={t("Data processing agreement")}
+          text={t("How LifeSmart looks after your people's information.")}
           aside={
             <Badge tone={agreement.due ? "warn" : "ok"}>
-              {agreement.due ? "Not agreed yet" : "Agreed"}
+              {agreement.due ? t("Not agreed yet") : t("Agreed")}
             </Badge>
           }
         >
           {agreement.accepted ? (
-            <p>
-              {agreement.accepted.by} agreed to version {agreement.accepted.version} on{" "}
-              {ukDate(agreement.accepted.at)}.
-            </p>
+            <p>{t`${agreement.accepted.by} agreed to version ${agreement.accepted.version} on ${ukDate(agreement.accepted.at)}.`}</p>
           ) : null}
           {agreement.due && agreement.current.summary ? <p>{agreement.current.summary}</p> : null}
           <div class="form-actions">
-            <Button href={agreement.current.url} attrs={{ target: "_blank", rel: "noopener" }}>
-              Read version {agreement.current.version}
-            </Button>
+            <Button
+              href={agreement.current.url}
+              attrs={{ target: "_blank", rel: "noopener" }}
+            >{t`Read version ${agreement.current.version}`}</Button>
             {agreement.due && portal.owner && !portal.trust ? (
               <ActionButton
                 variant="primary"
                 action={`${apiOf(portal)}/agreement`}
-                done="Thank you. Your agreement is recorded."
-              >
-                Agree for {org.name}
-              </ActionButton>
+                done={t("Thank you. Your agreement is recorded.")}
+              >{t`Agree for ${org.name}`}</ActionButton>
             ) : null}
           </div>
           {agreement.due && !portal.owner ? (
-            <p class="hint">An owner needs to agree to this.</p>
+            <p class="hint">{t("An owner needs to agree to this.")}</p>
           ) : null}
         </Card>
       ) : null}
       {parent && portal.owner && !portal.trust ? (
-        <Card title={`What ${parent} can do here`}>
-          <Form action={`${apiOf(portal)}/trust-access`} done="Saved.">
+        <Card title={t`What ${parent} can do here`}>
+          <Form action={`${apiOf(portal)}/trust-access`} done={t("Saved.")}>
             <Choices
               name="trustAccess"
-              legend="Its owners and admins can"
+              legend={t("Its owners and admins can")}
               value={settings.trustAccess}
-              options={Object.entries(TRUST_LABELS).map(([value, label]) => ({ value, label }))}
+              options={Object.entries(TRUST_LABELS).map(([value, label]) => ({
+                value,
+                label: t(label),
+              }))}
             />
             <div class="form-actions">
-              <Button type="submit">Save</Button>
+              <Button type="submit">{t("Save")}</Button>
             </div>
           </Form>
         </Card>

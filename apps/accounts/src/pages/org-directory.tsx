@@ -1,3 +1,4 @@
+import { m, t } from "../i18n";
 import type { Child } from "hono/jsx";
 import { addressesFor, type Connection } from "../orgs/connections";
 import {
@@ -53,33 +54,30 @@ export function signOnPage(
     <OrgPage
       {...p}
       narrow
-      title="Single sign-on"
-      intro="Let your people sign in with the account they already have with you."
+      title={t("Single sign-on")}
+      intro={t("Let your people sign in with the account they already have with you.")}
     >
       {p.tried && connection?.lastOkAt ? (
         <Note tone="ok" role="status">
-          It works. You are signed in through your own provider. Choose who uses it below.
+          {t("It works. You are signed in through your own provider. Choose who uses it below.")}
         </Note>
       ) : null}
       {proven.length ? null : (
-        <Note tone="warn">
-          First <a href={`${base}/domains`}>prove a domain</a>, so we know which addresses are
-          yours.
-        </Note>
+        <Note tone="warn">{t`First ${(<a href={`${base}/domains`}>{t("prove a domain")}</a>)}, so we know which addresses are yours.`}</Note>
       )}
       {!portal.owner ? (
-        <Card title="Now">
+        <Card title={t("Now")}>
           <Facts items={connectionFacts(connection, use, p.certificateEnds)} />
-          <p class="muted">Only an owner can change this.</p>
+          <p class="muted">{t("Only an owner can change this.")}</p>
         </Card>
       ) : connection ? (
         <>
           <ProviderCard connection={connection} origin={p.origin} />
           <Card
-            title="Use it"
+            title={t("Use it")}
             aside={
               <Badge tone={connection.enabled ? "ok" : "warn"}>
-                {connection.enabled ? "On" : "Off"}
+                {connection.enabled ? t("On") : t("Off")}
               </Badge>
             }
           >
@@ -90,84 +88,88 @@ export function signOnPage(
                 variant={connection.lastOkAt ? "default" : "primary"}
                 disabled={!proven.length}
               >
-                Try it now
+                {t("Try it now")}
               </ActionButton>
             </div>
             <Form
               action={`${api}/connection/use`}
-              done="Saved."
+              done={t("Saved.")}
               guard
               confirm={{
-                title: "Change how people sign in?",
-                body: "It applies the next time each person signs in.",
-                button: "Save",
+                title: t("Change how people sign in?"),
+                body: t("It applies the next time each person signs in."),
+                button: t("Save"),
               }}
             >
               <Choices
                 name="use"
-                legend="Who signs in this way"
+                legend={t("Who signs in this way")}
                 value={use}
                 options={[
-                  { value: "off", label: "Nobody yet" },
-                  { value: "offer", label: "Anyone who wants to", disabled: !connection.lastOkAt },
+                  { value: "off", label: t("Nobody yet") },
+                  {
+                    value: "offer",
+                    label: t("Anyone who wants to"),
+                    disabled: !connection.lastOkAt,
+                  },
                   {
                     value: "require",
-                    label: "Everyone except owners",
+                    label: t("Everyone except owners"),
                     disabled: !connection.lastOkAt,
                   },
                 ]}
                 hint={
                   connection.lastOkAt
-                    ? "Owners can always use another way, so you can get in if your provider breaks. Passkeys keep working."
-                    : "Try it first to turn the others on."
+                    ? t(
+                        "Owners can always use another way, so you can get in if your provider breaks. Passkeys keep working.",
+                      )
+                    : t("Try it first to turn the others on.")
                 }
               />
               <div class="form-actions">
-                <Button type="submit">Save</Button>
+                <Button type="submit">{t("Save")}</Button>
               </div>
             </Form>
           </Card>
-          <Card title="Provider details">
+          <Card title={t("Provider details")}>
             <ConnectionForm api={api} kind={connection.kind} connection={connection} />
           </Card>
           <Card
-            title="Stop using it"
-            text="People go back to a password, Google or a passkey. Their accounts stay."
+            title={t("Stop using it")}
+            text={t("People go back to a password, Google or a passkey. Their accounts stay.")}
           >
             <ActionButton
               variant="danger"
               action={`${api}/connection/remove`}
-              done="Single sign-on removed."
+              done={t("Single sign-on removed.")}
               confirm={{
-                title: "Remove single sign-on?",
-                body: "Anyone without a password will have to reset it to get in.",
-                button: "Remove",
+                title: t("Remove single sign-on?"),
+                body: t("Anyone without a password will have to reset it to get in."),
+                button: t("Remove"),
                 danger: true,
               }}
             >
-              Remove single sign-on
+              {t("Remove single sign-on")}
             </ActionButton>
           </Card>
         </>
       ) : (
         <Card
-          title={p.kind === "saml" ? "Connect with SAML" : "Connect with OpenID Connect"}
+          title={p.kind === "saml" ? t("Connect with SAML") : t("Connect with OpenID Connect")}
           text={
-            <>
-              Works with Microsoft Entra ID, Google Workspace, Okta and others.{" "}
+            <>{t`Works with Microsoft Entra ID, Google Workspace, Okta and others. ${(
               <a href={DOCS} target="_blank" rel="noopener">
-                Step by step
+                {t("Step by step")}
               </a>
-              .
-            </>
+            )}.`}</>
           }
         >
           <ConnectionForm api={api} kind={p.kind} />
           <p class="muted">
             {p.kind === "saml" ? (
-              <a href={`${base}/sign-on`}>Use OpenID Connect instead</a>
+              <a href={`${base}/sign-on`}>{t("Use OpenID Connect instead")}</a>
             ) : (
-              <a href={`${base}/sign-on?kind=saml`}>Use SAML instead</a>
+              <a href={`${base}/sign-on?kind=saml`}>{t("Use SAML instead")}</a>
             )}
           </p>
         </Card>
@@ -181,21 +183,25 @@ function connectionFacts(
   use: "off" | "offer" | "require",
   ends: Date | null,
 ): [string, Child][] {
-  if (!connection) return [["Single sign-on", "Not set up"]];
+  if (!connection) return [[t("Single sign-on"), t("Not set up")]];
   const soon = ends && ends.getTime() - Date.now() < 30 * 86_400_000;
   return [
-    ["For", connection.domains.join(", ") || "No proven domain"],
+    [t("For"), connection.domains.join(", ") || t("No proven domain")],
     [
-      "Used by",
-      { off: "Nobody yet", offer: "Anyone who wants to", require: "Everyone except owners" }[use],
+      t("Used by"),
+      {
+        off: t("Nobody yet"),
+        offer: t("Anyone who wants to"),
+        require: t("Everyone except owners"),
+      }[use],
     ],
-    ["Last sign-in", <Time at={connection.lastOkAt} />],
+    [t("Last sign-in"), <Time at={connection.lastOkAt} />],
     ...(ends
       ? ([
           [
-            "Certificate ends",
+            t("Certificate ends"),
             <>
-              {ukDate(ends)} {soon ? <Badge tone="warn">Replace it soon</Badge> : null}
+              {ukDate(ends)} {soon ? <Badge tone="warn">{t("Replace it soon")}</Badge> : null}
             </>,
           ],
         ] as [string, Child][])
@@ -203,7 +209,7 @@ function connectionFacts(
     ...(connection.lastError
       ? ([
           [
-            "Last problem",
+            t("Last problem"),
             <>
               {connection.lastError} (<Time at={connection.lastErrorAt} />)
             </>,
@@ -217,20 +223,35 @@ function connectionFacts(
 function ProviderCard({ connection, origin }: { connection: Connection; origin: string }) {
   const at = addressesFor({ ACCOUNTS_URL: origin }, connection.id);
   return (
-    <Card title="Give these to your provider" text="Paste them where it asks about the app.">
+    <Card
+      title={t("Give these to your provider")}
+      text={t("Paste them where it asks about the app.")}
+    >
       <Facts
         items={
           connection.kind === "oidc"
-            ? [["Redirect address", <CopyText value={at.redirect} label="the redirect address" />]]
+            ? [
+                [
+                  t("Redirect address"),
+                  <CopyText value={at.redirect} label={t("the redirect address")} />,
+                ],
+              ]
             : [
                 [
-                  "All in one file",
+                  t("All in one file"),
+
                   <a href={at.entityId} target="_blank" rel="noopener">
-                    Our metadata
+                    {t("Our metadata")}
                   </a>,
                 ],
-                ["Reply address (ACS)", <CopyText value={at.acs} label="the reply address" />],
-                ["Identifier (entity ID)", <CopyText value={at.entityId} label="the identifier" />],
+                [
+                  t("Reply address (ACS)"),
+                  <CopyText value={at.acs} label={t("the reply address")} />,
+                ],
+                [
+                  t("Identifier (entity ID)"),
+                  <CopyText value={at.entityId} label={t("the identifier")} />,
+                ],
               ]
         }
       />
@@ -246,7 +267,9 @@ function ConnectionForm(props: { api: string; kind: "oidc" | "saml"; connection?
       action={`${props.api}/connection`}
       payload={{ kind }}
       done={
-        connection ? "Provider details saved." : "Connected. Now give your provider our addresses."
+        connection
+          ? t("Provider details saved.")
+          : t("Connected. Now give your provider our addresses.")
       }
       guard={Boolean(connection)}
     >
@@ -254,60 +277,62 @@ function ConnectionForm(props: { api: string; kind: "oidc" | "saml"; connection?
         <>
           <Field
             name="issuer"
-            label="Issuer"
+            label={t("Issuer")}
             type="url"
             required
             value={connection?.issuer}
             placeholder="https://login.microsoftonline.com/your-tenant-id/v2.0"
-            hint="Google Workspace is https://accounts.google.com."
+            hint={t("Google Workspace is https://accounts.google.com.")}
           />
-          <Field name="clientId" label="Client ID" required value={config?.clientId} />
+          <Field name="clientId" label={t("Client ID")} required value={config?.clientId} />
           <Field
             name="clientSecret"
-            label="Client secret"
+            label={t("Client secret")}
             type="password"
             autocomplete="off"
             required={!connection}
             optional={Boolean(connection)}
-            hint={connection ? "Leave empty to keep the one you have." : undefined}
+            hint={connection ? t("Leave empty to keep the one you have.") : undefined}
           />
         </>
       ) : (
         <TextArea
           name="metadata"
-          label="Metadata"
+          label={t("Metadata")}
           required={!connection}
           optional={Boolean(connection)}
           placeholder="<EntityDescriptor …>"
           hint={
             connection
-              ? "Paste a new file when your certificate changes. It can hold the old and new ones together. Leave empty to keep the one you have."
-              : "Paste the whole federation metadata file from your provider."
+              ? t(
+                  "Paste a new file when your certificate changes. It can hold the old and new ones together. Leave empty to keep the one you have.",
+                )
+              : t("Paste the whole federation metadata file from your provider.")
           }
         />
       )}
       <details>
-        <summary>Names of the details your provider sends</summary>
+        <summary>{t("Names of the details your provider sends")}</summary>
         <div class="form">
           <Field
             name="emailClaim"
-            label="Email"
+            label={t("Email")}
             optional
             value={config?.emailClaim}
-            placeholder={kind === "oidc" ? "email" : "The usual one for your provider"}
+            placeholder={kind === "oidc" ? "email" : t("The usual one for your provider")}
           />
           <Field
             name="nameClaim"
-            label="Name"
+            label={t("Name")}
             optional
             value={config?.nameClaim}
-            placeholder={kind === "oidc" ? "name" : "The usual one for your provider"}
+            placeholder={kind === "oidc" ? "name" : t("The usual one for your provider")}
           />
         </div>
       </details>
       <div class="form-actions">
         <Button type="submit" variant={connection ? "default" : "primary"}>
-          {connection ? "Save details" : "Connect"}
+          {connection ? t("Save details") : t("Connect")}
         </Button>
       </div>
     </Form>
@@ -321,10 +346,10 @@ const isPull = (text: string | null): text is (typeof PULLS)[number] =>
   PULLS.some((source) => source === text);
 
 const ABOUT: Record<DirectorySource, string> = {
-  scim: "Entra ID, Okta and others tell us the moment someone joins or leaves.",
-  microsoft: "We read the groups you choose once a day.",
-  google: "We read the groups you choose once a day.",
-  wonde: "We read your school's staff list once a day from SIMS, Arbor, Bromcom and others.",
+  scim: m("Entra ID, Okta and others tell us the moment someone joins or leaves."),
+  microsoft: m("We read the groups you choose once a day."),
+  google: m("We read the groups you choose once a day."),
+  wonde: m("We read your school's staff list once a day from SIMS, Arbor, Bromcom and others."),
 };
 
 export function directoryPage(
@@ -339,38 +364,45 @@ export function directoryPage(
     <OrgPage
       {...p}
       narrow
-      title="Directory"
-      intro="Keep the people here in step with a list you already look after."
+      title={t("Directory")}
+      intro={t("Keep the people here in step with a list you already look after.")}
     >
       <SecretDialog
-        title="Copy your token now"
-        text="Paste it into your provider. We cannot show it again, but you can always make another."
+        title={t("Copy your token now")}
+        text={t(
+          "Paste it into your provider. We cannot show it again, but you can always make another.",
+        )}
       />
       {proven ? null : (
-        <Note tone="warn">
-          First <a href={`/org/${portal.org.slug}/domains`}>prove a domain</a>. We only add people
-          whose address is at one of yours.
-        </Note>
+        <Note tone="warn">{t`First ${(<a href={`/org/${portal.org.slug}/domains`}>{t("prove a domain")}</a>)}. We only add people whose address is at one of yours.`}</Note>
       )}
       {!directory ? (
         !portal.owner ? (
-          <EmptyState icon="users" title="No list connected" text="An owner can connect one." />
+          <EmptyState
+            icon="users"
+            title={t("No list connected")}
+            text={t("An owner can connect one.")}
+          />
         ) : isPull(p.choice) ? (
-          <Card title={SOURCES[p.choice]} text={ABOUT[p.choice]}>
+          <Card title={SOURCES[p.choice]} text={t(ABOUT[p.choice])}>
             <SourceForm api={api} source={p.choice} />
             <p class="muted">
-              <a href={base}>Choose something else</a>
+              <a href={base}>{t("Choose something else")}</a>
             </p>
           </Card>
         ) : (
-          <Card title="Where is your list?">
+          <Card title={t("Where is your list?")}>
             <ul class="rows">
               {PULLS.map((source) => (
-                <Row title={SOURCES[source]} text={ABOUT[source]} href={`${base}?from=${source}`} />
+                <Row
+                  title={SOURCES[source]}
+                  text={t(ABOUT[source])}
+                  href={`${base}?from=${source}`}
+                />
               ))}
-              <Row title="Another provider (SCIM)" text={ABOUT.scim} wrap>
+              <Row title={t("Another provider (SCIM)")} text={t(ABOUT.scim)} wrap>
                 <ActionButton size="sm" action={`${api}/directory`} payload={{ source: "scim" }}>
-                  Connect with SCIM
+                  {t("Connect with SCIM")}
                 </ActionButton>
               </Row>
             </ul>
@@ -381,28 +413,32 @@ export function directoryPage(
           {waiting ? <Waiting api={api} run={waiting} owner={portal.owner} /> : null}
           <Card
             title={SOURCES[directory.source]}
-            text={ABOUT[directory.source]}
+            text={t(ABOUT[directory.source])}
             aside={
               <Badge tone={directory.lastError ? "danger" : directory.automatic ? "ok" : "warn"}>
-                {directory.lastError ? "Not working" : directory.automatic ? "On" : "Not started"}
+                {directory.lastError
+                  ? t("Not working")
+                  : directory.automatic
+                    ? t("On")
+                    : t("Not started")}
               </Badge>
             }
           >
             {directory.lastError ? <Note tone="danger">{directory.lastError}</Note> : null}
             <Facts
               items={[
-                ["People on the list", String(directory.people)],
+                [t("People on the list"), String(directory.people)],
                 [
-                  directory.source === "scim" ? "Last heard from" : "Last read",
+                  directory.source === "scim" ? t("Last heard from") : t("Last read"),
                   <Time at={directory.lastSyncAt} />,
                 ],
                 ...(directory.source === "scim"
                   ? ([
                       [
-                        "Address",
+                        t("Address"),
                         <CopyText
                           value={new URL("/api/scim/v2", p.site.origin).toString()}
-                          label="the SCIM address"
+                          label={t("the SCIM address")}
                         />,
                       ],
                     ] as [string, Child][])
@@ -414,9 +450,9 @@ export function directoryPage(
                 portal.manage ? (
                   <ActionButton
                     action={`${api}/directory/read`}
-                    done="Read. The changes are above."
+                    done={t("Read. The changes are above.")}
                   >
-                    Read it now
+                    {t("Read it now")}
                   </ActionButton>
                 ) : null
               ) : portal.owner ? (
@@ -424,23 +460,23 @@ export function directoryPage(
                   action={`${api}/directory`}
                   payload={{ source: "scim" }}
                   confirm={{
-                    title: "Make a new token?",
-                    body: "The one your provider has now stops working straight away.",
-                    button: "Make a new token",
+                    title: t("Make a new token?"),
+                    body: t("The one your provider has now stops working straight away."),
+                    button: t("Make a new token"),
                   }}
                 >
-                  Make a new token
+                  {t("Make a new token")}
                 </ActionButton>
               ) : null}
             </div>
           </Card>
           <GroupsCard {...p} directory={directory} api={api} />
           {portal.owner && directory.source !== "scim" ? (
-            <Card title="Connection">
+            <Card title={t("Connection")}>
               <SourceForm api={api} source={directory.source} directory={directory} />
             </Card>
           ) : null}
-          <Card title="What changed">
+          <Card title={t("What changed")}>
             {directory.runs.some((r) => r.status !== "waiting") ? (
               <ul class="rows">
                 {directory.runs
@@ -452,26 +488,26 @@ export function directoryPage(
                   ))}
               </ul>
             ) : (
-              <p class="muted">Nothing yet.</p>
+              <p class="muted">{t("Nothing yet.")}</p>
             )}
           </Card>
           {portal.owner ? (
             <Card
-              title="Disconnect"
-              text="Everyone here now stays. From then on you add and remove people yourself."
+              title={t("Disconnect")}
+              text={t("Everyone here now stays. From then on you add and remove people yourself.")}
             >
               <ActionButton
                 variant="danger"
                 action={`${api}/directory/remove`}
-                done="Disconnected."
+                done={t("Disconnected.")}
                 confirm={{
-                  title: "Disconnect your list?",
-                  body: "People who leave your list will no longer be removed from here.",
-                  button: "Disconnect",
+                  title: t("Disconnect your list?"),
+                  body: t("People who leave your list will no longer be removed from here."),
+                  button: t("Disconnect"),
                   danger: true,
                 }}
               >
-                Disconnect
+                {t("Disconnect")}
               </ActionButton>
             </Card>
           ) : null}
@@ -483,19 +519,22 @@ export function directoryPage(
 
 type Run = DirectoryView["runs"][number];
 const runTitle = (run: Run) =>
-  ({ done: "Updated", failed: "Could not read the list", dropped: "Not used", waiting: "Waiting" })[
-    run.status
-  ];
+  ({
+    done: t("Updated"),
+    failed: t("Could not read the list"),
+    dropped: t("Not used"),
+    waiting: t("Waiting"),
+  })[run.status];
 
 function changeLine(c: Partial<Changes>): string {
   const parts = [
-    c.add?.length ? `${plural(c.add.length, "person", "people")} added` : null,
-    c.remove?.length ? `${plural(c.remove.length, "person", "people")} removed` : null,
-    c.toAdmin?.length ? `${plural(c.toAdmin.length, "person", "people")} made admin` : null,
-    c.toMember?.length ? `${plural(c.toMember.length, "person", "people")} no longer admin` : null,
-    c.skipped?.length ? `${plural(c.skipped.length, "person", "people")} left alone` : null,
+    c.add?.length ? t`${plural(c.add.length, "person", "people")} added` : null,
+    c.remove?.length ? t`${plural(c.remove.length, "person", "people")} removed` : null,
+    c.toAdmin?.length ? t`${plural(c.toAdmin.length, "person", "people")} made admin` : null,
+    c.toMember?.length ? t`${plural(c.toMember.length, "person", "people")} no longer admin` : null,
+    c.skipped?.length ? t`${plural(c.skipped.length, "person", "people")} left alone` : null,
   ].filter(Boolean);
-  return parts.length ? `${parts.join(", ")}.` : "No changes.";
+  return parts.length ? `${parts.join(", ")}.` : t("No changes.");
 }
 
 /** The list before it is used: exactly who would come, go and change. */
@@ -515,13 +554,13 @@ function Waiting({ api, run, owner }: { api: string; run: Run; owner: boolean })
       </details>
     ) : null;
   return (
-    <Card title="Look before it happens" text={changeLine(run.changes)}>
-      {names("Will be added", add)}
-      {names("Will be removed and signed out", remove)}
-      {names("Will become an admin", toAdmin)}
-      {names("Will stop being an admin", toMember)}
+    <Card title={t("Look before it happens")} text={changeLine(run.changes)}>
+      {names(t("Will be added"), add)}
+      {names(t("Will be removed and signed out"), remove)}
+      {names(t("Will become an admin"), toAdmin)}
+      {names(t("Will stop being an admin"), toMember)}
       {names(
-        "Will be left alone",
+        t("Will be left alone"),
         skipped.map((s) => `${s.email} ${SKIPPED[s.reason]}`),
       )}
       {owner ? (
@@ -531,14 +570,14 @@ function Waiting({ api, run, owner }: { api: string; run: Run; owner: boolean })
             action={`${api}/directory/runs/${run.id}`}
             payload={{ yes: true }}
           >
-            Make these changes
+            {t("Make these changes")}
           </ActionButton>
           <ActionButton action={`${api}/directory/runs/${run.id}`} payload={{ yes: false }}>
-            Do nothing
+            {t("Do nothing")}
           </ActionButton>
         </div>
       ) : (
-        <p class="muted">An owner has to say yes.</p>
+        <p class="muted">{t("An owner has to say yes.")}</p>
       )}
     </Card>
   );
@@ -551,19 +590,23 @@ function GroupsCard(p: OrgBase & { directory: DirectoryView; groups: Group[]; ap
   const does = (g: DirectoryView["groups"][number]) =>
     [
       plural(g.people, "person", "people"),
-      g.role === "admin" ? "makes them admins" : null,
-      g.groupId ? `kept in ${named(g.groupId) ?? "a group"}` : null,
+      g.role === "admin" ? t("makes them admins") : null,
+      g.groupId ? t`kept in ${named(g.groupId) ?? t("a group")}` : null,
     ]
       .filter(Boolean)
       .join(", ");
   return (
-    <Card title="Groups on your list" text="Choose what being in each one means here.">
+    <Card title={t("Groups on your list")} text={t("Choose what being in each one means here.")}>
       <ul class="rows">
         {directory.groups.map((g) => (
           <Row title={g.name} text={does(g)}>
             {portal.owner ? (
-              <Button size="sm" attrs={{ "data-open": `group-${g.id}` }} label={`Change ${g.name}`}>
-                Change
+              <Button
+                size="sm"
+                attrs={{ "data-open": `group-${g.id}` }}
+                label={t`Change ${g.name}`}
+              >
+                {t("Change")}
               </Button>
             ) : null}
           </Row>
@@ -572,30 +615,32 @@ function GroupsCard(p: OrgBase & { directory: DirectoryView; groups: Group[]; ap
       {portal.owner
         ? directory.groups.map((g) => (
             <Dialog id={`group-${g.id}`} title={g.name}>
-              <Form action={`${p.api}/directory/groups/${g.id}`} done={`${g.name} saved.`}>
+              <Form action={`${p.api}/directory/groups/${g.id}`} done={t`${g.name} saved.`}>
                 <Choices
                   name="role"
-                  legend="People in it are"
+                  legend={t("People in it are")}
                   value={g.role ?? "member"}
                   options={[
-                    { value: "member", label: "Members" },
-                    { value: "admin", label: "Admins, who can look after this organisation" },
+                    { value: "member", label: t("Members") },
+                    { value: "admin", label: t("Admins, who can look after this organisation") },
                   ]}
-                  hint="Once one group here makes admins, anyone on your list who is not in it stops being one. Owners are never changed."
+                  hint={t(
+                    "Once one group here makes admins, anyone on your list who is not in it stops being one. Owners are never changed.",
+                  )}
                 />
                 <Select
                   name="groupId"
-                  label="Keep them in this LifeSmart group"
+                  label={t("Keep them in this LifeSmart group")}
                   optional
                   value={g.groupId ?? ""}
                   options={[
-                    { value: "", label: "None" },
+                    { value: "", label: t("None") },
                     ...groups.map((x) => ({ value: x.id, label: x.name })),
                   ]}
                 />
                 <div class="form-actions">
                   <Button variant="primary" type="submit">
-                    Save group
+                    {t("Save group")}
                   </Button>
                 </div>
               </Form>
@@ -614,43 +659,51 @@ function SourceForm(props: {
   const { source, directory } = props;
   const config = (directory?.config ?? {}) as Record<string, string>;
   const secret = {
-    microsoft: { label: "Client secret", hint: "From Certificates & secrets in Entra." },
-    google: { label: "Key file", hint: "Paste everything in the service account's JSON key file." },
-    wonde: { label: "Wonde token", hint: "From your Wonde dashboard." },
+    microsoft: { label: t("Client secret"), hint: t("From Certificates & secrets in Entra.") },
+    google: {
+      label: t("Key file"),
+      hint: t("Paste everything in the service account's JSON key file."),
+    },
+    wonde: { label: t("Wonde token"), hint: t("From your Wonde dashboard.") },
   }[source];
   const secretProps = {
     name: "secret",
     label: secret.label,
     required: !directory,
     optional: Boolean(directory),
-    hint: directory ? "Leave empty to keep the one you have." : secret.hint,
+    hint: directory ? t("Leave empty to keep the one you have.") : secret.hint,
   };
   return (
     <Form
       action={`${props.api}/directory`}
       payload={{ source }}
-      done="Read. Look at the changes before anything happens."
+      done={t("Read. Look at the changes before anything happens.")}
 
       guard={Boolean(directory)}
     >
       {source === "microsoft" ? (
         <>
-          <Field name="tenant" label="Directory (tenant) ID" required value={config.tenant} />
-          <Field name="clientId" label="Application (client) ID" required value={config.clientId} />
+          <Field name="tenant" label={t("Directory (tenant) ID")} required value={config.tenant} />
+          <Field
+            name="clientId"
+            label={t("Application (client) ID")}
+            required
+            value={config.clientId}
+          />
         </>
       ) : null}
       {source === "google" ? (
         <Field
           name="admin"
           type="email"
-          label="An administrator's email"
+          label={t("An administrator's email")}
           required
           value={config.admin}
-          hint="We read the list as this person, so they need to be able to see your groups."
+          hint={t("We read the list as this person, so they need to be able to see your groups.")}
         />
       ) : null}
       {source === "wonde" ? (
-        <Field name="school" label="Wonde school ID" required value={config.school} />
+        <Field name="school" label={t("Wonde school ID")} required value={config.school} />
       ) : null}
       {source === "google" ? (
         <TextArea {...secretProps} />
@@ -660,19 +713,19 @@ function SourceForm(props: {
       {source === "wonde" ? null : (
         <TextArea
           name="groups"
-          label="Groups"
+          label={t("Groups")}
           required
           value={config.groups}
           hint={
             source === "google"
-              ? "One group email address on each line. Everyone in them joins."
-              : "One group Object ID on each line. Everyone in them joins."
+              ? t("One group email address on each line. Everyone in them joins.")
+              : t("One group Object ID on each line. Everyone in them joins.")
           }
         />
       )}
       <div class="form-actions">
         <Button type="submit" variant={directory ? "default" : "primary"}>
-          {directory ? "Save and read again" : "Connect and read the list"}
+          {directory ? t("Save and read again") : t("Connect and read the list")}
         </Button>
       </div>
     </Form>

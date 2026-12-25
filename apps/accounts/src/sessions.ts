@@ -1,3 +1,4 @@
+import { m, t } from "./i18n";
 import { currentSecret } from "./secrets";
 import { wordedMail } from "./email-wording";
 import { errorFields, log } from "./observability";
@@ -212,21 +213,21 @@ export function sessionPolicy(admin: boolean): {
     return {
       expiresSec: ADMIN_SESSION_EXPIRES_SEC,
       idleSec: ADMIN_SESSION_IDLE_SEC,
-      expiresLabel: "12 hours",
-      idleLabel: "2 hours",
+      expiresLabel: m("12 hours"),
+      idleLabel: m("2 hours"),
     };
   }
   return {
     expiresSec: MEMBER_SESSION_EXPIRES_SEC,
     idleSec: MEMBER_SESSION_IDLE_SEC,
-    expiresLabel: "30 days",
-    idleLabel: "14 days",
+    expiresLabel: m("30 days"),
+    idleLabel: m("14 days"),
   };
 }
 
 export function sessionLifetimeCopy(admin: boolean): string {
   const p = sessionPolicy(admin);
-  return `Sessions on this account last ${p.expiresLabel}, and end after ${p.idleLabel} without activity.`;
+  return t`Sessions on this account last ${t(p.expiresLabel)}, and end after ${t(p.idleLabel)} without activity.`;
 }
 
 export function isSessionIdle(row: StoredSession, idleSec: number, now = new Date()): boolean {

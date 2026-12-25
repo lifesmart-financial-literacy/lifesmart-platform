@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import type { AccessStore } from "./access";
@@ -53,12 +54,12 @@ export function weakness(
   personal: (string | null | undefined)[],
   min = PASSWORD_MIN,
 ): string | null {
-  if (password.length < min) return `Use at least ${min} characters.`;
+  if (password.length < min) return t`Use at least ${min} characters.`;
   const lower = password.toLowerCase();
-  if (new Set(lower).size < 6) return "Use more than a few different characters.";
+  if (new Set(lower).size < 6) return t("Use more than a few different characters.");
   const words = personal.flatMap((p) => (p ?? "").toLowerCase().split(/[@.\s]+/));
   if (words.some((word) => word.length >= 4 && lower.replace(word, "").length < 8)) {
-    return "Do not base your password on your name or email address.";
+    return t("Do not base your password on your name or email address.");
   }
   return null;
 }
@@ -106,7 +107,9 @@ export function passwordPlugin(fetchImpl: typeof fetch, access: AccessStore): Be
             if (await isBreached(password, fetchImpl)) {
               reject(
                 "PASSWORD_COMPROMISED",
-                "That password has appeared in a data breach, so it is easy to guess. Choose a different one.",
+                t(
+                  "That password has appeared in a data breach, so it is easy to guess. Choose a different one.",
+                ),
               );
             }
           }),

@@ -1,6 +1,7 @@
+import { m, t } from "../../i18n";
 import { Avatar, Note, type Tone } from "../../ui/kit";
 import type { IconName } from "../../ui/icons";
-import { type NavItem, ORG_ROLE_LABELS, type PageProps, Shell } from "../../ui/layout";
+import { type NavItem, orgRole, type PageProps, Shell } from "../../ui/layout";
 import type { Portal } from "../../orgs/portal";
 import type { PropsWithChildren } from "hono/jsx";
 import type { Site } from "../../ui/document";
@@ -43,13 +44,14 @@ export interface ToolUse {
 }
 
 export const GROUP_KINDS = [
-  { value: "department", label: "Department" },
-  { value: "team", label: "Team" },
-  { value: "class", label: "Class" },
-  { value: "year", label: "Year group" },
+  { value: "department", label: m("Department") },
+  { value: "team", label: m("Team") },
+  { value: "class", label: m("Class") },
+  { value: "year", label: m("Year group") },
 ];
 
-export const groupKind = (kind: string) => GROUP_KINDS.find((k) => k.value === kind)?.label ?? kind;
+export const groupKind = (kind: string) =>
+  t(GROUP_KINDS.find((k) => k.value === kind)?.label ?? kind);
 
 export const apiOf = (p: Portal) => `/api/orgs/${p.org.id}`;
 
@@ -68,8 +70,8 @@ export function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
     ...more,
   });
   const people = [
-    item("/people", "People", "users", { dock: true }),
-    item("/groups", "Groups", "list", { dock: portal.role === "manager" }),
+    item("/people", t("People"), "users", { dock: true }),
+    item("/groups", t("Groups"), "list", { dock: portal.role === "manager" }),
   ];
   const groups =
     portal.role === "manager"
@@ -77,24 +79,24 @@ export function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
       : [
           {
             items: [
-              item("", "Overview", "home", { dock: true }),
+              item("", t("Overview"), "home", { dock: true }),
               ...people,
-              item("/tools", "Tools", "apps", { dock: true }),
-              item("/requests", "Requests", "mail", { count: props.waiting }),
-              ...(props.billing ? [item("/billing", "Billing", "card")] : []),
-              ...(isTrust(portal) ? [item("/schools", "Schools", "building")] : []),
+              item("/tools", t("Tools"), "apps", { dock: true }),
+              item("/requests", t("Requests"), "mail", { count: props.waiting }),
+              ...(props.billing ? [item("/billing", t("Billing"), "card")] : []),
+              ...(isTrust(portal) ? [item("/schools", t("Schools"), "building")] : []),
             ],
           },
           {
-            title: "Set up",
+            title: t("Set up"),
             items: [
-              item("/domains", "Domains", "globe"),
-              item("/security", "Sign-in rules", "shield"),
-              item("/sign-on", "Single sign-on", "key"),
-              item("/directory", "Directory", "download"),
-              item("/branding", "Branding", "palette"),
-              item("/settings", "Settings", "edit"),
-              item("/history", "History", "clock"),
+              item("/domains", t("Domains"), "globe"),
+              item("/security", t("Sign-in rules"), "shield"),
+              item("/sign-on", t("Single sign-on"), "key"),
+              item("/directory", t("Directory"), "download"),
+              item("/branding", t("Branding"), "palette"),
+              item("/settings", t("Settings"), "edit"),
+              item("/history", t("History"), "clock"),
             ],
           },
         ];
@@ -103,15 +105,14 @@ export function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
     <Shell
       {...props}
       groups={groups}
-      navLabel="Organisation"
+      navLabel={t("Organisation")}
       home
       theme={portal.settings.colour}
       banner={
         portal.trust ? (
           <Note>
-            You are here through{" "}
-            <a href={`/org/${portal.trust.slug}/schools`}>{portal.trust.name}</a>.
-            {portal.manage ? "" : " You can look, but not change anything."}
+            {t`You are here through ${(<a href={`/org/${portal.trust.slug}/schools`}>{portal.trust.name}</a>)}.`}
+            {portal.manage ? null : <> {t("You can look, but not change anything.")}</>}
           </Note>
         ) : null
       }
@@ -122,10 +123,10 @@ export function OrgPage(props: PropsWithChildren<PageProps & OrgBase>) {
             <strong>{name}</strong>
             <small>
               {portal.trust
-                ? "Through your trust"
+                ? t("Through your trust")
                 : portal.role === "manager"
-                  ? "Group manager"
-                  : ORG_ROLE_LABELS[portal.role]}
+                  ? t("Group manager")
+                  : orgRole(portal.role)}
             </small>
           </span>
         </div>
@@ -140,36 +141,35 @@ const DAY = 86_400_000;
 
 export const daysTo = (iso: string) => Math.ceil((Date.parse(iso) - Date.now()) / DAY);
 
-export function toolState(t: ToolUse): { label: string; tone: Tone } {
-  if (t.status === "paused") return { label: "Paused", tone: "neutral" };
-  if (t.endsAt && daysTo(t.endsAt) <= 0) {
-    const last = Date.parse(t.endsAt) + t.graceDays * DAY;
+export function toolState(tool: ToolUse): { label: string; tone: Tone } {
+  if (tool.status === "paused") return { label: t("Paused"), tone: "neutral" };
+  if (tool.endsAt && daysTo(tool.endsAt) <= 0) {
+    const last = Date.parse(tool.endsAt) + tool.graceDays * DAY;
     return last > Date.now()
-      ? { label: `Ended, works until ${ukDate(new Date(last))}`, tone: "danger" }
-      : { label: "Ended", tone: "danger" };
+      ? { label: t`Ended, works until ${ukDate(new Date(last))}`, tone: "danger" }
+      : { label: t("Ended"), tone: "danger" };
   }
-  if (t.endsAt && daysTo(t.endsAt) <= 30) {
-    return { label: `Ends in ${plural(daysTo(t.endsAt), "day")}`, tone: "warn" };
+  if (tool.endsAt && daysTo(tool.endsAt) <= 30) {
+    return { label: t`Ends in ${plural(daysTo(tool.endsAt), "day")}`, tone: "warn" };
   }
-  return t.status === "trial" ? { label: "Trial", tone: "info" } : { label: "On", tone: "ok" };
+  return tool.status === "trial"
+    ? { label: t("Trial"), tone: "info" }
+    : { label: t("On"), tone: "ok" };
 }
 
 export function Seats({ tool }: { tool: ToolUse }) {
-  if (tool.seats == null) return <>{plural(tool.used, "person", "people")}, no limit</>;
+  if (tool.seats == null) return <>{t`${plural(tool.used, "person", "people")}, no limit`}</>;
   const state = seatState(tool.used, tool.seats);
   return (
     <span class="seats">
-      <span>
-        {tool.used} of {plural(tool.seats, "seat")}
-        {state === "full" ? ", full" : state === "over" ? ", over" : ""}
-      </span>
+      <span>{t`${tool.used} of ${plural(tool.seats, "seat")}${state === "full" ? t(", full") : state === "over" ? t(", over") : ""}`}</span>
       <progress
         class={
           state === "ok" ? "progress" : `progress progress-${state === "low" ? "warn" : "danger"}`
         }
         max={Math.max(tool.seats, 1)}
         value={Math.min(tool.used, tool.seats)}
-        aria-label={`${tool.name} seats used`}
+        aria-label={t`${tool.name} seats used`}
       />
     </span>
   );

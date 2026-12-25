@@ -1,4 +1,5 @@
 import type { Child, PropsWithChildren } from "hono/jsx";
+import { t } from "../../i18n";
 import { ACCESS_LEVELS, isAccessLevelId } from "../../rbac";
 import type { Site } from "../../ui/document";
 import type { IconName } from "../../ui/icons";
@@ -292,13 +293,13 @@ export function SecretDialog({ title, text }: { title: string; text: string }) {
     <Dialog id="secret-dialog" title={title} text={text}>
       <div class="copy">
         <code data-secret-value />
-        <button class="btn btn-sm" type="button" data-copy="" aria-label="Copy the secret">
-          <span class="btn-label">Copy</span>
+        <button class="btn btn-sm" type="button" data-copy="" aria-label={t("Copy the secret")}>
+          <span class="btn-label">{t("Copy")}</span>
         </button>
       </div>
       <div class="form-actions">
         <Button variant="primary" attrs={{ "data-close": true }}>
-          I have copied it
+          {t("I have copied it")}
         </Button>
       </div>
     </Dialog>

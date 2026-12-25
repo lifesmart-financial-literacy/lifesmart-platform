@@ -1,3 +1,6 @@
+import { getCookie } from "hono/cookie";
+import { useLanguage } from "./i18n";
+import { alwaysEnglish, LANGUAGE_COOKIE, languagesOn, rememberLanguage } from "./i18n/choose";
 import type { SessionAdapter } from "./sessions";
 import { listUserSessions, sessionAdapter, openSessions } from "./sessions";
 import type { StoredSession } from "./sessions";
@@ -90,6 +93,12 @@ export const loadViewer =
       unseenEvents(sql, user.id),
       listUserSessions(adapter, user.id),
     ]);
+    // Staff looking at someone's account keep reading in their own language.
+    const speaks = languagesOn(c.env).find((code) => code === settings.language);
+    if (speaks && !viewedBy && !alwaysEnglish(c.req.path)) {
+      if (getCookie(c, LANGUAGE_COOKIE) !== speaks) rememberLanguage(c, speaks);
+      useLanguage(speaks);
+    }
     const ids = [effective.org?.id, ...effective.memberships.map((o) => o.id)];
     const [brands, managed] = await Promise.all([
       loadBrands(sql, [...new Set(ids.filter((id): id is string => Boolean(id)))]),

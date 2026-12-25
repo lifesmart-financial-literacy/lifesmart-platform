@@ -1,3 +1,4 @@
+import { m } from "../../../i18n";
 import { Badge, type Option } from "../../../ui/kit";
 import { ORG_ROLE_LABELS } from "../../../ui/layout";
 
@@ -54,11 +55,11 @@ export interface Tool {
 
 export const KIND_LABELS: Record<string, string> = {
   internal: "LifeSmart",
-  school: "School",
-  trust: "Trust",
-  business: "Business",
-  charity: "Charity",
-  partner: "Partner",
+  school: m("School"),
+  trust: m("Trust"),
+  business: m("Business"),
+  charity: m("Charity"),
+  partner: m("Partner"),
 };
 
 export const KINDS: Option[] = Object.entries(KIND_LABELS)

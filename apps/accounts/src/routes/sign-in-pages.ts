@@ -1,4 +1,5 @@
 // Every page a signed-out person can see. `redirect` is checked against the same origin policy as CORS.
+import { t } from "../i18n";
 import type { App, Ctx, Shared } from "./context";
 import type { Env } from "../env";
 import * as authPages from "../pages/auth";
@@ -23,9 +24,9 @@ export function registerSignInPages(app: App, { deps, send, errorPage, authConte
 
   app.get("/sign-in", (c) => {
     const notice = c.req.query("deleted")
-      ? "Your LifeSmart account has been deleted."
+      ? t("Your LifeSmart account has been deleted.")
       : c.req.query("reset")
-        ? "Your password has been changed. Sign in with the new one."
+        ? t("Your password has been changed. Sign in with the new one.")
         : undefined;
     return send(c, authPages.signInPage(authContext(c, returnTo(c)), { notice }));
   });
@@ -45,7 +46,9 @@ export function registerSignInPages(app: App, { deps, send, errorPage, authConte
       ? await connectionOf(sql, String(body.organisation))
       : await connectionForEmail(sql, email);
     if (!found?.enabled) {
-      const message = "We do not know an organisation sign-in for that address. Use another way.";
+      const message = t(
+        "We do not know an organisation sign-in for that address. Use another way.",
+      );
       return c.json({ error: "NOT_FOUND", field: "email", message }, 404);
     }
     const url = await beginSignIn(c, deps.auth(c.env), c.env, {

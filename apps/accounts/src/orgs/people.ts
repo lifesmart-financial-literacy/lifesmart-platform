@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   type AccessStore,
   hashInviteToken,
@@ -59,14 +60,14 @@ export async function inviteToOrg(
       return {
         status: 409,
         error: "EMPLOYEE_ACCOUNT",
-        message: `${person.email} is a LifeSmart staff account, so it cannot join an organisation.`,
+        message: t`${person.email} is a LifeSmart staff account, so it cannot join an organisation.`,
       };
     }
     if ((await access.orgs.listMembers(org.id)).some((m) => m.userId === account.id)) {
       return {
         status: 409,
         error: "ALREADY_MEMBER",
-        message: `${person.email} is already in the organisation.`,
+        message: t`${person.email} is already in the organisation.`,
       };
     }
     // Someone with an account is asked like anyone else. Nobody joins without agreeing to it.
@@ -99,7 +100,7 @@ export async function inviteToOrg(
     return {
       status: 502,
       error: "EMAIL_FAILED",
-      message: "The invite is saved, but the email didn't send. Try again.",
+      message: t("The invite is saved, but the email didn't send. Try again."),
     };
   }
   return { invite, emailed: true };

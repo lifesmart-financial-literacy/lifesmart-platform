@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Plan } from "../billing/plans";
 import { money, priceText } from "../billing/plans";
 import type { Invoice, Subscription } from "../billing/store";
@@ -9,48 +10,48 @@ import { Badge, Button, Card, EmptyState, Facts, Row } from "../ui/kit";
 // Shared by the organisation's Billing page and the Billing tab staff see.
 
 export function subscriptionState(s: Subscription): { label: string; tone: Tone } {
-  if (s.cancelAt && s.status !== "canceled") return { label: "Ending", tone: "warn" };
+  if (s.cancelAt && s.status !== "canceled") return { label: t("Ending"), tone: "warn" };
   const known: Record<string, [string, Tone]> = {
-    active: ["Active", "ok"],
-    trialing: ["Trial", "info"],
-    past_due: ["Payment late", "danger"],
-    unpaid: ["Not paid", "danger"],
-    incomplete: ["Waiting for payment", "warn"],
-    paused: ["Paused", "warn"],
-    canceled: ["Ended", "neutral"],
+    active: [t("Active"), "ok"],
+    trialing: [t("Trial"), "info"],
+    past_due: [t("Payment late"), "danger"],
+    unpaid: [t("Not paid"), "danger"],
+    incomplete: [t("Waiting for payment"), "warn"],
+    paused: [t("Paused"), "warn"],
+    canceled: [t("Ended"), "neutral"],
   };
   const [label, tone] = known[s.status] ?? [s.status, "neutral"];
   return { label, tone };
 }
 
 const invoiceState = (i: Invoice): { label: string; tone: Tone } => {
-  if (i.status === "paid") return { label: "Paid", tone: "ok" };
-  if (i.status === "uncollectible") return { label: "Not paid", tone: "danger" };
-  if (!i.late) return { label: "To pay", tone: "info" };
+  if (i.status === "paid") return { label: t("Paid"), tone: "ok" };
+  if (i.status === "uncollectible") return { label: t("Not paid"), tone: "danger" };
+  if (!i.late) return { label: t("To pay"), tone: "info" };
   return i.collection === "send_invoice"
-    ? { label: "Late", tone: "danger" }
-    : { label: "Payment failed", tone: "danger" };
+    ? { label: t("Late"), tone: "danger" }
+    : { label: t("Payment failed"), tone: "danger" };
 };
 
 export const toolNames = (p: Plan) => p.tools.map(toolLabel).join(", ");
 
 export const planNames = (s: Subscription) =>
-  s.plans.map((p) => p.plan.name).join(" and ") || "A plan we do not know";
+  s.plans.map((p) => p.plan.name).join(t(" and ")) || t("A plan we do not know");
 
 export function SubscriptionFacts({ subscription: s }: { subscription: Subscription }) {
   const ended = s.status === "canceled";
-  const seats = s.plans.map((p) => (p.seats == null ? "No limit" : String(p.seats)));
+  const seats = s.plans.map((p) => (p.seats == null ? t("No limit") : String(p.seats)));
   return (
     <Facts
       items={[
-        ["Tools", s.plans.map((p) => toolNames(p.plan)).join(", ") || null],
-        ["Seats", seats.join(" and ") || null],
-        ["Price", s.plans.map((p) => priceText(p.plan)).join(" and ") || null],
+        [t("Tools"), s.plans.map((p) => toolNames(p.plan)).join(", ") || null],
+        [t("Seats"), seats.join(t(" and ")) || null],
+        [t("Price"), s.plans.map((p) => priceText(p.plan)).join(t(" and ")) || null],
         [
-          s.cancelAt || ended ? "Ends" : "Renews",
+          s.cancelAt || ended ? t("Ends") : t("Renews"),
           s.cancelAt || s.renewsAt ? ukDate((s.cancelAt ?? s.renewsAt)!) : null,
         ],
-        ["Paid by", s.collection === "send_invoice" ? "Invoice" : "Card, automatically"],
+        [t("Paid by"), s.collection === "send_invoice" ? t("Invoice") : t("Card, automatically")],
       ]}
     />
   );
@@ -58,12 +59,12 @@ export function SubscriptionFacts({ subscription: s }: { subscription: Subscript
 
 export function Invoices({ invoices, staff }: { invoices: Invoice[]; staff?: boolean }) {
   return (
-    <Card title="Invoices" id="invoices">
+    <Card title={t("Invoices")} id="invoices">
       {invoices.length ? (
         <ul class="rows">
           {invoices.map((i) => {
             const state = invoiceState(i);
-            const name = i.number ?? "Invoice";
+            const name = i.number ?? t("Invoice");
             return (
               <Row
                 wrap
@@ -71,7 +72,7 @@ export function Invoices({ invoices, staff }: { invoices: Invoice[]; staff?: boo
                 text={[
                   name,
                   ukDate(i.createdAt),
-                  i.status === "open" && i.dueAt ? `pay by ${ukDate(i.dueAt)}` : null,
+                  i.status === "open" && i.dueAt ? t`pay by ${ukDate(i.dueAt)}` : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -82,14 +83,14 @@ export function Invoices({ invoices, staff }: { invoices: Invoice[]; staff?: boo
                     size="sm"
                     variant={staff ? "default" : "primary"}
                     href={i.url}
-                    label={`${staff ? "Open" : "Pay"} ${name}`}
+                    label={`${staff ? t("Open") : t("Pay")} ${name}`}
                   >
-                    {staff ? "Open" : "Pay"}
+                    {staff ? t("Open") : t("Pay")}
                   </Button>
                 ) : null}
                 {i.pdf ? (
-                  <Button size="sm" href={i.pdf} label={`Download ${name}`}>
-                    Download
+                  <Button size="sm" href={i.pdf} label={t`Download ${name}`}>
+                    {t("Download")}
                   </Button>
                 ) : null}
               </Row>
@@ -97,11 +98,15 @@ export function Invoices({ invoices, staff }: { invoices: Invoice[]; staff?: boo
           })}
         </ul>
       ) : (
-        <EmptyState icon="card" title="No invoices yet" text="They appear here as they are sent." />
+        <EmptyState
+          icon="card"
+          title={t("No invoices yet")}
+          text={t("They appear here as they are sent.")}
+        />
       )}
     </Card>
   );
 }
 
 export const seatText = (s: Subscription) =>
-  s.plans.map((p) => (p.seats == null ? "no seat limit" : plural(p.seats, "seat"))).join(", ");
+  s.plans.map((p) => (p.seats == null ? t("no seat limit") : plural(p.seats, "seat"))).join(", ");

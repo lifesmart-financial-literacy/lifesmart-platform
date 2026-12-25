@@ -1,10 +1,11 @@
+import { m, t } from "../i18n";
 import type { Child, PropsWithChildren } from "hono/jsx";
 import { noticesFor } from "../platform";
 import type { Viewer } from "../viewer";
 import { themePath } from "../orgs/brand";
 import { ukTime } from "./format";
 import type { Site } from "./document";
-import { Document, FooterLinks, Wordmark } from "./document";
+import { Document, FooterLinks, LanguageSwitch, Wordmark } from "./document";
 import type { IconName } from "./icons";
 import { Icon } from "./icons";
 import { ActionButton, actionAttrs, Avatar, Button, Dialog } from "./kit";
@@ -29,10 +30,11 @@ const isCurrent = (item: NavItem, path: string) =>
   (item.deep !== false && item.href !== "/" && path.startsWith(`${item.href}/`));
 
 export const ORG_ROLE_LABELS: Record<string, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Member",
+  owner: m("Owner"),
+  admin: m("Admin"),
+  member: m("Member"),
 };
+export const orgRole = (role: string) => t(ORG_ROLE_LABELS[role] ?? role);
 
 /** Which organisation you are acting in. Always visible to members, a menu when there is a choice. */
 export function OrgSwitch({ viewer }: { viewer: Viewer }) {
@@ -43,14 +45,14 @@ export function OrgSwitch({ viewer }: { viewer: Viewer }) {
       <Avatar name={org.name} image={org.logo} size="sm" square />
       <span>
         <strong>{org.name}</strong>
-        <small>{ORG_ROLE_LABELS[org.role] ?? org.role}</small>
+        <small>{orgRole(org.role)}</small>
       </span>
     </>
   );
   if (orgs.length < 2) return <div class="org-button">{face}</div>;
   return (
     <details class="org-switch" data-menu>
-      <summary class="org-button" aria-label={`Organisation: ${org.name}. Switch`}>
+      <summary class="org-button" aria-label={t`Organisation: ${org.name}. Switch`}>
         {face}
         <Icon name="swap" />
       </summary>
@@ -63,13 +65,13 @@ export function OrgSwitch({ viewer }: { viewer: Viewer }) {
             {...actionAttrs({
               action: "/api/me/active-org",
               payload: { organisationId: o.id },
-              done: `You are now in ${o.name}.`,
+              done: t`You are now in ${o.name}.`,
             })}
           >
             <Avatar name={o.name} image={o.logo} size="sm" square />
             <span>
               {o.name}
-              <small class="muted"> {ORG_ROLE_LABELS[o.role] ?? o.role}</small>
+              <small class="muted"> {orgRole(o.role)}</small>
             </span>
             {o.id === org.id ? <Icon name="check" /> : null}
           </button>
@@ -127,7 +129,7 @@ function PageHead(props: PageProps) {
   return (
     <>
       {props.crumbs?.length ? (
-        <nav class="crumbs" aria-label="Breadcrumb">
+        <nav class="crumbs" aria-label={t("Breadcrumb")}>
           <ol>
             {props.crumbs.map((crumb) => (
               <li>
@@ -171,7 +173,7 @@ export function Shell(
     <Document
       site={site}
       title={props.title}
-      description={`${props.title} for your LifeSmart account.`}
+      description={t`${props.title} for your LifeSmart account.`}
       script="app.js"
       area={props.area}
       search={props.search}
@@ -191,40 +193,45 @@ export function Shell(
             class="btn btn-icon btn-quiet"
             type="button"
             data-palette
-            aria-label="Search pages"
+            aria-label={t("Search pages")}
           >
             <Icon name="search" />
           </button>
           <a class="btn btn-icon btn-quiet" href="/security/activity">
             <Icon name="bell" />
-            <span class="sr-only">Activity</span>
-            {viewer.unseen ? <span class="dot">{viewer.unseen} new</span> : null}
+            <span class="sr-only">{t("Activity")}</span>
+            {viewer.unseen ? <span class="dot">{t`${viewer.unseen} new`}</span> : null}
           </a>
         </header>
         <aside class="rail" id="rail">
           <Wordmark admin={props.area === "admin"} />
           <button class="nav-search" type="button" data-palette>
             <Icon name="search" />
-            Search
+            {t("Search")}
             <kbd>Ctrl K</kbd>
           </button>
           {props.railTop}
           <Nav groups={groups} path={path} label={props.navLabel} />
           <div class="rail-foot">
             {props.area || props.home ? (
-              <a class="nav-link" href="/" data-label="Your account">
+              <a class="nav-link" href="/" data-label={t("Your account")}>
                 <Icon name="user" />
-                Your account
+                {t("Your account")}
               </a>
             ) : null}
             <a class="nav-link" href="/profile">
               <Avatar name={viewer.name} email={viewer.email} image={viewer.image} size="sm" />
               <span class="truncate">{viewer.name || viewer.email}</span>
-              <span class="sr-only">, your profile</span>
+              <span class="sr-only">{t(", your profile")}</span>
             </a>
-            <a class="nav-link" href="/sign-out" data-label="Sign out" data-open="sign-out-dialog">
+            <a
+              class="nav-link"
+              href="/sign-out"
+              data-label={t("Sign out")}
+              data-open="sign-out-dialog"
+            >
               <Icon name="signout" />
-              Sign out
+              {t("Sign out")}
             </a>
           </div>
         </aside>
@@ -232,16 +239,13 @@ export function Shell(
           {viewer.viewedBy ? (
             <div class="viewing" role="status">
               <Icon name="users" />
-              <p>
-                <strong>You are viewing {viewer.name || viewer.email}'s account.</strong> You cannot
-                change anything. This ends at {ukTime(viewer.viewedBy.until)}.
-              </p>
+              <p>{t`${(<strong>{t`You are viewing ${viewer.name || viewer.email}'s account.`}</strong>)} You cannot change anything. This ends at ${ukTime(viewer.viewedBy.until)}.`}</p>
               <ActionButton
                 size="sm"
                 action="/api/admin/view-as/stop"
                 next={`/admin/users/${viewer.id}`}
               >
-                Stop viewing
+                {t("Stop viewing")}
               </ActionButton>
             </div>
           ) : null}
@@ -250,12 +254,13 @@ export function Shell(
           {props.children}
           <footer class="foot">
             <FooterLinks site={site} />
+            {props.area ? null : <LanguageSwitch site={site} />}
             <button class="foot-keys" type="button" data-shortcuts>
-              Keyboard shortcuts
+              {t("Keyboard shortcuts")}
             </button>
           </footer>
         </main>
-        <nav class="dock" id="dock" aria-label={`${props.navLabel}, main pages`}>
+        <nav class="dock" id="dock" aria-label={t`${props.navLabel}, main pages`}>
           {dock.map((item) => (
             <a
               href={item.href}
@@ -268,43 +273,43 @@ export function Shell(
           ))}
           <button type="button" data-open="more-menu" aria-haspopup="dialog">
             <Icon name="more" />
-            More
+            {t("More")}
           </button>
         </nav>
       </div>
       <dialog class="dialog" id="more-menu" aria-labelledby="more-menu-title">
         <div class="dialog-head">
-          <h2 id="more-menu-title">Go to</h2>
-          <button class="btn btn-icon btn-quiet" type="button" data-close aria-label="Close">
+          <h2 id="more-menu-title">{t("Go to")}</h2>
+          <button class="btn btn-icon btn-quiet" type="button" data-close aria-label={t("Close")}>
             <Icon name="close" />
           </button>
         </div>
         <div class="dialog-body more-menu">
           {props.railTop}
-          <Nav groups={groups} path={path} label="All pages" />
+          <Nav groups={groups} path={path} label={t("All pages")} />
           {props.area || props.home ? (
             <a class="nav-link" href="/">
               <Icon name="user" />
-              Your account
+              {t("Your account")}
             </a>
           ) : null}
           <a class="nav-link" href="/sign-out" data-open="sign-out-dialog">
             <Icon name="signout" />
-            Sign out
+            {t("Sign out")}
           </a>
         </div>
       </dialog>
       <Dialog
         id="sign-out-dialog"
-        title="Sign out"
-        text="Sign out of just this browser, or everywhere you are signed in."
+        title={t("Sign out")}
+        text={t("Sign out of just this browser, or everywhere you are signed in.")}
       >
         <div class="stack-sm">
           <Button variant="primary" block href="/sign-out">
-            Sign out here
+            {t("Sign out here")}
           </Button>
           <ActionButton block action="/api/me/sessions/revoke-others" next="/sign-out">
-            Sign out everywhere
+            {t("Sign out everywhere")}
           </ActionButton>
         </div>
       </Dialog>
@@ -320,12 +325,18 @@ export function AccountPage(props: PropsWithChildren<PageProps>) {
   const groups: NavGroup[] = [
     {
       items: [
-        { href: "/", label: "Home", icon: "home", dock: true },
-        { href: "/security", label: "Security", icon: "shield", count: viewer.unseen, dock: true },
-        { href: "/profile", label: "Profile", icon: "user", dock: true },
-        { href: "/privacy", label: "Privacy", icon: "privacy" },
-        { href: "/access", label: "Access", icon: "access" },
-        { href: "/help", label: "Help", icon: "help" },
+        { href: "/", label: t("Home"), icon: "home", dock: true },
+        {
+          href: "/security",
+          label: t("Security"),
+          icon: "shield",
+          count: viewer.unseen,
+          dock: true,
+        },
+        { href: "/profile", label: t("Profile"), icon: "user", dock: true },
+        { href: "/privacy", label: t("Privacy"), icon: "privacy" },
+        { href: "/access", label: t("Access"), icon: "access" },
+        { href: "/help", label: t("Help"), icon: "help" },
       ],
     },
   ];
@@ -334,9 +345,14 @@ export function AccountPage(props: PropsWithChildren<PageProps>) {
     run.push({ href: "/org", label: viewer.org!.name, icon: "building", dock: true });
   }
   if (viewer.isStaff)
-    run.push({ href: "/admin", label: "Admin console", icon: "users", dock: true });
-  if (run.length) groups.push({ title: "Manage", items: run });
+    run.push({ href: "/admin", label: t("Admin console"), icon: "users", dock: true });
+  if (run.length) groups.push({ title: t("Manage"), items: run });
   return (
-    <Shell {...props} groups={groups} navLabel="Account" railTop={<OrgSwitch viewer={viewer} />} />
+    <Shell
+      {...props}
+      groups={groups}
+      navLabel={t("Account")}
+      railTop={<OrgSwitch viewer={viewer} />}
+    />
   );
 }

@@ -1,3 +1,4 @@
+import { m, t } from "../../i18n";
 import {
   ActionButton,
   Badge,
@@ -18,13 +19,14 @@ import {
 } from "../../ui/kit";
 import type { Child } from "hono/jsx";
 import { GROUP_KINDS, type Group, type OrgBase, OrgPage, apiOf, baseOf, groupKind } from "./shared";
-import { ORG_ROLE_LABELS } from "../../ui/layout";
+import { ORG_ROLE_LABELS, orgRole } from "../../ui/layout";
 import { plural, ukDate } from "../../ui/format";
 
 // ---- People
 
-const ROLE_HELP =
-  "Owners do everything. Admins run people, groups and tools. Members use the tools.";
+const ROLE_HELP = m(
+  "Owners do everything. Admins run people, groups and tools. Members use the tools.",
+);
 
 export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
   const { portal, url } = p;
@@ -32,9 +34,9 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
   const api = apiOf(portal);
   const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
   const role = url.searchParams.get("role");
-  const roles = Object.entries(ORG_ROLE_LABELS)
-    .filter(([value]) => owner || value !== "owner")
-    .map(([value, label]) => ({ value, label }));
+  const roles = Object.keys(ORG_ROLE_LABELS)
+    .filter((value) => owner || value !== "owner")
+    .map((value) => ({ value, label: orgRole(value) }));
   const rows = org.members
     .filter(
       (m) =>
@@ -48,26 +50,26 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
   return (
     <OrgPage
       {...p}
-      title="People"
-      intro={ROLE_HELP}
+      title={t("People")}
+      intro={t(ROLE_HELP)}
       actions={
         manage ? (
           <Button variant="primary" icon="plus" opens="invite">
-            Invite people
+            {t("Invite people")}
           </Button>
         ) : null
       }
     >
       {org.invites.length ? (
-        <Card title="Waiting to join" id="invites">
+        <Card title={t("Waiting to join")} id="invites">
           <ul class="rows">
             {org.invites.map((i) => (
               <Row
                 wrap
                 icon="mail"
                 title={i.name || i.email}
-                text={`${i.name ? `${i.email}, ` : ""}${ORG_ROLE_LABELS[i.role] ?? i.role}. ${
-                  i.expiresAt.getTime() < Date.now() ? "Ran out" : "Runs out"
+                text={`${i.name ? `${i.email}, ` : ""}${orgRole(i.role)}. ${
+                  i.expiresAt.getTime() < Date.now() ? t("Ran out") : t("Runs out")
                 } ${ukDate(i.expiresAt)}`}
               >
                 {manage && (owner || i.role !== "owner") ? (
@@ -75,19 +77,19 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
                     <ActionButton
                       size="sm"
                       action={`${api}/invites/${i.id}/resend`}
-                      done="Invitation sent again."
-                      label={`Send again to ${i.email}`}
+                      done={t("Invitation sent again.")}
+                      label={t`Send again to ${i.email}`}
                     >
-                      Send again
+                      {t("Send again")}
                     </ActionButton>
                     <ActionButton
                       size="sm"
                       variant="danger"
                       action={`${api}/invites/${i.id}/cancel`}
-                      done="Invitation cancelled."
-                      label={`Cancel the invitation to ${i.email}`}
+                      done={t("Invitation cancelled.")}
+                      label={t`Cancel the invitation to ${i.email}`}
                     >
-                      Cancel
+                      {t("Cancel")}
                     </ActionButton>
                   </>
                 ) : null}
@@ -100,57 +102,57 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
         <Field
           name="q"
           type="search"
-          label="Search"
+          label={t("Search")}
           value={url.searchParams.get("q")}
           class="field-search"
         />
         <Select
           name="role"
-          label="Role"
+          label={t("Role")}
           value={role}
           options={[
-            { value: "", label: "Any role" },
-            ...Object.entries(ORG_ROLE_LABELS).map(([value, label]) => ({ value, label })),
+            { value: "", label: t("Any role") },
+            ...Object.keys(ORG_ROLE_LABELS).map((value) => ({ value, label: orgRole(value) })),
           ]}
         />
       </form>
       <Card flush>
         <DataTable
-          caption={`People in ${org.name}`}
+          caption={t`People in ${org.name}`}
           url={url}
           rows={shown}
           empty={
-            <EmptyState icon="search" title="Nobody matches" text="Try fewer filters.">
-              <Button href={url.pathname}>Clear filters</Button>
+            <EmptyState icon="search" title={t("Nobody matches")} text={t("Try fewer filters.")}>
+              <Button href={url.pathname}>{t("Clear filters")}</Button>
             </EmptyState>
           }
           columns={[
             {
               key: "who",
-              label: "Name",
+              label: t("Name"),
               render: (m) => <Person name={m.name} email={m.email} />,
             },
             {
               key: "groups",
-              label: "Groups",
+              label: t("Groups"),
               render: (m) =>
-                p.groupsOf.get(m.userId)?.join(", ") ?? <span class="muted">None</span>,
+                p.groupsOf.get(m.userId)?.join(", ") ?? <span class="muted">{t("None")}</span>,
             },
             {
               key: "role",
-              label: "Role",
+              label: t("Role"),
               render: (m) =>
                 manage && (owner || m.role !== "owner") ? (
                   <form
                     data-action={`${api}/members/${m.userId}`}
                     data-autosave="true"
-                    data-done="Role changed."
+                    data-done={t("Role changed.")}
                   >
                     <select
                       class="input input-sm"
                       name="role"
                       required
-                      aria-label={`Role for ${m.name || m.email}`}
+                      aria-label={t`Role for ${m.name || m.email}`}
                     >
                       {roles.map((r) => (
                         <option value={r.value} selected={r.value === m.role}>
@@ -160,10 +162,10 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
                     </select>
                   </form>
                 ) : (
-                  (ORG_ROLE_LABELS[m.role] ?? m.role)
+                  orgRole(m.role)
                 ),
             },
-            { key: "joined", label: "Joined", render: (m) => ukDate(m.createdAt) },
+            { key: "joined", label: t("Joined"), render: (m) => ukDate(m.createdAt) },
             {
               key: "do",
               label: "",
@@ -177,16 +179,22 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
                     size="sm"
                     variant="danger"
                     action={`${api}/members/${m.userId}/remove`}
-                    done={self ? `You have left ${org.name}.` : `Removed ${who}.`}
-                    label={self ? `Leave ${org.name}` : `Remove ${who}`}
+                    done={self ? t`You have left ${org.name}.` : t`Removed ${who}.`}
+                    label={self ? t`Leave ${org.name}` : t`Remove ${who}`}
                     confirm={{
-                      title: self ? `Leave ${org.name}?` : `Remove ${who}?`,
-                      body: `${self ? "You lose" : "They lose"} access to its tools and leave its groups. ${self ? "Your" : "Their"} LifeSmart account stays.`,
-                      button: self ? "Leave" : "Remove",
+                      title: self ? t`Leave ${org.name}?` : t`Remove ${who}?`,
+                      body: self
+                        ? t(
+                            "You lose access to its tools and leave its groups. Your LifeSmart account stays.",
+                          )
+                        : t(
+                            "They lose access to its tools and leave its groups. Their LifeSmart account stays.",
+                          ),
+                      button: self ? t("Leave") : t("Remove"),
                       danger: true,
                     }}
                   >
-                    {self ? "Leave" : "Remove"}
+                    {self ? t("Leave") : t("Remove")}
                   </ActionButton>
                 );
               },
@@ -196,7 +204,7 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
       </Card>
       {rows.length > size ? (
         <Pager
-          summary={`${from + 1} to ${from + shown.length} of ${rows.length}`}
+          summary={t`${from + 1} to ${from + shown.length} of ${rows.length}`}
           previous={from ? withParams(url, { offset: String(Math.max(0, from - size)) }) : null}
           next={from + size < rows.length ? withParams(url, { offset: String(from + size) }) : null}
         />
@@ -204,22 +212,24 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
       {manage ? (
         <Dialog
           id="invite"
-          title="Invite people"
-          text="Each person gets an email and joins once they accept."
+          title={t("Invite people")}
+          text={t("Each person gets an email and joins once they accept.")}
         >
-          <Form action={`${api}/invites`} done="Invitations sent.">
+          <Form action={`${api}/invites`} done={t("Invitations sent.")}>
             <TextArea
               name="emails"
-              label="Email addresses"
+              label={t("Email addresses")}
               required
               maxlength={10_000}
-              hint="Up to 50, with commas, spaces or new lines between them. You can paste from a spreadsheet."
+              hint={t(
+                "Up to 50, with commas, spaces or new lines between them. You can paste from a spreadsheet.",
+              )}
             />
-            <Select name="role" id="invite-role" label="Role" value="member" options={roles} />
-            <p class="hint">{ROLE_HELP}</p>
+            <Select name="role" id="invite-role" label={t("Role")} value="member" options={roles} />
+            <p class="hint">{t(ROLE_HELP)}</p>
             <div class="form-actions">
               <Button variant="primary" type="submit">
-                Send invitations
+                {t("Send invitations")}
               </Button>
             </div>
           </Form>
@@ -233,28 +243,35 @@ export function peoplePage(p: OrgBase & { groupsOf: Map<string, string[]> }) {
 
 const GroupFields = ({ group, groups }: { group?: Group; groups: Group[] }) => (
   <>
-    <Field name="name" id="group-name" label="Name" required maxlength={80} value={group?.name} />
+    <Field
+      name="name"
+      id="group-name"
+      label={t("Name")}
+      required
+      maxlength={80}
+      value={group?.name}
+    />
     <Select
       name="kind"
       id="group-kind"
-      label="Kind"
+      label={t("Kind")}
       required
       value={group?.kind ?? "class"}
-      options={GROUP_KINDS}
+      options={GROUP_KINDS.map((k) => ({ ...k, label: t(k.label) }))}
     />
     <Select
       name="parentId"
       id="group-parent"
-      label="Inside"
+      label={t("Inside")}
       optional
       value={group?.parentId}
       options={[
-        { value: "", label: "Nothing, it stands alone" },
+        { value: "", label: t("Nothing, it stands alone") },
         ...groups
           .filter((g) => !g.parentId && g.id !== group?.id)
           .map((g) => ({ value: g.id, label: g.name })),
       ]}
-      hint="A tool shared with a group is shared with the groups inside it too."
+      hint={t("A tool shared with a group is shared with the groups inside it too.")}
     />
   </>
 );
@@ -275,16 +292,18 @@ export function groupsPage(p: OrgBase & { groups: Group[] }) {
   return (
     <OrgPage
       {...p}
-      title="Groups"
+      title={t("Groups")}
       intro={
         mine
-          ? "The groups you look after."
-          : "Departments, teams and classes. Share tools with a whole group at once, and let someone else look after who is in it."
+          ? t("The groups you look after.")
+          : t(
+              "Departments, teams and classes. Share tools with a whole group at once, and let someone else look after who is in it.",
+            )
       }
       actions={
         portal.manage ? (
           <Button variant="primary" icon="plus" opens="new-group">
-            New group
+            {t("New group")}
           </Button>
         ) : null
       }
@@ -300,18 +319,18 @@ export function groupsPage(p: OrgBase & { groups: Group[] }) {
         ) : (
           <EmptyState
             icon="users"
-            title="No groups yet"
-            text="Add one for each department or class that needs its own tools."
+            title={t("No groups yet")}
+            text={t("Add one for each department or class that needs its own tools.")}
           />
         )}
       </Card>
       {portal.manage ? (
-        <Dialog id="new-group" title="New group">
-          <Form action={`${apiOf(portal)}/groups`} done="Group created.">
+        <Dialog id="new-group" title={t("New group")}>
+          <Form action={`${apiOf(portal)}/groups`} done={t("Group created.")}>
             <GroupFields groups={p.groups} />
             <div class="form-actions">
               <Button variant="primary" type="submit">
-                Create group
+                {t("Create group")}
               </Button>
             </div>
           </Form>
@@ -335,8 +354,8 @@ export function Picker(props: {
         <input
           class="input"
           type="search"
-          placeholder="Filter"
-          aria-label={`Filter ${props.label.toLowerCase()}`}
+          placeholder={t("Filter")}
+          aria-label={t`Filter ${props.label.toLowerCase()}`}
           data-filter-list={props.id}
         />
       ) : null}
@@ -376,34 +395,42 @@ export function groupPage(
     <OrgPage
       {...p}
       title={group.name}
-      crumbs={[{ href: `${baseOf(portal)}/groups`, label: "Groups" }]}
+      crumbs={[{ href: `${baseOf(portal)}/groups`, label: t("Groups") }]}
       intro={`${groupKind(group.kind)}. ${
-        p.tools.length ? `Shares ${p.tools.join(", ")}.` : "No tools are shared with it on its own."
+        p.tools.length
+          ? t`Shares ${p.tools.join(", ")}.`
+          : t("No tools are shared with it on its own.")
       }`}
       actions={
         mayChange ? (
           <Button variant="primary" icon="plus" opens="add-people" disabled={!others.length}>
-            Add people
+            {t("Add people")}
           </Button>
         ) : null
       }
     >
       <Card flush>
         <DataTable
-          caption={`People in ${group.name}`}
+          caption={t`People in ${group.name}`}
           url={p.url}
           rows={p.people}
-          empty={<EmptyState icon="users" title="Nobody here yet" text="Add the first people." />}
+          empty={
+            <EmptyState
+              icon="users"
+              title={t("Nobody here yet")}
+              text={t("Add the first people.")}
+            />
+          }
           columns={[
             {
               key: "who",
-              label: "Name",
+              label: t("Name"),
               render: (m) => <Person name={m.name} email={m.email} />,
             },
             {
               key: "manager",
-              label: "Role in the group",
-              render: (m) => (m.manager ? <Badge tone="info">Manager</Badge> : "Member"),
+              label: t("Role in the group"),
+              render: (m) => (m.manager ? <Badge tone="info">{t("Manager")}</Badge> : t("Member")),
             },
             {
               key: "do",
@@ -416,10 +443,12 @@ export function groupPage(
                       size="sm"
                       action={`${api}/people/${m.userId}`}
                       payload={{ manager: !m.manager }}
-                      done={m.manager ? "No longer a manager." : "They can now manage this group."}
-                      label={`${m.manager ? "Stop managing" : "Make manager"}: ${m.name || m.email}`}
+                      done={
+                        m.manager ? t("No longer a manager.") : t("They can now manage this group.")
+                      }
+                      label={`${m.manager ? t("Stop managing") : t("Make manager")}: ${m.name || m.email}`}
                     >
-                      {m.manager ? "Stop managing" : "Make manager"}
+                      {m.manager ? t("Stop managing") : t("Make manager")}
                     </ActionButton>
                   ) : null}
                   {mayChange ? (
@@ -428,10 +457,10 @@ export function groupPage(
                       variant="danger"
                       action={`${api}/people/${m.userId}`}
                       payload={{ remove: true }}
-                      done={`Removed ${m.name || m.email}.`}
-                      label={`Remove ${m.name || m.email} from ${group.name}`}
+                      done={t`Removed ${m.name || m.email}.`}
+                      label={t`Remove ${m.name || m.email} from ${group.name}`}
                     >
-                      Remove
+                      {t("Remove")}
                     </ActionButton>
                   ) : null}
                 </span>
@@ -441,46 +470,48 @@ export function groupPage(
         />
       </Card>
       {portal.manage ? (
-        <Card title="Group settings">
-          <Form action={api} done="Group saved." guard>
+        <Card title={t("Group settings")}>
+          <Form action={api} done={t("Group saved.")} guard>
             <GroupFields group={group} groups={p.groups} />
             <div class="form-actions">
               <Button variant="primary" type="submit">
-                Save group
+                {t("Save group")}
               </Button>
               <ActionButton
                 variant="danger"
                 action={`${api}/remove`}
-                done="Group deleted."
+                done={t("Group deleted.")}
                 confirm={{
-                  title: `Delete ${group.name}?`,
-                  body: "Its people stay in the organisation, but lose any tool only this group gave them.",
-                  button: "Delete group",
+                  title: t`Delete ${group.name}?`,
+                  body: t(
+                    "Its people stay in the organisation, but lose any tool only this group gave them.",
+                  ),
+                  button: t("Delete group"),
                   danger: true,
                 }}
               >
-                Delete group
+                {t("Delete group")}
               </ActionButton>
             </div>
           </Form>
         </Card>
       ) : null}
       {mayChange ? (
-        <Dialog id="add-people" title={`Add people to ${group.name}`}>
-          <Form action={`${api}/people`} done="Added.">
+        <Dialog id="add-people" title={t`Add people to ${group.name}`}>
+          <Form action={`${api}/people`} done={t("Added.")}>
             <Picker
               id="pick-people"
               name="userIds"
-              label="People"
+              label={t("People")}
               options={others.map((m) => ({
                 value: m.userId,
-                label: m.name || m.email || "Unknown",
+                label: m.name || m.email || t("Unknown"),
                 hint: m.name ? (m.email ?? undefined) : undefined,
               }))}
             />
             <div class="form-actions">
               <Button variant="primary" type="submit">
-                Add to group
+                {t("Add to group")}
               </Button>
             </div>
           </Form>

@@ -1,3 +1,5 @@
+import { languagesOn, rememberLanguage } from "../i18n/choose";
+import { t } from "../i18n";
 import { wordedMail } from "../email-wording";
 import { inviteForToken, isEmail, normalizeEmail } from "../access";
 import { rememberActiveOrg } from "../active-org";
@@ -60,7 +62,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     const hit = await hitRateLimit(deps.sql(c.env), limit, key);
     if (hit.ok) return null;
     c.header("retry-after", String(hit.retryAfterSec));
-    return refuse(c, 429, "RATE_LIMITED", "Too many attempts. Wait a while and try again.");
+    return refuse(c, 429, "RATE_LIMITED", t("Too many attempts. Wait a while and try again."));
   };
 
   type Handler = (
@@ -100,7 +102,7 @@ export function registerAccountApi(app: App, shared: Shared) {
   mine("/api/me/step-up", async (c, viewer, body) => {
     if (body.method === "send-code") {
       const { email } = await methodsFor(viewer.auth, c.env, viewer.id);
-      if (!email) return refuse(c, 400, "METHOD_UNAVAILABLE", "Choose another way to confirm.");
+      if (!email) return refuse(c, 400, "METHOD_UNAVAILABLE", t("Choose another way to confirm."));
       const slow = await limited(c, RATE_LIMITS.securityCodeUser, viewer.id);
       if (slow) return slow;
       await emailCode(parts(c), viewer, viewer.email, "email", "Use it to confirm it is you.");
@@ -143,11 +145,11 @@ export function registerAccountApi(app: App, shared: Shared) {
   mine(
     "/api/me/email",
     async (c, viewer, body) => {
-      if (!emailEnabled(c.env)) return refuse(c, 400, "EMAIL_OFF", "Email is not set up here.");
+      if (!emailEnabled(c.env)) return refuse(c, 400, "EMAIL_OFF", t("Email is not set up here."));
       const email = normalizeEmail(String(body.newEmail ?? ""));
-      if (!isEmail(email)) return invalid(c, "newEmail", "Enter a valid email address.");
+      if (!isEmail(email)) return invalid(c, "newEmail", t("Enter a valid email address."));
       if (email === normalizeEmail(viewer.email)) {
-        return invalid(c, "newEmail", "That is already your email address.");
+        return invalid(c, "newEmail", t("That is already your email address."));
       }
       const slow = await limited(c, RATE_LIMITS.emailChangeUser, viewer.id);
       if (slow) return slow;
@@ -160,7 +162,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     const cancelled = await cancelOwnEmailChange(parts(c), viewer, c.req.raw.headers);
     return cancelled
       ? c.json({ ok: true })
-      : refuse(c, 404, "NOT_FOUND", "There is no change waiting.");
+      : refuse(c, 404, "NOT_FOUND", t("There is no change waiting."));
   });
 
   // Links from emails. The page asks first, so a mail scanner opening the link changes nothing.
@@ -177,7 +179,7 @@ export function registerAccountApi(app: App, shared: Shared) {
       const result = await run(c, typeof token === "string" ? token : "");
       return result
         ? c.json({ ok: true, ...result })
-        : refuse(c, 400, "INVALID_TOKEN", "This link has expired or was already used.");
+        : refuse(c, 400, "INVALID_TOKEN", t("This link has expired or was already used."));
     });
   fromLink("/api/email-change/confirm", (c, token) =>
     confirmEmailChange(parts(c), token, c.req.raw.headers),
@@ -202,7 +204,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     if (slow) return slow;
     const { email } = await readJson<{ email?: unknown }>(c);
     if (typeof email !== "string" || !isEmail(email)) {
-      return invalid(c, "email", "Enter a valid email address.");
+      return invalid(c, "email", t("Enter a valid email address."));
     }
     const perEmail = await hitRateLimit(deps.sql(c.env), RATE_LIMITS.recoveryEmail, email);
     if (perEmail.ok) await requestRecovery(parts(c), email);
@@ -211,7 +213,7 @@ export function registerAccountApi(app: App, shared: Shared) {
   mine("/api/me/recovery/stop", async (c, viewer) =>
     (await stopOwnRecovery(parts(c), viewer, c.req.raw.headers))
       ? c.json({ ok: true })
-      : refuse(c, 404, "NOT_FOUND", "No recovery is under way."),
+      : refuse(c, 404, "NOT_FOUND", t("No recovery is under way.")),
   );
 
   // Recovery email: another mailbox that hears about, and can start, account recovery.
@@ -219,9 +221,9 @@ export function registerAccountApi(app: App, shared: Shared) {
     "/api/me/recovery-email",
     async (c, viewer, body) => {
       const email = normalizeEmail(String(body.recoveryEmail ?? ""));
-      if (!isEmail(email)) return invalid(c, "recoveryEmail", "Enter a valid email address.");
+      if (!isEmail(email)) return invalid(c, "recoveryEmail", t("Enter a valid email address."));
       if (email === normalizeEmail(viewer.email)) {
-        return invalid(c, "recoveryEmail", "Use a different address from your sign-in email.");
+        return invalid(c, "recoveryEmail", t("Use a different address from your sign-in email."));
       }
       const slow = await limited(c, RATE_LIMITS.securityCodeUser, viewer.id);
       if (slow) return slow;
@@ -247,7 +249,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     if (slow) return slow;
     const sql = deps.sql(c.env);
     if (!(await takeCode(sql, viewer.id, "recovery-email", String(body.code ?? "")))) {
-      return invalid(c, "code", "That code did not work. Check it, or send a new one.");
+      return invalid(c, "code", t("That code did not work. Check it, or send a new one."));
     }
     await sql.query(`UPDATE recovery_contact SET verified_at = now() WHERE user_id = $1`, [
       viewer.id,
@@ -270,7 +272,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     const name = String(body.name ?? "")
       .trim()
       .slice(0, 60);
-    if (!name) return invalid(c, "name", "Enter a name.");
+    if (!name) return invalid(c, "name", t("Enter a name."));
     const [row] = await deps
       .sql(c.env)
       .query(`UPDATE passkey SET name = $3 WHERE id = $1 AND user_id = $2 RETURNING id`, [
@@ -278,7 +280,7 @@ export function registerAccountApi(app: App, shared: Shared) {
         viewer.id,
         name,
       ]);
-    return row ? c.json({ ok: true }) : refuse(c, 404, "NOT_FOUND", "That passkey is gone.");
+    return row ? c.json({ ok: true }) : refuse(c, 404, "NOT_FOUND", t("That passkey is gone."));
   });
   mine("/api/me/sessions/rename", async (c, viewer, body) => {
     const name = String(body.name ?? "")
@@ -291,7 +293,9 @@ export function registerAccountApi(app: App, shared: Shared) {
         viewer.id,
         name || null,
       ]);
-    return row ? c.json({ ok: true }) : refuse(c, 404, "NOT_FOUND", "That device is signed out.");
+    return row
+      ? c.json({ ok: true })
+      : refuse(c, 404, "NOT_FOUND", t("That device is signed out."));
   });
   mine("/api/me/trusted-devices/forget", async (c, viewer) => {
     const count = await forgetTrustedDevices(
@@ -304,11 +308,11 @@ export function registerAccountApi(app: App, shared: Shared) {
 
   mine("/api/me/sessions/revoke", async (c, viewer, body) => {
     const id = typeof body.id === "string" ? body.id.trim() : "";
-    if (!id) return refuse(c, 400, "INVALID", "Choose a device to sign out.");
+    if (!id) return refuse(c, 400, "INVALID", t("Choose a device to sign out."));
     const row = viewer.sessions.find((s) => s.id === id);
-    if (!row) return refuse(c, 404, "NOT_FOUND", "That device is already signed out.");
+    if (!row) return refuse(c, 404, "NOT_FOUND", t("That device is already signed out."));
     if (!(await deleteSessionById(viewer.adapter, id))) {
-      return c.json({ error: "REVOKE_FAILED", message: "Could not sign out that device." }, 500);
+      return c.json({ error: "REVOKE_FAILED", message: t("Could not sign out that device.") }, 500);
     }
     await happened(c, viewer, "device_signed_out", row.deviceName);
     return c.json({ ok: true, current: id === viewer.session.id });
@@ -326,7 +330,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     if (!oidcEnabled(c.env)) return c.json({ error: "OIDC_DISABLED" }, 404);
     const clientId = typeof body.clientId === "string" ? body.clientId.trim() : "";
     const result = await revokeConnectedApp(viewer.auth, viewer.id, clientId);
-    if (!result) return refuse(c, 404, "NOT_FOUND", "That app is not connected.");
+    if (!result) return refuse(c, 404, "NOT_FOUND", t("That app is not connected."));
     await deps.access(c.env).audit({
       actorId: viewer.id,
       actorEmail: viewer.email,
@@ -342,8 +346,13 @@ export function registerAccountApi(app: App, shared: Shared) {
   mine("/api/me/display", async (c, viewer, body) => {
     for (const [key, allowed] of Object.entries(DISPLAY_OPTIONS)) {
       if (body[key] !== undefined && !(allowed as readonly string[]).includes(String(body[key]))) {
-        return invalid(c, key, "Choose one of the options.");
+        return invalid(c, key, t("Choose one of the options."));
       }
+    }
+    if (body.language !== undefined) {
+      const language = languagesOn(c.env).find((code) => code === body.language);
+      if (!language) return invalid(c, "language", t("Choose one of the options."));
+      rememberLanguage(c, language);
     }
     await saveUserSettings(deps.sql(c.env), viewer.id, body);
     return c.json({ ok: true });
@@ -364,22 +373,29 @@ export function registerAccountApi(app: App, shared: Shared) {
         ? await access.findPendingInviteByEmail(normalizeEmail(viewer.email))
         : null;
     if (!invite || (body.id && invite.id !== body.id)) {
-      return refuse(c, 404, "INVITE_INVALID", "This invitation has expired or was already used.");
+      return refuse(
+        c,
+        404,
+        "INVITE_INVALID",
+        t("This invitation has expired or was already used."),
+      );
     }
     if (invite.email !== normalizeEmail(viewer.email)) {
-      return refuse(c, 403, "WRONG_ACCOUNT", `This invitation is for ${invite.email}.`);
+      return refuse(c, 403, "WRONG_ACCOUNT", t`This invitation is for ${invite.email}.`);
     }
     if (invite.principal === "external" && viewer.principal === "employee") {
       return refuse(
         c,
         400,
         "EMPLOYEE_ACCOUNT",
-        "LifeSmart staff accounts cannot join an organisation. Ask to be invited with another address.",
+        t(
+          "LifeSmart staff accounts cannot join an organisation. Ask to be invited with another address.",
+        ),
       );
     }
     const [accepted] = await access.acceptInvites(invite.email, viewer.id, invite.id);
     if (!accepted) {
-      return refuse(c, 404, "INVITE_INVALID", "This invitation was already used.");
+      return refuse(c, 404, "INVITE_INVALID", t("This invitation was already used."));
     }
     if (invite.organisationId) {
       await access.orgs.setActive(viewer.id, invite.organisationId, viewer.session.id);
@@ -398,7 +414,7 @@ export function registerAccountApi(app: App, shared: Shared) {
     const access = deps.access(c.env);
     const invite = await access.findPendingInviteByEmail(normalizeEmail(viewer.email));
     if (!invite || invite.id !== body.id) {
-      return refuse(c, 404, "INVITE_INVALID", "This invitation has gone.");
+      return refuse(c, 404, "INVITE_INVALID", t("This invitation has gone."));
     }
     await access.revokeInvite(invite.id);
     await access.audit({
@@ -433,8 +449,8 @@ export function registerAccountApi(app: App, shared: Shared) {
   mine("/api/me/support", async (c, viewer, body) => {
     const topic = SUPPORT_TOPICS.find((t) => t.value === body.topic);
     const message = String(body.message ?? "").trim();
-    if (!topic) return invalid(c, "topic", "Choose what this is about.");
-    if (message.length < 10) return invalid(c, "message", "Tell us a little more.");
+    if (!topic) return invalid(c, "topic", t("Choose what this is about."));
+    if (message.length < 10) return invalid(c, "message", t("Tell us a little more."));
     const slow = await limited(c, RATE_LIMITS.supportUser, viewer.id);
     if (slow) return slow;
     const id = crypto.randomUUID();

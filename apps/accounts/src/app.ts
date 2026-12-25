@@ -41,6 +41,8 @@ import { isTrustedOrigin } from "./origins";
 import { launcherFor, registerLauncherApi } from "./routes/launcher-api";
 import { loadViewer } from "./viewer";
 import { readJson, sameSiteRequest } from "./lib/http";
+import { inLanguage } from "./i18n";
+import { chosenLanguage, languagesOn } from "./i18n/choose";
 import { registerAccountApi } from "./routes/account-api";
 import { registerAccountPages } from "./routes/account";
 import { registerAdminPages } from "./routes/admin-pages";
@@ -138,6 +140,8 @@ export function createApp(overrides: Partial<Deps> = {}) {
       site: {
         origin: c.env.ACCOUNTS_URL,
         path: c.req.path,
+        here: c.req.path + new URL(c.req.url).search,
+        languages: languagesOn(c.env),
         privacyUrl: c.env.PRIVACY_URL || "https://lifesmartfinance.com/privacy",
         statusUrl: c.env.STATUS_URL || undefined,
         termsUrl: c.env.TERMS_URL,
@@ -191,8 +195,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
       // No execution context outside the Workers runtime.
     }
     return withRequestContext({ requestId, env: c.env, waitUntil }, async () => {
-      if (c.req.method === "GET") await readOnce(next);
-      else await next();
+      await inLanguage(chosenLanguage(c), () => (c.req.method === "GET" ? readOnce(next) : next()));
       c.res.headers.set("x-request-id", requestId);
       // A change may have written webhook events. Send them now instead of on the next cron.
       if (c.req.method !== "GET" || c.req.path === "/sign-out") {

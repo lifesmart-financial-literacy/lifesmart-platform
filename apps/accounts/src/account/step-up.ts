@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { wordedMail } from "../email-wording";
 import {
   generateAuthenticationOptions,
@@ -18,7 +19,9 @@ const MAX_ATTEMPTS = 5;
 export const STEP_UP_REQUIRED = {
   error: "STEP_UP_REQUIRED",
   code: "STEP_UP_REQUIRED",
-  message: "Confirm it is you to continue.",
+  get message() {
+    return t("Confirm it is you to continue.");
+  },
 } as const;
 
 type Session = { id: string; createdAt: Date | string };
@@ -181,7 +184,7 @@ export async function proveIdentity(
   const methods = await methodsFor(deps.auth, deps.env, session.userId);
   const value = typeof proof.value === "string" ? proof.value : "";
   let ok = false;
-  let message = "That did not match. Try again.";
+  let message = t("That did not match. Try again.");
   if (proof.method === "passkey" && methods.passkey) {
     message = "That passkey did not work. Try another way.";
     ok = await passkeyIsValid(deps.auth, deps.env, deps.sql, session.userId, proof.response);
@@ -201,7 +204,7 @@ export async function proveIdentity(
     message = "That code did not work. Ask for a new one.";
     ok = await takeCode(deps.sql, session.userId, "email", value);
   } else {
-    return { ok: false, error: "METHOD_UNAVAILABLE", message: "Choose another way to confirm." };
+    return { ok: false, error: "METHOD_UNAVAILABLE", message: t("Choose another way to confirm.") };
   }
   if (!ok) return { ok: false, error: "STEP_UP_FAILED", message };
   await markFresh(deps.sql, session.id, String(proof.method));

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { AccessStore } from "../access";
 import type { Sql } from "../db";
 import { changeToolSeats } from "../billing/actions";
@@ -96,7 +97,7 @@ export async function decideAccess(
      WHERE r.id = $1 AND r.status = 'waiting' AND ($2::text IS NULL OR r.organisation_id = $2)`,
     [id, answer.organisationId ?? null],
   );
-  if (!row) throw new OrgRuleError("NOT_FOUND", "That request has already been answered.");
+  if (!row) throw new OrgRuleError("NOT_FOUND", t("That request has already been answered."));
   const request = toAccessRequest(row);
   if (answer.approve && request.organisationId && request.toolId) {
     await grantTool(deps, request.organisationId, request.toolId, request.userId);
@@ -106,7 +107,8 @@ export async function decideAccess(
      WHERE id = $1 AND status = 'waiting' RETURNING id`,
     [id, answer.approve ? "approved" : "denied", answer.reply, actor.email],
   );
-  if (!done.length) throw new OrgRuleError("NOT_FOUND", "That request has already been answered.");
+  if (!done.length)
+    throw new OrgRuleError("NOT_FOUND", t("That request has already been answered."));
   await access.audit({
     actorId: actor.id,
     actorEmail: actor.email,
@@ -147,11 +149,11 @@ async function grantTool({ sql, access }: Deps, orgId: string, toolId: string, u
   if (!org || !tool || !isEntitlementActive({ ...tool, endsAt: lastDay(tool) })) {
     throw new OrgRuleError(
       "TOOL_OFF",
-      `${toolLabel(toolId)} is not on for this organisation, so there is nothing to give yet.`,
+      t`${toolLabel(toolId)} is not on for this organisation, so there is nothing to give yet.`,
     );
   }
   if (!org.members.some((m) => m.userId === userId)) {
-    throw new OrgRuleError("NOT_A_MEMBER", "They have left the organisation.");
+    throw new OrgRuleError("NOT_A_MEMBER", t("They have left the organisation."));
   }
   if (!tool.restricted) return;
   await assertSeats(sql, org, [{ toolId, users: [userId] }]);
@@ -218,6 +220,16 @@ export const requestText = (r: Pick<OrgRequest, "kind" | "seats" | "toolName">) 
     renewal: `${r.toolName} to be renewed`,
   })[r.kind];
 
+/** The same as a heading of its own, for the people who asked. */
+export const askTitle = (r: Pick<OrgRequest, "kind" | "seats" | "toolName">): string => {
+  if (r.kind === "seats") {
+    return r.seats == null
+      ? t`More seats for ${r.toolName}`
+      : t`${r.seats} seats for ${r.toolName}`;
+  }
+  return r.kind === "renewal" ? t`${r.toolName} to be renewed` : r.toolName;
+};
+
 export async function askLifeSmart(
   deps: Deps,
   actor: Actor,
@@ -234,7 +246,7 @@ export async function askLifeSmart(
   if (!saved.length) {
     throw new OrgRuleError(
       "ALREADY_ASKED",
-      "You have already asked. LifeSmart will reply by email.",
+      t("You have already asked. LifeSmart will reply by email."),
     );
   }
   const what = requestText({ ...ask, toolName: toolLabel(ask.toolId) });
@@ -281,16 +293,16 @@ export async function answerOrgRequest(
      JOIN organisation o ON o.id = r.organisation_id WHERE r.id = $1 AND r.status = 'waiting'`,
     [id],
   );
-  if (!row) throw new OrgRuleError("NOT_FOUND", "That request has already been answered.");
+  if (!row) throw new OrgRuleError("NOT_FOUND", t("That request has already been answered."));
   const request = toOrgRequest(row);
   if (answer.approve) {
     const org = await access.orgs.get(request.organisationId);
     const now = org?.entitlements.find((e) => e.toolId === request.toolId);
     if (now?.billed && request.kind !== "seats") {
-      throw new OrgRuleError("BILLED", "A subscription pays for this. Change it under Billing.");
+      throw new OrgRuleError("BILLED", t("A subscription pays for this. Change it under Billing."));
     }
     if (request.kind === "renewal" && !answer.endsAt) {
-      throw new OrgRuleError("INVALID_DATE", "Choose when the renewed access ends.");
+      throw new OrgRuleError("INVALID_DATE", t("Choose when the renewed access ends."));
     }
     // Seats that are paid for change what the organisation pays.
     if (now?.billed) {

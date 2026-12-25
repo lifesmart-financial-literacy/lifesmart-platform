@@ -1,8 +1,9 @@
+import { m } from "../i18n";
 export const SUPPORT_TOPICS = [
-  { value: "sign-in", label: "Trouble signing in" },
-  { value: "two-step", label: "Two-step sign-in or passkeys" },
-  { value: "invite", label: "An invitation or organisation" },
-  { value: "app", label: "Access to an app" },
-  { value: "privacy", label: "My data or privacy" },
-  { value: "other", label: "Something else" },
+  { value: "sign-in", label: m("Trouble signing in") },
+  { value: "two-step", label: m("Two-step sign-in or passkeys") },
+  { value: "invite", label: m("An invitation or organisation") },
+  { value: "app", label: m("Access to an app") },
+  { value: "privacy", label: m("My data or privacy") },
+  { value: "other", label: m("Something else") },
 ] as const;

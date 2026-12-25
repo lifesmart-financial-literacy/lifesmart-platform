@@ -33,6 +33,11 @@ function pictures(group: string, paths: string[]) {
 
 pictures("out", SIGNED_OUT);
 
+test.describe("Welsh", () => {
+  test.use({ storageState: signedIn("priya"), locale: "cy-GB" });
+  pictures("welsh", ["/", "/security", "/org/oakfield-academy/people"]);
+});
+
 test.describe("priya", () => {
   test.use({ storageState: signedIn("priya") });
   pictures("account", ACCOUNT);

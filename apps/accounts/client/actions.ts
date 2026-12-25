@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { ApiResult } from "./api";
 import { api, messageFor } from "./api";
 import { askConfirm } from "./dialogs";
@@ -56,7 +57,7 @@ async function run(el: HTMLElement, body: Record<string, unknown>, form: HTMLFor
     const yes = await askConfirm({
       title: confirm,
       body: confirmBody ?? "",
-      button: confirmButton ?? "Continue",
+      button: confirmButton ?? t("Continue"),
       danger: confirmDanger === "true",
     });
     if (!yes) return;
@@ -98,12 +99,12 @@ async function run(el: HTMLElement, body: Record<string, unknown>, form: HTMLFor
     toast(said, {
       action: undo
         ? {
-            label: undo.label ?? "Undo",
+            label: undo.label ?? t("Undo"),
             run: async () => {
               const back = await send(undo.path, undo.body ?? {});
               if (!back.ok) return toast(messageFor(back), { tone: "error" });
               await refresh();
-              toast("Undone.");
+              toast(t("Undone."));
             },
           }
         : undefined,

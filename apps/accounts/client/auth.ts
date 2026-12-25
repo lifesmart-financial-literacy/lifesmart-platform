@@ -1,4 +1,5 @@
 /** Signed-out pages: sign in, sign up, invitations, second step, reset, consent. */
+import { t } from "./i18n";
 import type { ApiResult } from "./api";
 import { api, messageFor } from "./api";
 import { $, $$, h, isBusy, on, setBusy } from "./dom";
@@ -75,7 +76,7 @@ function rememberMethod(method: "password" | "google" | "passkey") {
 try {
   const last = localStorage.getItem(METHOD);
   const button = last ? $(`[data-other-ways] [data-way=${CSS.escape(last)}]`) : null;
-  button?.append(h("span", { class: "badge badge-ok" }, "Last used"));
+  button?.append(h("span", { class: "badge badge-ok" }, t("Last used")));
 } catch {
   // As above.
 }
@@ -150,8 +151,8 @@ on("click", "[data-backup-toggle]", (_event, button) => {
   input.value = "";
   input.inputMode = backup ? "text" : "numeric";
   input.autocomplete = backup ? "off" : "one-time-code";
-  input.labels![0]!.textContent = backup ? "Backup code" : "Code from your authenticator app";
-  button.textContent = backup ? "Use my authenticator app" : "Use a backup code";
+  input.labels![0]!.textContent = backup ? t("Backup code") : t("Code from your authenticator app");
+  button.textContent = backup ? t("Use my authenticator app") : t("Use a backup code");
   input.focus();
 });
 
@@ -170,7 +171,7 @@ on("click", "[data-google]", async (_event, button) => {
     return location.assign(res.data.url);
   }
   setBusy(button, false);
-  failed("Google sign-in is not available right now. Use another way to sign in.");
+  failed(t("Google sign-in is not available right now. Use another way to sign in."));
 });
 
 // An organisation's own sign-in. An app waiting for an answer gets it once they are back here.
@@ -188,7 +189,7 @@ on("click", "[data-sso]", async (_event, button) => {
   });
   if (res.ok && res.data.url) return location.assign(res.data.url);
   setBusy(button, false);
-  failed("Your organisation's sign-in is not available right now. Use another way.");
+  failed(t("Your organisation's sign-in is not available right now. Use another way."));
 });
 
 async function passkey(conditional: boolean) {
@@ -198,7 +199,7 @@ async function passkey(conditional: boolean) {
     conditional,
     signal: waiting.signal,
   });
-  if (!res.ok) return failed("That passkey did not work. Try again, or use your password.");
+  if (!res.ok) return failed(t("That passkey did not work. Try again, or use your password."));
   rememberMethod("passkey");
   track("login", { method: "passkey" });
   location.assign(continuation(res.data));
@@ -212,7 +213,7 @@ if (passkeyButton && passkeysSupported()) {
       await passkey(false);
     } catch (error) {
       if (!wasCancelled(error)) {
-        failed("Passkeys are not available right now. Use your password instead.");
+        failed(t("Passkeys are not available right now. Use your password instead."));
       }
     }
     setBusy(passkeyButton, false);
@@ -260,10 +261,10 @@ handle(
 
 const resend = $<HTMLButtonElement>("[data-resend]");
 if (resend) {
-  const label = resend.textContent ?? "Send the email again";
+  const label = resend.textContent ?? t("Send the email again");
   const countdown = (left: number) => {
     resend.disabled = left > 0;
-    resend.textContent = left > 0 ? `Send again in ${left}s` : label;
+    resend.textContent = left > 0 ? t`Send again in ${left}s` : label;
     if (left > 0) window.setTimeout(() => countdown(left - 1), 1000);
   };
   countdown(30);
@@ -272,7 +273,7 @@ if (resend) {
       body: { email: resend.dataset.resend, callbackURL: "/?verified=1" },
     });
     const status = $("[data-resend-status]");
-    if (status) status.textContent = res.ok ? "Sent. Check your inbox." : messageFor(res);
+    if (status) status.textContent = res.ok ? t("Sent. Check your inbox.") : messageFor(res);
     if (res.ok) countdown(30);
   });
 }

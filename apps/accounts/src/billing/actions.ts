@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Sql } from "../db";
 import type { Env } from "../env";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
@@ -15,13 +16,13 @@ import { syncOrganisation, syncSubscription } from "./sync";
 const no = (code: string, message: string) => new OrgRuleError(code, message);
 
 export function assertBilling(env: Env) {
-  if (!billingOn(env)) throw no("BILLING_OFF", "Payments are not switched on.");
+  if (!billingOn(env)) throw no("BILLING_OFF", t("Payments are not switched on."));
 }
 
 export function readSeats(value: unknown): number {
   const seats = Number(value);
   if (!Number.isInteger(seats) || seats < 1 || seats > 100_000) {
-    throw no("INVALID_SEATS", "Enter how many seats, as a whole number.");
+    throw no("INVALID_SEATS", t("Enter how many seats, as a whole number."));
   }
   return seats;
 }
@@ -44,9 +45,12 @@ async function customerFor(deps: BillingDeps, org: Payer): Promise<string> {
      FROM organisation o WHERE o.id = $1 AND o.kind <> 'internal'`,
     [org.id],
   );
-  if (!row) throw no("NOT_FOUND", "Organisation not found.");
+  if (!row) throw no("NOT_FOUND", t("Organisation not found."));
   if (!row.email) {
-    throw no("NO_CONTACT", "Add a billing contact or an owner first, so invoices reach somebody.");
+    throw no(
+      "NO_CONTACT",
+      t("Add a billing contact or an owner first, so invoices reach somebody."),
+    );
   }
   const made = await stripe(env, fetch).post<{ id: string }>(
     "/customers",
@@ -64,7 +68,7 @@ async function customerFor(deps: BillingDeps, org: Payer): Promise<string> {
 async function planFor(sql: Sql, id: string, own: boolean): Promise<Plan> {
   const plan = (await listPlans(sql)).find((p) => p.id === id);
   if (!plan || plan.archived || (own && !plan.selfServe)) {
-    throw no("NOT_FOUND", "That plan is not on offer any more.");
+    throw no("NOT_FOUND", t("That plan is not on offer any more."));
   }
   return plan;
 }
@@ -75,7 +79,7 @@ async function refuseTwice(sql: Sql, organisationId: string, plan: Plan) {
     .flatMap((s) => s.plans.flatMap((p) => p.plan.tools));
   const twice = plan.tools.find((tool) => paid.includes(tool));
   if (twice) {
-    throw no("ALREADY_PAID", `${toolLabel(twice)} is already paid for. Change that instead.`);
+    throw no("ALREADY_PAID", t`${toolLabel(twice)} is already paid for. Change that instead.`);
   }
 }
 
@@ -88,7 +92,7 @@ async function refuseTooFew(sql: Sql, organisationId: string, plan: Plan, seats:
     if (now > seats) {
       throw no(
         "TOO_FEW_SEATS",
-        `${plural(now, "person uses", "people use")} ${toolLabel(tool)}. Take some away first, or choose more seats.`,
+        t`${plural(now, "person uses", "people use")} ${toolLabel(tool)}. Take some away first, or choose more seats.`,
       );
     }
   }
@@ -135,7 +139,7 @@ export async function startCheckout(
 export async function openPayments(deps: BillingDeps, org: Payer): Promise<string> {
   assertBilling(deps.env);
   const customer = await customerOf(deps.sql, org.id);
-  if (!customer) throw no("NOT_FOUND", "There is nothing to pay for yet.");
+  if (!customer) throw no("NOT_FOUND", t("There is nothing to pay for yet."));
   const { url } = await stripe(deps.env, deps.fetch).post<{ url: string }>(
     "/billing_portal/sessions",
     {
@@ -157,7 +161,7 @@ export async function startByInvoice(
   const seats = plan.perSeat ? readSeats(ask.seats) : 1;
   const days = Number(ask.days);
   if (!Number.isInteger(days) || days < 1 || days > 90) {
-    throw no("INVALID_DAYS", "Choose between 1 and 90 days to pay.");
+    throw no("INVALID_DAYS", t("Choose between 1 and 90 days to pay."));
   }
   await refuseTwice(deps.sql, org.id, plan);
   await refuseTooFew(deps.sql, org.id, plan, seats);
@@ -180,7 +184,7 @@ export async function startByInvoice(
 async function liveOne(sql: Sql, organisationId: string, id: string): Promise<Subscription> {
   const found = (await listSubscriptions(sql, organisationId)).find((s) => s.id === id);
   if (!found || !LIVE.includes(found.status)) {
-    throw no("NOT_FOUND", "That subscription has already ended.");
+    throw no("NOT_FOUND", t("That subscription has already ended."));
   }
   return found;
 }
@@ -197,7 +201,7 @@ export async function changeSeats(
   const seats = readSeats(wanted);
   const subscription = await liveOne(deps.sql, organisationId, subscriptionId);
   const line = subscription.plans.find((p) => p.item === itemId);
-  if (!line || line.seats == null) throw no("NOT_FOUND", "That plan has no seats to change.");
+  if (!line || line.seats == null) throw no("NOT_FOUND", t("That plan has no seats to change."));
   await refuseTooFew(deps.sql, organisationId, line.plan, seats);
   if (seats !== line.seats) {
     await stripe(deps.env, deps.fetch).post(`/subscriptions/${subscription.id}`, {
@@ -221,7 +225,7 @@ export async function changeToolSeats(
     const line = s.plans.find((p) => p.seats != null && p.plan.tools.includes(toolId));
     if (line) return changeSeats(deps, organisationId, s.id, line.item, seats);
   }
-  throw no("NOT_FOUND", "Change this one under Billing.");
+  throw no("NOT_FOUND", t("Change this one under Billing."));
 }
 
 /** Stops at the end of what is paid for, or carries on after all. */
@@ -242,7 +246,7 @@ export async function setCancelled(
 export async function refreshBilling(deps: BillingDeps, organisationId: string) {
   assertBilling(deps.env);
   const customer = await customerOf(deps.sql, organisationId);
-  if (!customer) throw no("NOT_FOUND", "This organisation has never paid for anything.");
+  if (!customer) throw no("NOT_FOUND", t("This organisation has never paid for anything."));
   return syncOrganisation(deps, organisationId, customer);
 }
 
@@ -254,16 +258,17 @@ export async function addPlan(
   assertBilling(env);
   const name = String(input.name ?? "").trim();
   const priceId = String(input.priceId ?? "").trim();
-  if (!name || name.length > 80) throw no("INVALID_NAME", "Give it a name of 80 letters or fewer.");
+  if (!name || name.length > 80)
+    throw no("INVALID_NAME", t("Give it a name of 80 letters or fewer."));
   if (!input.tools.length || input.tools.some((id) => !TENANT_TOOLS.some((t) => t.id === id))) {
-    throw no("INVALID_TOOLS", "Choose at least one tool.");
+    throw no("INVALID_TOOLS", t("Choose at least one tool."));
   }
   if (!/^price_\w+$/.test(priceId)) {
-    throw no("INVALID_PRICE", "A price from Stripe starts with price_.");
+    throw no("INVALID_PRICE", t("A price from Stripe starts with price_."));
   }
   const price = await stripe(env, fetch).get<StripePrice>(`/prices/${priceId}`);
   if (!price.active || price.recurring?.usage_type !== "licensed") {
-    throw no("INVALID_PRICE", "That price is not an active, repeating one.");
+    throw no("INVALID_PRICE", t("That price is not an active, repeating one."));
   }
   const { interval, interval_count: count } = price.recurring;
   const id = crypto.randomUUID();
@@ -282,6 +287,6 @@ export async function addPlan(
       count === 1 ? interval : `${count} ${interval}s`,
     ],
   );
-  if (!done.length) throw no("INVALID_PRICE", "Another plan already uses that price.");
+  if (!done.length) throw no("INVALID_PRICE", t("Another plan already uses that price."));
   return name;
 }

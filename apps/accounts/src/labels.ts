@@ -1,3 +1,4 @@
+import { languageTag, m, t } from "./i18n";
 // Human-readable labels for audit actions and email statuses, plus UK
 // relative times. Used by unit tests and inlined into the admin client.
 
@@ -7,13 +8,13 @@ export const ACTION_LABELS: Record<string, string> = {
   "admin.revoked": "Admin removed",
   "domain.added": "Domain added",
   "domain.removed": "Domain removed",
-  "invite.created": "Invite sent",
-  "invite.requested": "New invite requested",
-  "invite.reminded": "Invite reminder sent",
-  "invite.resent": "Invite resent",
-  "invite.link_copied": "Invite link copied",
-  "invite.revoked": "Invite revoked",
-  "invite.staff-set": "Staff details updated",
+  "invite.created": m("Invite sent"),
+  "invite.requested": m("New invite requested"),
+  "invite.reminded": m("Invite reminder sent"),
+  "invite.resent": m("Invite resent"),
+  "invite.link_copied": m("Invite link copied"),
+  "invite.revoked": m("Invite revoked"),
+  "invite.staff-set": m("Staff details updated"),
   "onboarding.updated": "Onboarding settings updated",
   "onboarding.test_welcome": "Test welcome email sent",
   "override.deleted": "Override removed",
@@ -52,11 +53,11 @@ export const ACTION_LABELS: Record<string, string> = {
   "email_wording.saved": "Email wording changed",
   "email_wording.tested": "Test email sent",
   "flag.created": "Feature flag made",
-  "invite.restored": "Invite brought back",
-  "org.domain.restored": "Domain put back",
+  "invite.restored": m("Invite brought back"),
+  "org.domain.restored": m("Domain put back"),
   "policy.published": "Policy version added",
   "policy.acceptance_exported": "Policy agreements exported",
-  "org.agreement.accepted": "Data processing agreement accepted",
+  "org.agreement.accepted": m("Data processing agreement accepted"),
   "review.opened": "Access review started",
   "review.kept": "Access confirmed in a review",
   "review.exported": "Access review exported",
@@ -66,8 +67,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "flag.removed": "Feature flag removed",
   "flag.updated": "Feature flag changed",
   "insights.exported": "Insights exported",
-  "invite.accepted": "Invite accepted",
-  "invite.declined": "Invite declined",
+  "invite.accepted": m("Invite accepted"),
+  "invite.declined": m("Invite declined"),
   "maintenance.ended": "Maintenance ended",
   "maintenance.started": "Maintenance started",
   "mfa.reset": "Two-step sign-in reset",
@@ -75,61 +76,61 @@ export const ACTION_LABELS: Record<string, string> = {
   "note.removed": "Note removed",
   "notice.ended": "Notice taken down",
   "notice.published": "Notice published",
-  "org.activated": "Organisation turned back on",
-  "org.created": "Organisation created",
-  "app.access.approved": "Tool request approved",
-  "app.access.denied": "Tool request turned down",
-  "org.brand.saved": "Branding changed",
-  "org.contacts.saved": "Contacts changed",
-  "org.account_manager": "Account manager changed",
-  "org.domain.verified": "Domain proven",
-  "org.domain.lost": "Domain no longer proven",
-  "org.email.saved": "Email wording changed",
-  "org.email.reset": "Email wording put back",
-  "org.group.created": "Group created",
-  "org.group.updated": "Group changed",
-  "org.group.removed": "Group deleted",
-  "org.group.people_added": "People added to a group",
-  "org.group.person_removed": "Removed from a group",
-  "org.group.manager": "Group manager changed",
-  "org.history.exported": "History exported",
-  "org.request.sent": "Asked LifeSmart",
-  "org.request.approved": "LifeSmart said yes",
-  "org.request.declined": "LifeSmart said no",
-  "org.security.saved": "Security rules changed",
-  "org.sso.saved": "Single sign-on set up",
-  "org.sso.switched": "Who uses single sign-on changed",
-  "org.sso.removed": "Single sign-on removed",
-  "org.sso.failed": "Single sign-on failed",
-  "org.directory.saved": "Directory connected",
-  "org.directory.token": "Directory token made",
-  "org.directory.answered": "Directory changes answered",
-  "org.directory.group": "Directory group changed",
-  "org.directory.removed": "Directory disconnected",
-  "org.tool.shared": "Who can open a tool changed",
-  "org.trust_access": "What the trust can do changed",
-  "org.domain.added": "Organisation domain added",
-  "org.domain.removed": "Organisation domain removed",
-  "org.billing.started": "Subscription started",
-  "org.billing.seats": "Paid seats changed",
-  "org.billing.cancelled": "Subscription will not renew",
-  "org.billing.kept": "Subscription will renew after all",
-  "org.billing.checked": "Payments checked with Stripe",
-  "org.billing.checkout": "Went to pay by card",
+  "org.activated": m("Organisation turned back on"),
+  "org.created": m("Organisation created"),
+  "app.access.approved": m("Tool request approved"),
+  "app.access.denied": m("Tool request turned down"),
+  "org.brand.saved": m("Branding changed"),
+  "org.contacts.saved": m("Contacts changed"),
+  "org.account_manager": m("Account manager changed"),
+  "org.domain.verified": m("Domain proven"),
+  "org.domain.lost": m("Domain no longer proven"),
+  "org.email.saved": m("Email wording changed"),
+  "org.email.reset": m("Email wording put back"),
+  "org.group.created": m("Group created"),
+  "org.group.updated": m("Group changed"),
+  "org.group.removed": m("Group deleted"),
+  "org.group.people_added": m("People added to a group"),
+  "org.group.person_removed": m("Removed from a group"),
+  "org.group.manager": m("Group manager changed"),
+  "org.history.exported": m("History exported"),
+  "org.request.sent": m("Asked LifeSmart"),
+  "org.request.approved": m("LifeSmart said yes"),
+  "org.request.declined": m("LifeSmart said no"),
+  "org.security.saved": m("Security rules changed"),
+  "org.sso.saved": m("Single sign-on set up"),
+  "org.sso.switched": m("Who uses single sign-on changed"),
+  "org.sso.removed": m("Single sign-on removed"),
+  "org.sso.failed": m("Single sign-on failed"),
+  "org.directory.saved": m("Directory connected"),
+  "org.directory.token": m("Directory token made"),
+  "org.directory.answered": m("Directory changes answered"),
+  "org.directory.group": m("Directory group changed"),
+  "org.directory.removed": m("Directory disconnected"),
+  "org.tool.shared": m("Who can open a tool changed"),
+  "org.trust_access": m("What the trust can do changed"),
+  "org.domain.added": m("Organisation domain added"),
+  "org.domain.removed": m("Organisation domain removed"),
+  "org.billing.started": m("Subscription started"),
+  "org.billing.seats": m("Paid seats changed"),
+  "org.billing.cancelled": m("Subscription will not renew"),
+  "org.billing.kept": m("Subscription will renew after all"),
+  "org.billing.checked": m("Payments checked with Stripe"),
+  "org.billing.checkout": m("Went to pay by card"),
   "billing.plan.added": "Plan added",
   "billing.plan.changed": "Plan changed",
-  "org.entitlement.billed": "Tool changed by a subscription",
-  "org.entitlement.removed": "Tool taken away",
-  "org.entitlement.saved": "Tool changed",
-  "org.exported": "Organisations exported",
-  "org.invite.created": "Invited to an organisation",
-  "org.member.added": "Added to an organisation",
-  "org.member.removed": "Removed from an organisation",
-  "org.member.role": "Organisation role changed",
-  "org.support.closed": "Support session ended",
-  "org.support.opened": "Support session started",
-  "org.suspended": "Organisation suspended",
-  "org.updated": "Organisation updated",
+  "org.entitlement.billed": m("Tool changed by a subscription"),
+  "org.entitlement.removed": m("Tool taken away"),
+  "org.entitlement.saved": m("Tool changed"),
+  "org.exported": m("Organisations exported"),
+  "org.invite.created": m("Invited to an organisation"),
+  "org.member.added": m("Added to an organisation"),
+  "org.member.removed": m("Removed from an organisation"),
+  "org.member.role": m("Organisation role changed"),
+  "org.support.closed": m("Support session ended"),
+  "org.support.opened": m("Support session started"),
+  "org.suspended": m("Organisation suspended"),
+  "org.updated": m("Organisation updated"),
   "support.closed": "Support request closed",
   "support.opened": "Support request opened again",
   "tag.added": "Tag added",
@@ -194,7 +195,7 @@ function lookup(map: Record<string, string>, code: string): string | undefined {
 }
 
 export function actionLabel(code: string): string {
-  return lookup(ACTION_LABELS, code) ?? titleCaseUnknown(code);
+  return t(lookup(ACTION_LABELS, code) ?? titleCaseUnknown(code));
 }
 
 export function statusLabel(code: string): string {
@@ -217,7 +218,7 @@ function londonYmd(d: Date): string {
 export function exactTimeUk(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-GB", {
+  return d.toLocaleString(languageTag(), {
     timeZone: LONDON,
     weekday: "short",
     day: "numeric",
@@ -232,15 +233,15 @@ export function relativeTimeUk(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const sec = Math.round((now.getTime() - d.getTime()) / 1000);
-  if (sec < 45) return "Just now";
-  if (sec < 60 * 60) return `${Math.max(1, Math.round(sec / 60))}m ago`;
+  if (sec < 45) return t("Just now");
+  if (sec < 60 * 60) return t`${Math.max(1, Math.round(sec / 60))}m ago`;
   const that = londonYmd(d);
   const today = londonYmd(now);
   const yesterday = londonYmd(new Date(now.getTime() - 24 * 60 * 60 * 1000));
-  if (that === yesterday) return "Yesterday";
-  if (sec < 22 * 60 * 60 && that === today) return `${Math.max(1, Math.round(sec / 3600))}h ago`;
+  if (that === yesterday) return t("Yesterday");
+  if (sec < 22 * 60 * 60 && that === today) return t`${Math.max(1, Math.round(sec / 3600))}h ago`;
   const sameYear = that.slice(0, 4) === today.slice(0, 4);
-  return d.toLocaleDateString("en-GB", {
+  return d.toLocaleDateString(languageTag(), {
     timeZone: LONDON,
     day: "numeric",
     month: "short",

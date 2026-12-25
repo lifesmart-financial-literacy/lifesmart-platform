@@ -1,3 +1,4 @@
+import { m, t } from "../i18n";
 import { discoverOIDCConfig, DiscoveryError, sso, type SSOOptions } from "@better-auth/sso";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -99,10 +100,12 @@ export const addressesFor = (env: Pick<Env, "ACCOUNTS_URL">, id: string) => {
 // ---- Checking what an admin typed
 
 const REFUSED: Record<string, string> = {
-  discovery_not_found: "That address has no OpenID Connect details. Check it with your provider.",
-  issuer_mismatch: "Your provider calls itself something else. Copy its issuer address exactly.",
-  discovery_untrusted_origin: "One of your provider's addresses is not on the public internet.",
-  discovery_timeout: "Your provider took too long to answer. Try again.",
+  discovery_not_found: m(
+    "That address has no OpenID Connect details. Check it with your provider.",
+  ),
+  issuer_mismatch: m("Your provider calls itself something else. Copy its issuer address exactly."),
+  discovery_untrusted_origin: m("One of your provider's addresses is not on the public internet."),
+  discovery_timeout: m("Your provider took too long to answer. Try again."),
 };
 
 const publicAddress = (text: string): URL | null => {
@@ -120,7 +123,7 @@ export async function readProvider(
 ): Promise<{ issuer: string; config: ConnectionConfig } | { message: string }> {
   const issuer = input.trim().replace(/\/\.well-known\/openid-configuration$/, "");
   if (!publicAddress(issuer)) {
-    return { message: "Enter an address that starts with https://, from your provider." };
+    return { message: t("Enter an address that starts with https://, from your provider.") };
   }
   const document = `${issuer.replace(/\/$/, "")}/.well-known/openid-configuration`;
   try {
@@ -132,7 +135,7 @@ export async function readProvider(
     });
     const auth = found.tokenEndpointAuthentication;
     if (auth === "private_key_jwt") {
-      return { message: "Your provider must accept a client secret. Ask us if it cannot." };
+      return { message: t("Your provider must accept a client secret. Ask us if it cannot.") };
     }
     return {
       issuer: found.issuer,
@@ -147,7 +150,9 @@ export async function readProvider(
   } catch (error) {
     const code = error instanceof DiscoveryError ? error.code : "";
     return {
-      message: REFUSED[code] ?? "We could not read your provider's details. Check the address.",
+      message: t(
+        REFUSED[code] ?? m("We could not read your provider's details. Check the address."),
+      ),
     };
   }
 }
@@ -159,26 +164,31 @@ export function readMetadata(
   xml: string,
 ): { issuer: string; config: ConnectionConfig } | { message: string } {
   const text = xml.trim();
-  if (text.length > MAX_METADATA) return { message: "That file is too big to be right." };
+  if (text.length > MAX_METADATA) return { message: t("That file is too big to be right.") };
   const issuer = /<(?:\w+:)?EntityDescriptor\b[^>]*\bentityID\s*=\s*["']([^"']+)["']/.exec(
     text,
   )?.[1];
   if (/<!(DOCTYPE|ENTITY)/i.test(text) || !issuer || !/<(?:\w+:)?IDPSSODescriptor\b/.test(text)) {
-    return { message: "Paste the whole metadata file from your provider. It is XML." };
+    return { message: t("Paste the whole metadata file from your provider. It is XML.") };
   }
   if (!/<(?:\w+:)?X509Certificate\b/.test(text)) {
-    return { message: "That file has no signing certificate, so we could not trust its answers." };
+    return {
+      message: t("That file has no signing certificate, so we could not trust its answers."),
+    };
   }
   const sso = /<(?:\w+:)?SingleSignOnService\b[^>]*HTTP-Redirect[^>]*>/.exec(text)?.[0];
   const target = /\bLocation\s*=\s*["']([^"']+)["']/.exec(sso ?? "")?.[1]?.replace(/&amp;/g, "&");
   if (!target || !publicAddress(target)) {
-    return { message: "That file has no sign-in address we can send people to (HTTP-Redirect)." };
+    return {
+      message: t("That file has no sign-in address we can send people to (HTTP-Redirect)."),
+    };
   }
   const signed = /\bWantAuthnRequestsSigned\s*=\s*["'](true|1)["']/.test(text);
   if (signed && !(env.SAML_PRIVATE_KEY && env.SAML_CERTIFICATE)) {
     return {
-      message:
+      message: t(
         "Your provider wants signed requests, which are not switched on here. Contact LifeSmart.",
+      ),
     };
   }
   return { issuer, config: { metadata: text, signed } };
@@ -342,7 +352,7 @@ export function organisationSignIn(deps: PluginDeps) {
       connections.delete(id);
       throw new APIError("NOT_FOUND", {
         code: "SSO_NOT_FOUND",
-        message: "This way of signing in is not available.",
+        message: t("This way of signing in is not available."),
       });
     }
     const connection = toConnection(row);
@@ -408,7 +418,7 @@ export function organisationSignIn(deps: PluginDeps) {
       if (!connection.domains.includes(domain)) {
         return {
           code: "SSO_WRONG_DOMAIN",
-          message: `${connection.organisation} has not proven that ${domain || "that address"} is theirs.`,
+          message: t`${connection.organisation} has not proven that ${domain || "that address"} is theirs.`,
         };
       }
       const [staff] = await sql.query(
@@ -417,7 +427,7 @@ export function organisationSignIn(deps: PluginDeps) {
         [normalizeEmail(email), connection.organisationId],
       );
       if (!staff) return null;
-      return { code: "SSO_STAFF", message: "LifeSmart staff sign in with LifeSmart." };
+      return { code: "SSO_STAFF", message: t("LifeSmart staff sign in with LifeSmart.") };
     },
   };
 }

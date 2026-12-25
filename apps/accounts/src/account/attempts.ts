@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { errorFields, log } from "../observability";
@@ -26,7 +27,9 @@ const METHODS: Record<string, string> = {
 
 export const TOO_MANY = {
   code: "TOO_MANY_ATTEMPTS",
-  message: "Too many tries. Wait 15 minutes, or reset your password.",
+  get message() {
+    return t("Too many tries. Wait 15 minutes, or reset your password.");
+  },
 } as const;
 
 const placeOf = (headers?: Headers | null) =>

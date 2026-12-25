@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { $, h, on } from "./dom";
 
 let count = 0;
@@ -50,7 +51,7 @@ export async function askConfirm(opts: {
       h(
         "button",
         { class: "btn", type: "button", autofocus: true, click: () => close() },
-        "Cancel",
+        t("Cancel"),
       ),
     ),
   ]);

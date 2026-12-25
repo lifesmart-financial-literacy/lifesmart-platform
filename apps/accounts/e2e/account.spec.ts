@@ -239,3 +239,30 @@ test("someone who never saw the policies agrees to them first", async ({ page })
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByLabel("Full name")).toBeVisible();
 });
+
+test("read the site in Welsh, before and after signing in", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Cymraeg" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "cy");
+  await expect(page.getByRole("button", { name: "Mewngofnodi", exact: true })).toBeVisible();
+  // What the browser itself says, not the server.
+  await page.getByLabel("E-bost", { exact: true }).fill("ada@visitor.example");
+  await page.getByRole("button", { name: "Mewngofnodi", exact: true }).click();
+  await expect(page.getByText(/Rhowch|Llenwch/).first()).toBeVisible();
+  await expectSound(page);
+
+  // Someone new each time: the choice is saved with the account.
+  await signUp(page);
+  for (const path of ACCOUNT) {
+    await test.step(path, async () => {
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("lang", "cy");
+      await expectSound(page);
+    });
+  }
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+});

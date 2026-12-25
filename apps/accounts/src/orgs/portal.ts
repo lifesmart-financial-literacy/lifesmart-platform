@@ -1,3 +1,4 @@
+import { m, plural, t } from "../i18n";
 import {
   type AccessStore,
   hashInviteToken,
@@ -11,9 +12,7 @@ import type { Auth } from "../auth";
 import type { Sql } from "../db";
 import { emailEnabled } from "../email";
 import { checkWording } from "../email-wording";
-import { actionLabel } from "../labels";
 import { readJson } from "../lib/http";
-import { csvCell } from "../log-query";
 import { resolveInviteTtlSeconds } from "../onboarding-flow";
 import { clientIp } from "../rate-limit";
 import type { App, Ctx, Shared } from "../routes/context";
@@ -31,7 +30,7 @@ import {
 import { acceptPolicies } from "../governance/policies";
 import { domainSnapshot, restoreDomain, restoreInvite } from "./undo";
 import { hasRecord } from "./domains";
-import { orgHistory } from "./history";
+import { historyCsv, orgHistory } from "./history";
 import { registerBillingApi } from "../billing/routes";
 import { registerDirectoryApi } from "./portal-directory";
 import type { Actor } from "./people";
@@ -42,10 +41,10 @@ import { assertSeats } from "./seats";
 import { inNetworks, isNetwork, type OrgSecurity, readSecurity } from "./security";
 
 export const CONTACT_KINDS = {
-  main: "Main contact",
-  billing: "Billing",
-  privacy: "Data protection",
-  safeguarding: "Safeguarding lead",
+  main: m("Main contact"),
+  billing: m("Billing"),
+  privacy: m("Data protection"),
+  safeguarding: m("Safeguarding lead"),
 } as const;
 export type ContactKind = keyof typeof CONTACT_KINDS;
 export interface Contact {
@@ -152,11 +151,11 @@ export function readContacts(
     if (contact.email && !isEmail(contact.email)) {
       return {
         field: `${kind}.email`,
-        message: "Enter an email address like name@school.org.uk.",
+        message: t("Enter an email address like name@school.org.uk."),
       };
     }
     if (contact.phone && !/^[+()\d\s-]{6,30}$/.test(contact.phone)) {
-      return { field: `${kind}.phone`, message: "Enter a phone number." };
+      return { field: `${kind}.phone`, message: t("Enter a phone number.") };
     }
     if (contact.name || contact.email || contact.phone) contacts[kind] = contact;
   }
@@ -180,26 +179,26 @@ export function readSecurityForm(
     const value = Number(raw);
     return Number.isInteger(value) && value >= min && value <= max
       ? { value }
-      : { field, message: `Enter a whole number of ${unit} from ${min} to ${max}.` };
+      : { field, message: t`Enter a whole number of ${unit} from ${min} to ${max}.` };
   };
-  const maxHours = number("maxHours", 1, 720, "hours");
+  const maxHours = number("maxHours", 1, 720, t("hours"));
   if ("message" in maxHours) return maxHours as { field: string; message: string };
-  const idleMinutes = number("idleMinutes", 15, 20160, "minutes");
+  const idleMinutes = number("idleMinutes", 15, 20160, t("minutes"));
   if ("message" in idleMinutes) return idleMinutes as { field: string; message: string };
-  const passwordMin = number("passwordMin", 12, 64, "characters");
+  const passwordMin = number("passwordMin", 12, 64, t("characters"));
   if ("message" in passwordMin) return passwordMin as { field: string; message: string };
   const networks = String(b.networks ?? "")
     .split(/[\s,]+/)
     .filter(Boolean);
   const wrong = networks.find((n) => !isNetwork(n));
   if (wrong) {
-    return { field: "networks", message: `"${wrong}" is not an address or range we can use.` };
+    return { field: "networks", message: t`"${wrong}" is not an address or range we can use.` };
   }
-  if (networks.length > 50) return { field: "networks", message: "Use 50 lines or fewer." };
+  if (networks.length > 50) return { field: "networks", message: t("Use 50 lines or fewer.") };
   if (networks.length && !inNetworks(ip, networks)) {
     return {
       field: "networks",
-      message: `Your own address, ${ip}, is not in this list. Saving it would sign you out.`,
+      message: t`Your own address, ${ip}, is not in this list. Saving it would sign you out.`,
     };
   }
   const password = b.password !== false;
@@ -207,7 +206,7 @@ export function readSecurityForm(
   if (!password && !google) {
     return {
       field: "google",
-      message: "Keep passwords or Google on. Someone without a passkey could not sign in.",
+      message: t("Keep passwords or Google on. Someone without a passkey could not sign in."),
     };
   }
   return {
@@ -266,9 +265,12 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       openPortal(sql, access, user.id, c.req.param("id") ?? ""),
       selfAccess(c.env, user),
     ]);
-    if (!portal) return c.json({ error: "NOT_FOUND", message: "That page does not exist." }, 404);
+    if (!portal)
+      return c.json({ error: "NOT_FOUND", message: t("That page does not exist.") }, 404);
     if (mfa.state === "blocked") {
-      const message = "Your organisation needs two-step sign-in. Set it up under Security first.";
+      const message = t(
+        "Your organisation needs two-step sign-in. Set it up under Security first.",
+      );
       return c.json({ error: "MFA_REQUIRED", message }, 403);
     }
     const allowed =
@@ -279,13 +281,13 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
           : portal.manage;
     if (!allowed) {
       const message = portal.trust
-        ? "Your trust can look at this organisation but not change it."
-        : "Only an owner can do that.";
+        ? t("Your trust can look at this organisation but not change it.")
+        : t("Only an owner can do that.");
       return c.json({ error: "FORBIDDEN", message }, 403);
     }
     if (fresh && !(await isFresh(sql, session))) return c.json(STEP_UP_REQUIRED, 403);
     if ((await access.countRecentActions(user.id, 60)) >= CHANGES_PER_MINUTE) {
-      const message = "Too many changes at once. Wait a minute.";
+      const message = t("Too many changes at once. Wait a minute.");
       return c.json({ error: "RATE_LIMITED", message }, 429);
     }
     const ip = clientIp(c.req.raw.headers);
@@ -341,31 +343,31 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   });
   const memberOf = (g: Guarded, userId: string) => {
     const member = g.portal.org.members.find((m) => m.userId === userId);
-    if (!member) throw new OrgRuleError("NOT_FOUND", "They are not in this organisation.");
+    if (!member) throw new OrgRuleError("NOT_FOUND", t("They are not in this organisation."));
     return member;
   };
   const ownerOnly = (g: Guarded) => {
     if (!g.portal.owner) {
-      throw new OrgRuleError("OWNER_ONLY", "Only an owner can add, change or remove owners.");
+      throw new OrgRuleError("OWNER_ONLY", t("Only an owner can add, change or remove owners."));
     }
   };
 
   // ---- People
   change("invites", "manage", async (c, g, b) => {
     const role = String(b.role ?? "member");
-    if (!isOrgRole(role)) return bad(c, "role", "Choose owner, admin or member.");
+    if (!isOrgRole(role)) return bad(c, "role", t("Choose owner, admin or member."));
     if (role === "owner") ownerOnly(g);
     const list = String(b.emails ?? "")
       .split(/[\s,;]+/)
       .filter(Boolean)
       .map(normalizeEmail);
     const emails = [...new Set(list)];
-    if (!emails.length) return bad(c, "emails", "Enter at least one email address.");
+    if (!emails.length) return bad(c, "emails", t("Enter at least one email address."));
     if (emails.length > MAX_INVITES) {
-      return bad(c, "emails", `Invite up to ${MAX_INVITES} people at a time.`);
+      return bad(c, "emails", t`Invite up to ${MAX_INVITES} people at a time.`);
     }
     const wrong = emails.find((email) => !isEmail(email));
-    if (wrong) return bad(c, "emails", `"${wrong}" is not an email address.`);
+    if (wrong) return bad(c, "emails", t`"${wrong}" is not an email address.`);
     let sent = 0;
     const problems: string[] = [];
     for (const email of emails) {
@@ -383,20 +385,20 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       else sent += 1;
     }
     if (!sent) return c.json({ error: "NOT_INVITED", message: problems.join(" ") }, 409);
-    const said = `${sent === 1 ? "1 invitation" : `${sent} invitations`} sent.`;
+    const said = t`${plural(sent, "invitation")} sent.`;
     return c.json({ ok: true, sent, problems, said: [said, ...problems].join(" ") }, 201);
   });
 
   const ownInvite = (g: Guarded, id: string) => {
     const invite = g.portal.org.invites.find((i) => i.id === id);
-    if (!invite) throw new OrgRuleError("NOT_FOUND", "That invite was accepted or cancelled.");
+    if (!invite) throw new OrgRuleError("NOT_FOUND", t("That invite was accepted or cancelled."));
     if (invite.role === "owner") ownerOnly(g);
     return invite;
   };
   change("invites/:invite/resend", "manage", async (c, g) => {
     const invite = ownInvite(g, c.req.param("invite")!);
     if (!emailEnabled(c.env)) {
-      return c.json({ error: "EMAIL_DISABLED", message: "Email is not set up here." }, 503);
+      return c.json({ error: "EMAIL_DISABLED", message: t("Email is not set up here.") }, 503);
     }
     const token = newInviteToken();
     const ttl = await resolveInviteTtlSeconds(g.access);
@@ -415,11 +417,11 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   change("invites/:invite/restore", "manage", async (c, g) => {
     const invite = await g.access.getInvite(c.req.param("invite")!);
     if (!invite || invite.organisationId !== g.portal.org.id) {
-      throw new OrgRuleError("NOT_FOUND", "That invite no longer exists.");
+      throw new OrgRuleError("NOT_FOUND", t("That invite no longer exists."));
     }
     if (invite.orgRole === "owner") ownerOnly(g);
     if (!(await restoreInvite(g.sql, invite.id))) {
-      throw new OrgRuleError("NOT_FOUND", "It is too late to undo that. Invite them again.");
+      throw new OrgRuleError("NOT_FOUND", t("It is too late to undo that. Invite them again."));
     }
     await g.audit("invite.restored", invite.email, { inviteId: invite.id });
     return c.json({ ok: true });
@@ -429,7 +431,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     const { org } = g.portal;
     const member = memberOf(g, c.req.param("user")!);
     const role = String(b.role ?? "") as OrgRole;
-    if (!isOrgRole(role)) return bad(c, "role", "Choose owner, admin or member.");
+    if (!isOrgRole(role)) return bad(c, "role", t("Choose owner, admin or member."));
     if (role === "owner" || member.role === "owner") ownerOnly(g);
     lastOwner(org, member, role);
     if (role !== "member" && member.role === "member") {
@@ -463,22 +465,22 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   // ---- Groups
   const readGroup = async (c: Ctx, g: Guarded, b: Record<string, unknown>, id?: string) => {
     const name = text(b.name, 80);
-    if (!name) return bad(c, "name", "Enter a name.");
+    if (!name) return bad(c, "name", t("Enter a name."));
     const kind = String(b.kind ?? "");
-    if (!GROUP_KINDS.includes(kind)) return bad(c, "kind", "Choose what kind of group it is.");
+    if (!GROUP_KINDS.includes(kind)) return bad(c, "kind", t("Choose what kind of group it is."));
     const parentId = text(b.parentId, 100);
     const rows = await g.sql.query(
       `SELECT id, parent_id, lower(name) AS name FROM organisation_group WHERE organisation_id = $1`,
       [g.portal.org.id],
     );
     if (rows.some((r) => r.name === name.toLowerCase() && r.id !== id)) {
-      return bad(c, "name", "There is already a group with that name.");
+      return bad(c, "name", t("There is already a group with that name."));
     }
     if (parentId) {
       const parent = rows.find((r) => r.id === parentId);
-      if (!parent || parentId === id) return bad(c, "parentId", "Choose another group.");
+      if (!parent || parentId === id) return bad(c, "parentId", t("Choose another group."));
       if (parent.parent_id || rows.some((r) => id && r.parent_id === id)) {
-        return bad(c, "parentId", "Groups can only go one level deep.");
+        return bad(c, "parentId", t("Groups can only go one level deep."));
       }
     }
     return { name, kind, parentId };
@@ -489,7 +491,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       [id, g.portal.org.id],
     );
     if (!group || (!g.portal.manage && !g.portal.groups.includes(id))) {
-      throw new OrgRuleError("NOT_FOUND", "That group does not exist.");
+      throw new OrgRuleError("NOT_FOUND", t("That group does not exist."));
     }
     return { id, name: String(group.name) };
   };
@@ -540,7 +542,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   change("groups/:group/people", "groups", async (c, g, b) => {
     const group = await groupFor(g, c.req.param("group")!);
     const users = (Array.isArray(b.userIds) ? b.userIds : []).map(String).slice(0, 500);
-    if (!users.length) return bad(c, "userIds", "Choose at least one person.");
+    if (!users.length) return bad(c, "userIds", t("Choose at least one person."));
     for (const id of users) memberOf(g, id);
     const tools = await g.sql.query(
       `SELECT DISTINCT a.tool_id FROM organisation_tool_access a
@@ -566,7 +568,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     const who = member.email ?? member.userId;
     if (b.remove === true) {
       if (!g.portal.manage && member.userId === g.actor.id) {
-        throw new OrgRuleError("INVALID", "Ask an admin to take you out of a group you manage.");
+        throw new OrgRuleError("INVALID", t("Ask an admin to take you out of a group you manage."));
       }
       await g.sql.query(
         `DELETE FROM organisation_group_member WHERE group_id = $1 AND user_id = $2`,
@@ -579,7 +581,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       });
     }
     if (!g.portal.manage) {
-      throw new OrgRuleError("INVALID", "Only an admin can choose who manages a group.");
+      throw new OrgRuleError("INVALID", t("Only an admin can choose who manages a group."));
     }
     await g.sql.query(
       `UPDATE organisation_group_member SET manager = $3 WHERE group_id = $1 AND user_id = $2`,
@@ -600,7 +602,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     const { org } = g.portal;
     const toolId = c.req.param("tool")!;
     const tool = org.entitlements.find((e) => e.toolId === toolId);
-    if (!tool) throw new OrgRuleError("NOT_FOUND", "That tool is not on for your organisation.");
+    if (!tool) throw new OrgRuleError("NOT_FOUND", t("That tool is not on for your organisation."));
     const restricted = b.who === "some";
     const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(String))] : []);
     const groupIds = restricted ? ids(b.groupIds) : [];
@@ -614,7 +616,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       [org.id, groupIds],
     );
     if (groupIds.some((id) => !inGroups.some((r) => r.id === id))) {
-      throw new OrgRuleError("NOT_FOUND", "One of those groups no longer exists.");
+      throw new OrgRuleError("NOT_FOUND", t("One of those groups no longer exists."));
     }
     const users = restricted
       ? [...userIds, ...inGroups.flatMap((r) => (r.user_id ? [String(r.user_id)] : []))]
@@ -649,12 +651,12 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     const kind = String(b.kind ?? "") as RequestKind;
     const toolId = String(b.toolId ?? "");
     if (!REQUEST_KINDS.includes(kind) || !TENANT_TOOLS.some((t) => t.id === toolId)) {
-      return c.json({ error: "INVALID", message: "Choose a tool." }, 400);
+      return c.json({ error: "INVALID", message: t("Choose a tool.") }, 400);
     }
     const seats = b.seats == null || b.seats === "" ? null : Number(b.seats);
-    if (kind === "seats" && seats == null) return bad(c, "seats", "How many seats do you need?");
+    if (kind === "seats" && seats == null) return bad(c, "seats", t("How many seats do you need?"));
     if (seats != null && (!Number.isInteger(seats) || seats < 1 || seats > 100_000)) {
-      return bad(c, "seats", "Enter a whole number.");
+      return bad(c, "seats", t("Enter a whole number."));
     }
     const ask = { kind, toolId, seats, note: text(b.note, 1000) };
     await askLifeSmart(mailDeps(c, g), g.actor, g.portal.org, ask, g.ip);
@@ -673,18 +675,18 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   // ---- Domains
   change("domains", "manage", async (c, g, b) => {
     const domain = normalizeOrgDomain(String(b.domain ?? ""));
-    if (!domain) return bad(c, "domain", "Enter a domain like oakfield.sch.uk.");
+    if (!domain) return bad(c, "domain", t("Enter a domain like oakfield.sch.uk."));
     if (PUBLIC_DOMAINS.has(domain)) {
-      return bad(c, "domain", "Anyone can have an address there, so it cannot be yours.");
+      return bad(c, "domain", t("Anyone can have an address there, so it cannot be yours."));
     }
-    if (g.portal.org.domains.length >= 20) return bad(c, "domain", "Remove one first.");
+    if (g.portal.org.domains.length >= 20) return bad(c, "domain", t("Remove one first."));
     await g.access.orgs.addDomain(g.portal.org.id, domain);
     await g.audit("org.domain.added", domain);
     return c.json({ ok: true });
   });
   const ownDomain = (g: Guarded, name: unknown) => {
     const domain = g.portal.org.domains.find((d) => d.domain === name);
-    if (!domain) throw new OrgRuleError("NOT_FOUND", "That domain is not in your list.");
+    if (!domain) throw new OrgRuleError("NOT_FOUND", t("That domain is not in your list."));
     return domain;
   };
   change("domains/check", "manage", async (c, g, b) => {
@@ -698,8 +700,10 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       );
       const message =
         found === null
-          ? "We could not look it up just now. Try again in a minute."
-          : "The record is not there yet. DNS changes can take a few hours, and we keep checking for 30 days.";
+          ? t("We could not look it up just now. Try again in a minute.")
+          : t(
+              "The record is not there yet. DNS changes can take a few hours, and we keep checking for 30 days.",
+            );
       return c.json({ error: "NOT_FOUND_YET", message }, 409);
     }
     await g.access.orgs.verifyDomain(g.portal.org.id, domain, "dns");
@@ -719,7 +723,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
       const left = org.domains.some((d) => d.verifiedAt && d.domain !== domain);
       if (verifiedAt && !left && org.signupPolicy === "domain") {
         await g.access.orgs.update(org.id, { signupPolicy: "invite" });
-        return c.json({ ok: true, said: "Removed. People now join by invitation.", undo });
+        return c.json({ ok: true, said: t("Removed. People now join by invitation."), undo });
       }
       return c.json({ ok: true, undo });
     },
@@ -733,7 +737,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   });
   change("joining", "manage", async (c, g, b) => {
     const signupPolicy = String(b.signupPolicy ?? "");
-    if (!isSignupPolicy(signupPolicy)) return bad(c, "signupPolicy", "Choose who can join.");
+    if (!isSignupPolicy(signupPolicy)) return bad(c, "signupPolicy", t("Choose who can join."));
     await g.access.orgs.update(g.portal.org.id, { signupPolicy });
     await g.audit("org.updated", "Who can join", { signupPolicy });
     return c.json({ ok: true });
@@ -752,7 +756,7 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   });
   change("agreement", "owner", async (c, g) => {
     if (g.portal.trust) {
-      throw new OrgRuleError("INVALID", "Only the organisation itself can agree to this.");
+      throw new OrgRuleError("INVALID", t("Only the organisation itself can agree to this."));
     }
     const done = await acceptPolicies(g.sql, g.actor, ["dpa"], "portal", g.portal.org.id);
     if (done.length) await g.audit("org.agreement.accepted", g.portal.org.name, { ids: done });
@@ -761,9 +765,9 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   change("trust-access", "owner", async (c, g, b) => {
     const value = String(b.trustAccess ?? "") as TrustAccess;
     if (g.portal.trust) {
-      throw new OrgRuleError("INVALID", "Only the organisation itself can change this.");
+      throw new OrgRuleError("INVALID", t("Only the organisation itself can change this."));
     }
-    if (!TRUST_ACCESS.includes(value)) return bad(c, "trustAccess", "Choose one.");
+    if (!TRUST_ACCESS.includes(value)) return bad(c, "trustAccess", t("Choose one."));
     await g.sql.query(`UPDATE organisation SET trust_access = $2 WHERE id = $1`, [
       g.portal.org.id,
       value,
@@ -797,10 +801,10 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   // ---- Brand
   change("brand", "manage", async (c, g, b) => {
     const colour = text(b.colour, 7)?.toLowerCase() ?? null;
-    if (colour && !isColour(colour)) return bad(c, "colour", "Enter a colour like #14616e.");
+    if (colour && !isColour(colour)) return bad(c, "colour", t("Enter a colour like #14616e."));
     const replyTo = text(b.replyTo, 254)?.toLowerCase() ?? null;
     if (replyTo && !isEmail(replyTo)) {
-      return bad(c, "replyTo", "Enter an email address like name@school.org.uk.");
+      return bad(c, "replyTo", t("Enter an email address like name@school.org.uk."));
     }
     await g.sql.query(
       `UPDATE organisation SET display_name = $2, brand_colour = $3, reply_to = $4 WHERE id = $1`,
@@ -811,14 +815,15 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
   });
   change("logo", "manage", async (c, g) => {
     if (Number(c.req.header("content-length") ?? 0) > LOGO_MAX_BYTES) {
-      return c.json({ error: "TOO_LARGE", message: "Use a logo smaller than 200 KB." }, 413);
+      return c.json({ error: "TOO_LARGE", message: t("Use a logo smaller than 200 KB.") }, 413);
     }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.length > LOGO_MAX_BYTES) {
-      return c.json({ error: "TOO_LARGE", message: "Use a logo smaller than 200 KB." }, 413);
+      return c.json({ error: "TOO_LARGE", message: t("Use a logo smaller than 200 KB.") }, 413);
     }
     const type = imageType(bytes);
-    if (!type) return c.json({ error: "INVALID", message: "Use a PNG, JPEG or WebP file." }, 400);
+    if (!type)
+      return c.json({ error: "INVALID", message: t("Use a PNG, JPEG or WebP file.") }, 400);
     await saveLogo(g.sql, g.portal.org.id, bytes, type);
     await g.audit("org.brand.saved", g.portal.org.name, { logo: "changed" });
     return c.json({ ok: true });
@@ -867,29 +872,14 @@ export function registerOrgApi(app: App, { deps, selfAccess }: Shared) {
     if (g.portal.role === "manager") return c.json({ error: "FORBIDDEN" }, 403);
     const { rows } = await orgHistory(g.sql, g.portal, new URL(c.req.url).searchParams, 5000);
     await g.audit("org.history.exported", g.portal.org.name, { count: rows.length });
-    const lines = [
-      ["When", "Who", "LifeSmart staff", "What", "About", "Organisation"],
-      ...rows.map((r) => [
-        r.createdAt,
-        r.who ?? "Automatic",
-        r.staff ? "Yes" : "No",
-        actionLabel(r.action),
-        r.about ?? "",
-        r.organisation,
-      ]),
-    ];
-    return csvFile(
-      c,
-      `${g.portal.org.slug}-history.csv`,
-      lines.map((line) => line.map(csvCell).join(",")).join("\r\n"),
-    );
+    return csvFile(c, `${g.portal.org.slug}-history.csv`, historyCsv(rows));
   });
 }
 
 function lastOwner(org: OrgDetail, member: { role: string }, next: OrgRole | null) {
   if (member.role !== "owner" || next === "owner") return;
   if (org.members.filter((m) => m.role === "owner").length > 1) return;
-  throw new OrgRuleError("LAST_OWNER", "Make someone else an owner first. There has to be one.");
+  throw new OrgRuleError("LAST_OWNER", t("Make someone else an owner first. There has to be one."));
 }
 
 /** Addresses anyone can get. Nobody can publish DNS there either, so this only saves time. */

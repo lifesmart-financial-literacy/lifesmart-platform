@@ -1,3 +1,4 @@
+import { languageTag, t } from "../i18n";
 export interface Plan {
   id: string;
   name: string;
@@ -29,14 +30,21 @@ export const toPlan = (r: Record<string, unknown>): Plan => ({
 
 /** 120000, "gbp" is £1,200.00. Stripe counts in the smallest coin, which not every currency has. */
 export function money(amount: number, currency: string): string {
-  const format = new Intl.NumberFormat("en-GB", {
+  const format = new Intl.NumberFormat(languageTag(), {
     style: "currency",
     currency: currency.toUpperCase(),
   });
   return format.format(amount / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
 }
 
-export const priceText = (p: Plan) =>
-  p.amount == null
-    ? `Price depends on how many seats, every ${p.every}`
-    : `${money(p.amount, p.currency)} ${p.perSeat ? "a seat " : ""}every ${p.every}`;
+export const priceText = (p: Plan) => {
+  const year = p.every === "year";
+  if (p.amount == null) {
+    return year
+      ? t("Price depends on how many seats, every year")
+      : t("Price depends on how many seats, every month");
+  }
+  const price = money(p.amount, p.currency);
+  if (p.perSeat) return year ? t`${price} a seat every year` : t`${price} a seat every month`;
+  return year ? t`${price} every year` : t`${price} every month`;
+};

@@ -1,3 +1,5 @@
+import { languagesOn, rememberLanguage } from "../i18n/choose";
+import { m, t } from "../i18n";
 import { getRetention } from "../retention";
 import { dataPage } from "../pages/account/data";
 import { currentSecret, olderSecrets } from "../secrets";
@@ -7,7 +9,7 @@ import { findEmailChange } from "../account/email-change";
 import { listEvents } from "../account/events";
 import { findRecovery } from "../account/recovery";
 import { loadSecurity } from "../account/security";
-import { markActivitySeen, markSetupFinished } from "../account/settings";
+import { markActivitySeen, markSetupFinished, saveUserSettings } from "../account/settings";
 import { loadBrand } from "../orgs/brand";
 import { oidcEnabled } from "../auth";
 import { listConnectedApps } from "../connected-apps";
@@ -31,10 +33,10 @@ import { readJson, sameSiteRequest } from "../lib/http";
 import type { App, Ctx, Shared } from "./context";
 
 const NOTICES: Record<string, string> = {
-  verified: "Thanks, your email is confirmed.",
-  "email-changed": "Your email address has been changed and confirmed.",
-  linked: "Google is now connected to your account.",
-  welcome: "Welcome to LifeSmart! Your account is ready.",
+  verified: m("Thanks, your email is confirmed."),
+  "email-changed": m("Your email address has been changed and confirmed."),
+  linked: m("Google is now connected to your account."),
+  welcome: m("Welcome to LifeSmart! Your account is ready."),
 };
 const ACTIVITY_PAGE = 30;
 /** A path on this site, never another one. */
@@ -124,7 +126,7 @@ export function registerAccountPages(app: App, shared: Shared) {
       homePage({
         site: site(c),
         viewer,
-        notice: notice && NOTICES[notice],
+        notice: notice && t(NOTICES[notice]!),
         apps: [...apps].sort((a, b) => Number(a.locked) - Number(b.locked)),
         security: state,
         events,
@@ -135,6 +137,23 @@ export function registerAccountPages(app: App, shared: Shared) {
       }),
     );
   });
+  // A plain form, so it works before sign-in and without JavaScript.
+  app.post("/language", async (c) => {
+    // Our pages send no referrer, so a plain form says its origin is "null". A browser's own
+    // Sec-Fetch-Site says where it came from, and another site cannot change it.
+    if (c.req.header("sec-fetch-site") !== "same-origin" && !sameSiteRequest(c)) {
+      return errorPage(c, "forbidden_origin", 403);
+    }
+    const { to, next } = await c.req.parseBody();
+    const language = languagesOn(c.env).find((code) => code === to);
+    if (language) {
+      rememberLanguage(c, language);
+      const viewer = await shared.viewer(c, true);
+      if (viewer) await saveUserSettings(deps.sql(c.env), viewer.id, { language });
+    }
+    return c.redirect(localPath(next), 303);
+  });
+
   app.get("/agree", async (c) => {
     const viewer = await shared.viewer(c);
     if (!viewer) return c.redirect("/sign-in?redirect=%2Fagree");
@@ -240,44 +259,46 @@ export function registerAccountPages(app: App, shared: Shared) {
     return c.req.query("token") ?? "";
   };
   app.get("/security/email", async (c) => {
-    const t = token(c);
-    const change = await findEmailChange(deps.sql(c.env), t, "confirm");
+    const link = token(c);
+    const change = await findEmailChange(deps.sql(c.env), link, "confirm");
     if (!change) return errorPage(c, "invalid_token", 410);
     return send(
       c,
       auth.linkPage(shared.authContext(c, ""), {
-        title: "Confirm your new email",
-        text: `Use ${String(change.new_email)} to sign in to LifeSmart from now on.`,
+        title: t("Confirm your new email"),
+        text: t`Use ${String(change.new_email)} to sign in to LifeSmart from now on.`,
         path: "/api/email-change/confirm",
-        token: t,
-        button: "Confirm email",
+        token: link,
+        button: t("Confirm email"),
         done: {
-          title: "Email changed",
-          text: `Sign in with ${String(change.new_email)} next time.`,
+          title: t("Email changed"),
+          text: t`Sign in with ${String(change.new_email)} next time.`,
           href: "/?email-changed=1",
-          label: "Continue",
+          label: t("Continue"),
         },
       }),
     );
   });
   app.get("/security/email/stop", async (c) => {
-    const t = token(c);
-    const change = await findEmailChange(deps.sql(c.env), t, "cancel");
+    const link = token(c);
+    const change = await findEmailChange(deps.sql(c.env), link, "cancel");
     if (!change) return errorPage(c, "invalid_token", 410);
     const undo = change.status === "done";
     return send(
       c,
       auth.linkPage(shared.authContext(c, ""), {
-        title: undo ? "Put your old email back?" : "Stop this email change?",
-        text: `Your account ${undo ? "goes back to" : "keeps"} ${String(change.old_email)}. Every device is signed out, and we email you a link to set a new password.`,
+        title: undo ? t("Put your old email back?") : t("Stop this email change?"),
+        text: undo
+          ? t`Your account goes back to ${String(change.old_email)}. Every device is signed out, and we email you a link to set a new password.`
+          : t`Your account keeps ${String(change.old_email)}. Every device is signed out, and we email you a link to set a new password.`,
         path: "/api/email-change/stop",
-        token: t,
-        button: undo ? "Put it back" : "Stop the change",
+        token: link,
+        button: undo ? t("Put it back") : t("Stop the change"),
         done: {
-          title: "Your account is safe",
-          text: "Every device is signed out. Check your inbox for a link to set a new password.",
+          title: t("Your account is safe"),
+          text: t("Every device is signed out. Check your inbox for a link to set a new password."),
           href: "/sign-in",
-          label: "Sign in",
+          label: t("Sign in"),
         },
       }),
     );
@@ -287,29 +308,31 @@ export function registerAccountPages(app: App, shared: Shared) {
     return send(c, auth.recoverPage(shared.authContext(c, "")));
   });
   app.get("/recover/start", async (c) => {
-    const t = token(c);
-    const request = await findRecovery(deps.sql(c.env), t);
+    const link = token(c);
+    const request = await findRecovery(deps.sql(c.env), link);
     if (!request) return errorPage(c, "invalid_token", 410);
     const readyAt = request.ready_at ? new Date(request.ready_at as string) : null;
-    return send(c, auth.recoverStartPage(shared.authContext(c, ""), { token: t, readyAt }));
+    return send(c, auth.recoverStartPage(shared.authContext(c, ""), { token: link, readyAt }));
   });
   app.get("/recover/stop", async (c) => {
-    const t = token(c);
-    const request = await findRecovery(deps.sql(c.env), t, "cancel");
+    const link = token(c);
+    const request = await findRecovery(deps.sql(c.env), link, "cancel");
     if (!request) return errorPage(c, "invalid_token", 410);
     return send(
       c,
       auth.linkPage(shared.authContext(c, ""), {
-        title: "Stop this recovery?",
-        text: "Nothing on your account changes. If you did not start it, change your password too.",
+        title: t("Stop this recovery?"),
+        text: t(
+          "Nothing on your account changes. If you did not start it, change your password too.",
+        ),
         path: "/api/recovery/stop",
-        token: t,
-        button: "Stop recovery",
+        token: link,
+        button: t("Stop recovery"),
         done: {
-          title: "Recovery stopped",
-          text: "Your sign-in methods are as they were.",
+          title: t("Recovery stopped"),
+          text: t("Your sign-in methods are as they were."),
           href: "/security/activity",
-          label: "Check your account",
+          label: t("Check your account"),
         },
       }),
     );
@@ -346,10 +369,10 @@ export function registerAccountPages(app: App, shared: Shared) {
 
   // An invitation for someone who already has an account: sign in, then accept.
   app.get("/invite/accept", async (c) => {
-    const t = token(c);
+    const link = token(c);
     const access = deps.access(c.env);
-    const invite = await inviteForToken(access, t);
-    if (!invite) return errorPage(c, "invite_invalid", 410, { token: t });
+    const invite = await inviteForToken(access, link);
+    if (!invite) return errorPage(c, "invite_invalid", 410, { token: link });
     const viewer = await shared.viewer(c, true);
     const org = invite.organisationId
       ? await loadBrand(deps.sql(c.env), invite.organisationId)
@@ -357,7 +380,7 @@ export function registerAccountPages(app: App, shared: Shared) {
     return send(
       c,
       auth.joinPage(auth.branded(shared.authContext(c, ""), org), {
-        token: t,
+        token: link,
         email: invite.email,
         organisation: org?.name ?? "LifeSmart",
         signedInAs: viewer?.email ?? null,

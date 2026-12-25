@@ -1,4 +1,5 @@
 /** The parts of the account pages that need the browser: passkeys, codes, photos, pins. */
+import { t } from "./i18n";
 import { download, refresh, send } from "./actions";
 import type { ApiResult } from "./api";
 import { api, call, messageFor } from "./api";
@@ -23,12 +24,12 @@ function thisDevice(): string {
   const found = [
     [/iPhone/, "iPhone"],
     [/iPad/, "iPad"],
-    [/Android/, "Android phone"],
-    [/Macintosh/, "Mac"],
-    [/Windows/, "Windows PC"],
-    [/CrOS/, "Chromebook"],
+    [/Android/, t("Android phone")],
+    [/Macintosh/, t("Mac")],
+    [/Windows/, t("Windows PC")],
+    [/CrOS/, t("Chromebook")],
   ].find(([test]) => (test as RegExp).test(ua));
-  return found ? String(found[1]) : "This device";
+  return found ? String(found[1]) : t("This device");
 }
 
 async function addPasskey(button: HTMLElement) {
@@ -41,12 +42,14 @@ async function addPasskey(button: HTMLElement) {
     } else if (res.data.error === "STEP_UP_REQUIRED") return;
     if (!res.ok) return fail(res);
     await refresh();
-    toast("Passkey added. Use it next time you sign in.");
+    toast(t("Passkey added. Use it next time you sign in."));
   } catch (error) {
     if (error instanceof DOMException && error.name === "InvalidStateError") {
-      toast("This device already has a passkey for your account.", { tone: "error" });
+      toast(t("This device already has a passkey for your account."), { tone: "error" });
     } else if (!wasCancelled(error)) {
-      toast("That passkey could not be made. Try again, or use another device.", { tone: "error" });
+      toast(t("That passkey could not be made. Try again, or use another device."), {
+        tone: "error",
+      });
     }
   } finally {
     setBusy(button, false);
@@ -55,9 +58,14 @@ async function addPasskey(button: HTMLElement) {
 
 /** Backup codes are shown once, so make them easy to keep. */
 function codesPanel(codes: string[], done: () => void): (Node | string)[] {
-  const text = `LifeSmart backup codes\nMade ${new Date().toLocaleDateString("en-GB")}\nEach one works once.\n\n${codes.join("\n")}\n`;
+  const text = t`LifeSmart backup codes
+Made ${new Date().toLocaleDateString(document.documentElement.lang)}
+Each one works once.
+
+${codes.join("\n")}
+`;
   return [
-    h("p", {}, "Keep these somewhere safe, away from your phone. They will not be shown again."),
+    h("p", {}, t("Keep these somewhere safe, away from your phone. They will not be shown again.")),
     h("ol", { class: "codes" }, ...codes.map((code) => h("li", {}, h("code", {}, code)))),
     h(
       "div",
@@ -69,9 +77,9 @@ function codesPanel(codes: string[], done: () => void): (Node | string)[] {
           type: "button",
           click: () => download("lifesmart-backup-codes.txt", text),
         },
-        "Download",
+        t("Download"),
       ),
-      h("button", { class: "btn", type: "button", click: () => window.print() }, "Print"),
+      h("button", { class: "btn", type: "button", click: () => window.print() }, t("Print")),
       h(
         "button",
         {
@@ -81,17 +89,21 @@ function codesPanel(codes: string[], done: () => void): (Node | string)[] {
             const button = event.currentTarget as HTMLElement;
             void navigator.clipboard
               .writeText(codes.join("\n"))
-              .then(() => (button.textContent = "Copied"))
-              .catch(() => (button.textContent = "Select and copy"));
+              .then(() => (button.textContent = t("Copied")))
+              .catch(() => (button.textContent = t("Select and copy")));
           },
         },
-        "Copy",
+        t("Copy"),
       ),
     ),
     h(
       "div",
       { class: "form-actions" },
-      h("button", { class: "btn btn-primary", type: "button", click: done }, "I have saved them"),
+      h(
+        "button",
+        { class: "btn btn-primary", type: "button", click: done },
+        t("I have saved them"),
+      ),
     ),
   ];
 }
@@ -108,7 +120,7 @@ async function setUpTotp(data: { totpURI: string; backupCodes: string[] }) {
     maxlength: "7",
     "aria-describedby": "totp-error",
   });
-  const finished = await modal("Set up your authenticator app", (close) => [
+  const finished = await modal(t("Set up your authenticator app"), (close) => [
     h(
       "ol",
       { class: "steps" },
@@ -118,20 +130,23 @@ async function setUpTotp(data: { totpURI: string; backupCodes: string[] }) {
         h(
           "div",
           { class: "stack-sm" },
-          h("p", {}, "Scan this with your authenticator app."),
+          h("p", {}, t("Scan this with your authenticator app.")),
           qr.data.svg
             ? h("img", {
                 class: "qr",
-                alt: "QR code for your authenticator app",
+                alt: t("QR code for your authenticator app"),
                 src: `data:image/svg+xml,${encodeURIComponent(qr.data.svg)}`,
               })
             : null,
           h(
             "p",
             { class: "hint" },
-            "On this phone? ",
-            h("a", { href: data.totpURI }, "Open it in your app"),
-            ". Or type this key: ",
+            t("On this phone?"),
+            " ",
+            h("a", { href: data.totpURI }, t("Open it in your app")),
+            ". ",
+            t("Or type this key:"),
+            " ",
             h("code", {}, secret.replace(/(.{4})/g, "$1 ").trim()),
           ),
         ),
@@ -149,7 +164,7 @@ async function setUpTotp(data: { totpURI: string; backupCodes: string[] }) {
                 body: { code: input.value.replace(/\s+/g, "") },
               });
               if (res.ok) return close("yes");
-              error.textContent = "That code did not work. Use the newest one in your app.";
+              error.textContent = t("That code did not work. Use the newest one in your app.");
               error.hidden = false;
               input.select();
             },
@@ -157,24 +172,24 @@ async function setUpTotp(data: { totpURI: string; backupCodes: string[] }) {
           h(
             "div",
             { class: "field" },
-            h("label", { for: "totp-code" }, "Enter the 6 digit code it shows"),
+            h("label", { for: "totp-code" }, t("Enter the 6 digit code it shows")),
             input,
             error,
           ),
           h(
             "div",
             { class: "form-actions" },
-            h("button", { class: "btn btn-primary", type: "submit" }, "Turn on"),
-            h("button", { class: "btn", type: "button", click: () => close() }, "Cancel"),
+            h("button", { class: "btn btn-primary", type: "submit" }, t("Turn on")),
+            h("button", { class: "btn", type: "button", click: () => close() }, t("Cancel")),
           ),
         ),
       ),
     ),
   ]);
   if (finished !== "yes") return;
-  await modal("Your backup codes", (close) => codesPanel(data.backupCodes, () => close()));
+  await modal(t("Your backup codes"), (close) => codesPanel(data.backupCodes, () => close()));
   await refresh();
-  toast("Authenticator app added.");
+  toast(t("Authenticator app added."));
 }
 
 /** One text box in a dialog: rename a passkey or a device. */
@@ -188,7 +203,7 @@ async function rename(button: HTMLElement) {
     value: value ?? "",
   });
   const error = h("p", { class: "field-error", role: "alert", hidden: true });
-  const saved = await modal(title ?? "Rename", (close) => [
+  const saved = await modal(title ?? t("Rename"), (close) => [
     h(
       "form",
       {
@@ -201,18 +216,18 @@ async function rename(button: HTMLElement) {
           error.hidden = false;
         },
       },
-      h("div", { class: "field" }, h("label", { for: "rename-value" }, "Name"), input, error),
+      h("div", { class: "field" }, h("label", { for: "rename-value" }, t("Name")), input, error),
       h(
         "div",
         { class: "form-actions" },
-        h("button", { class: "btn btn-primary", type: "submit" }, "Save"),
-        h("button", { class: "btn", type: "button", click: () => close() }, "Cancel"),
+        h("button", { class: "btn btn-primary", type: "submit" }, t("Save")),
+        h("button", { class: "btn", type: "button", click: () => close() }, t("Cancel")),
       ),
     ),
   ]);
   if (saved !== "yes") return;
   await refresh();
-  toast("Name saved.");
+  toast(t("Name saved."));
 }
 
 /** Logos keep their shape, so they are only made smaller, never cropped. */
@@ -227,11 +242,11 @@ async function saveLogo(input: HTMLInputElement) {
   } catch {
     raw = null;
   }
-  if (!raw) return toast("That file could not be opened. Try a PNG or JPEG.", { tone: "error" });
+  if (!raw) return toast(t("That file could not be opened. Try a PNG or JPEG."), { tone: "error" });
   const res = await api(path, { raw });
   if (!res.ok) return fail(res);
   await refresh();
-  toast("Logo saved.");
+  toast(t("Logo saved."));
 }
 
 async function savePhoto(input: HTMLInputElement) {
@@ -242,7 +257,7 @@ async function savePhoto(input: HTMLInputElement) {
   try {
     blob = await cropPhoto(file);
   } catch {
-    toast("That file could not be opened as a photo. Try a JPEG or PNG.", { tone: "error" });
+    toast(t("That file could not be opened as a photo. Try a JPEG or PNG."), { tone: "error" });
     return;
   }
   if (!blob) return;
@@ -258,7 +273,7 @@ async function savePhoto(input: HTMLInputElement) {
   }
   if (!res.ok) return fail(res);
   await refresh();
-  toast("Photo saved.");
+  toast(t("Photo saved."));
 }
 
 const PINS = "ls-pinned-apps";
@@ -285,7 +300,7 @@ function applyPins() {
     const on = pinned.includes(button.dataset.pin!);
     const name = button.closest<HTMLElement>("[data-name]")?.dataset.name ?? "app";
     button.setAttribute("aria-pressed", String(on));
-    button.setAttribute("aria-label", on ? `Unpin ${name}` : `Pin ${name} to the top`);
+    button.setAttribute("aria-label", on ? t`Unpin ${name}` : t`Pin ${name} to the top`);
   }
 }
 
@@ -308,7 +323,7 @@ export function bindAccount() {
     try {
       localStorage.setItem(PINS, JSON.stringify(next));
     } catch {
-      return toast("This browser does not let us remember pins.", { tone: "error" });
+      return toast(t("This browser does not let us remember pins."), { tone: "error" });
     }
     applyPins();
     button.focus();
@@ -328,7 +343,7 @@ export function bindAccount() {
   on("click", "[data-consent-settings]", () => {
     const settings = document.getElementById("ls-consent-settings");
     if (settings) settings.click();
-    else toast("Analytics are off on this site, so there is nothing to choose.");
+    else toast(t("Analytics are off on this site, so there is nothing to choose."));
   });
   on("click", "[data-link-google]", async (_event, button) => {
     if (isBusy(button)) return;
@@ -357,19 +372,19 @@ export function bindAccount() {
       event.preventDefault();
       el.closest("dialog")?.close();
       (el as HTMLFormElement).reset();
-      void modal("Your new backup codes", (close) =>
+      void modal(t("Your new backup codes"), (close) =>
         codesPanel(data.backupCodes as string[], () => close()),
       ).then(() => refresh());
     } else if (el.dataset.download) {
       event.preventDefault();
       download(String(data.filename), JSON.stringify(data.file, null, 2), "application/json");
-      toast(el.dataset.done ?? "Downloaded.");
+      toast(el.dataset.done ?? t("Downloaded."));
     } else if (el.dataset.thenOpen) {
       event.preventDefault();
       el.closest("dialog")?.close();
       const id = el.dataset.thenOpen;
       void refresh().then(() => {
-        toast(el.dataset.done ?? "Done.");
+        toast(el.dataset.done ?? t("Done."));
         openDialog(id);
       });
     }

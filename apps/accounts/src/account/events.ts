@@ -1,3 +1,4 @@
+import { m, t } from "../i18n";
 import { wordedMail } from "../email-wording";
 import type { AccessStore } from "../access";
 import type { Sql } from "../db";
@@ -18,54 +19,64 @@ interface EventKind {
 }
 
 export const EVENT_KINDS = {
-  sign_in: { title: "Signed in", icon: "laptop" },
+  sign_in: { title: m("Signed in"), icon: "laptop" },
   // The email for this one has its own "This wasn't me" link: see sessions.ts.
-  sign_in_new_device: { title: "Signed in on a new device", icon: "laptop", notable: true },
+  sign_in_new_device: { title: m("Signed in on a new device"), icon: "laptop", notable: true },
   sign_in_far_away: {
-    title: "Signed in from two countries close together",
+    title: m("Signed in from two countries close together"),
     icon: "globe",
     notable: true,
     email: "always",
   },
   sign_in_attack: {
-    title: "Many wrong passwords tried",
+    title: m("Many wrong passwords tried"),
     icon: "alert",
     notable: true,
     email: true,
   },
-  password_changed: { title: "Password changed", icon: "key", notable: true, email: true },
-  password_reset: { title: "Password reset by email", icon: "key", notable: true, email: true },
-  email_change_requested: { title: "Email change started", icon: "mail", notable: true },
-  email_change_cancelled: { title: "Email change cancelled", icon: "mail", notable: true },
-  email_changed: { title: "Email address changed", icon: "mail", notable: true },
-  totp_on: { title: "Authenticator app added", icon: "shield", notable: true, email: true },
-  totp_off: { title: "Authenticator app removed", icon: "shield", notable: true, email: "always" },
-  backup_codes_new: { title: "New backup codes made", icon: "shield", notable: true, email: true },
-  backup_code_used: { title: "Backup code used", icon: "shield", notable: true, email: true },
-  passkey_added: { title: "Passkey added", icon: "fingerprint", notable: true, email: true },
+  password_changed: { title: m("Password changed"), icon: "key", notable: true, email: true },
+  password_reset: { title: m("Password reset by email"), icon: "key", notable: true, email: true },
+  email_change_requested: { title: m("Email change started"), icon: "mail", notable: true },
+  email_change_cancelled: { title: m("Email change cancelled"), icon: "mail", notable: true },
+  email_changed: { title: m("Email address changed"), icon: "mail", notable: true },
+  totp_on: { title: m("Authenticator app added"), icon: "shield", notable: true, email: true },
+  totp_off: {
+    title: m("Authenticator app removed"),
+    icon: "shield",
+    notable: true,
+    email: "always",
+  },
+  backup_codes_new: {
+    title: m("New backup codes made"),
+    icon: "shield",
+    notable: true,
+    email: true,
+  },
+  backup_code_used: { title: m("Backup code used"), icon: "shield", notable: true, email: true },
+  passkey_added: { title: m("Passkey added"), icon: "fingerprint", notable: true, email: true },
   passkey_removed: {
-    title: "Passkey removed",
+    title: m("Passkey removed"),
     icon: "fingerprint",
     notable: true,
     email: "always",
   },
-  google_linked: { title: "Google connected", icon: "link", notable: true, email: true },
-  google_unlinked: { title: "Google disconnected", icon: "link", notable: true, email: true },
-  device_signed_out: { title: "Signed a device out", icon: "laptop" },
-  others_signed_out: { title: "Signed out every other device", icon: "laptop" },
-  trust_cleared: { title: "Trusted devices forgotten", icon: "laptop" },
-  app_revoked: { title: "App access removed", icon: "apps" },
+  google_linked: { title: m("Google connected"), icon: "link", notable: true, email: true },
+  google_unlinked: { title: m("Google disconnected"), icon: "link", notable: true, email: true },
+  device_signed_out: { title: m("Signed a device out"), icon: "laptop" },
+  others_signed_out: { title: m("Signed out every other device"), icon: "laptop" },
+  trust_cleared: { title: m("Trusted devices forgotten"), icon: "laptop" },
+  app_revoked: { title: m("App access removed"), icon: "apps" },
   recovery_email_set: {
-    title: "Recovery email changed",
+    title: m("Recovery email changed"),
     icon: "mail",
     notable: true,
     email: "always",
   },
-  recovery_requested: { title: "Account recovery started", icon: "alert", notable: true },
-  recovery_cancelled: { title: "Account recovery cancelled", icon: "check", notable: true },
-  recovery_finished: { title: "Account recovered", icon: "check", notable: true },
-  support_view: { title: "LifeSmart support viewed your account", icon: "help", notable: true },
-  data_exported: { title: "Copy of your data downloaded", icon: "download", notable: true },
+  recovery_requested: { title: m("Account recovery started"), icon: "alert", notable: true },
+  recovery_cancelled: { title: m("Account recovery cancelled"), icon: "check", notable: true },
+  recovery_finished: { title: m("Account recovered"), icon: "check", notable: true },
+  support_view: { title: m("LifeSmart support viewed your account"), icon: "help", notable: true },
+  data_exported: { title: m("Copy of your data downloaded"), icon: "download", notable: true },
 } as const satisfies Record<string, EventKind>;
 
 export type EventType = keyof typeof EVENT_KINDS;
@@ -159,7 +170,7 @@ export async function listEvents(
     return {
       id: String(row.id),
       type: String(row.type),
-      title: kind.title,
+      title: t(kind.title),
       icon: kind.icon,
       notable: Boolean(kind.notable),
       what: ((row.detail as { what?: string } | null)?.what as string | undefined) ?? null,

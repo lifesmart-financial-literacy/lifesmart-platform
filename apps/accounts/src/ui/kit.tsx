@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Child, PropsWithChildren } from "hono/jsx";
 import { initialsFromName } from "../staff";
 import { exactTimeUk, relativeTimeUk } from "../labels";
@@ -181,7 +182,7 @@ function FieldFrame(props: PropsWithChildren<FieldProps & { fieldId: string }>) 
     <div class={cx("field", props.class)} data-field={props.name}>
       <label for={fieldId}>
         {props.label}
-        {props.optional ? <span class="optional"> (optional)</span> : null}
+        {props.optional ? <span class="optional"> {t("(optional)")}</span> : null}
       </label>
       {props.children}
       {props.hint ? (
@@ -230,9 +231,9 @@ export function Field(props: FieldProps) {
             type="button"
             data-reveal={id}
             aria-pressed="false"
-            aria-label={`Show ${props.label.toLowerCase()}`}
+            aria-label={t`Show ${props.label.toLowerCase()}`}
           >
-            <span class="btn-label">Show</span>
+            <span class="btn-label">{t("Show")}</span>
           </button>
         </div>
       ) : (
@@ -427,10 +428,10 @@ export function ErrorState(props: { title?: string; text?: string; retry?: strin
   return (
     <EmptyState
       icon="alert"
-      title={props.title ?? "This did not load"}
-      text={props.text ?? "Something went wrong at our end. Your data is safe."}
+      title={props.title ?? t("This did not load")}
+      text={props.text ?? t("Something went wrong at our end. Your data is safe.")}
     >
-      <Button href={props.retry ?? ""}>Try again</Button>
+      <Button href={props.retry ?? ""}>{t("Try again")}</Button>
     </EmptyState>
   );
 }
@@ -468,7 +469,7 @@ export function Avatar(props: {
 
 /** Relative for scanning, exact on hover and for assistive tech. */
 export function Time({ at }: { at: string | Date | null | undefined }) {
-  if (!at) return <span class="muted">Never</span>;
+  if (!at) return <span class="muted">{t("Never")}</span>;
   const iso = typeof at === "string" ? at : at.toISOString();
   return (
     <time datetime={iso} title={exactTimeUk(iso)}>
@@ -520,7 +521,7 @@ export function Facts({ items }: { items: [string, Child][] }) {
       {items.map(([term, value]) => (
         <>
           <dt>{term}</dt>
-          <dd>{value ?? <span class="muted">Not set</span>}</dd>
+          <dd>{value ?? <span class="muted">{t("Not set")}</span>}</dd>
         </>
       ))}
     </dl>
@@ -553,8 +554,8 @@ export function CopyText({ value, label }: { value: string; label: string }) {
   return (
     <div class="copy">
       <code>{value}</code>
-      <button class="btn btn-sm" type="button" data-copy={value} aria-label={`Copy ${label}`}>
-        <span class="btn-label">Copy</span>
+      <button class="btn btn-sm" type="button" data-copy={value} aria-label={t`Copy ${label}`}>
+        <span class="btn-label">{t("Copy")}</span>
       </button>
     </div>
   );
@@ -588,7 +589,7 @@ export function Dialog(
     >
       <div class="dialog-head">
         <h2 id={`${props.id}-title`}>{props.title}</h2>
-        <button class="btn btn-icon btn-quiet" type="button" data-close aria-label="Close">
+        <button class="btn btn-icon btn-quiet" type="button" data-close aria-label={t("Close")}>
           <Icon name="close" />
         </button>
       </div>
@@ -686,7 +687,11 @@ export function DataTable<T>(props: {
           <tr>
             {props.select ? (
               <th class="col-check" scope="col">
-                <input type="checkbox" data-select-all aria-label="Select everyone on this page" />
+                <input
+                  type="checkbox"
+                  data-select-all
+                  aria-label={t("Select everyone on this page")}
+                />
               </th>
             ) : null}
             {props.columns.map((col) => {
@@ -727,7 +732,7 @@ export function DataTable<T>(props: {
                       <input
                         type="checkbox"
                         data-select={pick.value}
-                        aria-label={`Select ${pick.label}`}
+                        aria-label={t`Select ${pick.label}`}
                       />
                     ) : null}
                   </td>
@@ -755,7 +760,7 @@ export function Person(props: {
   image?: string | null;
   href?: string;
 }) {
-  const title = props.name || props.email || "Unknown";
+  const title = props.name || props.email || t("Unknown");
   return (
     <span class="person">
       <Avatar name={props.name} email={props.email} image={props.image} size="sm" />
@@ -769,17 +774,17 @@ export function Person(props: {
 
 export function Pager(props: { summary: string; previous?: string | null; next?: string | null }) {
   return (
-    <nav class="pager" aria-label="Pages">
+    <nav class="pager" aria-label={t("Pages")}>
       <span role="status">{props.summary}</span>
       <span class="cluster">
         {props.previous ? (
           <Button size="sm" href={props.previous}>
-            Previous
+            {t("Previous")}
           </Button>
         ) : null}
         {props.next ? (
           <Button size="sm" href={props.next}>
-            Next
+            {t("Next")}
           </Button>
         ) : null}
       </span>

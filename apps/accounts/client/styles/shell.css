@@ -127,17 +127,22 @@
   font-size: var(--text-sm);
 }
 .foot a,
+.language button,
 .foot-keys {
   color: inherit;
   padding: var(--space-2) 0;
 }
+.language button,
 .foot-keys {
-  display: none;
   border: 0;
   background: none;
   font: inherit;
   text-decoration: underline;
+  text-underline-offset: 0.18em;
   cursor: pointer;
+}
+.foot-keys {
+  display: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .foot-keys {

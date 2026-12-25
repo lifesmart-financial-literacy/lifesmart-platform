@@ -1,10 +1,11 @@
 // Small answers and helpers that several groups of routes share.
+import { t } from "../i18n";
 import type { Ctx } from "./context";
 
 export function tooMany(c: Ctx, retryAfterSec: number) {
   c.header("retry-after", String(retryAfterSec));
   return c.json(
-    { error: "RATE_LIMITED", message: "Too many requests. Wait a while and try again." },
+    { error: "RATE_LIMITED", message: t("Too many requests. Wait a while and try again.") },
     429,
   );
 }

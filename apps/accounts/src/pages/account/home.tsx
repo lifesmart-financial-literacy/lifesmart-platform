@@ -1,9 +1,10 @@
+import { t } from "../../i18n";
 import type { SecurityEvent } from "../../account/events";
 import type { HealthItem } from "../../account/security";
 import { securityHealth, type SecurityState } from "../../account/security";
 import type { LauncherApp } from "../../apps";
 import type { Invite } from "../../access";
-import { AccountPage, ORG_ROLE_LABELS } from "../../ui/layout";
+import { AccountPage, orgRole } from "../../ui/layout";
 import type { Site } from "../../ui/document";
 import { Icon } from "../../ui/icons";
 import {
@@ -20,29 +21,44 @@ import {
   TextArea,
 } from "../../ui/kit";
 import type { Viewer } from "../../viewer";
-import { ukDate } from "../../ui/format";
+import { plural, ukDate } from "../../ui/format";
 
 export function MfaBanner({ viewer }: { viewer: Viewer }) {
   const { mfa } = viewer;
-  const what = viewer.isStaff ? "admin access" : "access to your tools";
-  const who = viewer.isStaff ? "Your role" : "Your organisation";
+  const setUp = (words: string) => <a href="/security/two-step">{words}</a>;
   if (mfa.state === "blocked") {
     return (
       <Note tone="danger" role="alert">
-        <strong>Your {what} is blocked.</strong> {who} requires two-step sign-in or a passkey and
-        the 14 days to set it up have ended. <a href="/security/two-step">Set one up now</a> to get
-        access back.
+        <strong>
+          {viewer.isStaff
+            ? t("Your admin access is blocked.")
+            : t("Your access to your tools is blocked.")}
+        </strong>{" "}
+        {viewer.isStaff
+          ? t(
+              "Your role requires two-step sign-in or a passkey and the 14 days to set it up have ended.",
+            )
+          : t(
+              "Your organisation requires two-step sign-in or a passkey and the 14 days to set it up have ended.",
+            )}{" "}
+        {t`${setUp(t("Set one up now"))} to get access back.`}
       </Note>
     );
   }
   if (mfa.state !== "grace") return null;
-  const days = mfa.daysLeft ?? 0;
+  const left = plural(mfa.daysLeft ?? 0, "day");
+  const within = mfa.deadline ? t`${left} (by ${ukDate(mfa.deadline)})` : left;
   return (
     <Note tone="warn" role="status">
-      <strong>Two-step sign-in is required by {who.toLowerCase()}.</strong> Add a passkey or an
-      authenticator app within {days} {days === 1 ? "day" : "days"}
-      {mfa.deadline ? ` (by ${ukDate(mfa.deadline)})` : ""} or your {what} will be blocked.{" "}
-      <a href="/security/two-step">Set it up</a>
+      <strong>
+        {viewer.isStaff
+          ? t("Two-step sign-in is required by your role.")
+          : t("Two-step sign-in is required by your organisation.")}
+      </strong>{" "}
+      {viewer.isStaff
+        ? t`Add a passkey or an authenticator app within ${within} or your admin access will be blocked.`
+        : t`Add a passkey or an authenticator app within ${within} or your access to your tools will be blocked.`}{" "}
+      {setUp(t("Set it up"))}
     </Note>
   );
 }
@@ -57,28 +73,28 @@ export function AppTile({ app }: { app: LauncherApp }) {
         <div class="app-body">
           <h3>{app.name}</h3>
           <p>{app.reason ?? app.description}</p>
-          <Button size="sm" opens={`ask-${app.id}`} label={`Ask for access to ${app.name}`}>
-            Ask for access
+          <Button size="sm" opens={`ask-${app.id}`} label={t`Ask for access to ${app.name}`}>
+            {t("Ask for access")}
           </Button>
           <Dialog
             id={`ask-${app.id}`}
-            title={`Ask for ${app.name}`}
-            text={`This goes to ${app.ask ?? "an admin"}. We email you the answer.`}
+            title={t`Ask for ${app.name}`}
+            text={t`This goes to ${app.ask ?? t("an admin")}. We email you the answer.`}
           >
             <Form
               action={`/api/me/apps/${app.id}/request-access`}
-              done={`We have asked ${app.ask ?? "an admin"} to give you ${app.name}.`}
+              done={t`We have asked ${app.ask ?? t("an admin")} to give you ${app.name}.`}
             >
               <TextArea
                 name="reason"
                 id={`ask-${app.id}-reason`}
-                label="What you need it for"
+                label={t("What you need it for")}
                 optional
                 maxlength={500}
               />
               <div class="form-actions">
                 <Button variant="primary" type="submit">
-                  Send request
+                  {t("Send request")}
                 </Button>
               </div>
             </Form>
@@ -104,7 +120,7 @@ export function AppTile({ app }: { app: LauncherApp }) {
         type="button"
         data-pin={app.id}
         aria-pressed="false"
-        aria-label={`Pin ${app.name} to the top`}
+        aria-label={t`Pin ${app.name} to the top`}
       >
         <Icon name="star" />
       </button>
@@ -155,15 +171,11 @@ export function PendingInvite({
   return (
     <Row
       icon="building"
-      title={`Join ${name}`}
+      title={t`Join ${name}`}
       text={
-        <>
-          You have been invited
-          {invite.orgRole
-            ? ` as ${ORG_ROLE_LABELS[invite.orgRole]?.toLowerCase() ?? invite.orgRole}`
-            : ""}
-          . Ends {ukDate(invite.expiresAt)}.
-        </>
+        invite.orgRole
+          ? t`You have been invited as ${orgRole(invite.orgRole).toLowerCase()}. Ends ${ukDate(invite.expiresAt)}.`
+          : t`You have been invited. Ends ${ukDate(invite.expiresAt)}.`
       }
       wrap
     >
@@ -172,22 +184,22 @@ export function PendingInvite({
         variant="primary"
         action="/api/me/invites/accept"
         payload={{ id: invite.id }}
-        done={`You have joined ${name}.`}
+        done={t`You have joined ${name}.`}
       >
-        Accept
+        {t("Accept")}
       </ActionButton>
       <ActionButton
         size="sm"
         action="/api/me/invites/decline"
         payload={{ id: invite.id }}
-        done="Invitation declined."
+        done={t("Invitation declined.")}
         confirm={{
-          title: `Decline the invitation to ${name}?`,
-          body: "They would need to invite you again if you change your mind.",
-          button: "Decline",
+          title: t`Decline the invitation to ${name}?`,
+          body: t("They would need to invite you again if you change your mind."),
+          button: t("Decline"),
         }}
       >
-        Decline
+        {t("Decline")}
       </ActionButton>
     </Row>
   );
@@ -212,23 +224,23 @@ export function homePage(props: {
     props.setup ? (
       <Row
         icon="rocket"
-        title="Finish setting up"
-        text="Four short steps. You can skip any of them."
+        title={t("Finish setting up")}
+        text={t("Four short steps. You can skip any of them.")}
         wrap
       >
         <Button href="/setup" size="sm" variant="primary">
-          Continue
+          {t("Continue")}
         </Button>
-        <ActionButton size="sm" action="/api/me/setup/finish" done="Setup skipped.">
-          Skip
+        <ActionButton size="sm" action="/api/me/setup/finish" done={t("Setup skipped.")}>
+          {t("Skip")}
         </ActionButton>
       </Row>
     ) : null,
     security.emailChange ? (
       <Row
         icon="mail"
-        title="Confirm your new email"
-        text={`Open the link we sent to ${security.emailChange.newEmail}.`}
+        title={t("Confirm your new email")}
+        text={t`Open the link we sent to ${security.emailChange.newEmail}.`}
         href="/security/sign-in"
       />
     ) : null,
@@ -237,7 +249,7 @@ export function homePage(props: {
     <AccountPage
       site={site}
       viewer={viewer}
-      title={first ? `Hello, ${first}` : "Hello"}
+      title={first ? t`Hello, ${first}` : t("Hello")}
       banner={
         <>
           {props.notice ? (
@@ -252,19 +264,19 @@ export function homePage(props: {
       <div class="home-grid">
         <div class="stack-lg">
           {todo.length ? (
-            <Card title="To do" id="todo">
+            <Card title={t("To do")} id="todo">
               <ul class="rows">{todo}</ul>
             </Card>
           ) : null}
           <section aria-labelledby="apps-title" class="stack">
             <div class="cluster-between">
-              <h2 id="apps-title">Your apps</h2>
+              <h2 id="apps-title">{t("Your apps")}</h2>
               {apps.length > 6 ? (
                 <input
                   class="input input-search"
                   type="search"
-                  placeholder="Find an app"
-                  aria-label="Find an app"
+                  placeholder={t("Find an app")}
+                  aria-label={t("Find an app")}
                   data-filter-list="apps"
                 />
               ) : null}
@@ -278,18 +290,18 @@ export function homePage(props: {
             ) : (
               <EmptyState
                 icon="apps"
-                title="No apps yet"
-                text="When you are given access to a LifeSmart app, it appears here."
+                title={t("No apps yet")}
+                text={t("When you are given access to a LifeSmart app, it appears here.")}
               >
-                <Button href="/help">Get help</Button>
+                <Button href="/help">{t("Get help")}</Button>
               </EmptyState>
             )}
             <p class="muted" data-empty-for="apps" hidden>
-              No app has that name.
+              {t("No app has that name.")}
             </p>
           </section>
           {props.links.length ? (
-            <Card title="Useful links" id="links">
+            <Card title={t("Useful links")} id="links">
               <ul class="rows">
                 {props.links.map((link) => (
                   <Row icon="external" title={link.label} href={link.url} />
@@ -299,15 +311,15 @@ export function homePage(props: {
           ) : null}
         </div>
         <div class="stack-lg">
-          <Card title="Account safety" id="safety">
+          <Card title={t("Account safety")} id="safety">
             <HealthList items={health} />
           </Card>
           <Card
-            title="Recent activity"
+            title={t("Recent activity")}
             id="recent"
             aside={
               <a class="small" href="/security/activity">
-                See all
+                {t("See all")}
               </a>
             }
           >
@@ -318,7 +330,7 @@ export function homePage(props: {
                 ))}
               </ul>
             ) : (
-              <p class="muted">Sign-ins and changes to your account will appear here.</p>
+              <p class="muted">{t("Sign-ins and changes to your account will appear here.")}</p>
             )}
           </Card>
         </div>

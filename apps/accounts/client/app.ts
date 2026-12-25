@@ -1,4 +1,5 @@
 /** Signed-in pages. The server renders everything; this makes it quicker and kinder to use. */
+import { t } from "./i18n";
 import { bindAccount } from "./account";
 import { bindActions } from "./actions";
 import { bindAdmin } from "./admin";
@@ -32,7 +33,7 @@ function syncSelection() {
   const bar = $("[data-bulk-bar]");
   if (!bar) return;
   bar.hidden = chosen.length === 0;
-  for (const count of $$("[data-bulk-count]")) count.textContent = `${chosen.length} selected`;
+  for (const count of $$("[data-bulk-count]")) count.textContent = t`${chosen.length} selected`;
   const ids = chosen.map((box) => box.dataset.select!);
   // Some of the actions are in dialogs, outside the bar.
   for (const button of $$("[data-bulk-key]")) {
@@ -50,6 +51,6 @@ on("change", "[data-select]", syncSelection);
 document.addEventListener("ls:refresh", syncSelection);
 
 window.addEventListener("offline", () =>
-  toast("You are offline. Changes will not save until you reconnect.", { tone: "warn" }),
+  toast(t("You are offline. Changes will not save until you reconnect."), { tone: "warn" }),
 );
-window.addEventListener("online", () => toast("You are back online."));
+window.addEventListener("online", () => toast(t("You are back online.")));

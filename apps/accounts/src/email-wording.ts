@@ -1,3 +1,4 @@
+import { m } from "./i18n";
 import type { EmailTemplate, Mail } from "./email";
 
 /**
@@ -43,8 +44,8 @@ export const WORDINGS = entry({
   },
   invite: {
     template: "invite",
-    title: "Invitation",
-    when: "Someone is invited",
+    title: m("Invitation"),
+    when: m("Someone is invited"),
     subject: "You're invited to {{place}}",
     heading: "{{greeting}} invited to {{place}}",
     body: "{{inviter}} has invited you to {{place}}. One sign-in opens every LifeSmart tool. The link below works for {{days}} days.",
@@ -58,8 +59,8 @@ export const WORDINGS = entry({
   },
   invite_reminder: {
     template: "invite_reminder",
-    title: "Invitation reminder",
-    when: "An invitation is still waiting",
+    title: m("Invitation reminder"),
+    when: m("An invitation is still waiting"),
     subject: "Reminder: finish setting up your LifeSmart account",
     heading: "{{name}}, your LifeSmart invite is waiting",
     body: "{{inviter}} invited you to LifeSmart. Your link still works for about {{left}}. Set up your account when you are ready.",
@@ -338,8 +339,8 @@ export const WORDINGS = entry({
   },
   org_welcome: {
     template: "welcome",
-    title: "Welcome",
-    when: "Someone joins an organisation",
+    title: m("Welcome"),
+    when: m("Someone joins an organisation"),
     subject: "Welcome to {{organisation}} on LifeSmart",
     heading: "Welcome, {{name}}",
     body: "Your LifeSmart account for {{organisation}} is ready. One sign-in opens every tool you have been given.",

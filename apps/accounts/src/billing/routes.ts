@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { AdminApp, AdminRouteCtx } from "../admin/context";
 import { TENANT_TOOLS } from "../../../../packages/permissions/src/index";
 import { log } from "../observability";
@@ -22,7 +23,7 @@ import { handleStripeEvent } from "./sync";
 const stripeSaid = (c: Ctx, error: unknown) => {
   if (!(error instanceof StripeError)) throw error;
   log("error", "stripe.refused", { status: error.status, code: error.code, said: error.message });
-  const message = "Our payment provider did not answer as it should. Nothing was changed.";
+  const message = t("Our payment provider did not answer as it should. Nothing was changed.");
   return c.json({ error: "PAYMENTS_DOWN", message }, 502);
 };
 
@@ -100,7 +101,7 @@ export function registerBillingAdmin(app: AdminApp, ctx: AdminRouteCtx) {
       } catch (error) {
         if (error instanceof StripeError) {
           return c.json(
-            { error: "PAYMENTS_DOWN", message: `Stripe said no: ${error.message}` },
+            { error: "PAYMENTS_DOWN", message: t`Stripe said no: ${error.message}` },
             502,
           );
         }
@@ -113,7 +114,7 @@ export function registerBillingAdmin(app: AdminApp, ctx: AdminRouteCtx) {
   async function orgOf(c: C, d: BillingDeps) {
     const org = await d.access.orgs.get(c.req.param("id") ?? "");
     if (org) return { id: org.id, name: org.name, slug: org.slug };
-    throw new OrgRuleError("NOT_FOUND", "Organisation not found.");
+    throw new OrgRuleError("NOT_FOUND", t("Organisation not found."));
   }
 
   app.get("/api/admin/orgs/:id/billing", async (c) => {
@@ -200,7 +201,7 @@ export function registerBillingAdmin(app: AdminApp, ctx: AdminRouteCtx) {
       [c.req.param("plan"), flag(b.selfServe), flag(b.archived)],
     );
     if (!row) {
-      throw new OrgRuleError("NOT_FOUND", "That plan does not exist.");
+      throw new OrgRuleError("NOT_FOUND", t("That plan does not exist."));
     }
     return {
       action: "billing.plan.changed",

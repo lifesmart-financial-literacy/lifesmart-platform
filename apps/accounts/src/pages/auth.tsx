@@ -1,10 +1,11 @@
+import { t } from "../i18n";
 import type { Child, PropsWithChildren } from "hono/jsx";
 import type { AuthErrorCopy } from "../error-copy";
 import { TRUST_DAYS } from "../mfa";
 import { noticesFor } from "../platform";
 import { PASSWORD_MIN } from "../passwords";
 import type { DocumentProps, Site } from "../ui/document";
-import { Document, FooterLinks, HELP_URL, Wordmark } from "../ui/document";
+import { Document, FooterLinks, LanguageSwitch, HELP_URL, Wordmark } from "../ui/document";
 import { Button, Checkbox, EmptyState, Field, FormError, Note } from "../ui/kit";
 import { type Brand, themePath } from "../orgs/brand";
 import { ukDay, ukTime } from "../ui/format";
@@ -49,6 +50,7 @@ function AuthPage(props: PropsWithChildren<{ ctx: AuthContext; meta: Meta }>) {
         </main>
         <footer class="auth-foot">
           <FooterLinks site={props.ctx.site} />
+          <LanguageSwitch site={props.ctx.site} />
         </footer>
       </div>
     </Document>
@@ -61,7 +63,7 @@ function OrgMark({ brand }: { brand: Brand }) {
     <p class="org-mark">
       {brand.logo ? <img src={brand.logo} alt="" /> : null}
       <strong>{brand.name}</strong>
-      <small>with LifeSmart</small>
+      <small>{t("with LifeSmart")}</small>
     </p>
   );
 }
@@ -123,12 +125,12 @@ function GoogleButton(props: { children: string; next?: string }) {
 const NewPassword = (props: { label?: string; name?: string }) => (
   <Field
     name={props.name ?? "password"}
-    label={props.label ?? "Password"}
+    label={props.label ?? t("Password")}
     type="password"
     autocomplete="new-password"
     required
     maxlength={128}
-    hint={`${PASSWORD_MIN} or more characters. Three or four unrelated words work well.`}
+    hint={t`${PASSWORD_MIN} or more characters. Three or four unrelated words work well.`}
     attrs={{ "data-meter": "", "data-min": PASSWORD_MIN }}
   />
 );
@@ -145,8 +147,8 @@ function Agree({ site }: { site: Site }) {
         name="consent"
         label={
           <>
-            I agree to the {link(site.privacyUrl, "privacy policy")}
-            {site.termsUrl ? <> and {link(site.termsUrl, "terms of use")}</> : null}.
+            {t`I agree to the ${link(site.privacyUrl, t("privacy policy"))}`}
+            {site.termsUrl ? <> {t`and ${link(site.termsUrl, t("terms of use"))}`}</> : null}.
           </>
         }
         attrs={{ required: true, "aria-describedby": "f-consent-error" }}
@@ -157,7 +159,7 @@ function Agree({ site }: { site: Site }) {
 }
 
 const going = (ctx: AuthContext, otherwise: string) =>
-  ctx.appName ? `to continue to ${ctx.appName}` : otherwise;
+  ctx.appName ? t`to continue to ${ctx.appName}` : otherwise;
 
 export function signInPage(
   ctx: AuthContext,
@@ -173,8 +175,8 @@ export function signInPage(
     <AuthPage
       ctx={ctx}
       meta={{
-        title: "Sign in",
-        description: "Sign in to your LifeSmart account to use every LifeSmart tool.",
+        title: t("Sign in"),
+        description: t("Sign in to your LifeSmart account to use every LifeSmart tool."),
         index: true,
       }}
     >
@@ -184,19 +186,19 @@ export function signInPage(
         </Note>
       ) : null}
       <div class="auth-card" data-step="first">
-        <Heading title={ctx.brand ? `Sign in to ${ctx.brand.name}` : "Sign in"}>
-          {going(ctx, "One account for every LifeSmart tool.")}
+        <Heading title={ctx.brand ? t`Sign in to ${ctx.brand.name}` : t("Sign in")}>
+          {going(ctx, t("One account for every LifeSmart tool."))}
         </Heading>
         <div class="stack" data-other-ways>
           {opts.own ? (
             <Button variant="primary" block icon="building" attrs={{ "data-sso": opts.own.id }}>
-              {`Continue with ${ctx.brand?.name ?? "your organisation"}`}
+              {t`Continue with ${ctx.brand?.name ?? t("your organisation")}`}
             </Button>
           ) : null}
           <Button block icon="fingerprint" attrs={{ "data-passkey": true, "data-way": "passkey" }}>
-            Sign in with a passkey
+            {t("Sign in with a passkey")}
           </Button>
-          {ctx.google && others ? <GoogleButton>Continue with Google</GoogleButton> : null}
+          {ctx.google && others ? <GoogleButton>{t("Continue with Google")}</GoogleButton> : null}
           {opts.own ? null : (
             <a
               class="btn btn-block"
@@ -204,15 +206,17 @@ export function signInPage(
               data-keep-query
             >
               <Icon name="building" />
-              <span class="btn-label">Sign in with your organisation</span>
+              <span class="btn-label">{t("Sign in with your organisation")}</span>
             </a>
           )}
-          {ctx.password === false || !others ? null : <p class="divider">or use your email</p>}
+          {ctx.password === false || !others ? null : (
+            <p class="divider">{t("or use your email")}</p>
+          )}
         </div>
-        <AuthForm name="sign-in" submit="Sign in" hidden={ctx.password === false || !others}>
+        <AuthForm name="sign-in" submit={t("Sign in")} hidden={ctx.password === false || !others}>
           <Field
             name="email"
-            label="Email"
+            label={t("Email")}
             type="email"
             required
             value={opts.email}
@@ -220,7 +224,7 @@ export function signInPage(
           />
           <Field
             name="password"
-            label="Password"
+            label={t("Password")}
             type="password"
             required
             maxlength={128}
@@ -228,19 +232,19 @@ export function signInPage(
           />
           {ctx.mail ? (
             <p>
-              <a href={withRedirect("/forgot-password", ctx)}>Forgot your password?</a>
+              <a href={withRedirect("/forgot-password", ctx)}>{t("Forgot your password?")}</a>
             </p>
           ) : null}
         </AuthForm>
       </div>
       <div class="auth-card" data-step="second" hidden>
-        <Heading title="Check it is you">
-          Your account has two-step sign-in, so we need a code as well.
+        <Heading title={t("Check it is you")}>
+          {t("Your account has two-step sign-in, so we need a code as well.")}
         </Heading>
-        <AuthForm name="second-step" submit="Sign in">
+        <AuthForm name="second-step" submit={t("Sign in")}>
           <Field
             name="code"
-            label="Code from your authenticator app"
+            label={t("Code from your authenticator app")}
             required
             maxlength={16}
             inputmode="numeric"
@@ -248,27 +252,24 @@ export function signInPage(
           />
           <Checkbox
             name="trustDevice"
-            label={`Do not ask again on this device for ${TRUST_DAYS} days`}
-            hint="Only on a device nobody else uses. Some staff roles are always asked."
+            label={t`Do not ask again on this device for ${TRUST_DAYS} days`}
+            hint={t("Only on a device nobody else uses. Some staff roles are always asked.")}
           />
           <button class="link-btn" type="button" data-backup-toggle>
-            Use a backup code
+            {t("Use a backup code")}
           </button>
-          <p class="hint">
-            Lost both? <a href="/recover">Recover your account</a>.
-          </p>
+          <p class="hint">{t`Lost both? ${(<a href="/recover">{t("Recover your account")}</a>)}.`}</p>
         </AuthForm>
       </div>
       {others ? (
-        <p class="center">
-          New to LifeSmart?{" "}
+        <p class="center">{t`New to LifeSmart? ${(
           <a href={withRedirect("/sign-up", ctx)} data-keep-query>
-            Create an account
+            {t("Create an account")}
           </a>
-        </p>
+        )}`}</p>
       ) : (
         <p class="center">
-          <a href={withRedirect("/sign-in", ctx)}>Owners can sign in another way</a>
+          <a href={withRedirect("/sign-in", ctx)}>{t("Owners can sign in another way")}</a>
         </p>
       )}
     </AuthPage>
@@ -280,18 +281,18 @@ export function organisationSignInPage(ctx: AuthContext) {
     <AuthPage
       ctx={ctx}
       meta={{
-        title: "Sign in with your organisation",
-        description: "Use the account your school or company gave you.",
+        title: t("Sign in with your organisation"),
+        description: t("Use the account your school or company gave you."),
       }}
     >
       <div class="auth-card">
-        <Heading title="Sign in with your organisation">
-          We will send you to your school or company to sign in, then bring you back.
+        <Heading title={t("Sign in with your organisation")}>
+          {t("We will send you to your school or company to sign in, then bring you back.")}
         </Heading>
-        <AuthForm name="organisation" submit="Continue">
+        <AuthForm name="organisation" submit={t("Continue")}>
           <Field
             name="email"
-            label="Work or school email"
+            label={t("Work or school email")}
             type="email"
             required
             autocomplete="email"
@@ -301,7 +302,7 @@ export function organisationSignInPage(ctx: AuthContext) {
       </div>
       <p class="center">
         <a href={withRedirect("/sign-in", ctx)} data-keep-query>
-          Sign in another way
+          {t("Sign in another way")}
         </a>
       </p>
     </AuthPage>
@@ -313,47 +314,47 @@ export function signUpPage(ctx: AuthContext) {
     <AuthPage
       ctx={ctx}
       meta={{
-        title: "Create your account",
-        description: "Create your LifeSmart account. Most people join with an invitation.",
+        title: t("Create your account"),
+        description: t("Create your LifeSmart account. Most people join with an invitation."),
         index: true,
       }}
     >
       <div class="auth-card">
-        <Heading title="Create your account">
-          {going(ctx, "One account for every LifeSmart tool.")}
+        <Heading title={t("Create your account")}>
+          {going(ctx, t("One account for every LifeSmart tool."))}
         </Heading>
         {ctx.inviteOnly ? (
           <Note>
-            LifeSmart accounts are by invitation. If you have one, open the link in that email
-            instead. You can also join with a work or school address that LifeSmart recognises.
+            {t(
+              "LifeSmart accounts are by invitation. If you have one, open the link in that email instead. You can also join with a work or school address that LifeSmart recognises.",
+            )}
           </Note>
         ) : null}
         {ctx.google ? (
           <div class="stack">
-            <GoogleButton>Sign up with Google</GoogleButton>
-            <p class="divider">or use your email</p>
+            <GoogleButton>{t("Sign up with Google")}</GoogleButton>
+            <p class="divider">{t("or use your email")}</p>
           </div>
         ) : null}
-        <AuthForm name="sign-up" submit="Create account">
-          <Field name="name" label="Full name" required maxlength={120} autocomplete="name" />
+        <AuthForm name="sign-up" submit={t("Create account")}>
+          <Field name="name" label={t("Full name")} required maxlength={120} autocomplete="name" />
           <Field
             name="email"
-            label="Email"
+            label={t("Email")}
             type="email"
             required
             autocomplete="email"
-            hint="We will send a link to confirm it."
+            hint={t("We will send a link to confirm it.")}
           />
           <NewPassword />
           <Agree site={ctx.site} />
         </AuthForm>
       </div>
-      <p class="center">
-        Already have an account?{" "}
+      <p class="center">{t`Already have an account? ${(
         <a href={withRedirect("/sign-in", ctx)} data-keep-query>
-          Sign in
+          {t("Sign in")}
         </a>
-      </p>
+      )}`}</p>
     </AuthPage>
   );
 }
@@ -367,34 +368,38 @@ export function invitePage(
     <AuthPage
       ctx={ctx}
       meta={{
-        title: "Set up your account",
-        description: "Set up your LifeSmart account from an invitation.",
+        title: t("Set up your account"),
+        description: t("Set up your LifeSmart account from an invitation."),
       }}
     >
       <div class="auth-card">
-        <Heading title={`Join ${joining}`}>
-          Choose a password and your account is ready to use.
+        <Heading title={t`Join ${joining}`}>
+          {t("Choose a password and your account is ready to use.")}
         </Heading>
         {ctx.google ? (
           <div class="stack">
-            <GoogleButton next="/?welcome=1">Continue with Google</GoogleButton>
-            <p class="hint center">Use the Google account for {invite.email}.</p>
-            <p class="divider">or choose a password</p>
+            <GoogleButton next="/?welcome=1">{t("Continue with Google")}</GoogleButton>
+            <p class="hint center">{t`Use the Google account for ${invite.email}.`}</p>
+            <p class="divider">{t("or choose a password")}</p>
           </div>
         ) : null}
-        <AuthForm name="sign-up" submit="Create account" attrs={{ "data-token": invite.token }}>
+        <AuthForm
+          name="sign-up"
+          submit={t("Create account")}
+          attrs={{ "data-token": invite.token }}
+        >
           <Field
             name="email"
-            label="Email"
+            label={t("Email")}
             type="email"
             readonly
             value={invite.email}
             autocomplete="username"
-            hint="Your invitation is for this address."
+            hint={t("Your invitation is for this address.")}
           />
           <Field
             name="name"
-            label="Full name"
+            label={t("Full name")}
             required
             maxlength={120}
             autocomplete="name"
@@ -413,48 +418,47 @@ export function checkEmailPage(ctx: AuthContext, email: string) {
     <AuthPage
       ctx={ctx}
       meta={{
-        title: "Check your email",
-        description: "Check your email to continue with your LifeSmart account.",
+        title: t("Check your email"),
+        description: t("Check your email to continue with your LifeSmart account."),
       }}
     >
       <div class="auth-card">
-        <Heading title="Check your email">
-          We sent a link to <strong>{email || "your email address"}</strong>. Open it to confirm the
-          address is yours. It works for 24 hours.
-        </Heading>
+        <Heading
+          title={t("Check your email")}
+        >{t`We sent a link to ${(<strong>{email || t("your email address")}</strong>)}. Open it to confirm the address is yours. It works for 24 hours.`}</Heading>
         <div class="cluster">
           <Button
             href="https://mail.google.com"
             attrs={{ target: "_blank", rel: "noopener noreferrer" }}
           >
-            Open Gmail
+            {t("Open Gmail")}
           </Button>
           <Button
             href="https://outlook.office.com/mail"
             attrs={{ target: "_blank", rel: "noopener noreferrer" }}
           >
-            Open Outlook
+            {t("Open Outlook")}
           </Button>
         </div>
         <p class="muted">
-          Nothing after a minute or two? Look in your spam or junk folder, then send it again.
+          {t(
+            "Nothing after a minute or two? Look in your spam or junk folder, then send it again.",
+          )}
         </p>
         {email ? (
           <>
             <Button block attrs={{ "data-resend": email }}>
-              Send the email again
+              {t("Send the email again")}
             </Button>
             <p role="status" data-resend-status />
           </>
         ) : null}
         <Button variant="primary" block href={ctx.redirect || "/"}>
-          {ctx.appName ? `Continue to ${ctx.appName}` : "Continue for now"}
+          {ctx.appName ? t`Continue to ${ctx.appName}` : t("Continue for now")}
         </Button>
-        <p class="hint center">Some tools only work once your email is confirmed.</p>
+        <p class="hint center">{t("Some tools only work once your email is confirmed.")}</p>
       </div>
-      <p class="center">
-        Wrong address? <a href={withRedirect("/sign-up", ctx)}>Use a different email</a>
-      </p>
+      <p class="center">{t`Wrong address? ${(<a href={withRedirect("/sign-up", ctx)}>{t("Use a different email")}</a>)}`}</p>
     </AuthPage>
   );
 }
@@ -464,27 +468,29 @@ export function forgotPage(ctx: AuthContext) {
     <AuthPage
       ctx={ctx}
       meta={{
-        title: "Reset your password",
-        description: "Reset the password for your LifeSmart account.",
+        title: t("Reset your password"),
+        description: t("Reset the password for your LifeSmart account."),
         index: true,
       }}
     >
       <div class="auth-card" data-step="first">
-        <Heading title="Reset your password">
-          Enter your email and we will send you a link to choose a new one.
+        <Heading title={t("Reset your password")}>
+          {t("Enter your email and we will send you a link to choose a new one.")}
         </Heading>
-        <AuthForm name="forgot" submit="Email me a link">
-          <Field name="email" label="Email" type="email" required autocomplete="username" />
+        <AuthForm name="forgot" submit={t("Email me a link")}>
+          <Field name="email" label={t("Email")} type="email" required autocomplete="username" />
         </AuthForm>
       </div>
       <div class="auth-card" data-step="second" tabindex={-1} hidden>
-        <Heading title="Check your email">
-          If that address has a LifeSmart account, a link is on its way. It works for one hour.
+        <Heading title={t("Check your email")}>
+          {t(
+            "If that address has a LifeSmart account, a link is on its way. It works for one hour.",
+          )}
         </Heading>
-        <p class="muted">Nothing after a few minutes? Look in your spam or junk folder.</p>
+        <p class="muted">{t("Nothing after a few minutes? Look in your spam or junk folder.")}</p>
       </div>
       <p class="center">
-        <a href={withRedirect("/sign-in", ctx)}>Back to sign in</a>
+        <a href={withRedirect("/sign-in", ctx)}>{t("Back to sign in")}</a>
       </p>
     </AuthPage>
   );
@@ -492,18 +498,18 @@ export function forgotPage(ctx: AuthContext) {
 
 export function resetPage(ctx: AuthContext, token: string) {
   const meta = {
-    title: "Choose a new password",
-    description: "Choose a new password for your LifeSmart account.",
+    title: t("Choose a new password"),
+    description: t("Choose a new password for your LifeSmart account."),
   };
   if (!token) {
     return (
       <AuthPage ctx={ctx} meta={meta}>
         <div class="auth-card">
-          <Heading title="That link has expired">
-            Reset links work once, for one hour. Ask for a new one and use it straight away.
+          <Heading title={t("That link has expired")}>
+            {t("Reset links work once, for one hour. Ask for a new one and use it straight away.")}
           </Heading>
           <Button variant="primary" block href={withRedirect("/forgot-password", ctx)}>
-            Send a new link
+            {t("Send a new link")}
           </Button>
         </div>
       </AuthPage>
@@ -512,11 +518,11 @@ export function resetPage(ctx: AuthContext, token: string) {
   return (
     <AuthPage ctx={ctx} meta={meta}>
       <div class="auth-card">
-        <Heading title="Choose a new password">
-          Every device signed in to your account will be signed out.
+        <Heading title={t("Choose a new password")}>
+          {t("Every device signed in to your account will be signed out.")}
         </Heading>
-        <AuthForm name="reset" submit="Save password" attrs={{ "data-token": token }}>
-          <NewPassword label="New password" />
+        <AuthForm name="reset" submit={t("Save password")} attrs={{ "data-token": token }}>
+          <NewPassword label={t("New password")} />
         </AuthForm>
       </div>
     </AuthPage>
@@ -527,60 +533,58 @@ export function consentPage(
   ctx: AuthContext,
   app: { name: string | null; icon: string | null; email?: string },
 ) {
-  const name = app.name ?? "Unknown app";
+  const name = app.name ?? t("Unknown app");
   return (
     <AuthPage
       ctx={ctx}
       meta={{
-        title: app.name ? `Allow ${app.name}` : "Allow access",
-        description: "Allow an app to access your LifeSmart account.",
+        title: app.name ? t`Allow ${app.name}` : t("Allow access"),
+        description: t("Allow an app to access your LifeSmart account."),
       }}
     >
       <div class="auth-card">
         <span class="app-icon" aria-hidden="true">
           {(app.icon ?? name).slice(0, 2)}
         </span>
-        <Heading title={`${name} wants to sign you in`}>
+        <Heading title={t`${name} wants to sign you in`}>
           {app.email ? (
-            <>
-              Signing in as <strong>{app.email}</strong>. <a href="/sign-out">Not you?</a>
-            </>
+            <>{t`Signing in as ${(<strong>{app.email}</strong>)}. ${(<a href="/sign-out">{t("Not you?")}</a>)}`}</>
           ) : (
-            "You need to be signed in to answer."
+            t("You need to be signed in to answer.")
           )}
         </Heading>
         {app.name ? null : (
           <Note tone="warn">
-            We do not recognise this app. Only continue if you started this sign-in yourself.
+            {t("We do not recognise this app. Only continue if you started this sign-in yourself.")}
           </Note>
         )}
         <div>
-          <h2>It will see</h2>
+          <h2>{t("It will see")}</h2>
           <ul class="rows">
             <li class="row">
-              <Icon name="user" /> Your name, so it can greet you
+              <Icon name="user" /> {t("Your name, so it can greet you")}
             </li>
             <li class="row">
-              <Icon name="mail" /> Your email address, so it can match your account
+              <Icon name="mail" /> {t("Your email address, so it can match your account")}
             </li>
             <li class="row">
-              <Icon name="access" /> Your role, so it can show the right tools
+              <Icon name="access" /> {t("Your role, so it can show the right tools")}
             </li>
           </ul>
         </div>
-        <p class="muted">It cannot see your password or change your account.</p>
+        <p class="muted">{t("It cannot see your password or change your account.")}</p>
         {app.email ? (
           <div class="stack stack-sm">
             <Button variant="primary" block attrs={{ "data-consent": "allow" }}>
-              Allow
+              {t("Allow")}
             </Button>
             <Button block attrs={{ "data-consent": "deny" }}>
-              Cancel
+              {t("Cancel")}
             </Button>
           </div>
         ) : (
           <Button variant="primary" block href="/sign-in" attrs={{ "data-keep-query": true }}>
-            Sign in first
+            {t("Sign in first")}
           </Button>
         )}
         <p class="field-error" role="alert" data-consent-error hidden />
@@ -593,7 +597,7 @@ export function signOutPage(ctx: AuthContext, returning: boolean) {
   return (
     <AuthPage
       ctx={ctx}
-      meta={{ title: "Sign out", description: "Signing you out of your LifeSmart account." }}
+      meta={{ title: t("Sign out"), description: t("Signing you out of your LifeSmart account.") }}
     >
       <div
         class="auth-card"
@@ -601,24 +605,26 @@ export function signOutPage(ctx: AuthContext, returning: boolean) {
         data-sign-out={returning ? "return" : "stay"}
         role="status"
       >
-        <Heading title="Signing you out">This only takes a moment.</Heading>
+        <Heading title={t("Signing you out")}>{t("This only takes a moment.")}</Heading>
       </div>
       <div class="auth-card" data-step="failed" tabindex={-1} hidden>
-        <Heading title="You are still signed in">
-          We could not reach LifeSmart to sign you out. Check your connection and try again.
+        <Heading title={t("You are still signed in")}>
+          {t("We could not reach LifeSmart to sign you out. Check your connection and try again.")}
         </Heading>
         <Button variant="primary" block href="/sign-out">
-          Try again
+          {t("Try again")}
         </Button>
       </div>
       <div class="auth-card" data-step="second" tabindex={-1} hidden>
-        <Heading title="You are signed out">
-          This browser has left every LifeSmart tool. Other devices are still signed in.
+        <Heading title={t("You are signed out")}>
+          {t("This browser has left every LifeSmart tool. Other devices are still signed in.")}
         </Heading>
         <Button variant="primary" block href="/sign-in">
-          Sign in again
+          {t("Sign in again")}
         </Button>
-        <p class="hint center">To sign out everywhere, sign in and open Security, then Devices.</p>
+        <p class="hint center">
+          {t("To sign out everywhere, sign in and open Security, then Devices.")}
+        </p>
       </div>
     </AuthPage>
   );
@@ -640,16 +646,16 @@ export function errorPage(
           {copy.showInviteRequest ? (
             <AuthForm
               name="invite-request"
-              submit="Ask for a new invite"
+              submit={t("Ask for a new invite")}
               attrs={opts.token ? { "data-token": opts.token } : {}}
             >
               <Field
                 name="email"
-                label="Your email"
+                label={t("Your email")}
                 type="email"
                 required
                 autocomplete="email"
-                hint="We will tell the person who can invite you."
+                hint={t("We will tell the person who can invite you.")}
               />
             </AuthForm>
           ) : null}
@@ -658,8 +664,8 @@ export function errorPage(
           <div data-step="second" tabindex={-1} hidden>
             <EmptyState
               icon="check"
-              title="We have passed this on"
-              text="If someone can invite you, a new link will arrive at that address."
+              title={t("We have passed this on")}
+              text={t("If someone can invite you, a new link will arrive at that address.")}
             />
           </div>
         ) : null}
@@ -674,15 +680,11 @@ export function errorPage(
           </p>
         ) : null}
         {opts.reference ? (
-          <p class="hint center">
-            Reference for support: <code>{opts.reference}</code>
-          </p>
+          <p class="hint center">{t`Reference for support: ${(<code>{opts.reference}</code>)}`}</p>
         ) : null}
       </div>
       {copy.secondary?.href === HELP_URL || copy.action?.href === HELP_URL ? null : (
-        <p class="center">
-          Still stuck? <a href={HELP_URL}>Contact LifeSmart</a>
-        </p>
+        <p class="center">{t`Still stuck? ${(<a href={HELP_URL}>{t("Contact LifeSmart")}</a>)}`}</p>
       )}
     </AuthPage>
   );
@@ -727,29 +729,35 @@ export function recoverPage(ctx: AuthContext) {
     <AuthPage
       ctx={ctx}
       meta={{
-        title: "Recover your account",
-        description: "Get back into LifeSmart without your phone or backup codes.",
+        title: t("Recover your account"),
+        description: t("Get back into LifeSmart without your phone or backup codes."),
       }}
     >
       <div class="auth-card" data-before>
-        <Heading title="Recover your account">
-          For when you have lost your phone, passkey and backup codes. If you only forgot your
-          password, <a href="/forgot-password">reset it</a> instead.
-        </Heading>
-        <AuthForm name="link" submit="Email me a link" attrs={{ "data-path": "/api/recovery" }}>
-          <Field name="email" label="Email" type="email" autocomplete="username" required />
+        <Heading
+          title={t("Recover your account")}
+        >{t`For when you have lost your phone, passkey and backup codes. If you only forgot your password, ${(<a href="/forgot-password">{t("reset it")}</a>)} instead.`}</Heading>
+        <AuthForm
+          name="link"
+          submit={t("Email me a link")}
+          attrs={{ "data-path": "/api/recovery" }}
+        >
+          <Field name="email" label={t("Email")} type="email" autocomplete="username" required />
         </AuthForm>
         <p class="hint">
-          There is a 24 hour wait before anything changes, and we tell every address on the account.
-          That keeps other people from doing this to you.
+          {t(
+            "There is a 24 hour wait before anything changes, and we tell every address on the account. That keeps other people from doing this to you.",
+          )}
         </p>
       </div>
       <div class="auth-card" data-after hidden>
-        <Heading title="Check your email">
-          If that address has a LifeSmart account, a link is on its way. It works for one hour.
+        <Heading title={t("Check your email")}>
+          {t(
+            "If that address has a LifeSmart account, a link is on its way. It works for one hour.",
+          )}
         </Heading>
         <Button href="/sign-in" block>
-          Back to sign in
+          {t("Back to sign in")}
         </Button>
       </div>
     </AuthPage>
@@ -760,16 +768,18 @@ export function recoverStartPage(ctx: AuthContext, opts: { token: string; readyA
   const { token, readyAt } = opts;
   if (!readyAt) {
     return linkPage(ctx, {
-      title: "Start account recovery",
-      text: "In 24 hours you can remove two-step sign-in and passkeys, then choose a new password. Until then you or anyone on the account can stop it.",
+      title: t("Start account recovery"),
+      text: t(
+        "In 24 hours you can remove two-step sign-in and passkeys, then choose a new password. Until then you or anyone on the account can stop it.",
+      ),
       path: "/api/recovery/start",
       token,
-      button: "Start the 24 hour wait",
+      button: t("Start the 24 hour wait"),
       done: {
-        title: "The wait has started",
-        text: "Keep the email. Open the same link again after 24 hours to finish.",
+        title: t("The wait has started"),
+        text: t("Keep the email. Open the same link again after 24 hours to finish."),
         href: "/sign-in",
-        label: "Back to sign in",
+        label: t("Back to sign in"),
       },
     });
   }
@@ -777,31 +787,34 @@ export function recoverStartPage(ctx: AuthContext, opts: { token: string; readyA
     return (
       <AuthPage
         ctx={ctx}
-        meta={{ title: "Recovery is waiting", description: "Account recovery is waiting." }}
+        meta={{ title: t("Recovery is waiting"), description: t("Account recovery is waiting.") }}
       >
         <div class="auth-card">
-          <Heading title="Not quite yet">
-            You can finish from {ukDay(readyAt)} at {ukTime(readyAt)}. Open the link in your email
-            again then.
-          </Heading>
+          <Heading
+            title={t("Not quite yet")}
+          >{t`You can finish from ${ukDay(readyAt)} at ${ukTime(readyAt)}. Open the link in your email again then.`}</Heading>
           <Button href="/sign-in" block>
-            Back to sign in
+            {t("Back to sign in")}
           </Button>
         </div>
       </AuthPage>
     );
   }
   return linkPage(ctx, {
-    title: "Finish recovering your account",
-    text: "This removes two-step sign-in and every passkey, and signs out every device. We then email you a link to choose a new password.",
+    title: t("Finish recovering your account"),
+    text: t(
+      "This removes two-step sign-in and every passkey, and signs out every device. We then email you a link to choose a new password.",
+    ),
     path: "/api/recovery/finish",
     token,
-    button: "Finish recovery",
+    button: t("Finish recovery"),
     done: {
-      title: "Almost there",
-      text: "Check your inbox for a link to choose a new password. Then add a passkey, so this does not happen again.",
+      title: t("Almost there"),
+      text: t(
+        "Check your inbox for a link to choose a new password. Then add a passkey, so this does not happen again.",
+      ),
       href: "/sign-in",
-      label: "Sign in",
+      label: t("Sign in"),
     },
   });
 }
@@ -816,20 +829,20 @@ export function joinPage(
   return (
     <AuthPage
       ctx={ctx}
-      meta={{ title: `Join ${invite.organisation}`, description: "Accept your invitation." }}
+      meta={{ title: t`Join ${invite.organisation}`, description: t("Accept your invitation.") }}
     >
       <div class="auth-card">
-        <Heading title={`Join ${invite.organisation}`}>
+        <Heading title={t`Join ${invite.organisation}`}>
           {right
-            ? `You will join as ${invite.email}. Your other organisations and apps stay as they are.`
+            ? t`You will join as ${invite.email}. Your other organisations and apps stay as they are.`
             : invite.signedInAs
-              ? `This invitation is for ${invite.email}, but you are signed in as ${invite.signedInAs}.`
-              : `You already have a LifeSmart account for ${invite.email}. Sign in to accept.`}
+              ? t`This invitation is for ${invite.email}, but you are signed in as ${invite.signedInAs}.`
+              : t`You already have a LifeSmart account for ${invite.email}. Sign in to accept.`}
         </Heading>
         {right ? (
           <AuthForm
             name="link"
-            submit={`Join ${invite.organisation}`}
+            submit={t`Join ${invite.organisation}`}
             attrs={{
               "data-path": "/api/me/invites/accept",
               "data-token": invite.token,
@@ -848,7 +861,7 @@ export function joinPage(
                 : `/sign-in?redirect=${encodeURIComponent(here)}`
             }
           >
-            {invite.signedInAs ? "Use a different account" : "Sign in"}
+            {invite.signedInAs ? t("Use a different account") : t("Sign in")}
           </Button>
         )}
       </div>

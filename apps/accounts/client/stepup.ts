@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { call, messageFor } from "./api";
 import { modal } from "./dialogs";
 import { h } from "./dom";
@@ -8,14 +9,14 @@ export async function stepUp(): Promise<boolean> {
   const { ok, data } = await call("GET", "/api/me/step-up");
   if (!ok) return false;
   const { methods } = data;
-  const value = await modal("Confirm it is you", (close) => {
+  const value = await modal(t("Confirm it is you"), (close) => {
     const error = h("p", { class: "field-error", role: "alert", hidden: true });
     const fail = (message: string) => {
       error.textContent = message;
       error.hidden = false;
     };
     const parts: (Node | string)[] = [
-      h("p", {}, "This change affects who can get into an account, so we check first."),
+      h("p", {}, t("This change affects who can get into an account, so we check first.")),
     ];
     if (methods.passkey && passkeysSupported()) {
       parts.push(
@@ -34,11 +35,11 @@ export async function stepUp(): Promise<boolean> {
                 if (res.ok) close("yes");
                 else fail(messageFor(res));
               } catch (e) {
-                if (!wasCancelled(e)) fail("That passkey did not work. Try another way.");
+                if (!wasCancelled(e)) fail(t("That passkey did not work. Try another way."));
               }
             },
           },
-          "Use a passkey",
+          t("Use a passkey"),
         ),
       );
     }
@@ -51,9 +52,9 @@ export async function stepUp(): Promise<boolean> {
           : "";
     if (kind) {
       const label = {
-        totp: "Code from your authenticator app",
-        password: "Your password",
-        email: "Code from your email",
+        totp: t("Code from your authenticator app"),
+        password: t("Your password"),
+        email: t("Code from your email"),
       }[kind];
       const input = h("input", {
         class: "input",
@@ -71,7 +72,7 @@ export async function stepUp(): Promise<boolean> {
             class: "form",
             submit: async (event) => {
               event.preventDefault();
-              if (!input.value) return fail(`Enter ${label.toLowerCase()}.`);
+              if (!input.value) return fail(t`Enter ${label.toLowerCase()}.`);
               const res = await call("POST", "/api/me/step-up", {
                 method: kind,
                 value: input.value,
@@ -91,22 +92,22 @@ export async function stepUp(): Promise<boolean> {
                   click: async () => {
                     const res = await call("POST", "/api/me/step-up", { method: "send-code" });
                     if (!res.ok) fail(messageFor(res));
-                    else fail("We have emailed you a code. It works for 10 minutes.");
+                    else fail(t("We have emailed you a code. It works for 10 minutes."));
                   },
                 },
-                "Email me a code",
+                t("Email me a code"),
               )
             : null,
           h(
             "div",
             { class: "form-actions" },
-            h("button", { class: "btn btn-primary", type: "submit" }, "Confirm"),
-            h("button", { class: "btn", type: "button", click: () => close() }, "Cancel"),
+            h("button", { class: "btn btn-primary", type: "submit" }, t("Confirm")),
+            h("button", { class: "btn", type: "button", click: () => close() }, t("Cancel")),
           ),
         ),
       );
     } else {
-      parts.push(h("button", { class: "btn", type: "button", click: () => close() }, "Cancel"));
+      parts.push(h("button", { class: "btn", type: "button", click: () => close() }, t("Cancel")));
     }
     parts.push(error);
     return parts;

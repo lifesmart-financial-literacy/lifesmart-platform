@@ -1,5 +1,7 @@
 import type { Sql } from "../db";
-import { decodeLogCursor, encodeLogCursor } from "../log-query";
+import { m, t } from "../i18n";
+import { actionLabel } from "../labels";
+import { csvCell, decodeLogCursor, encodeLogCursor } from "../log-query";
 import type { Portal } from "./portal";
 
 export interface HistoryRow {
@@ -16,15 +18,18 @@ export interface HistoryRow {
 
 /** What an organisation may see of the log. Staff notes, tags and internals are left out. */
 export const HISTORY_GROUPS: Record<string, { label: string; actions: string }> = {
-  people: { label: "People and invitations", actions: "^(org[.](member|invite|group)|invite[.])" },
-  tools: { label: "Tools", actions: "^(org[.](entitlement|tool|request)|app[.]access)" },
-  billing: { label: "Billing", actions: "^org[.](billing|entitlement[.]billed)" },
+  people: {
+    label: m("People and invitations"),
+    actions: "^(org[.](member|invite|group)|invite[.])",
+  },
+  tools: { label: m("Tools"), actions: "^(org[.](entitlement|tool|request)|app[.]access)" },
+  billing: { label: m("Billing"), actions: "^org[.](billing|entitlement[.]billed)" },
   settings: {
-    label: "Settings and security",
+    label: m("Settings and security"),
     actions:
       "^org[.](security|sso|directory|domain|brand|email|contacts|agreement|trust_access|updated|suspended|activated|created)",
   },
-  support: { label: "LifeSmart support", actions: "^org[.]support" },
+  support: { label: m("LifeSmart support"), actions: "^org[.]support" },
 };
 const VISIBLE = `^(org[.]|invite[.]|app[.]access)`;
 
@@ -85,3 +90,18 @@ export async function orgHistory(
     next: rows.length > limit && last ? encodeLogCursor(new Date(last.createdAt), last.id) : null,
   };
 }
+
+export const historyCsv = (rows: HistoryRow[]) =>
+  [
+    [t("When"), t("Who"), t("LifeSmart staff"), t("What"), t("About"), t("Organisation")],
+    ...rows.map((r) => [
+      r.createdAt,
+      r.who ?? t("Automatic"),
+      r.staff ? t("Yes") : t("No"),
+      actionLabel(r.action),
+      r.about ?? "",
+      r.organisation,
+    ]),
+  ]
+    .map((line) => line.map(csvCell).join(","))
+    .join("\r\n");

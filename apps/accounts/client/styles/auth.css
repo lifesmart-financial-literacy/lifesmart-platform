@@ -43,7 +43,8 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.auth-foot a {
+.auth-foot a,
+.auth-foot .language button {
   padding: var(--space-3) 0;
   color: inherit;
 }

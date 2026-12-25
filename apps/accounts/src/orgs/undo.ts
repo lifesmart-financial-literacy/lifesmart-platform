@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Sql } from "../db";
 import { OrgRuleError } from "./core";
 
@@ -30,7 +31,7 @@ export async function restoreDomain(sql: Sql, organisationId: string, domain: st
      ORDER BY seq DESC LIMIT 1`,
     [organisationId, domain, UNDO_MINUTES],
   );
-  if (!last) throw new OrgRuleError("NOT_FOUND", "It is too late to undo that. Add it again.");
+  if (!last) throw new OrgRuleError("NOT_FOUND", t("It is too late to undo that. Add it again."));
   const was = last.detail as {
     token: string;
     verifiedAt: string | null;
@@ -45,7 +46,7 @@ export async function restoreDomain(sql: Sql, organisationId: string, domain: st
      ON CONFLICT DO NOTHING RETURNING domain`,
     [domain, organisationId, was.token, was.verifiedAt, was.verifiedBy],
   );
-  if (!added.length) throw new OrgRuleError("DOMAIN_TAKEN", `${domain} is already in use.`);
+  if (!added.length) throw new OrgRuleError("DOMAIN_TAKEN", t`${domain} is already in use.`);
   await sql.query(`UPDATE organisation SET signup_policy = $2 WHERE id = $1`, [
     organisationId,
     was.signupPolicy,

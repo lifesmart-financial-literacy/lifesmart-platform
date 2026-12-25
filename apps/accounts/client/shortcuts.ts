@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { $, $$, h, on } from "./dom";
 
 /** Keyboard shortcuts. The single-key ones can be turned off: they clash with speech control. */
@@ -66,29 +67,29 @@ function help() {
   const el = h(
     "dialog",
     { class: "dialog", "aria-labelledby": "keys-title" },
-    h("div", { class: "dialog-head" }, h("h2", { id: "keys-title" }, "Keyboard shortcuts")),
+    h("div", { class: "dialog-head" }, h("h2", { id: "keys-title" }, t("Keyboard shortcuts"))),
     h(
       "div",
       { class: "dialog-body" },
       h(
         "ul",
         { class: "rows" },
-        line([command, "K"], "Search pages, people and organisations"),
-        line([command, "S"], "Save the form you are in"),
-        line(["Esc"], "Close a window"),
-        line(["/"], "Search this list"),
-        line(["J"], "Next row"),
-        line(["K"], "Previous row"),
-        line(["?"], "Show this list"),
+        line([command, "K"], t("Search pages, people and organisations")),
+        line([command, "S"], t("Save the form you are in")),
+        line(["Esc"], t("Close a window")),
+        line(["/"], t("Search this list")),
+        line(["J"], t("Next row")),
+        line(["K"], t("Previous row")),
+        line(["?"], t("Show this list")),
       ),
-      h("label", { class: "check" }, letters, h("span", {}, "Use the single-key shortcuts")),
+      h("label", { class: "check" }, letters, h("span", {}, t("Use the single-key shortcuts"))),
       h(
         "div",
         { class: "form-actions" },
         h(
           "button",
           { class: "btn btn-primary", type: "button", "data-close": true },
-          h("span", { class: "btn-label" }, "Done"),
+          h("span", { class: "btn-label" }, t("Done")),
         ),
       ),
     ),

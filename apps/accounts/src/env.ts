@@ -112,6 +112,8 @@ export interface Env {
    * a `text` field, which Slack incoming webhooks and most relays accept as they are.
    */
   ERROR_WEBHOOK_URL?: string;
+  /** Languages besides English people may choose, such as "cy" (var). See docs/i18n.md. */
+  LANGUAGES?: string;
   /** Must be "true" for organisations to pay here (var). See docs/infrastructure/stripe.md. */
   STRIPE_BILLING_ENABLED?: string;
   /** A restricted key, not the full one (secret). */

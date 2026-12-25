@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { emailEnabled } from "../email";
 import type { Env } from "../env";
 import type { AuthContext } from "../mfa";
@@ -78,7 +79,7 @@ export function securityHealth(viewer: Viewer, s: SecurityState): HealthItem[] {
   return [
     {
       ok: strong,
-      title: strong ? "Strong sign-in is on" : "Add a passkey or a second step",
+      title: strong ? t("Strong sign-in is on") : t("Add a passkey or a second step"),
       text: strong
         ? [
             s.passkeys.length
@@ -88,21 +89,21 @@ export function securityHealth(viewer: Viewer, s: SecurityState): HealthItem[] {
           ]
             .filter(Boolean)
             .join(" and ")
-        : "A stolen password would be enough to get in.",
+        : t("A stolen password would be enough to get in."),
       href: "/security/two-step",
     },
     {
       ok: viewer.emailVerified,
-      title: viewer.emailVerified ? "Email confirmed" : "Confirm your email",
-      text: viewer.emailVerified ? viewer.email : "We need it to help you back in.",
+      title: viewer.emailVerified ? t("Email confirmed") : t("Confirm your email"),
+      text: viewer.emailVerified ? viewer.email : t("We need it to help you back in."),
       href: "/security/sign-in",
     },
     {
       ok: recoverable,
-      title: recoverable ? "You have a way back in" : "Add another way back in",
+      title: recoverable ? t("You have a way back in") : t("Add another way back in"),
       text: recoverable
-        ? "More than one way to reach your account."
-        : "If you lost your only sign-in method, you could be locked out.",
+        ? t("More than one way to reach your account.")
+        : t("If you lost your only sign-in method, you could be locked out."),
       href: "/security/sign-in#recovery",
     },
   ];
