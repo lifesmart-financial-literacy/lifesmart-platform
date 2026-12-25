@@ -561,4 +561,34 @@ describe("what the browser may load", () => {
       expect(report.status).toBe(204);
     }
   });
+
+  it("shows how many people have each level, what differs, and where a permission comes from", async () => {
+    const olive = await owner();
+    const sam = await t.person("sam@staff.example", { roles: ["staff"] });
+    await t.person("kit@staff.example", { roles: ["staff"] });
+    const text = async (path: string) =>
+      (await (await olive.get(path)).text()).replace(/<[^>]+>/g, "|");
+    const { roles } = (await (await olive.get("/api/admin/roles")).json()) as {
+      roles: { id: string; memberCount: number }[];
+    };
+    expect(roles.find((r) => r.id === "staff")!.memberCount).toBe(2);
+    expect(roles.find((r) => r.id === "intern")!.memberCount).toBe(0);
+
+    const compared = await text("/admin/roles?a=staff&b=intern");
+    expect(compared).toContain("Only Staff");
+    expect(compared).toContain("Nothing that Staff does not have.");
+
+    await olive.post(`/api/admin/users/${sam.id}/overrides`, {
+      permission: "api_keys.manage",
+      effect: "grant",
+    });
+    await olive.post(`/api/admin/users/${sam.id}/overrides`, {
+      permission: "analytics.view",
+      effect: "deny",
+    });
+    const access = await text(`/admin/users/${sam.id}?tab=access`);
+    expect(access).toContain("Staff level");
+    expect(access).toContain("An exception");
+    expect(access).toContain("Taken away by an exception");
+  });
 });

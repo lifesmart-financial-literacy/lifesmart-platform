@@ -86,6 +86,53 @@ function preview(form: HTMLFormElement) {
   );
 }
 
+/** The permissions of one role: finding them, a group at a time, and saying what saving will do. */
+function bindRole() {
+  const boxes = (root: ParentNode) => $$<HTMLInputElement>("input[name=permissions]", root);
+  on("input", "[data-find-permission]", (_event, el) => {
+    const words = (el as HTMLInputElement).value.toLowerCase().split(/\s+/).filter(Boolean);
+    let found = 0;
+    for (const box of boxes(document)) {
+      const text = box.dataset.words!.toLowerCase();
+      const match = words.every((word) => text.includes(word));
+      box.closest<HTMLElement>(".check")!.hidden = !match;
+      if (match) found += 1;
+    }
+    for (const card of $$(".card:has(input[name=permissions])"))
+      card.hidden = !boxes(card).some((box) => !box.closest<HTMLElement>(".check")!.hidden);
+    $("[data-none-found]")!.hidden = found > 0;
+  });
+  on("click", "[data-all]", (_event, el) => {
+    const card = el.closest<HTMLElement>(".card")!;
+    // Only those showing: a search and then All means the ones it found.
+    for (const box of boxes(card))
+      if (!box.closest<HTMLElement>(".check")!.hidden) box.checked = el.dataset.all === "on";
+    card.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  on("input", "form[data-role]", (_event, el) => {
+    for (const card of $$(".card:has(input[name=permissions])", el)) {
+      const all = boxes(card);
+      $("[data-count]", card)!.textContent =
+        `${all.filter((box) => box.checked).length} of ${all.length} on`;
+    }
+    const people = Number(el.dataset.people);
+    const changed = boxes(el).filter((box) => box.checked !== (box.dataset.was === "true"));
+    const say = (verb: string, on: boolean) => {
+      const names = changed.filter((box) => box.checked === on).map((box) => box.dataset.name!);
+      const more = names.length - 5;
+      const list = names.slice(0, 5).join("; ") + (more > 0 ? `; and ${more} more` : "");
+      return names.length ? `${verb} ${list}.` : "";
+    };
+    // Nobody is affected by a role nobody has.
+    if (!people || !changed.length) delete el.dataset.confirm;
+    else {
+      el.dataset.confirm = `Change what ${people === 1 ? "1 person" : `${people} people`} can do?`;
+      el.dataset.confirmBody = [say("They gain", true), say("They lose", false)].join(" ").trim();
+      el.dataset.confirmButton = "Save role";
+    }
+  });
+}
+
 export function bindAdmin() {
   on("click", "[data-export]", (_event, el) => void saveFile(el));
 
@@ -104,6 +151,8 @@ export function bindAdmin() {
     event.preventDefault();
     location.assign(`/admin/roles/${role.id}`);
   });
+
+  bindRole();
 
   // API reference: links to a shape, and to an endpoint, open what they point at.
   const reveal = () => {

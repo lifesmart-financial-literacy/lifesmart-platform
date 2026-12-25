@@ -256,8 +256,11 @@ export function registerAdminPages(app: App, shared: Shared) {
   });
 
   page("/admin/roles", async (base, read) => {
-    const list = await read.get<{ roles: people.Role[] }>("/api/admin/roles");
-    return people.rolesPage({ ...base, ...list });
+    const [list, catalogue] = await Promise.all([
+      read.get<{ roles: people.Role[] }>("/api/admin/roles"),
+      read.get<{ groups: people.Catalogue[] }>("/api/admin/catalogue"),
+    ]);
+    return people.rolesPage({ ...base, ...list, catalogue: catalogue.groups });
   });
   page("/admin/roles/:id", async (base, read, c) => {
     const [found, catalogue] = await Promise.all([

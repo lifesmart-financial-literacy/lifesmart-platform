@@ -30,6 +30,7 @@ import {
   levelOptions,
   typeLabel,
 } from "./shared";
+import { permissionNames } from "./roles";
 import { EMPLOYEE_TYPE_OPTIONS } from "../../../staff";
 import { ORG_ROLE_LABELS } from "../../../ui/layout";
 import type { PublicSession } from "../../../sessions";
@@ -472,13 +473,20 @@ function Access(p: {
   base: string;
 }) {
   const { user, base } = p;
-  const labels = new Map(
-    p.catalogue.flatMap((g) =>
-      g.permissions.map((perm) => [perm.key, `${g.label}: ${perm.label}`]),
-    ),
-  );
+  const labels = permissionNames(p.catalogue);
   const label = (key: string) => labels.get(key) ?? key;
   const extra = p.roles.filter((r) => !r.isSystem);
+  const held = p.roles.filter((r) => user.roleIds.includes(r.id) || r.id === user.accessLevel);
+  /** Every place it comes from: taking it away means dealing with all of them. */
+  const cameFrom = (key: string) =>
+    [
+      ...held
+        .filter((r) => r.permissions.includes(key))
+        .map((r) => `${r.name} ${r.isSystem ? "level" : "role"}`),
+      ...(user.overrides.some((o) => o.permission === key && o.effect === "grant")
+        ? ["An exception"]
+        : []),
+    ].join(", ") || "Their organisation";
   const systemRoles = user.roleIds.filter((id) => !extra.some((r) => r.id === id));
   return (
     <div class="stack-lg">
@@ -582,11 +590,21 @@ function Access(p: {
       >
         {user.owner ? null : (
           <details>
-            <summary>See the list</summary>
-            <ul class="bullets">
+            <summary>See each one, and where it comes from</summary>
+            <ul class="rows">
               {user.permissions.map((key) => (
-                <li>{label(key)}</li>
+                <Row title={label(key)} text={cameFrom(key)} />
               ))}
+              {user.overrides
+                .filter((o) => o.effect === "deny")
+                .map((o) => (
+                  <Row
+                    icon="close"
+                    tone="danger"
+                    title={label(o.permission)}
+                    text="Taken away by an exception"
+                  />
+                ))}
             </ul>
           </details>
         )}

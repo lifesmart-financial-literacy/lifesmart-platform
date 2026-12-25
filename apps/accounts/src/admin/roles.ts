@@ -2,20 +2,33 @@ import type { AdminApp, AdminRouteCtx } from "./context";
 import { everyUser } from "./context";
 
 import { isRbacError, parsePermissionList, parseRoleName } from "../rbac";
-import { permissionGroups } from "../../../../packages/permissions/src/index";
+import {
+  permissionGroups,
+  SENSITIVE_PERMISSIONS,
+} from "../../../../packages/permissions/src/index";
 
 export function registerRoleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
   const { guard, log, body } = ctx;
   app.get("/api/admin/catalogue", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    return c.json({ groups: permissionGroups() });
+    const sensitive = new Set<string>(SENSITIVE_PERMISSIONS);
+    return c.json({
+      groups: permissionGroups().map((group) => ({
+        ...group,
+        permissions: group.permissions.map((x) => ({ ...x, sensitive: sensitive.has(x.key) })),
+      })),
+    });
   });
 
   app.get("/api/admin/roles", async (c) => {
     const g = await guard(c, false);
     if ("error" in g) return g.error;
-    return c.json({ roles: await g.access.listRoles({ sync: false }) });
+    const [roles, counts] = await Promise.all([
+      g.access.listRoles({ sync: false }),
+      g.access.countRoleMembers(),
+    ]);
+    return c.json({ roles: roles.map((r) => ({ ...r, memberCount: counts.get(r.id) ?? 0 })) });
   });
 
   app.post("/api/admin/roles", async (c) => {
@@ -112,6 +125,7 @@ export function registerRoleRoutes(app: AdminApp, ctx: AdminRouteCtx) {
           name: u.name,
         }));
     }
-    return c.json({ role, members });
+    const memberCount = (await g.access.countRoleMembers()).get(role.id) ?? 0;
+    return c.json({ role: { ...role, memberCount }, members });
   });
 }

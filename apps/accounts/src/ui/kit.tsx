@@ -402,11 +402,13 @@ const NOTE_ICON: Record<Tone, IconName> = {
   neutral: "info",
 };
 
-export function Note(props: PropsWithChildren<{ tone?: Tone; role?: "status" | "alert" }>) {
+export function Note(
+  props: PropsWithChildren<{ tone?: Tone; icon?: IconName; role?: "status" | "alert" }>,
+) {
   const tone = props.tone ?? "info";
   return (
     <div class={cx("note", `note-${tone}`)} role={props.role}>
-      <Icon name={NOTE_ICON[tone]} />
+      <Icon name={props.icon ?? NOTE_ICON[tone]} />
       <div>{props.children}</div>
     </div>
   );

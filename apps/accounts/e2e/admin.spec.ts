@@ -252,3 +252,47 @@ test("staff stop a subscription renewing, then keep it", async ({ page }, info) 
   await page.getByRole("button", { name: "Keep it going" }).click();
   await expect(page.getByText("Ending", { exact: true })).toBeHidden();
 });
+
+test("a role is copied, searched and changed, and saving says who it affects", async ({ page }) => {
+  await signIn(page, "owner@staff.example");
+  const name = `Helpers ${Math.random().toString(36).slice(2, 8)}`;
+  await page.goto("/admin/roles/intern");
+  await expect(page.getByText("This level is built in")).toBeVisible();
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("button", { name: "Create role" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+  const boxes = page.locator("input[name=permissions]:visible");
+  await page.getByLabel("Find a permission").fill("api key");
+  await expect(boxes).toHaveCount(1);
+  await expect(page.getByText("Sensitive").and(page.locator(":visible"))).toHaveCount(1);
+  await page.getByLabel("Find a permission").fill("zzz");
+  await expect(page.getByText("No permission matches that.")).toBeVisible();
+  await page.getByLabel("Find a permission").fill("api key");
+  await page.getByRole("button", { name: /^Turn on all of/ }).click();
+  await expect(boxes).toBeChecked();
+  // Nobody has it yet, so there is nobody to warn about.
+  await page.getByRole("button", { name: "Save role" }).click();
+  await expect(page.getByText("Role saved.")).toBeVisible();
+
+  // Desktop and phone run at once, so each has a person of its own.
+  const who = test.info().project.name === "phone" ? "sample6" : "sample7";
+  const role = page.url().split("/").pop();
+  const { users } = await (await page.request.get(`/api/admin/users?q=${who}@`)).json();
+  const given = await page.request.post(`/api/admin/users/${users[0].id}/roles`, {
+    data: { roleIds: [...users[0].roleIds, role] },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(given.ok(), await given.text()).toBe(true);
+  await page.reload();
+  await page.getByLabel("Find a permission").fill("api key");
+  await boxes.uncheck();
+  await page.getByRole("button", { name: "Save role" }).click();
+  const ask = page.getByRole("dialog", { name: "Change what 1 person can do?" });
+  await expect(ask).toContainText("They lose");
+  await expectSound(page);
+  await ask.getByRole("button", { name: "Save role" }).click();
+  await expect(page.getByText("Role saved.")).toBeVisible();
+  await expect(boxes.first()).not.toBeChecked();
+});

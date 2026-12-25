@@ -46,6 +46,7 @@ export function neonRoles({
   | "deleteRole"
   | "getUserRoleIds"
   | "getUsersRoleIds"
+  | "countRoleMembers"
   | "setUserRoleIds"
   | "getInviteRoleIds"
   | "getInvitesRoleIds"
@@ -370,6 +371,14 @@ export function neonRoles({
         userId,
       ])) as Row[];
       return rows.map((r) => r.role_id as string);
+    },
+    async countRoleMembers() {
+      // The same people the directory lists, so the number and the list always agree.
+      const rows = (await sql.query(
+        `SELECT ur.role_id, COUNT(*)::int AS n FROM user_role ur
+           JOIN "user" u ON u.id = ur.user_id GROUP BY ur.role_id`,
+      )) as { role_id: string; n: number }[];
+      return new Map(rows.map((r) => [r.role_id, r.n]));
     },
     async getUsersRoleIds(userIds) {
       const out = new Map<string, string[]>();
