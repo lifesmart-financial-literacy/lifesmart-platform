@@ -559,6 +559,8 @@ export interface operations {
                     themePreference?: "system" | "light" | "dark";
                     notifyEmailProduct?: boolean;
                     notifyEmailSecurity?: boolean;
+                    notifyEmailInvites?: boolean;
+                    notifyEmailWeekly?: boolean;
                 };
             };
         };

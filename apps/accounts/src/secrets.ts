@@ -11,13 +11,15 @@ import type { Env } from "./env";
  * The secrets that sign cookies and encrypt what we store, newest first, so one can be replaced
  * without signing everyone out. docs/infrastructure/secret-rotation.md has the steps.
  *
- * BETTER_AUTH_SECRETS is "2:<newest>,1:<older>". BETTER_AUTH_SECRET is the one from before there
- * were versions, and still counts as the oldest.
+ * BETTER_AUTH_SECRET_V1, _V2 and so on hold one version each. `npm run rotate-auth-secret` adds the
+ * next one without having to read the others, which Cloudflare does not allow.
+ * BETTER_AUTH_SECRETS is the same in one value: "2:<newest>,1:<older>".
+ * BETTER_AUTH_SECRET is the one from before there were versions, and still counts as the oldest.
  */
 type SecretEnv = Pick<
   Env,
   "BETTER_AUTH_SECRET" | "BETTER_AUTH_SECRETS" | "BETTER_AUTH_OLD_SIGNATURES"
->;
+> & { [name: `BETTER_AUTH_SECRET_V${number}`]: string | undefined };
 
 export interface Versioned {
   version: number;
@@ -27,12 +29,21 @@ export interface Versioned {
 /** Null when there are no versions. Throws when they are written wrongly. */
 export function versionedSecrets(env: SecretEnv): Versioned[] | null {
   const raw = env.BETTER_AUTH_SECRETS?.trim();
-  if (!raw) return null;
-  const list = raw.split(",").map((part) => {
+  const single = Object.entries(env).flatMap(([name, value]) => {
+    const [, version] = /^BETTER_AUTH_SECRET_V(\d+)$/.exec(name) ?? [];
+    return version && typeof value === "string" && value.trim()
+      ? [{ version: Number(version), value: value.trim() }]
+      : [];
+  });
+  if (!raw && !single.length) return null;
+  const listed = (raw ? raw.split(",") : []).map((part) => {
     const [, version, value] = /^\s*(\d+):(\S+)\s*$/.exec(part) ?? [];
     if (!version || !value) throw new Error("BETTER_AUTH_SECRETS must look like 2:new,1:old");
     return { version: Number(version), value };
   });
+  const list = single.length
+    ? [...single, ...listed].sort((a, b) => b.version - a.version)
+    : listed;
   if (new Set(list.map((s) => s.version)).size !== list.length)
     throw new Error("BETTER_AUTH_SECRETS uses a version twice");
   return list;

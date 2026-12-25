@@ -6,6 +6,8 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   /** Newer secrets while one is being replaced, newest first: "2:new,1:old" (secret). secrets.ts. */
   BETTER_AUTH_SECRETS?: string;
+  /** The same, one version in each: BETTER_AUTH_SECRET_V2 is newer than _V1 (secrets). */
+  [version: `BETTER_AUTH_SECRET_V${number}`]: string | undefined;
   /** "refuse" after a leak: older secrets only decrypt, so everyone signs in again (var). */
   BETTER_AUTH_OLD_SIGNATURES?: string;
   /** Public origin of this Worker, e.g. https://accounts.lifesmartfinance.com (var). */

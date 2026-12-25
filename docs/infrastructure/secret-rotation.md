@@ -24,22 +24,25 @@ Commands run from `apps/accounts`. Add `--env staging` for staging, `--env ""` f
 `BETTER_AUTH_SECRET` signs cookies and encrypts what we store: two-step codes, webhook secrets,
 organisations' sign-in secrets, and the key that signs tokens for apps.
 
-`BETTER_AUTH_SECRETS` holds newer versions beside it, newest first: `2:<newest>,1:<older>`. The
-newest signs and encrypts. The others, and `BETTER_AUTH_SECRET`, still count for what they made.
+Newer versions sit beside it, one in each secret: `BETTER_AUTH_SECRET_V1`, then `_V2`. The newest
+signs and encrypts. The others, and `BETTER_AUTH_SECRET`, still count for what they made.
+(`BETTER_AUTH_SECRETS` is the same in one value, `2:<newest>,1:<older>`. The command below does not
+work beside it.)
+
+They live only on the Cloudflare Worker. A release keeps the ones it is not given, so GitHub needs no
+copy. Never roll back to a Worker version from before a replacement: it does not have the new secret.
 
 ### Every year
 
-1. Make one: `openssl rand -base64 48`
-2. Put it in front of the list, with the next number. The first time, the list is only `1:<new>`.
-   Leave `BETTER_AUTH_SECRET` as it is.
-   `npx wrangler secret put BETTER_AUTH_SECRETS --env staging`
-3. Set the same value as `ACCOUNTS_BETTER_AUTH_SECRETS` in the GitHub environment, or the next
-   release from Actions puts the old one back.
-4. Open **Admin, System**. "Secrets" counts the stored values that still need the old secret. An
+1. Look first, which changes nothing: `npm run rotate-auth-secret -- staging`
+2. Do it: `npm run rotate-auth-secret -- staging --yes`. It makes the new secret, sends it straight to
+   Cloudflare and never shows it. It stops if the live version is too old to use it.
+3. Open **Admin, System**. "Secrets" counts the stored values that still need the old secret. An
    hourly job moves them. Wait for it to say that nothing does.
-5. Wait 30 days more, which is the longest anyone stays signed in without coming back.
-6. Remove the old one: take its number out of the list. To remove the very first secret, set
-   `BETTER_AUTH_SECRET` to the same value as the newest.
+4. Wait 30 days more, which is the longest anyone stays signed in without coming back.
+5. Remove the old one: `npx wrangler secret delete BETTER_AUTH_SECRET --env staging`, or the older
+   `_V` number next time. Remove `ACCOUNTS_BETTER_AUTH_SECRET` from GitHub too if it is there, or
+   the next release from Actions puts it back.
 
 People with "remember this device" are asked for their second step once more. Links in emails that
 were already sent, to confirm an address or reset a password, stop working: ask for a new one.
@@ -48,7 +51,7 @@ were already sent, to confirm an address or reset a password, stop working: ask 
 
 Whoever has the old secret can make cookies, so its signatures must stop counting now.
 
-1. Steps 1 to 3 above, and set the variable `BETTER_AUTH_OLD_SIGNATURES = "refuse"` in
+1. Steps 1 and 2 above, and set the variable `BETTER_AUTH_OLD_SIGNATURES = "refuse"` in
    `wrangler.toml` in the same release. Everyone is signed out. Nothing stored is lost.
 2. Replace the key that signs app tokens: `npm run sso:rotate-signing-key -- --env production --revoke --yes --database-url-file <f>`
 3. If the leak could include the database, everything encrypted in it could be read too. Replace
