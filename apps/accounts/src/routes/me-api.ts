@@ -1,4 +1,5 @@
 // A person's own sessions, connected apps, profile, onboarding and current organisation.
+import { rememberTheme } from "../theme";
 import type { App, Ctx, Shared } from "./context";
 import { isOrgRuleError } from "../orgs";
 import { isTotpUri, totpQrSvg } from "../qr";
@@ -129,6 +130,8 @@ export function registerMeApi(app: App, { deps, selfAccess }: Shared) {
       const status = (result.status === 404 ? 404 : 400) as 400 | 404;
       return c.json({ error: result.error }, status);
     }
+    // So the sign-in page looks the same after they sign out.
+    if (patch.themePreference) rememberTheme(c, patch.themePreference);
     await markOnboardingProfileDone(access, user.id, {
       name: result.user.name,
       image: result.user.image,

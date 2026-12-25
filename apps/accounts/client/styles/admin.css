@@ -260,6 +260,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   text-align: center;
+  font-family: var(--font-ui);
   font-weight: 700;
 }
 .fields {

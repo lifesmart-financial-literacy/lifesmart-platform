@@ -37,11 +37,12 @@ import { cors } from "hono/cors";
 import { currentViewAs } from "./admin/view-as";
 import { deliverWebhooks, webhooksDue } from "./developer/webhooks";
 import { emailEnabled } from "./email";
-import { isTrustedOrigin } from "./origins";
+import { isTrustedOrigin, safeRedirect } from "./origins";
 import { launcherFor, registerLauncherApi } from "./routes/launcher-api";
 import { loadViewer } from "./viewer";
 import { readJson, sameSiteRequest } from "./lib/http";
 import { inLanguage } from "./i18n";
+import { chosenTheme } from "./theme";
 import { chosenLanguage, languagesOn } from "./i18n/choose";
 import { registerAccountApi } from "./routes/account-api";
 import { registerAccountPages } from "./routes/account";
@@ -136,12 +137,19 @@ export function createApp(overrides: Partial<Deps> = {}) {
   const authContext = (c: Context<AppEnv>, redirect: string): authPages.AuthContext => {
     const ids = analyticsIds(c.env);
     const cookieDomain = (c.env.COOKIE_DOMAIN ?? "").replace(/^\./, "");
+    // Coming back here must not bring back an address on a site we do not trust.
+    const { searchParams } = new URL(c.req.url);
+    for (const [name, value] of [...searchParams]) {
+      if (/^(\w+:|[\\/]{2})/.test(value) && !safeRedirect(c.env, value, ""))
+        searchParams.delete(name);
+    }
     return {
       site: {
         origin: c.env.ACCOUNTS_URL,
         path: c.req.path,
-        here: c.req.path + new URL(c.req.url).search,
+        here: searchParams.size ? `${c.req.path}?${searchParams}` : c.req.path,
         languages: languagesOn(c.env),
+        theme: chosenTheme(c),
         privacyUrl: c.env.PRIVACY_URL || "https://lifesmartfinance.com/privacy",
         statusUrl: c.env.STATUS_URL || undefined,
         termsUrl: c.env.TERMS_URL,

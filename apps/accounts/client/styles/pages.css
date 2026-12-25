@@ -235,7 +235,8 @@
   align-items: center;
   min-height: var(--tap);
   color: var(--accent);
-  font-weight: 600;
+  font-family: var(--font-ui);
+  font-weight: 700;
   cursor: pointer;
 }
 .more[open] > summary {

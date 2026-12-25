@@ -41,6 +41,22 @@
   /* The mark is navy, so it always sits on paper: the rail and dark mode are navy too. */
   background: var(--ls-color-paper);
 }
+/* One of the two shows: the way to the look that is not in use. */
+.theme-switch .to-light,
+:root[data-theme="dark"] .theme-switch .to-dark {
+  display: none;
+}
+:root[data-theme="dark"] .theme-switch .to-light {
+  display: inline-flex;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .theme-switch .to-dark {
+    display: none;
+  }
+  :root[data-theme="system"] .theme-switch .to-light {
+    display: inline-flex;
+  }
+}
 .wordmark small {
   padding: 0.0625rem var(--space-2);
   border: 1px solid var(--rail-line);
@@ -289,8 +305,11 @@
     color: var(--rail-text);
     border-right: 1px solid var(--rail-line);
   }
-  .rail > .wordmark {
-    padding: 0 var(--space-3);
+  .rail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: var(--space-3);
   }
   /* Only the pages scroll, so who you are and signing out stay in view. The padding leaves room
      for the focus ring, and a very short window scrolls the whole rail instead. */
@@ -376,7 +395,8 @@
   margin-left: auto;
   font: var(--text-xs) / 1 var(--font);
 }
-.topbar .btn {
+.topbar .btn,
+.rail-head .btn {
   position: relative;
   color: inherit;
 }

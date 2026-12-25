@@ -5,6 +5,7 @@ import type { PropsWithChildren } from "hono/jsx";
 import { CLIENT_ASSETS } from "../generated/client";
 import type { ThemePreference } from "../staff";
 import type { Notice } from "../platform";
+import { BAR_COLOURS } from "../theme";
 import { Icon } from "./icons";
 
 /** Things about this deployment that every page needs. */
@@ -17,6 +18,8 @@ export interface Site {
   here: string;
   /** Languages to choose from. */
   languages: Language[];
+  /** Light or dark, as chosen in this browser. */
+  theme?: ThemePreference;
   privacyUrl: string;
   termsUrl?: string;
   statusUrl?: string;
@@ -59,12 +62,14 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
   const { site, prefs } = props;
   const url = new URL(site.path, site.origin).toString();
   const image = new URL("/brand/og-image.png", site.origin).toString();
+  const theme = prefs?.theme || site.theme || "system";
+  const bar = props.area === "admin" ? BAR_COLOURS.admin : theme !== "system" && BAR_COLOURS[theme];
   const title = t`${props.title} · LifeSmart Accounts`;
   return (
     <html
       lang={languageTag()}
       data-area={props.area}
-      data-theme={prefs?.theme || "system"}
+      data-theme={theme}
       data-text={prefs?.text || undefined}
       data-contrast={prefs?.contrast || undefined}
       data-motion={prefs?.motion || undefined}
@@ -83,8 +88,17 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
         <title>{title}</title>
         <meta name="description" content={props.description} />
         <meta name="robots" content={props.index ? "index,follow" : "noindex,nofollow"} />
-        <meta name="theme-color" content="#dfe6ea" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#0c1612" media="(prefers-color-scheme: dark)" />
+        {bar ? (
+          <meta name="theme-color" content={bar} />
+        ) : (
+          (["light", "dark"] as const).map((scheme) => (
+            <meta
+              name="theme-color"
+              content={BAR_COLOURS[scheme]}
+              media={`(prefers-color-scheme: ${scheme})`}
+            />
+          ))
+        )}
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="LifeSmart Accounts" />
         <link rel="canonical" href={url} />
@@ -167,6 +181,23 @@ export function FooterLinks({ site }: { site: Site }) {
   );
 }
 
+/** Light or dark in one press. The styles show whichever button is not the look in use. */
+export function ThemeSwitch({ site }: { site: Site }) {
+  return (
+    <form class="theme-switch" method="post" action="/theme">
+      <input type="hidden" name="next" value={site.here} />
+      <button class="btn btn-icon btn-quiet to-dark" type="submit" name="to" value="dark">
+        <Icon name="moon" />
+        <span class="sr-only">{t("Use dark colours")}</span>
+      </button>
+      <button class="btn btn-icon btn-quiet to-light" type="submit" name="to" value="light">
+        <Icon name="sun" />
+        <span class="sr-only">{t("Use light colours")}</span>
+      </button>
+    </form>
+  );
+}
+
 /** Offers each other language in its own words, so people who need it can read it. */
 export function LanguageSwitch({ site }: { site: Site }) {
   const others = site.languages.filter((code) => code !== language());
@@ -186,7 +217,7 @@ export function LanguageSwitch({ site }: { site: Site }) {
 export function Wordmark({ admin }: { admin?: boolean }) {
   return (
     <a class="wordmark" href={admin ? "/admin" : "/"}>
-      <img src="/brand/icon-192.png" width="28" height="28" alt="" />
+      <img src="/brand/icon-64.png" width="28" height="28" alt="" />
       LifeSmart
       {admin ? <small>{t("Admin")}</small> : null}
     </a>

@@ -1,4 +1,7 @@
 import { languagesOn, rememberLanguage } from "../i18n/choose";
+import { rememberTheme } from "../theme";
+import { parseThemePreference } from "../staff";
+import { persistProfilePatch } from "../profile";
 import { m, t } from "../i18n";
 import { getRetention } from "../retention";
 import { dataPage } from "../pages/account/data";
@@ -137,21 +140,38 @@ export function registerAccountPages(app: App, shared: Shared) {
       }),
     );
   });
-  // A plain form, so it works before sign-in and without JavaScript.
-  app.post("/language", async (c) => {
-    // Our pages send no referrer, so a plain form says its origin is "null". A browser's own
-    // Sec-Fetch-Site says where it came from, and another site cannot change it.
-    if (c.req.header("sec-fetch-site") !== "same-origin" && !sameSiteRequest(c)) {
-      return errorPage(c, "forbidden_origin", 403);
-    }
-    const { to, next } = await c.req.parseBody();
+  /** A plain form, so it works before sign-in and without JavaScript. */
+  const plainForm = (
+    path: string,
+    save: (c: Ctx, to: unknown, me: () => Promise<Viewer | null>) => Promise<void>,
+  ) =>
+    app.post(path, async (c) => {
+      // Our pages send no referrer, so a plain form says its origin is "null". A browser's own
+      // Sec-Fetch-Site says where it came from, and another site cannot change it.
+      if (c.req.header("sec-fetch-site") !== "same-origin" && !sameSiteRequest(c)) {
+        return errorPage(c, "forbidden_origin", 403);
+      }
+      const { to, next } = await c.req.parseBody();
+      await save(c, to, () => shared.viewer(c, true));
+      return c.redirect(localPath(next), 303);
+    });
+  plainForm("/theme", async (c, to, me) => {
+    const theme = parseThemePreference(to);
+    if (!theme) return;
+    rememberTheme(c, theme);
+    const viewer = await me();
+    if (!viewer) return;
+    await persistProfilePatch(viewer.auth, deps.access(c.env), viewer.id, {
+      themePreference: theme,
+    });
+  });
+  plainForm("/language", async (c, to, me) => {
     const language = languagesOn(c.env).find((code) => code === to);
     if (language) {
       rememberLanguage(c, language);
-      const viewer = await shared.viewer(c, true);
+      const viewer = await me();
       if (viewer) await saveUserSettings(deps.sql(c.env), viewer.id, { language });
     }
-    return c.redirect(localPath(next), 303);
   });
 
   app.get("/agree", async (c) => {
