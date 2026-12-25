@@ -34,6 +34,8 @@ export interface StaffProfile {
   themePreference: ThemePreference;
   notifyEmailProduct: boolean;
   notifyEmailSecurity: boolean;
+  notifyEmailInvites: boolean;
+  notifyEmailWeekly: boolean;
 }
 
 export const EMPTY_STAFF_PROFILE: StaffProfile = {
@@ -44,6 +46,8 @@ export const EMPTY_STAFF_PROFILE: StaffProfile = {
   themePreference: "system",
   notifyEmailProduct: true,
   notifyEmailSecurity: true,
+  notifyEmailInvites: true,
+  notifyEmailWeekly: false,
 };
 
 export function isEmployeeType(value: string): value is EmployeeType {
@@ -252,5 +256,7 @@ export function mergeStaffProfile(
       patch.notifyEmailSecurity !== undefined
         ? patch.notifyEmailSecurity
         : current.notifyEmailSecurity,
+    notifyEmailInvites: patch.notifyEmailInvites ?? current.notifyEmailInvites,
+    notifyEmailWeekly: patch.notifyEmailWeekly ?? current.notifyEmailWeekly,
   };
 }

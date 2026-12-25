@@ -123,6 +123,8 @@ describe("admin users directory filters", () => {
       themePreference: "system",
       notifyEmailProduct: true,
       notifyEmailSecurity: true,
+      notifyEmailInvites: true,
+      notifyEmailWeekly: false,
     });
     await access.setUserRoleIds(intern.id, ["staff"]);
     const byType = await listUsers(app, admin, "?employeeType=intern");

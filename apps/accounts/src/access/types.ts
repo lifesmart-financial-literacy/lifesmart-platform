@@ -1,3 +1,4 @@
+import type { EmailChoice, Wanted } from "../email-choices";
 import type { AuditListFilter, AuditRow, EmailListFilter, LogSettings } from "../log-query";
 import type { Brand } from "../orgs/brand";
 import type { EffectivePermissions, RbacError, RoleRecord } from "../rbac";
@@ -181,6 +182,8 @@ export interface AccessStore {
   /** Staff's own version of an email, if there is one. The organisation's beats the general one. */
   emailWording?(id: string, organisationId: string | null): Promise<Wording | null>;
   isSuppressed?(email: string): Promise<boolean>;
+  /** Whether they want this kind of email. See src/email-choices.ts. */
+  wantsEmail?(email: string, choice: EmailChoice, inviteId?: string | null): Promise<Wanted>;
   /** Name, logo, colour and reply address for an organisation's emails. */
   orgBrand?(organisationId: string): Promise<Brand | null>;
   purgeExpiredLogs(): Promise<{ audit: number; emails: number }>;

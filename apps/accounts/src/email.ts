@@ -1,6 +1,7 @@
 import type { AccessStore, EmailLogInput } from "./access";
 import type { Env } from "./env";
 import type { WordingId } from "./email-wording";
+import { choicesLinks, OPTIONAL_EMAILS } from "./email-choices";
 import { accents } from "./orgs/brand";
 import { applyWording, wordedMail } from "./email-wording";
 
@@ -23,6 +24,8 @@ export type EmailTemplate =
   | "email_change"
   | "recovery"
   | "support"
+  | "weekly_summary"
+  | "product_update"
   | "other";
 
 export interface Mail {
@@ -36,6 +39,8 @@ export interface Mail {
   template?: EmailTemplate;
   /** Which wording it came from, so an edited version can take its place when it is sent. */
   wording?: { id: WordingId; vars: Record<string, string>; organisationId: string | null };
+  /** Where to turn this kind of email off. Set as it is sent, for the kinds that can be. */
+  stop?: { page: string; oneClick: string };
   /** Whose name, logo and colour it carries. LifeSmart's own when absent. */
   brand?: MailBrand;
 }
@@ -99,6 +104,9 @@ export function renderMail(mail: Mail): { html: string; text: string } {
   const quoted = note
     ? `<blockquote style="margin:20px 0 0;padding:2px 0 2px 16px;border-left:3px solid #ddd8d0"><p style="line-height:1.55;font-size:16px;margin:0">${esc(note.text).replace(/\n/g, "<br>")}</p><p style="color:#4f5368;font-size:13px;margin:6px 0 0">${esc(note.from)}</p></blockquote>`
     : "";
+  const stop = mail.stop
+    ? `<p style="color:#4f5368;font-size:13px;margin:10px 0 0"><a href="${esc(mail.stop.page)}" style="color:#14616e">Choose which emails you get</a></p>`
+    : "";
   const html = `<!doctype html><html lang="en-GB"><body style="margin:0;background:#faf7f3;font-family:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#06081a">
 <div style="max-width:520px;margin:0 auto;padding:28px 16px">
 ${face}
@@ -107,11 +115,11 @@ ${face}
 <p style="line-height:1.55;font-size:16px;margin:0">${esc(mail.body)}</p>${quoted}
 <p style="margin:28px 0"><a href="${esc(mail.action.url)}" style="display:inline-block;background:${accent.accent};color:${accent.text};padding:14px 24px;border-radius:999px;text-decoration:none;font-weight:800;font-size:16px">${esc(mail.action.label)}</a></p>
 <p style="color:#4f5368;font-size:13px;line-height:1.5;margin:0 0 10px">If the button doesn't work, paste this link into your browser:<br><span style="word-break:break-all">${esc(mail.action.url)}</span></p>
-<p style="color:#4f5368;font-size:13px;margin:0">If you weren't expecting this email, you can ignore it.</p>
+<p style="color:#4f5368;font-size:13px;margin:0">If you weren't expecting this email, you can ignore it.</p>${stop}
 </div>
 <p style="color:#4f5368;font-size:12px;text-align:center;margin:18px 0 0">${brand ? `Sent by LifeSmart for ${esc(brand.name)}` : "LifeSmart"} · <a href="https://lifesmartfinance.com" style="color:#14616e">lifesmartfinance.com</a></p>
 </div></body></html>`;
-  const text = `${mail.heading}\n\n${mail.body}\n\n${note ? `${note.from} says:\n${note.text}\n\n` : ""}${mail.action.label}: ${mail.action.url}\n\nIf you weren't expecting this email, you can ignore it.\n`;
+  const text = `${mail.heading}\n\n${mail.body}\n\n${note ? `${note.from} says:\n${note.text}\n\n` : ""}${mail.action.label}: ${mail.action.url}\n\nIf you weren't expecting this email, you can ignore it.\n${mail.stop ? `\nChoose which emails you get: ${mail.stop.page}\n` : ""}`;
   return { html, text };
 }
 
@@ -124,6 +132,7 @@ async function postResend(
     text: string;
     template: EmailTemplate;
     replyTo?: string | null;
+    stop?: string;
   },
   fetchImpl: typeof fetch,
 ): Promise<SendMailResult> {
@@ -141,6 +150,15 @@ async function postResend(
       html: payload.html,
       text: payload.text,
       ...(payload.replyTo ? { reply_to: payload.replyTo } : {}),
+      // Gmail, Outlook and Apple Mail show their own unsubscribe button for these.
+      ...(payload.stop
+        ? {
+            headers: {
+              "List-Unsubscribe": `<${payload.stop}>`,
+              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            },
+          }
+        : {}),
     }),
   });
   if (!res.ok) throw new Error(`email send failed (${res.status})`);
@@ -164,7 +182,15 @@ export async function sendMail(
   const replyTo = mail.brand?.replyTo;
   return postResend(
     env,
-    { to: mail.to, subject: mail.subject, html, text, template, replyTo },
+    {
+      to: mail.to,
+      subject: mail.subject,
+      html,
+      text,
+      template,
+      replyTo,
+      stop: mail.stop?.oneClick,
+    },
     fetchImpl,
   );
 }
@@ -252,7 +278,15 @@ export async function sendAndLogMail(
 ): Promise<SendMailResult> {
   const template = mail.template ?? templateFromSubject(mail.subject);
   if (await held(env, access, mail, template, meta)) return { id: null, from: "", template };
-  const worded = await withEdits(env, mail, access);
+  const choice = OPTIONAL_EMAILS[template];
+  let stop: Mail["stop"];
+  if (choice && access?.wantsEmail) {
+    const inviteId = typeof meta?.inviteId === "string" ? meta.inviteId : null;
+    const { wanted, who } = await access.wantsEmail(mail.to, choice, inviteId);
+    if (!wanted) return { id: null, from: "", template };
+    if (who) stop = await choicesLinks(env, who, choice);
+  }
+  const worded = { ...(await withEdits(env, mail, access)), stop };
   const result = await sendMail(env, worded, fetchImpl);
   await logSend(access, worded, result, meta);
   return result;

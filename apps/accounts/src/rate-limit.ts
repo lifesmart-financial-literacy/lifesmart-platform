@@ -39,6 +39,8 @@ export const RATE_LIMITS = {
   recoveryIp: { scope: "recovery:ip", max: 10, windowSec: 3600 },
   recoveryEmail: { scope: "recovery:email", max: 3, windowSec: 3600 },
   supportUser: { scope: "support:user", max: 5, windowSec: 3600 },
+  // Mail services send these for many people from one address.
+  unsubscribeIp: { scope: "unsubscribe:ip", max: 600, windowSec: 3600 },
   exportUser: { scope: "export:user", max: 5, windowSec: 3600 },
   accessRequestUser: { scope: "access-request:user", max: 10, windowSec: 3600 },
 } as const satisfies Record<string, RateLimit>;

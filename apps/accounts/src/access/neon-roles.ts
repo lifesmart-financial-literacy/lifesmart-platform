@@ -182,7 +182,8 @@ export function neonRoles({
       const placeholders = userIds.map((_, i) => `$${i + 1}`).join(", ");
       const rows = (await sql.query(
         `SELECT id, job_title, employee_type, organisation, timezone,
-                theme_preference, notify_email_product, notify_email_security
+                theme_preference, notify_email_product, notify_email_security,
+                notify_email_invites, notify_email_weekly
            FROM "user" WHERE id IN (${placeholders})`,
         userIds,
       )) as Row[];
@@ -201,6 +202,8 @@ export function neonRoles({
            theme_preference = $6,
            notify_email_product = $7,
            notify_email_security = $8,
+           notify_email_invites = $9,
+           notify_email_weekly = $10,
            updated_at = now()
          WHERE id = $1`,
         [
@@ -212,6 +215,8 @@ export function neonRoles({
           profile.themePreference,
           profile.notifyEmailProduct,
           profile.notifyEmailSecurity,
+          profile.notifyEmailInvites,
+          profile.notifyEmailWeekly,
         ],
       );
     },

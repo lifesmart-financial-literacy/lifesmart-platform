@@ -1,3 +1,5 @@
+import type { DataRequests } from "../../governance/deletion";
+import { actionLabel } from "../../labels";
 import type { AuditSafety } from "../../governance/audit-chain";
 import type { PolicyVersion } from "../../governance/policies";
 import { POLICIES } from "../../governance/policies";
@@ -341,5 +343,75 @@ export function AuditSafetyCard({ safety }: { safety: AuditSafety }) {
         </p>
       )}
     </Card>
+  );
+}
+
+export function dataRequestsPage(p: AdminBase & { requests: DataRequests }) {
+  const { waiting, done } = p.requests;
+  return (
+    <AdminPage
+      {...p}
+      title="Data requests"
+      intro="People who asked for their account to be deleted, and what was done about people's data."
+    >
+      <Card
+        title="Waiting to be deleted"
+        text="Each account goes by itself on its date. Its owner can keep it until then."
+      >
+        {waiting.length ? (
+          <ul class="rows">
+            {waiting.map((r) => (
+              <Row
+                wrap
+                icon="user"
+                title={<a href={`/admin/users/${r.id}`}>{r.name || r.email}</a>}
+                text={
+                  r.held
+                    ? `Not deleted yet: ${r.held}`
+                    : `${r.email}. Asked on ${ukDate(r.askedAt)}, goes on ${ukDate(r.deleteAfter)}`
+                }
+              >
+                {r.held ? <Badge tone="warn">Held up</Badge> : null}
+                <ActionButton
+                  size="sm"
+                  action={`/api/admin/data-requests/${r.id}/keep`}
+                  confirm={{
+                    title: "Keep this account?",
+                    body: "Only do this when they told you they changed their mind. We email them to say so.",
+                    button: "Keep the account",
+                  }}
+                  done="Account kept."
+                >
+                  Keep the account
+                </ActionButton>
+              </Row>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            icon="check"
+            title="Nobody is waiting"
+            text="To send someone their data or delete an account for them, open the person in People."
+          />
+        )}
+      </Card>
+      <Card title="Done lately" text="From the audit log, newest first.">
+        {done.length ? (
+          <ul class="rows">
+            {done.map((r) => (
+              <Row
+                icon="list"
+                title={actionLabel(r.action)}
+                text={r.by ?? "Not kept, or automatic"}
+              >
+                <Time at={r.at} />
+              </Row>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon="list" title="Nothing yet" />
+        )}
+      </Card>
+    </AdminPage>
   );
 }

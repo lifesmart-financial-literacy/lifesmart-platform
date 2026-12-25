@@ -1,3 +1,5 @@
+import { USERS_DISABLE_PERMISSION } from "../disable-user";
+import { dataRequests, keepAccount } from "../governance/deletion";
 import { auditSafety } from "../governance/audit-chain";
 import { acceptanceRows, isPolicy, listPolicies, POLICIES } from "../governance/policies";
 import {
@@ -88,6 +90,23 @@ export function registerGovernanceRoutes(app: AdminApp, ctx: AdminRouteCtx) {
     const g = await guard(c, false, "accounts.audit.view");
     if ("error" in g) return g.error;
     return c.json(await auditSafety(c.env, deps.sql(c.env)));
+  });
+
+  // ---- What people asked for about their own data
+  app.get("/api/admin/data-requests", async (c) => {
+    const g = await guard(c, false, USERS_DISABLE_PERMISSION);
+    if ("error" in g) return g.error;
+    return c.json(await dataRequests(deps.sql(c.env)));
+  });
+
+  app.post("/api/admin/data-requests/:id/keep", async (c) => {
+    const g = await guard(c, true, USERS_DISABLE_PERMISSION);
+    if ("error" in g) return g.error;
+    const parts = { access: g.access, sql: deps.sql(c.env), env: c.env, fetch: deps.fetch };
+    const by = { userId: c.req.param("id"), staff: { id: g.user.id, email: g.user.email } };
+    return (await keepAccount(parts, by, c.req.raw.headers))
+      ? c.json({ ok: true })
+      : c.json({ error: "NOT_FOUND", message: "It is too late, or they already kept it." }, 404);
   });
 
   // ---- Access reviews and emergency accounts

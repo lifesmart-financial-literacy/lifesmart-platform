@@ -1,3 +1,7 @@
+import { exportAsPage } from "../account/export-page";
+import { copyLinkWorks, emailCopyLink, recordAnalyticsChoice } from "../account/privacy";
+import { CHOICES, isChoice, saveChoices, whoseChoices } from "../email-choices";
+import { askToDelete, keepAccount } from "../governance/deletion";
 import { languagesOn, rememberLanguage } from "../i18n/choose";
 import { t } from "../i18n";
 import { wordedMail } from "../email-wording";
@@ -428,24 +432,92 @@ export function registerAccountApi(app: App, shared: Shared) {
   });
 
   // Their data and their questions.
+  mine("/api/me/export", async (c, viewer, body) => {
+    const slow = await limited(c, RATE_LIMITS.exportUser, viewer.id);
+    if (slow) return slow;
+    const sql = deps.sql(c.env);
+    // A link from their inbox proves as much as a code sent to it would.
+    if (
+      !(await copyLinkWorks(sql, viewer.id, body.token)) &&
+      !(await isFresh(sql, viewer.session))
+    ) {
+      return c.json(STEP_UP_REQUIRED, 403);
+    }
+    const file = await exportPerson(viewer.auth, sql, viewer.id);
+    await deps.access(c.env).audit({
+      actorId: viewer.id,
+      actorEmail: viewer.email,
+      action: "account.exported",
+      target: viewer.id,
+      detail: null,
+    });
+    await happened(c, viewer, "data_exported");
+    return body.format === "page"
+      ? c.json({ filename: "lifesmart-account.html", type: "text/html", file: exportAsPage(file!) })
+      : c.json({ filename: "lifesmart-account.json", file });
+  });
+  mine("/api/me/export/email", async (c, viewer) => {
+    const slow = await limited(c, RATE_LIMITS.exportUser, viewer.id);
+    if (slow) return slow;
+    return (await emailCopyLink(parts(c), viewer))
+      ? c.json({ ok: true })
+      : refuse(c, 404, "NO_EMAIL", t("Email is not set up here. Download the file instead."));
+  });
+  mine("/api/me/analytics-choice", async (c, viewer, body) => {
+    if (typeof body.allowed !== "boolean") return c.json({ error: "INVALID" }, 400);
+    await recordAnalyticsChoice(deps.sql(c.env), viewer.id, body.allowed);
+    return c.json({ ok: true });
+  });
+
+  // Deleting the account, and changing their mind.
   mine(
-    "/api/me/export",
-    async (c, viewer) => {
-      const slow = await limited(c, RATE_LIMITS.exportUser, viewer.id);
-      if (slow) return slow;
-      const file = await exportPerson(viewer.auth, deps.sql(c.env), viewer.id);
-      await deps.access(c.env).audit({
-        actorId: viewer.id,
-        actorEmail: viewer.email,
-        action: "account.exported",
-        target: viewer.id,
-        detail: null,
-      });
-      await happened(c, viewer, "data_exported");
-      return c.json({ filename: "lifesmart-account.json", file });
+    "/api/me/delete",
+    async (c, viewer, body) => {
+      if (body.confirm !== "DELETE") return invalid(c, "confirm", t("Type DELETE in capitals."));
+      const result = await askToDelete(parts(c), viewer, c.req.raw.headers);
+      return "code" in result
+        ? c.json({ error: result.code, message: result.message }, 409)
+        : c.json({ ok: true, ...result });
     },
     { fresh: true },
   );
+  mine("/api/me/keep", async (c, viewer) =>
+    (await keepAccount(parts(c), { userId: viewer.id }, c.req.raw.headers))
+      ? c.json({ ok: true })
+      : refuse(c, 404, "NOT_FOUND", t("It is too late to stop this. Contact LifeSmart.")),
+  );
+  fromLink("/api/account/keep", async (c, token) =>
+    (await keepAccount(parts(c), { token }, c.req.raw.headers)) ? {} : null,
+  );
+
+  // Which emails they get, from the link at the foot of one.
+  app.post("/api/emails", async (c) => {
+    c.header("cache-control", "no-store");
+    if (!sameSiteRequest(c)) return c.json({ error: "FORBIDDEN_ORIGIN" }, 403);
+    const slow = await limited(c, RATE_LIMITS.recoveryIp, clientIp(c.req.raw.headers));
+    if (slow) return slow;
+    const body = await readJson(c);
+    const who = await whoseChoices(c.env, String(body.token ?? ""));
+    if (!who) return refuse(c, 400, "INVALID_TOKEN", t("This link does not work."));
+    const picked = CHOICES.filter((choice) => typeof body[choice] === "boolean");
+    await saveChoices(
+      deps.sql(c.env),
+      who,
+      Object.fromEntries(picked.map((choice) => [choice, body[choice] as boolean])),
+    );
+    return c.json({ ok: true });
+  });
+  // The unsubscribe button in Gmail and others. They send no origin, and the link is the proof.
+  app.post("/api/emails/stop", async (c) => {
+    c.header("cache-control", "no-store");
+    const slow = await limited(c, RATE_LIMITS.unsubscribeIp, clientIp(c.req.raw.headers));
+    if (slow) return slow;
+    const who = await whoseChoices(c.env, c.req.query("token") ?? "");
+    const choice = c.req.query("stop");
+    if (!who || !isChoice(choice)) return c.json({ error: "INVALID_TOKEN" }, 400);
+    await saveChoices(deps.sql(c.env), who, { [choice]: false });
+    return c.json({ ok: true });
+  });
   mine("/api/me/support", async (c, viewer, body) => {
     const topic = SUPPORT_TOPICS.find((t) => t.value === body.topic);
     const message = String(body.message ?? "").trim();

@@ -50,6 +50,8 @@ export function rowToStaffProfile(r: Row): StaffProfile {
     themePreference: theme,
     notifyEmailProduct: r.notify_email_product == null ? true : Boolean(r.notify_email_product),
     notifyEmailSecurity: r.notify_email_security == null ? true : Boolean(r.notify_email_security),
+    notifyEmailInvites: r.notify_email_invites == null ? true : Boolean(r.notify_email_invites),
+    notifyEmailWeekly: Boolean(r.notify_email_weekly),
   };
 }
 

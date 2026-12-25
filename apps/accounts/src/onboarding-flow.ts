@@ -177,8 +177,8 @@ export async function maybeSendInviteReminders(
   let sent = 0;
   for (const invite of pending.slice(0, 20)) {
     try {
-      await sendOneReminder(env, access, fetchImpl, invite, opts?.actorEmail ?? null);
-      sent += 1;
+      if (await sendOneReminder(env, access, fetchImpl, invite, opts?.actorEmail ?? null))
+        sent += 1;
     } catch {
       // Keep going through the batch.
     }
@@ -192,7 +192,10 @@ async function sendOneReminder(
   fetchImpl: typeof fetch,
   invite: Invite,
   actorEmail: string | null,
-) {
+): Promise<boolean> {
+  // Before the link is replaced, or the one they already have would stop working for nothing.
+  const choice = await access.wantsEmail?.(invite.email, "invites", invite.id);
+  if (choice?.wanted === false || (await access.isSuppressed?.(invite.email))) return false;
   const token = newInviteToken();
   const ttl = await resolveInviteTtlSeconds(access, invite.validDays);
   const refreshed = await access.refreshInvite(
@@ -200,7 +203,7 @@ async function sendOneReminder(
     await hashInviteToken(token),
     new Date(Date.now() + ttl * 1000),
   );
-  if (!refreshed) return;
+  if (!refreshed) return false;
   await access.markInviteReminded(invite.id);
   const daysLeft = Math.max(0, (refreshed.expiresAt.getTime() - Date.now()) / 86400000);
   await sendAndLogMail(
@@ -224,4 +227,5 @@ async function sendOneReminder(
     target: invite.email,
     detail: { inviteId: invite.id },
   });
+  return true;
 }

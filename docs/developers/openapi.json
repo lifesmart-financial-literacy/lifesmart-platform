@@ -272,6 +272,12 @@
                   },
                   "notifyEmailSecurity": {
                     "type": "boolean"
+                  },
+                  "notifyEmailInvites": {
+                    "type": "boolean"
+                  },
+                  "notifyEmailWeekly": {
+                    "type": "boolean"
                   }
                 }
               }

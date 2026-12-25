@@ -23,6 +23,7 @@ Owner wildcard `*` via `hasKey`).
 | Timezone                   | `user.timezone`                                                   | `zoneinfo`, claim                        |
 | Theme preference           | `user.theme_preference`                                           | claim                                    |
 | Email notification opt-ins | `notify_email_product`, `notify_email_security`                   | claim                                    |
+| Reminder and weekly emails | `notify_email_invites`, `notify_email_weekly`                     | Accounts only                            |
 
 Migration: `apps/accounts/migrations/0013_global_staff_profile.sql`.
 

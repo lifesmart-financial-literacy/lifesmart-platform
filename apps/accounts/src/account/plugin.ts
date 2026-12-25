@@ -13,7 +13,6 @@ const SENSITIVE = new Set([
   "/two-factor/generate-backup-codes",
   "/unlink-account",
   "/link-social",
-  "/delete-user",
 ]);
 
 const EVENTS: Record<string, EventType> = {

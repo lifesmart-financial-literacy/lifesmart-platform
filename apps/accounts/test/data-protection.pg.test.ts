@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DATA, KEEP, SUBPROCESSORS, TABLES } from "../src/governance/data-map";
+import { finishDeletions } from "../src/governance/deletion";
 import { purgeExpiredData } from "../src/retention";
 import { makeExternal } from "../src/orgs/core";
 import { sqlOrgStore } from "../src/orgs/sql";
@@ -62,6 +63,13 @@ async function traces(id: string, email: string, age = 0) {
      VALUES (gen_random_uuid(), 'o', 'tool', 'live', 'done', $1, ${at})`,
     [email],
   );
+}
+
+/** The hourly job, once the wait is over. */
+async function weekLater() {
+  await run(`UPDATE account_deletion SET delete_after = now() - interval '1 minute'`);
+  const ctx = { env: t.env, sql: t.sql, access: t.access(), fetch: t.fetch, auth: t.auth() };
+  return finishDeletions(ctx);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -173,8 +181,8 @@ describe("deleting an account", () => {
     const ada = await t.person("ada@home.example");
     await traces(ada.id, ada.email);
     expect(others(await mentions(ada.id, ada.email)).length).toBeGreaterThan(10);
-    const res = await ada.post("/api/auth/delete-user", { password: ada.password });
-    expect(res.status).toBe(200);
+    expect((await ada.post("/api/me/delete", { confirm: "DELETE" })).status).toBe(200);
+    expect(await weekLater()).toEqual({ deleted: 1, held: 0 });
     expect(others(await mentions(ada.id, ada.email))).toEqual([]);
     expect(await count("access_review_item")).toBe(1);
     const [entry] = await run(`SELECT * FROM audit_log WHERE action = 'account.deleted'`);
@@ -200,11 +208,17 @@ describe("deleting an account", () => {
         [person.id, role],
       );
     }
-    const refused = await ada.post("/api/auth/delete-user", { password: ada.password });
+    const refused = await ada.post("/api/me/delete", { confirm: "DELETE" });
     expect(refused.status).toBe(409);
     expect((await read(refused)).message).toContain("only owner of Oakfield");
     await run(`UPDATE organisation_member SET role = 'owner'`);
-    expect((await ada.post("/api/auth/delete-user", { password: ada.password })).status).toBe(200);
+    expect((await ada.post("/api/me/delete", { confirm: "DELETE" })).status).toBe(200);
+    // Sam left the job in between, so it waits rather than strand the organisation.
+    await run(`UPDATE organisation_member SET role = 'member' WHERE user_id = $1`, [sam.id]);
+    expect(await weekLater()).toEqual({ deleted: 0, held: 1 });
+    expect((await run(`SELECT held FROM account_deletion`))[0]!.held).toContain("only owner");
+    await run(`UPDATE organisation_member SET role = 'owner'`);
+    expect(await weekLater()).toEqual({ deleted: 1, held: 0 });
   });
 
   it("can be done by an admin for somebody else, once the account is closed", async () => {

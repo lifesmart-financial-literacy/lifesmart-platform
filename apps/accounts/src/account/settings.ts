@@ -14,6 +14,8 @@ export interface UserSettings {
   /** Empty until they choose one. */
   language: string | null;
   setupFinished: boolean;
+  /** Set while the account waits to be deleted. */
+  deletesAt: string | null;
 }
 
 const DEFAULTS: UserSettings = {
@@ -22,17 +24,24 @@ const DEFAULTS: UserSettings = {
   motion: "system",
   language: null,
   setupFinished: false,
+  deletesAt: null,
 };
 
 export async function getUserSettings(sql: Sql, userId: string): Promise<UserSettings> {
-  const [row] = await sql.query(`SELECT * FROM user_setting WHERE user_id = $1`, [userId]);
+  const [row] = await sql.query(
+    `SELECT s.*, d.delete_after FROM (SELECT $1::text AS id) x
+     LEFT JOIN user_setting s ON s.user_id = x.id
+     LEFT JOIN account_deletion d ON d.user_id = x.id`,
+    [userId],
+  );
   if (!row) return DEFAULTS;
   return {
-    textSize: String(row.text_size),
-    contrast: String(row.contrast),
-    motion: String(row.motion),
+    textSize: String(row.text_size ?? DEFAULTS.textSize),
+    contrast: String(row.contrast ?? DEFAULTS.contrast),
+    motion: String(row.motion ?? DEFAULTS.motion),
     language: (row.language as string | null) ?? null,
     setupFinished: Boolean(row.setup_finished_at),
+    deletesAt: row.delete_after ? new Date(row.delete_after as string).toISOString() : null,
   };
 }
 

@@ -442,6 +442,41 @@ export const WORDINGS = entry({
     button: "Open the email log",
     sample: { failed: "12", sent: "140" },
   },
+  account_deletion: {
+    template: "security_alert",
+    title: "Account being deleted",
+    when: "Someone asks to delete their account",
+    subject: "Your LifeSmart account will be deleted on {{date}}",
+    heading: "Your account will be deleted on {{date}}",
+    body: "You asked us to delete your LifeSmart account, and we have signed you out everywhere. Changed your mind, or was it not you? Keep the account before {{date}} and nothing is lost.",
+    button: "Keep my account",
+    sample: { date: "31 January 2027" },
+  },
+  data_copy: {
+    template: "security_alert",
+    title: "Copy of someone's data",
+    when: "Someone asks for a link to their data",
+    subject: "Your LifeSmart data is ready",
+    heading: "Your data is ready",
+    body: "Download a copy of what LifeSmart Accounts holds about you. The link works for 24 hours, and you may have to sign in first.",
+    button: "Get my data",
+    sample: {},
+  },
+  weekly_summary: {
+    template: "weekly_summary",
+    title: "Weekly summary",
+    when: "Mondays, to people who run an organisation and turned it on",
+    subject: "{{organisation}} this week",
+    heading: "This week at {{organisation}}",
+    body: "Joined: {{joined}}. Invited and not joined yet: {{invited}}. Waiting for an answer about an app: {{asked}}.",
+    button: "See your people",
+    sample: {
+      organisation: "Oakfield School",
+      joined: "4 people",
+      invited: "2 people",
+      asked: "1 person",
+    },
+  },
 });
 
 export type WordingId = keyof typeof WORDINGS;

@@ -1,4 +1,5 @@
 // Every page a signed-out person can see. `redirect` is checked against the same origin policy as CORS.
+import { GRACE_DAYS } from "../governance/deletion";
 import { emailDomain } from "../access";
 import { waysForDomain } from "../orgs/ways";
 import { t } from "../i18n";
@@ -31,8 +32,8 @@ export function registerSignInPages(app: App, { deps, send, errorPage, authConte
     safeRedirect(c.env, c.req.query(param), home(c.env));
 
   app.get("/sign-in", (c) => {
-    const notice = c.req.query("deleted")
-      ? t("Your LifeSmart account has been deleted.")
+    const notice = c.req.query("deleting")
+      ? t`Your account will be deleted in ${GRACE_DAYS} days. To keep it, sign in or use the link we emailed you.`
       : c.req.query("reset")
         ? t("Your password has been changed. Sign in with the new one.")
         : undefined;

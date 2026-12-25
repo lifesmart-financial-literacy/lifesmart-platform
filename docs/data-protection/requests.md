@@ -18,7 +18,8 @@ themselves, we decide.
 
 ## "Send me my data"
 
-- **They do it:** Privacy, Download my data.
+- **They do it:** Privacy, Your data: a page to read, a file for another service, or a link by email
+  that works for 24 hours.
 - **We do it:** Admin, People, the person, the menu, **Download their data**. An admin or owner has to,
   and it is written to the audit log.
 
@@ -31,10 +32,13 @@ What they did inside an app is in that app. Ask each app they used, which is lis
 ## "Delete me"
 
 - **They do it:** Privacy, Delete account. The only owner of an organisation has to hand it over first.
+  They are signed out at once, and the account goes after 7 days. Until then they can keep it from the
+  link we email them, or by signing in. **Admin, Data requests** lists who is waiting, and says why when
+  an account could not be deleted. Only stop one there when its owner told you to.
 - **We do it:** Admin, People, the person. **Disable** or **Offboard** first, then **Delete for good**.
   An admin or owner has to, and has to type the address and say who asked.
 
-It happens straight away. Every app they used is told (`user.deleted`), and each has to delete its
+When we do it there is no wait. Once the account goes, every app they used is told (`user.deleted`), and each has to delete its
 own copy. Check with each one that it did, until all of them do it by themselves.
 
 These stay, and you should say so in the answer:
