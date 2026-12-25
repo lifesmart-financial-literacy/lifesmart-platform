@@ -176,3 +176,11 @@
     bottom: var(--space-4);
   }
 }
+/* Which of several states a list shows, with how many are in each. */
+.chips {
+  margin-bottom: var(--space-4);
+}
+.btn[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

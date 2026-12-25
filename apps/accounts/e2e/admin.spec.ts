@@ -296,3 +296,65 @@ test("a role is copied, searched and changed, and saving says who it affects", a
   await expect(page.getByText("Role saved.")).toBeVisible();
   await expect(boxes.first()).not.toBeChecked();
 });
+
+test("invite a list of people, with the problems shown first", async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto("/admin/invites?tab=several");
+  const good = [freshEmail("list-a"), freshEmail("list-b")];
+  await page.locator("[data-list-file]").setInputFiles({
+    name: "teachers.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`Name,Email\n"Reed, Sam",${good[0]}\n,${good[1]}\n,${good[1]}\n,oops\n`),
+  });
+  await expect(page.getByLabel("People", { exact: true })).toHaveValue(/Reed, Sam/);
+  await page.getByLabel("Joining").selectOption({ label: "Oakfield Academy" });
+  await expect(page.getByLabel("Role there")).toBeVisible();
+  await expect(page.getByLabel("Access level")).toBeHidden();
+  await page.getByLabel("Message", { exact: false }).fill("See you on Monday");
+  await page.getByRole("button", { name: "Check the list" }).click();
+  await expect(page.getByRole("heading", { name: "2 people ready, 2 left out" })).toBeVisible();
+  await expect(page.getByText("Not an email address")).toBeVisible();
+  await expect(page.getByText("On the list twice")).toBeVisible();
+  await expectSound(page);
+  // Changing the list takes the old answer away.
+  await page.getByLabel("People", { exact: true }).press("End");
+  await page.getByLabel("People", { exact: true }).pressSequentially(" ");
+  await expect(page.getByRole("button", { name: /Send 2/ })).toBeHidden();
+  await page.getByRole("button", { name: "Check the list" }).click();
+  await page.getByRole("button", { name: "Send 2 invitations" }).click();
+  await expect(page.getByText("2 sent, 2 left out.")).toBeVisible();
+  await expect(page).toHaveURL(/status=pending/);
+  await expect(page.getByText(good[0]!)).toBeVisible();
+  await mailTo(page.request, good[1]!, /invited/i);
+});
+
+test("make a link for a room, and join through it", async ({ page, browser }) => {
+  await signIn(page, OWNER);
+  await page.goto("/admin/invites?tab=links");
+  await page.getByLabel("What it is for").fill("Staff day");
+  await page.getByLabel("Organisation").selectOption({ label: "Oakfield Academy" });
+  await page.getByRole("button", { name: "Make link" }).click();
+  const box = page.locator("dialog[open]");
+  await expect(box.getByRole("img", { name: /QR code/ })).toBeVisible();
+  const url = await box.locator("code").innerText();
+  await expectSound(page);
+  await box.getByRole("button", { name: "Done" }).click();
+
+  const visitor = await browser.newContext();
+  const guest = await visitor.newPage();
+  const email = freshEmail("guest");
+  await guest.goto(url);
+  await expect(guest.getByRole("heading", { name: "Join Oakfield Academy" })).toBeVisible();
+  await expectSound(guest);
+  await guest.getByLabel("Email").fill(email);
+  await guest.getByRole("button", { name: "Send my invitation" }).click();
+  await expect(guest.getByText("Check your email")).toBeVisible();
+  expect((await mailTo(guest.request, email, /invited/i)).link).toContain("/invite");
+  await visitor.close();
+
+  await page.reload();
+  await expect(page.getByText("1 of 30").first()).toBeVisible();
+  await page.getByRole("button", { name: "Turn off the link Staff day" }).first().click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByText("Link turned off.")).toBeVisible();
+});

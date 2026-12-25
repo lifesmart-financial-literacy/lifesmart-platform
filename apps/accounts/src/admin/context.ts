@@ -79,6 +79,8 @@ export const publicInvite = (i: Awaited<ReturnType<AccessStore["listInvites"]>>[
   jobTitle: i.jobTitle,
   employeeType: i.employeeType,
   roleIds: i.roleIds ?? [],
+  organisationId: i.organisationId,
+  orgRole: i.orgRole,
   status: inviteStatus(i),
   createdAt: i.createdAt.toISOString(),
   sentAt: i.sentAt.toISOString(),
@@ -155,6 +157,7 @@ export type AdminRouteCtx = {
     token: string,
     inviteId: string,
     organisation?: { id: string; name: string } | null,
+    extra?: { message?: string | null; validDays?: number | null },
   ) => Promise<void>;
   publicInvite: typeof publicInvite;
   publicEmail: typeof publicEmail;
@@ -289,8 +292,9 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
     token: string,
     inviteId: string,
     organisation?: { id: string; name: string } | null,
+    extra: { message?: string | null; validDays?: number | null } = {},
   ) {
-    const ttl = await resolveInviteTtlSeconds(access);
+    const ttl = await resolveInviteTtlSeconds(access, extra.validDays);
     await sendAndLogMail(
       c.env,
       inviteMail(c.env, {
@@ -300,6 +304,7 @@ export function createAdminContext(deps: AdminDeps): AdminRouteCtx {
         url: inviteUrl(c.env, token),
         days: Math.round(ttl / 86400),
         organisation,
+        message: extra.message,
       }),
       deps.fetch,
       access,

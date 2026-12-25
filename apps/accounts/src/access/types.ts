@@ -26,6 +26,16 @@ export interface Invite {
   organisationId: string | null;
   orgRole: OrgRole | null;
   principal: "employee" | "external";
+  /** A personal note in the email. */
+  message: string | null;
+  /** How long its link works, in days. Null uses the length set for everyone. */
+  validDays: number | null;
+}
+
+/** Which invitations to list. `organisationId` "staff" means those that join no organisation. */
+export interface InviteFilter {
+  status?: InviteStatus | null;
+  organisationId?: string | null;
 }
 
 export interface AcceptedInviteSummary {
@@ -104,6 +114,8 @@ export interface AccessStore {
     organisationId?: string | null;
     orgRole?: OrgRole | null;
     principal?: "employee" | "external";
+    message?: string | null;
+    validDays?: number | null;
   }): Promise<Invite>;
   /** New link (token) and expiry for a pending/expired invite. */
   refreshInvite(id: string, tokenHash: string, expiresAt: Date): Promise<Invite | null>;
@@ -119,7 +131,14 @@ export interface AccessStore {
     /** Only this one. Left out: every open invitation for the address (new accounts). */
     inviteId?: string,
   ): Promise<AcceptedInviteSummary[]>;
-  listInvites(limit?: number, cursor?: string, q?: string): Promise<Invite[]>;
+  listInvites(
+    limit?: number,
+    cursor?: string,
+    q?: string,
+    filter?: InviteFilter,
+  ): Promise<Invite[]>;
+  /** How many are in each state, for the same search and organisation. */
+  countInvites(q?: string, organisationId?: string | null): Promise<Record<InviteStatus, number>>;
   countPendingInvites(): Promise<number>;
   markInviteReminded(id: string, when?: Date): Promise<Invite | null>;
   getOnboardingSettings(): Promise<OnboardingSettings>;

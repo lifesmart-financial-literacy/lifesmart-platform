@@ -48,6 +48,8 @@ export interface Env {
   RESEND_WEBHOOK_SECRET?: string;
   /** From address for those emails, on a Resend-verified domain (var). */
   EMAIL_FROM?: string;
+  /** Emails a day the Resend plan allows. Only used to warn. 100, the free plan's, when unset. */
+  EMAIL_DAILY_LIMIT?: string;
   /**
    * Who may create an account (var): "invite" (default, also when unset) = only people with
    * an invite or an allow-listed email domain; "open" = anyone. Existing users always sign in.

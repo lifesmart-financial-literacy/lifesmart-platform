@@ -31,7 +31,12 @@ async function settingsOrDefault(access: AccessStore): Promise<OnboardingSetting
   }
 }
 
-export async function resolveInviteTtlSeconds(access: AccessStore): Promise<number> {
+/** How long an invitation works: its own length, or the one set for everyone. */
+export async function resolveInviteTtlSeconds(
+  access: AccessStore,
+  days?: number | null,
+): Promise<number> {
+  if (days) return days * 86400;
   return inviteTtlSeconds(await settingsOrDefault(access));
 }
 
@@ -189,7 +194,7 @@ async function sendOneReminder(
   actorEmail: string | null,
 ) {
   const token = newInviteToken();
-  const ttl = await resolveInviteTtlSeconds(access);
+  const ttl = await resolveInviteTtlSeconds(access, invite.validDays);
   const refreshed = await access.refreshInvite(
     invite.id,
     await hashInviteToken(token),

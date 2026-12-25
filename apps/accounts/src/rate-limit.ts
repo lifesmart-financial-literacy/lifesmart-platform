@@ -25,6 +25,9 @@ export const RATE_LIMITS = {
   inviteRequestEmail: { scope: "invite-request:email", max: 3, windowSec: 86_400 },
   /** All invite requests together: beyond this they are still audited, but admins get no mail. */
   inviteRequestMail: { scope: "invite-request:mail", max: 20, windowSec: 3600 },
+  /** A whole hall can share one address. The link's own limit is what holds numbers down. */
+  inviteLinkIp: { scope: "invite-link:ip", max: 300, windowSec: 3600 },
+  inviteLinkEmail: { scope: "invite-link:email", max: 3, windowSec: 3600 },
   passwordResetIp: { scope: "password-reset:ip", max: 10, windowSec: 3600 },
   passwordResetEmail: { scope: "password-reset:email", max: 5, windowSec: 3600 },
   stepUpUser: { scope: "step-up:user", max: 15, windowSec: 900 },

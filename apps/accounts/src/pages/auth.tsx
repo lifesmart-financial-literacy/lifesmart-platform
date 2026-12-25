@@ -39,7 +39,7 @@ export const branded = (ctx: AuthContext, brand: Brand | null): AuthContext => (
 
 type Meta = Pick<DocumentProps, "title" | "description" | "index">;
 
-function AuthPage(props: PropsWithChildren<{ ctx: AuthContext; meta: Meta }>) {
+export function AuthPage(props: PropsWithChildren<{ ctx: AuthContext; meta: Meta }>) {
   return (
     <Document
       {...props.meta}
@@ -83,7 +83,7 @@ function withRedirect(path: string, ctx: AuthContext) {
   return `${path}?redirect=${encodeURIComponent(ctx.redirect)}`;
 }
 
-function Heading(props: { title: string; children?: Child }) {
+export function Heading(props: { title: string; children?: Child }) {
   return (
     <div>
       <h1>{props.title}</h1>
@@ -92,7 +92,7 @@ function Heading(props: { title: string; children?: Child }) {
   );
 }
 
-function AuthForm(
+export function AuthForm(
   props: PropsWithChildren<{
     name: string;
     submit: string;
