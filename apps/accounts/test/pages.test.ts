@@ -142,6 +142,15 @@ describe("pages", () => {
     expect(check).toContain("spam or junk folder");
     expect(check).toContain('data-resend="a@b.com"');
     expect(check).toContain("Wrong address?");
+    expect(check).toContain("then send it again");
+  });
+
+  it("asks for the address when it does not know where to send the email again", async () => {
+    const { app } = makeApp();
+    const check = await (await app.request("/check-email", {}, env)).text();
+    expect(check).toContain('data-form="confirm-email"');
+    expect(check).toContain('name="email"');
+    expect(check).not.toContain("data-resend=");
   });
 
   it("only returns to a trusted app after signing out", async () => {

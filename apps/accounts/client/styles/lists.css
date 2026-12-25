@@ -79,14 +79,19 @@ a.row:hover .strong {
 .facts dd {
   overflow-wrap: anywhere;
 }
-/* Something long to copy needs the whole width on a phone. */
+/* Something long to read or copy needs the whole width on a phone. */
 @media (max-width: 40rem) {
+  .facts-stack,
   .facts:has(.copy) {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
   }
+  .facts-stack dd + dt,
   .facts:has(.copy) dd + dt {
     margin-top: var(--space-3);
+  }
+  .facts-stack dt {
+    max-width: none;
   }
 }
 .day {

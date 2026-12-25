@@ -12,7 +12,8 @@ const app = path.join(import.meta.dirname, "..");
 const codeIn = (folder: string) =>
   readdirSync(path.join(app, folder), { recursive: true, encoding: "utf8" })
     .filter((name) => /\.tsx?$/.test(name) && !name.startsWith("generated"))
-    .map((name) => path.join(folder, name));
+    // Forward slashes on Windows too, so the check for pages/admin below works there.
+    .map((name) => path.join(folder, name).replaceAll("\\", "/"));
 const said = new Set<string>(dataMessages());
 for (const file of [...codeIn("src"), ...codeIn("client")]) {
   for (const key of messagesIn(path.join(app, file))) {

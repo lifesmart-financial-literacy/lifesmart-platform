@@ -422,7 +422,7 @@ export function checkEmailPage(ctx: AuthContext, email: string) {
         description: t("Check your email to continue with your LifeSmart account."),
       }}
     >
-      <div class="auth-card">
+      <div class="auth-card" data-step="first">
         <Heading
           title={t("Check your email")}
         >{t`We sent a link to ${(<strong>{email || t("your email address")}</strong>)}. Open it to confirm the address is yours. It works for 24 hours.`}</Heading>
@@ -452,12 +452,26 @@ export function checkEmailPage(ctx: AuthContext, email: string) {
             </Button>
             <p role="status" data-resend-status />
           </>
-        ) : null}
-        <Button variant="primary" block href={ctx.redirect || "/"}>
+        ) : (
+          <AuthForm name="confirm-email" submit={t("Send the email again")}>
+            <Field name="email" label={t("Email")} type="email" required autocomplete="email" />
+          </AuthForm>
+        )}
+        <Button variant={email ? "primary" : undefined} block href={ctx.redirect || "/"}>
           {ctx.appName ? t`Continue to ${ctx.appName}` : t("Continue for now")}
         </Button>
         <p class="hint center">{t("Some tools only work once your email is confirmed.")}</p>
       </div>
+      {email ? null : (
+        <div class="auth-card" data-step="second" tabindex={-1} hidden>
+          <Heading title={t("Check your email")}>
+            {t(
+              "If that address still needs confirming, a link is on its way. It works for 24 hours.",
+            )}
+          </Heading>
+          <p class="muted">{t("Nothing after a few minutes? Look in your spam or junk folder.")}</p>
+        </div>
+      )}
       <p class="center">{t`Wrong address? ${(<a href={withRedirect("/sign-up", ctx)}>{t("Use a different email")}</a>)}`}</p>
     </AuthPage>
   );

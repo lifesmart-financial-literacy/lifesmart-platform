@@ -259,6 +259,14 @@ handle(
   () => step("second"),
 );
 
+/** The check-email page when it was opened without an address, such as from an error. */
+handle(
+  "form[data-form=confirm-email]",
+  ({ email }) =>
+    api("/api/auth/send-verification-email", { body: { email, callbackURL: "/?verified=1" } }),
+  () => step("second"),
+);
+
 const resend = $<HTMLButtonElement>("[data-resend]");
 if (resend) {
   const label = resend.textContent ?? t("Send the email again");

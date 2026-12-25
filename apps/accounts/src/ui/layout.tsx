@@ -19,6 +19,8 @@ export interface NavItem {
   deep?: boolean;
   /** In the phone dock as well. At most four. */
   dock?: boolean;
+  /** A shorter name for the phone dock, where a long one would take two lines. */
+  dockLabel?: string;
 }
 export interface NavGroup {
   title?: string;
@@ -268,7 +270,7 @@ export function Shell(
               data-label={item.label}
             >
               <Icon name={item.icon} />
-              {item.label}
+              {item.dockLabel ?? item.label}
             </a>
           ))}
           <button type="button" data-open="more-menu" aria-haspopup="dialog">
@@ -342,7 +344,13 @@ export function AccountPage(props: PropsWithChildren<PageProps>) {
   ];
   const run: NavItem[] = [];
   if (canRunOrg(viewer) || viewer.managesGroups) {
-    run.push({ href: "/org", label: viewer.org!.name, icon: "building", dock: true });
+    run.push({
+      href: "/org",
+      label: viewer.org!.name,
+      icon: "building",
+      dock: true,
+      dockLabel: t("Manage"),
+    });
   }
   if (viewer.isStaff)
     run.push({ href: "/admin", label: t("Admin console"), icon: "users", dock: true });

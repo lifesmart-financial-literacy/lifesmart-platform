@@ -46,6 +46,7 @@ export function domainsPage(p: OrgBase) {
             <Choices
               name="signupPolicy"
               legend={t("Who can join")}
+              quietLegend
               value={org.signupPolicy}
               options={[
                 { value: "invite", label: t("Only people you invite") },

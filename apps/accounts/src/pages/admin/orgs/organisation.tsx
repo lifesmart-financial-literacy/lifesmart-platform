@@ -303,6 +303,7 @@ function People({ org, base, may, url }: OrgProps & { url: URL }) {
           <ul class="rows">
             {org.invites.map((i) => (
               <Row
+                wrap
                 icon="mail"
                 title={i.name || i.email}
                 text={`${i.name ? `${i.email}, ` : ""}${ORG_ROLE_LABELS[i.role] ?? i.role}. Expires ${ukDate(i.expiresAt)}`}

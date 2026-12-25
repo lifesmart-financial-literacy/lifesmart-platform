@@ -166,7 +166,13 @@ export function orgNewPage(p: AdminBase & { tools: Tool[]; orgs: OrgRow[] }) {
         </Card>
         <Card title="Who can join">
           <div class="form">
-            <Choices name="signupPolicy" legend="Who can join" value="invite" options={POLICIES} />
+            <Choices
+              name="signupPolicy"
+              legend="Who can join"
+              quietLegend
+              value="invite"
+              options={POLICIES}
+            />
             <Field
               name="domains"
               label="Email domains"

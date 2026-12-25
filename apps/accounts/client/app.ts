@@ -21,6 +21,20 @@ bindAccount();
 bindAdmin();
 showPendingToast();
 
+/** Scrolls the menu and any tabs, never the page, until the current one is in view. */
+function showCurrent() {
+  for (const link of $$('#rail nav [aria-current="page"], .tabs [aria-current="page"]')) {
+    const box = link.closest("nav")!;
+    const at = link.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    // A little further than needed, so the next one shows too.
+    if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom + at.height;
+    if (at.right > view.right) box.scrollLeft += at.right - view.right + at.height;
+  }
+}
+showCurrent();
+document.addEventListener("ls:refresh", showCurrent);
+
 /** Tick boxes in a table: "select all" and the bar that acts on the selection. */
 function syncSelection() {
   const boxes = $$<HTMLInputElement>("[data-select]");

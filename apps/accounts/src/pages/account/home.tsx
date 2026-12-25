@@ -4,6 +4,7 @@ import type { HealthItem } from "../../account/security";
 import { securityHealth, type SecurityState } from "../../account/security";
 import type { LauncherApp } from "../../apps";
 import type { Invite } from "../../access";
+import { deviceWords } from "../../sessions";
 import { AccountPage, orgRole } from "../../ui/layout";
 import type { Site } from "../../ui/document";
 import { Icon } from "../../ui/icons";
@@ -145,7 +146,8 @@ export function HealthList({ items }: { items: HealthItem[] }) {
 }
 
 export function EventRow({ event }: { event: SecurityEvent }) {
-  const where = [event.what, event.device, event.location].filter(Boolean).join(", ");
+  const device = event.device && deviceWords(event.device);
+  const where = [event.what, device, event.location].filter(Boolean).join(", ");
   return (
     <Row
       icon={event.icon}

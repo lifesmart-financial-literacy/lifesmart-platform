@@ -6,7 +6,7 @@ import { securityHealth, TRUST_DAYS } from "../../account/security";
 import type { PasskeyInfo } from "../../account/passkeys";
 import type { ConnectedApp } from "../../connected-apps";
 import { PASSWORD_MIN } from "../../passwords";
-import type { PublicSession } from "../../sessions";
+import { deviceWords, type PublicSession } from "../../sessions";
 import { AccountPage } from "../../ui/layout";
 import type { Site } from "../../ui/document";
 import { plural, ukDate, ukDay } from "../../ui/format";
@@ -676,6 +676,9 @@ export function twoStepPage(props: Base & { security: SecurityState }) {
 
 const DEVICE_ICON = { phone: "phone", tablet: "tablet", laptop: "laptop" } as const;
 
+/** A name someone gave their device is theirs, so it is never translated. */
+const nameOf = (s: PublicSession) => (s.named ? s.deviceLabel : deviceWords(s.deviceLabel));
+
 export function devicesPage(props: Base & { sessions: PublicSession[]; policy: string }) {
   const { sessions } = props;
   const others = sessions.filter((s) => !s.current).length;
@@ -707,7 +710,7 @@ export function devicesPage(props: Base & { sessions: PublicSession[]; policy: s
               icon={DEVICE_ICON[s.deviceKind as keyof typeof DEVICE_ICON] ?? "laptop"}
               title={
                 <>
-                  {s.deviceLabel} {s.current ? <Badge tone="ok">{t("This device")}</Badge> : null}
+                  {nameOf(s)} {s.current ? <Badge tone="ok">{t("This device")}</Badge> : null}
                 </>
               }
               text={
@@ -722,7 +725,7 @@ export function devicesPage(props: Base & { sessions: PublicSession[]; policy: s
                 </>
               }
             >
-              <Menu label={t`Options for ${s.deviceLabel}`}>
+              <Menu label={t`Options for ${nameOf(s)}`}>
                 <MenuItem
                   icon="edit"
                   attrs={{
@@ -744,7 +747,7 @@ export function devicesPage(props: Base & { sessions: PublicSession[]; policy: s
                     danger
                     action="/api/me/sessions/revoke"
                     payload={{ id: s.id }}
-                    done={t`${s.deviceLabel} is signed out.`}
+                    done={t`${nameOf(s)} is signed out.`}
                   >
                     {t("Sign out this device")}
                   </MenuItem>

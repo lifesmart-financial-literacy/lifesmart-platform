@@ -283,7 +283,7 @@ export function groupsPage(p: OrgBase & { groups: Group[] }) {
   const top = shown.filter((g) => !g.parentId || !shown.some((o) => o.id === g.parentId));
   const row = (g: Group, inside?: Group): Child => (
     <Row
-      icon={inside ? undefined : "users"}
+      icon="users"
       title={inside ? `${inside.name}: ${g.name}` : g.name}
       text={`${groupKind(g.kind)}, ${plural(g.people, "person", "people")}`}
       href={`${baseOf(portal)}/groups/${g.id}`}

@@ -42,6 +42,42 @@ test("a person and an organisation have sound pages on every tab", async ({ page
   }
 });
 
+test("the current page shows in the menu, and the current tab in the tabs", async ({
+  page,
+  isMobile,
+}) => {
+  await signIn(page, OWNER);
+  if (!isMobile) {
+    await page.goto("/admin/system");
+    const rail = page.locator("#rail");
+    await expect(rail.getByRole("link", { name: "System" })).toBeInViewport({ ratio: 1 });
+    await expect(rail.getByRole("link", { name: "Sign out" })).toBeInViewport({ ratio: 1 });
+  }
+  await page.goto("/admin/orgs");
+  await page.getByRole("link", { name: "Oakfield Academy" }).first().click();
+  await page.locator(".tabs").getByRole("link", { name: "Notes" }).click();
+  await expect(page).toHaveURL(/tab=notes/);
+  await expect(page.locator('.tabs [aria-current="page"]')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test("a job title can be saved without choosing a type", async ({ page, browser }) => {
+  const theirs = await browser.newContext();
+  const email = await signUp(await theirs.newPage());
+  await theirs.close();
+  await signIn(page, OWNER);
+  await page.goto(`/admin/users?q=${encodeURIComponent(email)}`);
+  await page.locator('main a[href^="/admin/users/"]').first().click();
+  const form = page.locator('form[data-action$="/staff"]');
+  await expect(form.getByLabel("Type")).toHaveValue("");
+  await form.getByLabel("Job title").fill("Trustee");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Details saved.")).toBeVisible();
+  await page.reload();
+  await expect(form.getByLabel("Job title")).toHaveValue("Trustee");
+  await expect(form.getByLabel("Type")).toHaveValue("");
+});
+
 test("take a copy of someone's data, then delete them", async ({ page, browser }) => {
   const theirs = await browser.newContext();
   const email = await signUp(await theirs.newPage());

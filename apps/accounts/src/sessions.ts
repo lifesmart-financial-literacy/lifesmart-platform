@@ -141,6 +141,13 @@ export function deviceLabelFromUa(ua: string | null | undefined): string {
   return browser + (os ? " on " + os : "");
 }
 
+/** A label from deviceLabelFromUa in the reader's language. It is stored and compared in English. */
+export function deviceWords(label: string): string {
+  const [name = label, os] = label.split(" on ");
+  const browser = name === "Browser" ? t("Browser") : name;
+  return os ? t`${browser} on ${os}` : browser;
+}
+
 export function locationFromHeaders(headers?: Headers | null): GeoLocation {
   if (!headers) return { city: null, country: null };
   const city = (headers.get("cf-ipcity") || "").trim() || null;

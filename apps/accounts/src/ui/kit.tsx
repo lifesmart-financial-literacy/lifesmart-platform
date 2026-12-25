@@ -325,13 +325,15 @@ export function Checkbox(props: {
 export function Choices(props: {
   name: string;
   legend: string;
+  /** For screen readers only, when the card's title already says it. */
+  quietLegend?: boolean;
   value: string;
   hint?: string;
   options: readonly Option[];
 }) {
   return (
     <fieldset class="field" data-field={props.name}>
-      <legend>{props.legend}</legend>
+      <legend class={props.quietLegend ? "sr-only" : undefined}>{props.legend}</legend>
       <div class="choices">
         {props.options.map((o) => (
           <label class="choice">
@@ -515,9 +517,10 @@ export function Row(
   );
 }
 
-export function Facts({ items }: { items: [string, Child][] }) {
+/** `stack` puts long answers under their names on a phone. */
+export function Facts({ items, stack }: { items: [string, Child][]; stack?: boolean }) {
   return (
-    <dl class="facts">
+    <dl class={stack ? "facts facts-stack" : "facts"}>
       {items.map(([term, value]) => (
         <>
           <dt>{term}</dt>

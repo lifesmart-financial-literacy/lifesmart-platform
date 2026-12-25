@@ -1,6 +1,7 @@
 {
   " Ends on {0}.": " Daw i ben ar {0}.",
   " and ": " a ",
+  "Browser": "Porwr",
   "\"{0}\" is not an address or range we can use.": "Nid yw \"{0}\" yn gyfeiriad nac yn ystod y gallwn ei defnyddio.",
   "\"{0}\" is not an email address.": "Nid yw \"{0}\" yn gyfeiriad e-bost.",
   "(optional)": "(dewisol)",
@@ -514,6 +515,7 @@
   "Identifier (entity ID)": "Dynodwr (ID endid)",
   "If someone can invite you, a new link will arrive at that address.": "Os gall rhywun eich gwahodd, bydd dolen newydd yn cyrraedd y cyfeiriad hwnnw.",
   "If that address has a LifeSmart account, a link is on its way. It works for one hour.": "Os oes gan y cyfeiriad hwnnw gyfrif LifeSmart, mae dolen ar ei ffordd. Mae'n gweithio am awr.",
+  "If that address still needs confirming, a link is on its way. It works for 24 hours.": "Os oes angen cadarnhau'r cyfeiriad hwnnw o hyd, mae dolen ar ei ffordd. Mae'n gweithio am 24 awr.",
   "If you lost your only sign-in method, you could be locked out.": "Pe baech yn colli eich unig ddull mewngofnodi, gallech gael eich cloi allan.",
   "In 24 hours you can remove two-step sign-in and passkeys, then choose a new password. Until then you or anyone on the account can stop it.": "Ymhen 24 awr gallwch dynnu mewngofnodi dau gam ac allweddi mynediad, yna dewis cyfrinair newydd. Tan hynny gallwch chi neu unrhyw un ar y cyfrif ei stopio.",
   "In characters. Applies when someone next sets a password.": "Mewn nodau. Yn berthnasol y tro nesaf y bydd rhywun yn gosod cyfrinair.",
@@ -1745,6 +1747,7 @@
   "{0} no longer has access.": "Nid oes gan {0} fynediad mwyach.",
   "{0} of {1}{2}": "{0} o {1}{2}",
   "{0} on LifeSmart.": "{0} ar LifeSmart.",
+  "{0} on {1}": "{0} ar {1}",
   "{0} or more characters. Three or four unrelated words work well.": "{0} nod neu fwy. Mae tri neu bedwar gair digyswllt yn gweithio'n dda.",
   "{0} removed": "{0} wedi'u tynnu",
   "{0} saved.": "{0} wedi'i gadw.",

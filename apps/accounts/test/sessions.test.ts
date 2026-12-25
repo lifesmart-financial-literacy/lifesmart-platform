@@ -1,8 +1,10 @@
+import { inLanguage } from "../src/i18n";
 import { describe, expect, it } from "vitest";
 import { EMPTY_STAFF_PROFILE } from "../src/staff";
 import {
   deviceKindFromUa,
   deviceLabelFromUa,
+  deviceWords,
   formatLocation,
   sessionLifetimeCopy,
   signNotMeToken,
@@ -43,6 +45,17 @@ function authJson(body: unknown, extra: Record<string, string> = {}, cookie?: st
 }
 
 describe("session helpers", () => {
+  it("says what a device is in the reader's language", () => {
+    expect(deviceWords("Browser")).toBe("Browser");
+    expect(deviceWords("Chrome on Windows")).toBe("Chrome on Windows");
+    inLanguage("cy", () => {
+      expect(deviceWords("Browser")).toBe("Porwr");
+      expect(deviceWords("Browser on Linux")).toBe("Porwr ar Linux");
+      expect(deviceWords("Chrome on Windows")).toBe("Chrome ar Windows");
+      // Kept in English where it is stored and compared.
+      expect(deviceLabelFromUa(null)).toBe("Browser");
+    });
+  });
   it("classifies devices and formats city and country without an IP", () => {
     expect(deviceKindFromUa("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(
       "phone",

@@ -39,6 +39,18 @@ test("a wrong password is explained and the right one signs in", async ({ page, 
   await expect(page).toHaveURL("/");
 });
 
+test("a new confirmation link can be asked for from the error page", async ({ page, context }) => {
+  const email = await signUp(page);
+  await context.clearCookies();
+  await page.goto("/error?error=email_not_verified");
+  await page.getByRole("link", { name: "Check your email" }).click();
+  await page.getByLabel("Email").fill(email);
+  const sent = page.waitForResponse("**/api/auth/send-verification-email");
+  await page.getByRole("button", { name: "Send the email again" }).click();
+  expect((await sent).ok()).toBe(true);
+  await expect(page.getByText(/a link is on its way/)).toBeVisible();
+});
+
 test("a forgotten password can be replaced from the email", async ({ page, context }) => {
   const email = await signUp(page);
   await context.clearCookies();

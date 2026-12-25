@@ -81,20 +81,20 @@ export function dataPage(props: Base & { periods: Periods }) {
     >
       {areas.map(({ area, purpose, byTime }) => (
         <Card title={t(area)} text={t(purpose)}>
-          <Facts items={[...byTime].map(([time, holds]) => [time, list(holds)])} />
+          <Facts stack items={[...byTime].map(([time, holds]) => [time, list(holds)])} />
         </Card>
       ))}
       <Card
         title={t("What stays after you delete your account")}
         text={t("Everything else goes straight away.")}
       >
-        <Facts items={kept.map((held) => [t(toYou(held.holds)), `${t(held.why!)}.`])} />
+        <Facts stack items={kept.map((held) => [t(toYou(held.holds)), `${t(held.why!)}.`])} />
       </Card>
       <Card
         title={t("Who helps us run it")}
         text={t("These companies handle some of this data for us.")}
       >
-        <Facts items={SUBPROCESSORS.map((s) => [s.name, `${t(s.does)}. ${t(s.data)}.`])} />
+        <Facts stack items={SUBPROCESSORS.map((s) => [s.name, `${t(s.does)}. ${t(s.data)}.`])} />
       </Card>
       <Note>{t`Each LifeSmart app keeps its own data. If your school or work gave you this account, they decide who is in it. ${(<a href="/help?topic=privacy#contact">{t("Ask us")}</a>)} about either.`}</Note>
     </AccountPage>

@@ -292,8 +292,14 @@
   .rail > .wordmark {
     padding: 0 var(--space-3);
   }
+  /* Only the pages scroll, so who you are and signing out stay in view. The padding leaves room
+     for the focus ring, and a very short window scrolls the whole rail instead. */
   .rail nav {
     flex: 1;
+    min-height: 10rem;
+    margin: calc(var(--space-1) * -1);
+    padding: var(--space-1);
+    overflow-y: auto;
   }
   .rail-foot {
     display: grid;

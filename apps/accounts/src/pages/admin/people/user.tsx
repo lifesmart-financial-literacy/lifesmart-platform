@@ -440,7 +440,7 @@ function Overview(p: { user: AdminUser; support: SupportInfo; mayStaff: boolean;
               name="employeeType"
               label="Type"
               value={user.employeeType}
-              options={EMPLOYEE_TYPE_OPTIONS}
+              options={[{ value: "", label: "Not set" }, ...EMPLOYEE_TYPE_OPTIONS]}
             />
             <div class="form-actions">
               <Button type="submit">Save</Button>

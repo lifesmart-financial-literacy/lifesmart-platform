@@ -15,7 +15,8 @@ async function look(page: Page, name: string) {
   });
   // An email preview uses the reader's own fonts, which differ from machine to machine.
   const mask = [page.locator("iframe")];
-  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true, mask });
+  // Soft: it still fails, but the other tabs of a record are compared too.
+  await expect.soft(page).toHaveScreenshot(`${name}.png`, { fullPage: true, mask });
 }
 
 // The browser works out "3 days ago" from its own clock.
