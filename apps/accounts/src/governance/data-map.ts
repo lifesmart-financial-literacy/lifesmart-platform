@@ -75,6 +75,12 @@ export const DATA: { area: string; purpose: string; tables: Record<string, Held>
       user_setting: own("Text size, contrast, motion and language", "display"),
       onboarding_progress: own("Which first steps are done", "firstSteps"),
       saved_view: own("Searches they saved in Admin", "savedSearches"),
+      account_deletion: own(
+        "That they asked to delete the account, and when it goes",
+        "deletion",
+        "7 days",
+      ),
+      data_copy_link: secret("Links to a copy of their data", "1 day"),
       user_lifecycle: own("Leaving date and reason", "leaving"),
       email_change: own(
         "Old and new address of an email change",
@@ -307,6 +313,7 @@ export const DATA: { area: string; purpose: string; tables: Record<string, Held>
         file: "policies",
         why: "Proof of an agreement. Only an id is left, which no longer leads to anybody",
       },
+      analytics_choice: own("When they allowed or refused analytics", "analyticsChoices"),
       view_as: own(
         "Staff looking at an account to help",
         undefined,

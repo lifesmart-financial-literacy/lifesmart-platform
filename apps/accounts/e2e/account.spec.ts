@@ -164,7 +164,7 @@ test("download my data and ask for help", async ({ page }) => {
   await signUp(page);
   await page.goto("/privacy");
   const file = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download/ }).click();
+  await page.getByRole("button", { name: "Download for another service" }).click();
   expect((await file).suggestedFilename()).toBe("lifesmart-account.json");
   await page.goto("/help");
   await page.getByLabel("What is it about?").selectOption({ index: 1 });
@@ -291,4 +291,39 @@ test("sign in with a code from an email", async ({ page }) => {
   await page.context().clearCookies();
   await page.goto("/sign-in");
   await expect(page.getByRole("button", { name: /code instead/ })).toContainText("Last used");
+});
+
+test("ask to delete the account, then keep it from the email", async ({ page }) => {
+  const email = await signUp(page, freshEmail("leaving"));
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "What you agreed to" })).toBeVisible();
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download to read" }).click();
+  expect((await file).suggestedFilename()).toBe("lifesmart-account.html");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+  await expectSound(page);
+  await dialog.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await dialog.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByText("Your account will be deleted in 7 days.")).toBeVisible();
+  const { link } = await mailTo(page.request, email, /will be deleted on/);
+  await page.goto(link);
+  await expectSound(page);
+  await page.getByRole("button", { name: "Keep my account" }).click();
+  await expect(page.getByRole("heading", { name: "Your account is staying" })).toBeVisible();
+  await signIn(page, email);
+  await page.goto("/privacy");
+  await expect(page.getByRole("button", { name: "Delete my account" })).toBeVisible();
+});
+
+test("choose emails, and the choice is kept", async ({ page }) => {
+  await signUp(page, freshEmail("mail"));
+  await page.goto("/profile#notifications");
+  const box = page.getByRole("checkbox", { name: /Invitations and reminders/ });
+  await expect(box).toBeChecked();
+  const saved = page.waitForResponse("**/api/profile/me");
+  await box.uncheck();
+  expect((await saved).ok()).toBe(true);
+  await page.reload();
+  await expect(box).not.toBeChecked();
 });

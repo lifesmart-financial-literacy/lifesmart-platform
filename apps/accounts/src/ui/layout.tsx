@@ -3,7 +3,7 @@ import type { Child, PropsWithChildren } from "hono/jsx";
 import { noticesFor } from "../platform";
 import type { Viewer } from "../viewer";
 import { themePath } from "../orgs/brand";
-import { ukTime } from "./format";
+import { ukDate, ukTime } from "./format";
 import type { Site } from "./document";
 import { Document, FooterLinks, LanguageSwitch, ThemeSwitch, Wordmark } from "./document";
 import type { IconName } from "./icons";
@@ -252,6 +252,17 @@ export function Shell(
                 next={`/admin/users/${viewer.id}`}
               >
                 {t("Stop viewing")}
+              </ActionButton>
+            </div>
+          ) : null}
+          {viewer.settings.deletesAt && !viewer.viewedBy ? (
+            <div class="viewing" role="status">
+              <Icon name="alert" />
+              <p>
+                <strong>{t`Your account will be deleted on ${ukDate(viewer.settings.deletesAt)}.`}</strong>
+              </p>
+              <ActionButton size="sm" action="/api/me/keep" done={t("Your account is staying.")}>
+                {t("Keep my account")}
               </ActionButton>
             </div>
           ) : null}

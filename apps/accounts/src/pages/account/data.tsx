@@ -86,7 +86,7 @@ export function dataPage(props: Base & { periods: Periods }) {
       ))}
       <Card
         title={t("What stays after you delete your account")}
-        text={t("Everything else goes straight away.")}
+        text={t("Everything else goes with it.")}
       >
         <Facts stack items={kept.map((held) => [t(toYou(held.holds)), `${t(held.why!)}.`])} />
       </Card>

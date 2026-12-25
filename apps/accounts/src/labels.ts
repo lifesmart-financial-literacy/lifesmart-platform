@@ -34,6 +34,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "logs.retention_updated": "Log retention updated",
   "account.exported": "Own data downloaded",
   "account.deleted": "Own account deleted",
+  "account.delete_asked": "Asked to delete own account",
+  "account.delete_stopped": "Account kept, not deleted",
   "account.erased": "Account deleted",
   "user.data_exported": "Copy of a person's data made",
   "api_key.created": "API key made",

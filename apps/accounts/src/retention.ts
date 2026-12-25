@@ -122,6 +122,7 @@ export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>
   await purge("sent_alert", older("at"), [KEEP.alerts]);
   await purge("api_key_use", older("at"), [KEEP.keyUse]);
   await purge("view_as", `expires_at < now()`, []);
+  await purge("data_copy_link", `expires_at < now()`, []);
   await purge("job_run", older("finished_at"), [KEEP.jobRuns]);
   await purge("backup_run", older("finished_at"), [KEEP.backups]);
   await purge("stripe_event", older("received_at"), [KEEP.stripeEvents]);

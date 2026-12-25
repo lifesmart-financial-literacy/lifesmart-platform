@@ -1,3 +1,4 @@
+import type { DataRequests } from "../governance/deletion";
 import type { Plan } from "../billing/plans";
 import type { Subscription } from "../billing/store";
 import { adminBillingPage, type OrgBilling } from "../pages/admin/billing";
@@ -509,6 +510,12 @@ export function registerAdminPages(app: App, shared: Shared) {
       ...(await read.get<Pick<Parameters<typeof governance.policiesPage>[0], "policies">>(
         "/api/admin/policies",
       )),
+    }),
+  );
+  page("/admin/data-requests", async (base, read) =>
+    governance.dataRequestsPage({
+      ...base,
+      requests: await read.get<DataRequests>("/api/admin/data-requests"),
     }),
   );
   page("/admin/reviews", async (base, read) =>

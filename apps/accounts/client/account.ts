@@ -377,7 +377,9 @@ export function bindAccount() {
       ).then(() => refresh());
     } else if (el.dataset.download) {
       event.preventDefault();
-      download(String(data.filename), JSON.stringify(data.file, null, 2), "application/json");
+      const { file } = data;
+      if (typeof file === "string") download(String(data.filename), file, String(data.type));
+      else download(String(data.filename), JSON.stringify(file, null, 2), "application/json");
       toast(el.dataset.done ?? t("Downloaded."));
     } else if (el.dataset.thenOpen) {
       event.preventDefault();

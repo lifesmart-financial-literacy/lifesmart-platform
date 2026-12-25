@@ -108,7 +108,7 @@ export async function prepareToErase(deps: EraseDeps, person: Person, by: string
 export async function erasePerson(
   deps: EraseDeps,
   person: Person,
-  by: { id: string | null; email: string | null; why: string; ip?: string | null },
+  by: { id: string | null; email: string | null; why: string; ip?: string | null; action?: string },
 ) {
   await prepareToErase(deps, person, by.email);
   const { internalAdapter } = await deps.auth.$context;
@@ -116,7 +116,7 @@ export async function erasePerson(
   await deps.access.audit({
     actorId: by.id,
     actorEmail: by.email,
-    action: "account.erased",
+    action: by.action ?? "account.erased",
     // Not the address: this row outlives the account.
     target: person.id,
     detail: { why: by.why },

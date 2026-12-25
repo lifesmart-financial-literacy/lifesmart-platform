@@ -1,3 +1,4 @@
+import { CHOICES, EMAIL_CHOICES } from "../../email-choices";
 import { language, LANGUAGES, t } from "../../i18n";
 import { hasRules } from "../../orgs/security";
 import { ruleFacts } from "../org";
@@ -22,7 +23,6 @@ import {
   Card,
   Checkbox,
   Choices,
-  Dialog,
   EmptyState,
   Facts,
   Field,
@@ -239,12 +239,29 @@ export function profilePage(props: Base) {
           />
         </Form>
       </Card>
-      <NotificationsCard profile={profile} />
+      <NotificationsCard
+        profile={profile}
+        runs={Boolean(props.viewer.org && props.viewer.org.role !== "member")}
+      />
     </AccountPage>
   );
 }
 
-function NotificationsCard({ profile, next }: { profile: StaffProfile; next?: string }) {
+function NotificationsCard({
+  profile,
+  next,
+  runs,
+}: {
+  profile: StaffProfile;
+  next?: string;
+  /** They look after an organisation, so there is a week to sum up. */
+  runs?: boolean;
+}) {
+  const on = {
+    invites: profile.notifyEmailInvites,
+    weekly: profile.notifyEmailWeekly,
+    product: profile.notifyEmailProduct,
+  };
   return (
     <Card title={t("Emails from us")} id="notifications">
       <Form
@@ -262,12 +279,14 @@ function NotificationsCard({ profile, next }: { profile: StaffProfile; next?: st
           )}
           checked={profile.notifyEmailSecurity}
         />
-        <Checkbox
-          name="notifyEmailProduct"
-          label={t("Product updates and tips")}
-          hint={t("Now and then, never more than monthly.")}
-          checked={profile.notifyEmailProduct}
-        />
+        {CHOICES.filter((c) => c !== "weekly" || runs || on.weekly).map((c) => (
+          <Checkbox
+            name={EMAIL_CHOICES[c].field}
+            label={t(EMAIL_CHOICES[c].label)}
+            hint={t(EMAIL_CHOICES[c].hint)}
+            checked={on[c]}
+          />
+        ))}
         {next ? (
           <div class="form-actions">
             <Button type="submit" variant="primary">
@@ -333,91 +352,6 @@ export function staffProfilePage(
           </div>
         </Form>
       </Card>
-    </AccountPage>
-  );
-}
-
-export function privacyPage(props: Base & { password: boolean }) {
-  const { site } = props;
-  return (
-    <AccountPage
-      {...props}
-      narrow
-      title={t("Privacy")}
-      intro={t("What we hold about you, and how to take it or remove it.")}
-    >
-      <Card
-        title={t("Analytics")}
-        text={t(
-          "Choose whether we may count anonymous page visits to improve LifeSmart. No ads are used.",
-        )}
-        id="consents"
-      >
-        <div class="cluster">
-          <Button attrs={{ "data-consent-settings": true }}>{t("Change analytics choice")}</Button>
-          <a href={site.privacyUrl}>{t("Read the privacy policy")}</a>
-        </div>
-      </Card>
-      <Card
-        title={t("Your data")}
-        text={t(
-          "Your details, organisations, devices, security activity and the emails we sent you, in one file. What you do inside each app is held by that app.",
-        )}
-        id="export"
-      >
-        <ActionButton
-          icon="download"
-          action="/api/me/export"
-          done={t("Downloaded.")}
-          attrs={{ "data-download": true }}
-        >
-          {t("Download my data")}
-        </ActionButton>
-        <p class="hint">{t`The file is JSON, which other services can read. For a copy of data held by an app, ${(<a href="/help?topic=privacy#contact">{t("ask us")}</a>)}. See also ${(<a href="/privacy/data">{t("what we hold, and for how long")}</a>)}.`}</p>
-      </Card>
-      <Card
-        title={t("Delete account")}
-        text={t(
-          "This removes your LifeSmart sign-in and everything in this account, straight away. Data inside each app stays with that app until you ask for it to be removed.",
-        )}
-        danger
-        id="delete"
-      >
-        <Button variant="danger" opens="delete-dialog">
-          {t("Delete my account")}
-        </Button>
-      </Card>
-      <Dialog
-        id="delete-dialog"
-        title={t("Delete your account?")}
-        text={t("You will be signed out of every LifeSmart tool. This cannot be undone.")}
-      >
-        <Form action="/api/auth/delete-user" next="/sign-in?deleted=1">
-          {props.password ? (
-            <Field
-              name="password"
-              label={t("Your password")}
-              type="password"
-              autocomplete="current-password"
-              required
-              maxlength={128}
-            />
-          ) : null}
-          <Field
-            name="confirm"
-            label={t("Type DELETE to confirm")}
-            autocomplete="off"
-            required
-            attrs={{ pattern: "DELETE", title: t("Type DELETE in capitals.") }}
-          />
-          <div class="form-actions">
-            <Button type="submit" variant="danger-solid">
-              {t("Delete account")}
-            </Button>
-            <Button attrs={{ "data-close": true }}>{t("Keep my account")}</Button>
-          </div>
-        </Form>
-      </Dialog>
     </AccountPage>
   );
 }

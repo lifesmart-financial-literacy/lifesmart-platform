@@ -203,6 +203,8 @@ export const API = {
         themePreference: z.enum(["system", "light", "dark"]),
         notifyEmailProduct: z.boolean(),
         notifyEmailSecurity: z.boolean(),
+        notifyEmailInvites: z.boolean(),
+        notifyEmailWeekly: z.boolean(),
       })
       .partial(),
     answers: { 200: ProfileAnswer, 400: Problem, 401: Problem, 403: Problem, 404: Problem },

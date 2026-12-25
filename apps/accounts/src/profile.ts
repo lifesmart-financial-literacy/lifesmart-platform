@@ -69,6 +69,8 @@ export type ProfilePatch = Partial<{
   themePreference: ThemePreference;
   notifyEmailProduct: boolean;
   notifyEmailSecurity: boolean;
+  notifyEmailInvites: boolean;
+  notifyEmailWeekly: boolean;
 }>;
 
 export type ProfileParseError = { error: string; field?: string };
@@ -186,6 +188,12 @@ export function parseProfilePatch(body: Record<string, unknown>): ProfilePatch |
     if (v === undefined) return { error: "INVALID_NOTIFY", field: "notifyEmailSecurity" };
     patch.notifyEmailSecurity = v;
   }
+  for (const field of ["notifyEmailInvites", "notifyEmailWeekly"] as const) {
+    if (!(field in body)) continue;
+    const v = parseNotifyFlag(body[field], true);
+    if (v === undefined) return { error: "INVALID_NOTIFY", field };
+    patch[field] = v;
+  }
 
   return patch;
 }
@@ -205,6 +213,8 @@ export function applyProfilePatch(current: StaffProfile, patch: ProfilePatch): S
     themePreference: patch.themePreference,
     notifyEmailProduct: patch.notifyEmailProduct,
     notifyEmailSecurity: patch.notifyEmailSecurity,
+    notifyEmailInvites: patch.notifyEmailInvites,
+    notifyEmailWeekly: patch.notifyEmailWeekly,
   });
 }
 

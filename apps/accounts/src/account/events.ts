@@ -83,6 +83,13 @@ export const EVENT_KINDS = {
   recovery_cancelled: { title: m("Account recovery cancelled"), icon: "check", notable: true },
   recovery_finished: { title: m("Account recovered"), icon: "check", notable: true },
   support_view: { title: m("LifeSmart support viewed your account"), icon: "help", notable: true },
+  deletion_asked: { title: m("Account deletion started"), icon: "alert", notable: true },
+  deletion_stopped: {
+    title: m("Account deletion stopped"),
+    icon: "check",
+    notable: true,
+    email: "always",
+  },
   data_exported: { title: m("Copy of your data downloaded"), icon: "download", notable: true },
 } as const satisfies Record<string, EventKind>;
 

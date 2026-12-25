@@ -1,3 +1,9 @@
+import { agreements, copyLinkWorks } from "../account/privacy";
+import { isChoice, readChoices, whoseChoices } from "../email-choices";
+import { findDeletion } from "../governance/deletion";
+import { dataCopyPage, privacyPage } from "../pages/account/privacy";
+import { emailChoicesPage } from "../pages/email-choices";
+import { ukDate } from "../ui/format";
 import { languagesOn, rememberLanguage } from "../i18n/choose";
 import { rememberTheme } from "../theme";
 import { parseThemePreference } from "../staff";
@@ -323,6 +329,42 @@ export function registerAccountPages(app: App, shared: Shared) {
       }),
     );
   });
+  app.get("/privacy/keep", async (c) => {
+    const link = token(c);
+    const waiting = await findDeletion(deps.sql(c.env), link);
+    if (!waiting) return errorPage(c, "invalid_token", 410);
+    return send(
+      c,
+      auth.linkPage(shared.authContext(c, ""), {
+        title: t("Keep your account?"),
+        text: t`It will be deleted on ${ukDate(waiting.deleteAfter)} unless you keep it. If you did not ask for this, change your password too.`,
+        path: "/api/account/keep",
+        token: link,
+        button: t("Keep my account"),
+        done: {
+          title: t("Your account is staying"),
+          text: t("Nothing was deleted. Sign in to carry on."),
+          href: "/sign-in",
+          label: t("Sign in"),
+        },
+      }),
+    );
+  });
+  app.get("/emails", async (c) => {
+    const link = token(c);
+    const who = await whoseChoices(c.env, link);
+    const choices = who && (await readChoices(deps.sql(c.env), who));
+    if (!choices) return errorPage(c, "invalid_token", 410);
+    const stop = c.req.query("stop");
+    return send(
+      c,
+      emailChoicesPage(shared.authContext(c, ""), {
+        token: link,
+        stop: isChoice(stop) ? stop : null,
+        choices,
+      }),
+    );
+  });
   app.get("/recover", (c) => {
     if (!emailEnabled(c.env)) return c.redirect("/sign-in");
     return send(c, auth.recoverPage(shared.authContext(c, "")));
@@ -436,12 +478,23 @@ export function registerAccountPages(app: App, shared: Shared) {
     });
   });
   page("/privacy", async (c, viewer) => {
-    const accounts = await (await viewer.auth.$context).internalAdapter.findAccounts(viewer.id);
-    return other.privacyPage({
+    const [apps, agreed] = await Promise.all([
+      listConnectedApps(viewer.auth, viewer.id),
+      agreements(deps.sql(c.env), viewer.id),
+    ]);
+    return privacyPage({
       site: site(c),
       viewer,
-      password: accounts.some((a) => a.providerId === "credential" && a.password),
+      apps: apps.map((app) => app.name),
+      agreements: agreed,
+      email: emailEnabled(c.env),
     });
+  });
+  page("/privacy/copy", async (c, viewer) => {
+    const link = token(c);
+    return (await copyLinkWorks(deps.sql(c.env), viewer.id, link))
+      ? dataCopyPage({ site: site(c), viewer, token: link })
+      : errorPage(c, "invalid_token", 410);
   });
   page("/privacy/data", async (c, viewer) => {
     const [kept, logs] = await Promise.all([

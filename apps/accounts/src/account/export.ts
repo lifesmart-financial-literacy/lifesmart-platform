@@ -20,6 +20,7 @@ export async function exportPerson(auth: Auth, sql: Sql, id: string) {
   const email = String(user.email);
   const mine = (text: string, params: unknown[] = [id]): Promise<Rows> => sql.query(text, params);
   const one = async (text: string) => (await mine(text))[0] ?? null;
+  const { deletesAt, ...display } = await getUserSettings(sql, id);
   const events = await listEvents(sql, id, { limit: 1000 });
   return {
     exportedAt: new Date().toISOString(),
@@ -39,10 +40,13 @@ export async function exportPerson(auth: Auth, sql: Sql, id: string) {
       timezone: user.timezone,
       productEmails: user.notify_email_product,
       securityEmails: user.notify_email_security,
+      invitationEmails: user.notify_email_invites,
+      weeklySummary: user.notify_email_weekly,
       turnedOff: Boolean(user.banned),
       reasonTurnedOff: user.ban_reason,
     },
-    display: await getUserSettings(sql, id),
+    display,
+    deletion: deletesAt ? { deletesAt } : null,
     firstSteps: await one(
       `SELECT profile_done, security_done, apps_done, dismissed_at FROM onboarding_progress
        WHERE user_id = $1`,
@@ -144,6 +148,9 @@ export async function exportPerson(auth: Auth, sql: Sql, id: string) {
     policies: await mine(
       `SELECT v.policy, v.version, a.accepted_at FROM policy_acceptance a
        JOIN policy_version v ON v.id = a.policy_version_id WHERE a.user_id = $1`,
+    ),
+    analyticsChoices: await mine(
+      `SELECT allowed, created_at FROM analytics_choice WHERE user_id = $1 ORDER BY created_at DESC`,
     ),
     savedSearches: await mine(
       `SELECT page, name, query, created_at FROM saved_view WHERE user_id = $1`,

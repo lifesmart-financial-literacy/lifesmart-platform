@@ -8,6 +8,8 @@ import { errorFields, log, reportError } from "./observability";
 import { maybeSendInviteReminders } from "./onboarding-flow";
 import { purgeExpiredData } from "./retention";
 import { eraseLeavers } from "./governance/erase";
+import { finishDeletions } from "./governance/deletion";
+import { sendWeeklySummaries } from "./orgs/weekly";
 import { checkAuditLog, copyAuditLog } from "./governance/audit-chain";
 import { runReviews } from "./governance/reviews";
 import { warnKeysEnding } from "./developer/alerts";
@@ -49,6 +51,18 @@ export const JOBS: Job[] = [
     title: "Close accounts on their leaving date",
     everyHours: 1,
     run: closeLeavers,
+  },
+  {
+    name: "deletions",
+    title: "Delete accounts a week after their owner asked",
+    everyHours: 1,
+    run: finishDeletions,
+  },
+  {
+    name: "weekly-summary",
+    title: "Send Monday's summary to people who asked for it",
+    everyHours: 1,
+    run: (ctx) => sendWeeklySummaries(ctx),
   },
   {
     name: "tools-ending",

@@ -65,6 +65,7 @@ export const STAFF = [
   "/admin/domains",
   "/admin/requests",
   "/admin/billing",
+  "/admin/data-requests",
   "/admin/policies",
   "/admin/reviews",
   "/admin/audit",

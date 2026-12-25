@@ -1,3 +1,4 @@
+import { wantsEmail } from "../email-choices";
 import {
   DEFAULT_AUDIT_RETENTION_DAYS,
   DEFAULT_EMAIL_RETENTION_DAYS,
@@ -39,6 +40,7 @@ export function neonRecords({
   | "emailWording"
   | "orgBrand"
   | "isSuppressed"
+  | "wantsEmail"
   | "listLauncherClients"
   | "recordEmail"
   | "listEmails"
@@ -179,6 +181,7 @@ export function neonRecords({
       ]);
       return rows.length > 0;
     },
+    wantsEmail: (email, choice, inviteId) => wantsEmail(sql, email, choice, inviteId),
     async listLauncherClients() {
       const rows = (await sql
         .query(
