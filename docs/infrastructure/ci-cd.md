@@ -19,6 +19,14 @@ When Actions is unblocked, the workflows listed in each repo will apply
 again. Reusable workflows live in this repo: see
 [reusable-workflows.md](../reusable-workflows.md).
 
+## Checking before a push
+
+`npm run ci:local` runs GitHub's checks on a clean copy of the last commit. With `-- --quick` it only
+checks that `npm ci` will work, which takes seconds.
+
+If a lock file is refused as out of sync, GitHub's npm 10 wants entries that a newer npm leaves out.
+In that app's folder, run `npx npm@10 install --package-lock-only` and commit the result.
+
 ## Typical deploy commands (desktop)
 
 Always work from a clean checkout of the latest default branch. Prefer each

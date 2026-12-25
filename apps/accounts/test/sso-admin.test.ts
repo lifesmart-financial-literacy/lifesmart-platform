@@ -12,7 +12,12 @@ describe("sso-admin CLI", () => {
   ])("npm run %s starts", (name, says) => {
     let out = "";
     try {
-      out = execFileSync("npm", ["run", "-s", name], { encoding: "utf8", stdio: "pipe" });
+      out = execFileSync("npm", ["run", "-s", name], {
+        encoding: "utf8",
+        stdio: "pipe",
+        // npm is a .cmd file on Windows, which only a shell can start.
+        shell: process.platform === "win32",
+      });
     } catch (error) {
       const { stdout, stderr } = error as { stdout: string; stderr: string };
       out = stdout + stderr;

@@ -38,6 +38,7 @@ Node 22 (`.nvmrc`), npm workspaces. After setup you can also run:
 
 ```sh
 npm run check      # typecheck, lint, format check, tests, build
+npm run ci:local   # GitHub's checks on a clean copy of the last commit (--quick: only the lock files)
 npm run changeset  # when a published package changes
 ```
 
