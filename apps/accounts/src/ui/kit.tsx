@@ -592,6 +592,7 @@ export function Dialog(
       class={cx("dialog", props.wide && "dialog-wide")}
       id={props.id}
       aria-labelledby={`${props.id}-title`}
+      aria-describedby={props.text ? `${props.id}-text` : undefined}
     >
       <div class="dialog-head">
         <h2 id={`${props.id}-title`}>{props.title}</h2>
@@ -600,7 +601,7 @@ export function Dialog(
         </button>
       </div>
       <div class="dialog-body">
-        {props.text ? <p>{props.text}</p> : null}
+        {props.text ? <p id={`${props.id}-text`}>{props.text}</p> : null}
         {props.children}
       </div>
     </dialog>

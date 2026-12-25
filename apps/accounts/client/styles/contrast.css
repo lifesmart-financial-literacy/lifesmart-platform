@@ -1,0 +1,44 @@
+/*
+ * Windows contrast themes. The browser swaps every colour for one of the person's own and drops
+ * backgrounds and shadows, so anything those alone were saying needs a line around it instead.
+ */
+@media (forced-colors: active) {
+  .badge,
+  .count,
+  .note,
+  .toast,
+  .avatar,
+  .steps > li::before {
+    border: 1px solid;
+  }
+  .nav-link[aria-current="page"],
+  .dock a[aria-current="page"],
+  .choice input:checked + span,
+  .palette-option[aria-selected="true"],
+  .btn[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .choice input:focus-visible + span {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+  /* Drawn with a background, which is their only sign of life. */
+  .dot,
+  .meter i,
+  .progress,
+  .progress::-webkit-progress-bar,
+  .progress::-webkit-progress-value {
+    forced-color-adjust: none;
+  }
+  .dot,
+  .meter[data-level] i.on,
+  .progress::-webkit-progress-value {
+    background: Highlight;
+  }
+  .meter i,
+  .progress,
+  .progress::-webkit-progress-bar {
+    background: GrayText;
+  }
+}

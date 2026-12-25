@@ -22,11 +22,11 @@ export function toast(
     role: tone === "ok" ? "status" : "alert",
     "data-message": message,
   });
-  el.append(h("span", {}, message));
   const close = () => el.remove();
+  const parts: Node[] = [h("span", {}, message)];
   if (opts.action) {
     const { label, run } = opts.action;
-    el.append(
+    parts.push(
       h(
         "button",
         {
@@ -40,10 +40,13 @@ export function toast(
       ),
     );
   }
-  el.append(h("button", { type: "button", click: close }, t("Dismiss")));
+  parts.push(h("button", { type: "button", click: close }, t("Dismiss")));
   // A modal dialog makes the rest of the page inert, so the toast goes inside it.
   const modal = document.querySelector("dialog[open]");
   (modal ?? region).append(el);
+  // Screen readers speak what changes inside a message they already know about. One that
+  // arrives with its words in place is often missed.
+  window.setTimeout(() => el.append(...parts), 50);
   if (modal) el.style.margin = "0 1.5rem 1.5rem";
   let timer = 0;
   const start = () => {
