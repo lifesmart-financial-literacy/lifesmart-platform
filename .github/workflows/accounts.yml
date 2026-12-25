@@ -79,6 +79,21 @@ jobs:
           BACKUP_TEST_URL: postgres://postgres:test@127.0.0.1:5432
 
   # Real browser, desktop and phone, against the whole app on in-process Postgres.
+  # The app keeps its own copy of the design tokens. This fails when the copy is out of date.
+  tokens:
+    name: Design tokens are current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @lifesmart-financial-literacy/tokens
+      - run: node packages/tokens/scripts/vendor.mjs apps/accounts/client/styles/vendor --vars --motion --check
+
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -94,8 +109,6 @@ jobs:
           cache-dependency-path: apps/accounts/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # The app keeps its own copy of the design tokens. This fails when the copy is out of date.
-      - run: node ../../packages/tokens/scripts/vendor.mjs client/styles/vendor --vars --motion --check
       - run: npm run test:e2e
       # Every page beside its picture in e2e/screens. The report shows what moved.
       - run: npm run test:visual

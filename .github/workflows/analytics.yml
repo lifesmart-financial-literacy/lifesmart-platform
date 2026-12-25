@@ -27,6 +27,8 @@ jobs:
     uses: ./.github/workflows/ci-node.yml
     with:
       working-directory: apps/analytics
+      # The root project lints every app (ci.yml).
+      lint-script: ""
       typecheck-script: typecheck
       test-script: test
       build-script: build

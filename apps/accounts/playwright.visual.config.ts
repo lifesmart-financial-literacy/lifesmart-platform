@@ -9,6 +9,8 @@ export const TODAY = "2026-12-01T10:00:00Z";
  * Pictures of every page, compared with the ones in e2e/screens. Its server is never changed by
  * the other tests and always thinks it is the same day. After an intended change to how a page
  * looks: `npm run test:visual -- --update-snapshots`, then look at the pictures that changed.
+ * Another version of Chromium wraps lines differently, so use the one `npx playwright install`
+ * fetches. If yours is somewhere else, give its path in VISUAL_BROWSER.
  */
 export default defineConfig({
   testDir: "e2e",
@@ -31,6 +33,11 @@ export default defineConfig({
     // The error page shows this as its reference, which is otherwise random.
     extraHTTPHeaders: { "cf-ray": "0123456789abcdef" },
     contextOptions: { reducedMotion: "reduce" },
+    // Draw letters the same way whatever the machine's own font settings are.
+    launchOptions: {
+      executablePath: process.env.VISUAL_BROWSER || undefined,
+      args: ["--disable-lcd-text", "--font-render-hinting=none"],
+    },
     // Only so that screens.css can be added.
     bypassCSP: true,
   },
