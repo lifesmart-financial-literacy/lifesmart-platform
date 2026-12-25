@@ -21,6 +21,8 @@ const SECOND = "second-secret-0123456789-abcdefghijklmnopqrstuv";
 afterEach(() => {
   t.env.BETTER_AUTH_SECRET = FIRST;
   delete t.env.BETTER_AUTH_SECRETS;
+  delete t.env.BETTER_AUTH_SECRET_V1;
+  delete t.env.BETTER_AUTH_SECRET_V2;
   delete t.env.BETTER_AUTH_OLD_SIGNATURES;
 });
 
@@ -109,6 +111,25 @@ describe("replacing the secret", () => {
     t.env.BETTER_AUTH_SECRET = SECOND;
     t.env.BETTER_AUTH_SECRETS = `1:${SECOND}`;
     await expect(resealSecrets({ env: t.env, sql: t.sql })).rejects.toThrow(/1 stored secrets/);
+  });
+
+  it("does the same with one version in each secret, and the old ones can then go", async () => {
+    const ada = await t.person("ada@visitor.example");
+    await webhook();
+    t.env.BETTER_AUTH_SECRET_V1 = SECOND;
+    expect((await session(ada.cookie)).status).toBe(200);
+    expect(await unseal(t.env, await stored())).toBe("whsec_plain");
+
+    t.env.BETTER_AUTH_SECRET_V2 = "third-secret-0123456789-abcdefghijklmnopqrstuvw";
+    expect(versionedSecrets(t.env)?.map((s) => s.version)).toEqual([2, 1]);
+    expect((await session(ada.cookie)).status).toBe(200);
+    expect((await resealSecrets(jobs())).waiting).toBe(0);
+
+    delete t.env.BETTER_AUTH_SECRET_V1;
+    Object.assign(t.env, { BETTER_AUTH_SECRET: undefined });
+    expect(await unseal(t.env, await stored())).toBe("whsec_plain");
+    const { checks } = await checkHealth(t.env, t.sql);
+    expect(checks.find((c) => c.name === "config")?.ok).toBe(true);
   });
 
   it("still checks audit log signatures made with the old secret", async () => {

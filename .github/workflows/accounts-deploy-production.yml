@@ -67,10 +67,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ACCOUNTS_DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
-          ACCOUNTS_BETTER_AUTH_SECRET: ${{ secrets.ACCOUNTS_BETTER_AUTH_SECRET }}
+        # ACCOUNTS_BETTER_AUTH_SECRET is optional: Cloudflare keeps the secrets a release leaves out.
         run: |
           missing=0
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ACCOUNTS_DATABASE_URL ACCOUNTS_BETTER_AUTH_SECRET; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ACCOUNTS_DATABASE_URL; do
             if [[ -z "${!name}" ]]; then echo "::error::Missing secret $name in the production environment"; missing=1; fi
           done
           exit $missing

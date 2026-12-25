@@ -30,9 +30,9 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 
 function configProblems(env: Env): string[] {
   const problems: string[] = [];
-  if ((env.BETTER_AUTH_SECRET ?? "").length < 32) problems.push("BETTER_AUTH_SECRET is too short");
   try {
-    if (currentSecret(env).length < 32) problems.push("The newest secret is too short");
+    if ((currentSecret(env) ?? "").length < 32)
+      problems.push("The newest BETTER_AUTH_SECRET is too short");
   } catch (error) {
     problems.push((error as Error).message);
   }

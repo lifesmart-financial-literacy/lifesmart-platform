@@ -24,6 +24,7 @@
     "deploy:production": "node scripts/write-app-version.mjs && node scripts/build-client.mjs && wrangler deploy --env=\"\"",
     "deploy:staging": "node scripts/write-app-version.mjs && node scripts/build-client.mjs && wrangler deploy --env staging",
     "ship": "node scripts/ship.mjs",
+    "rotate-auth-secret": "node scripts/rotate-auth-secret.mjs",
     "smoke": "node scripts/smoke.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "db:backup": "node scripts/backup.mjs",
