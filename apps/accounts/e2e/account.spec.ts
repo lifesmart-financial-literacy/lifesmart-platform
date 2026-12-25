@@ -340,3 +340,28 @@ test("report a problem from the page it is on", async ({ page }) => {
   expect((await sent).postDataJSON()).toMatchObject({ topic: "problem", page: "/security" });
   await expect(page.getByText("Sent. We will reply by email.")).toBeVisible();
 });
+
+test("confirm it is you with a passkey, once for each request", async ({ page }) => {
+  await virtualPasskeys(page);
+  await signUp(page, freshEmail("confirm"));
+  await page.goto("/security/two-step");
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page.getByText("Passkey added", { exact: false }).first()).toBeVisible();
+  const answers = await page.evaluate(async () => {
+    const post = (path: string, body: unknown) =>
+      fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const asked = await (await post("/api/me/step-up/passkey", {})).json();
+    const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(asked.options ?? asked);
+    const signed = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential;
+    const body = { method: "passkey", response: signed.toJSON() };
+    const first = await post("/api/me/step-up", body);
+    const again = await post("/api/me/step-up", body);
+    return [first.status, again.ok];
+  });
+  // The same signature must not work a second time.
+  expect(answers).toEqual([200, false]);
+});
