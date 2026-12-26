@@ -3,22 +3,32 @@
 # Caller example (.github/workflows/dependabot-automerge.yml):
 #
 #   on:
-#     pull_request_target:
+#     pull_request:
 #       types: [opened, reopened, synchronize, ready_for_review]
 #   permissions:
 #     contents: write
 #     pull-requests: write
 #     issues: write
+#     checks: read
+#     statuses: read
+#     actions: read
 #   jobs:
 #     dependabot:
 #       if: github.event.pull_request.user.login == 'dependabot[bot]'
 #       uses: lifesmart-financial-literacy/lifesmart-platform/.github/workflows/dependabot-auto-merge.yml@main
+#
+# Use pull_request, not pull_request_target: GitHub blocks the latter on public
+# repos by default. Dependabot's branches live in the repo itself, so the
+# permissions above still give this job a token that can merge. Pull requests
+# from forks only ever get a read-only token.
 #
 # Policy:
 #   - npm (and other non-Actions) semver patch / minor, including grouped
 #     minor+patch PRs, are squash-merged once CI is green
 #   - GitHub Actions updates (including action majors) are treated the same
 #   - Other semver majors are labelled needs-review, commented, and left open
+#   - Nothing merges without at least one passing check. If the checks cannot be
+#     read, or none appear, the pull request is left open
 #
 # This workflow never checks out PR code. It only reads metadata and calls gh.
 #
@@ -41,10 +51,8 @@ on:
         type: string
         default: ""
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+# No permissions block here on purpose: the caller's permissions apply. Asking for
+# more than a caller grants would stop that caller's workflow from starting.
 
 concurrency:
   group: dependabot-auto-merge-${{ github.repository }}-${{ github.event.pull_request.number }}
@@ -166,12 +174,28 @@ jobs:
           fi
 
           appear_deadline=$((SECONDS + 90))
+          settle_deadline=$((SECONDS + 45))
           finish_deadline=$((SECONDS + 1200))
+          read_failures=0
           checks_file="$(mktemp)"
+          error_file="$(mktemp)"
 
           while true; do
-            if ! gh pr checks "${PR_URL}" --json name,state,conclusion,bucket,workflow >"${checks_file}" 2>/dev/null; then
+            # "No checks yet" is an error to gh, so tell it apart from a real failure to read them.
+            if gh pr checks "${PR_URL}" --json name,state,bucket,workflow >"${checks_file}" 2>"${error_file}"; then
+              read_failures=0
+            elif grep -qi "no checks reported" "${error_file}"; then
+              read_failures=0
               printf '[]\n' >"${checks_file}"
+            else
+              read_failures=$((read_failures + 1))
+              cat "${error_file}"
+              if [ "${read_failures}" -ge 5 ]; then
+                echo "::error::Could not read the checks; not merging. The caller needs checks, statuses and actions: read."
+                exit 1
+              fi
+              sleep 10
+              continue
             fi
 
             filtered="$(jq --arg ignore "${IGNORE_CHECKS}" --arg self "dependabot-auto-merge" --arg self_job "Auto-merge or hold" '
@@ -182,20 +206,18 @@ jobs:
                 .[]
                 | select((.name as $n | ignored | index($n)) | not)
                 | select((.workflow as $w | ignored | index($w)) | not)
+                | .result = (
+                    if (.bucket == "fail" or .bucket == "cancel" or .state == "STARTUP_FAILURE" or .state == "STALE") then "failed"
+                    elif .bucket == "pass" then "passed"
+                    elif .bucket == "skipping" then "skipped"
+                    else "pending" end)
               ]
             ' "${checks_file}")"
 
             count="$(printf '%s' "${filtered}" | jq 'length')"
-            pending="$(printf '%s' "${filtered}" | jq '[.[] | select(.bucket == "pending" or .state == "IN_PROGRESS" or .state == "QUEUED" or .state == "PENDING")] | length')"
-            failed="$(printf '%s' "${filtered}" | jq '[.[] | select(
-              .bucket == "fail" or .bucket == "cancel"
-              or (.conclusion == "FAILURE")
-              or (.conclusion == "CANCELLED")
-              or (.conclusion == "TIMED_OUT")
-              or (.conclusion == "STARTUP_FAILURE")
-              or (.conclusion == "ACTION_REQUIRED")
-            )] | length')"
-            passed="$(printf '%s' "${filtered}" | jq '[.[] | select(.bucket == "pass" or .conclusion == "SUCCESS")] | length')"
+            pending="$(printf '%s' "${filtered}" | jq '[.[] | select(.result == "pending")] | length')"
+            failed="$(printf '%s' "${filtered}" | jq '[.[] | select(.result == "failed")] | length')"
+            passed="$(printf '%s' "${filtered}" | jq '[.[] | select(.result == "passed")] | length')"
 
             if [ "${count}" -eq 0 ]; then
               if [ "${SECONDS}" -lt "${appear_deadline}" ]; then
@@ -203,8 +225,8 @@ jobs:
                 sleep 10
                 continue
               fi
-              echo "::warning::No CI checks appeared within 90s; merging without status checks."
-              break
+              echo "::warning::No CI checks appeared within 90s; leaving this open for a person to merge."
+              exit 0
             fi
 
             if [ "${pending}" -gt 0 ]; then
@@ -219,18 +241,15 @@ jobs:
 
             if [ "${failed}" -gt 0 ]; then
               echo "::error::Checks failed; not merging."
-              printf '%s' "${filtered}" | jq -r '
-                .[]
-                | select(
-                    .bucket == "fail" or .bucket == "cancel"
-                    or (.conclusion != null
-                        and .conclusion != "SUCCESS"
-                        and .conclusion != "SKIPPED"
-                        and .conclusion != "NEUTRAL")
-                  )
-                | "- \(.name): \(.conclusion // .bucket)"
-              '
+              printf '%s' "${filtered}" | jq -r '.[] | select(.result == "failed") | "- \(.name): \(.state)"'
               exit 1
+            fi
+
+            # A quick check can finish before a slower workflow has even been listed.
+            if [ "${SECONDS}" -lt "${settle_deadline}" ]; then
+              echo "All listed checks are done; giving any other workflow time to start."
+              sleep 10
+              continue
             fi
 
             if [ "${passed}" -eq 0 ]; then

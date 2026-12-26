@@ -2,13 +2,16 @@
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: write
   pull-requests: write
   issues: write
+  checks: read
+  statuses: read
+  actions: read
 
 jobs:
   dependabot:

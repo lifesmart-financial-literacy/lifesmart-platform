@@ -53,9 +53,11 @@ green master.
 ## `dependabot-auto-merge.yml`
 
 Auto-merges low-risk Dependabot PRs once CI is green. A starter caller is in
-`templates/github/dependabot-automerge.yml`. The caller must use `pull_request_target`
-(so the workflow comes from the default branch, never from the PR) and grant
-`contents: write`, `pull-requests: write`, and `issues: write`.
+`templates/github/dependabot-automerge.yml`. The caller must use `pull_request`
+and grant `contents: write`, `pull-requests: write`, `issues: write`, `checks: read`,
+`statuses: read` and `actions: read`. Do not use `pull_request_target`: GitHub blocks it on
+public repos by default. Dependabot's branches are in the repo itself, so `pull_request` still gets
+a token that can merge, while pull requests from forks only get a read-only one.
 
 | Input           | Default  | Notes                                                           |
 | --------------- | -------- | --------------------------------------------------------------- |
@@ -78,7 +80,8 @@ Native **Allow auto-merge** plus branch protection / rulesets with required stat
 checks would let `gh pr merge --auto` wait for CI without holding a runner. Private
 repositories on GitHub Free cannot enable branch protection or Allow auto-merge.
 When required checks are not configured, this workflow polls `gh pr checks` itself
-and only merges after they pass (or after 90 seconds if the repo has no checks).
+and only merges after at least one passes and none fail. If the checks cannot be read, or none appear
+within 90 seconds, the pull request is left open. `scripts/dependabot-auto-merge.test.mjs` tests this.
 If required checks are later added, it uses `--auto` instead.
 
 ## Shared Dependabot and PR template
