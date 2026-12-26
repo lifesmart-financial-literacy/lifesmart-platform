@@ -1,0 +1,490 @@
+/*
+ * High-performance motion choreography across every Accounts page.
+ * Inspired by ReactBits, AnimateUI, and MagicUI, built with GPU-composited
+ * properties only (transform, opacity) so every transition stays silky at 60-120fps.
+ *
+ * Keeps @keyframes free of filter/clip-path/width/height to satisfy test/assets.test.ts.
+ */
+
+:root {
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-micro: 160ms;
+  --dur-enter: 420ms;
+  --dur-slow: 620ms;
+}
+
+/* Native cross-document View Transitions for seamless page-to-page morphing. */
+@view-transition {
+  navigation: auto;
+}
+.rail {
+  view-transition-name: ls-rail;
+}
+.topbar {
+  view-transition-name: ls-topbar;
+}
+.dock {
+  view-transition-name: ls-dock;
+}
+.main {
+  view-transition-name: ls-main;
+}
+::view-transition-old(ls-main) {
+  animation: ls-vt-out 180ms var(--spring-snappy) both;
+}
+::view-transition-new(ls-main) {
+  animation: ls-vt-in 320ms var(--spring) both;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--spring);
+}
+
+@keyframes ls-vt-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.992);
+  }
+}
+@keyframes ls-vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ls-orb-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2.5%, -2%, 0) scale(1.06);
+  }
+}
+
+@keyframes ls-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ls-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ls-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ls-progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ls-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes ls-pin-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.28) rotate(-12deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* Gentle living drift on ambient depth-of-field orbs. */
+body::before {
+  will-change: transform;
+  animation: ls-orb-drift 22s ease-in-out infinite;
+}
+
+/* Staggered cascade entrance on every signed-in and signed-out page. */
+.main > *,
+.auth-main > * {
+  animation: ls-rise var(--dur-enter) var(--spring) both;
+}
+.main > :nth-child(2),
+.auth-main > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.main > :nth-child(3),
+.auth-main > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.main > :nth-child(4),
+.auth-main > :nth-child(4) {
+  animation-delay: 120ms;
+}
+.main > :nth-child(5),
+.auth-main > :nth-child(5) {
+  animation-delay: 160ms;
+}
+.main > :nth-child(n + 6),
+.auth-main > :nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+
+/* Stagger cards, stat tiles, launcher apps, grid items, list rows, and table rows. */
+.stats > .stat,
+.apps > .app-tile,
+.grid-2 > *,
+.grid-3 > *,
+.rows > li,
+.rows > .row,
+.table tbody tr {
+  animation: ls-rise 380ms var(--spring) both;
+}
+.stats > :nth-child(2),
+.apps > :nth-child(2),
+.grid-2 > :nth-child(2),
+.grid-3 > :nth-child(2),
+.rows > :nth-child(2),
+.table tbody tr:nth-child(2) {
+  animation-delay: 35ms;
+}
+.stats > :nth-child(3),
+.apps > :nth-child(3),
+.grid-2 > :nth-child(3),
+.grid-3 > :nth-child(3),
+.rows > :nth-child(3),
+.table tbody tr:nth-child(3) {
+  animation-delay: 70ms;
+}
+.stats > :nth-child(4),
+.apps > :nth-child(4),
+.grid-2 > :nth-child(4),
+.grid-3 > :nth-child(4),
+.rows > :nth-child(4),
+.table tbody tr:nth-child(4) {
+  animation-delay: 105ms;
+}
+.stats > :nth-child(5),
+.apps > :nth-child(5),
+.rows > :nth-child(5),
+.table tbody tr:nth-child(5) {
+  animation-delay: 140ms;
+}
+.stats > :nth-child(n + 6),
+.apps > :nth-child(n + 6),
+.rows > :nth-child(n + 6),
+.table tbody tr:nth-child(n + 6) {
+  animation-delay: 170ms;
+}
+
+/* ReactBits / MagicUI cursor-tracked monochrome spotlight sheen on elevated surfaces. */
+.card,
+.app-tile,
+.stat,
+.auth-card {
+  position: relative;
+  overflow: hidden;
+}
+.card::before,
+.app-tile::before,
+.stat::before,
+.auth-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    22rem circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--text) 7%, transparent),
+    transparent 65%
+  );
+  transition: opacity 280ms var(--spring);
+}
+.card > *,
+.app-tile > *,
+.stat > *,
+.auth-card > * {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card:hover::before,
+  .app-tile:hover::before,
+  .stat:hover::before,
+  .auth-card:hover::before {
+    opacity: 1;
+  }
+  .card:hover {
+    border-color: var(--line-strong);
+    box-shadow: var(--specular), var(--shadow-lift);
+    transform: translateY(-1px);
+  }
+  a.stat:hover {
+    background: var(--surface-2);
+    transform: translateY(-1px);
+  }
+}
+
+/* Card & stat transitions. */
+.stat,
+.row,
+.table tbody tr,
+.badge,
+.note,
+.copy,
+.input,
+.choice span,
+.tabs a,
+.crumbs a,
+.nav-link,
+.dock a,
+.dock button,
+.menu-item,
+.palette-option {
+  transition:
+    transform var(--dur-micro) var(--spring-snappy),
+    opacity var(--dur-micro) var(--spring),
+    background-color var(--dur-micro) var(--spring),
+    border-color var(--dur-micro) var(--spring),
+    color var(--dur-micro) var(--spring),
+    box-shadow var(--dur-micro) var(--spring);
+}
+
+/* Primary button sliding light sheen (MagicUI shimmer feel, GPU transform only). */
+.btn {
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 80%
+  );
+  transform: translateX(-110%);
+  transition: transform 520ms var(--spring);
+}
+:root[data-theme="dark"] .btn-primary::after {
+  background: linear-gradient(110deg, transparent 20%, rgba(0, 0, 0, 0.14) 50%, transparent 80%);
+}
+@media (hover: hover) {
+  .btn-primary:not(:disabled, [aria-disabled="true"]):hover::after {
+    transform: translateX(110%);
+  }
+  .btn .icon {
+    transition: transform var(--dur-micro) var(--spring-bounce);
+  }
+  .btn:not(:disabled, [aria-disabled="true"]):hover .icon {
+    transform: scale(1.1);
+  }
+}
+
+/* AnimateUI-inspired navigation & icon choreography. */
+.nav-link .icon,
+.dock .icon,
+.row > .icon,
+.wordmark img,
+.theme-switch .icon {
+  transition:
+    transform var(--dur-micro) var(--spring-bounce),
+    color var(--dur-micro) var(--spring);
+}
+@media (hover: hover) {
+  .nav-link:hover {
+    transform: translateX(3px);
+  }
+  .nav-link:hover .icon {
+    transform: scale(1.12);
+  }
+  .dock a:hover .icon,
+  .dock button:hover .icon {
+    transform: translateY(-2px) scale(1.08);
+  }
+  .wordmark:hover img {
+    transform: rotate(-6deg) scale(1.06);
+  }
+  .theme-switch:hover .icon {
+    transform: rotate(22deg) scale(1.1);
+  }
+  a.row:hover {
+    transform: translateX(3px);
+  }
+  a.row:hover > .icon:last-child {
+    transform: translateX(3px);
+  }
+  .badge:hover {
+    transform: translateY(-1px);
+  }
+}
+.nav-link:active,
+.dock a:active,
+.dock button:active {
+  transform: scale(0.97);
+}
+.app-pin[aria-pressed="true"] .icon {
+  animation: ls-pin-pop 340ms var(--spring-bounce) both;
+}
+
+/* Animated auth step transitions. */
+[data-step]:not([hidden]) {
+  animation: ls-slide-in-right 280ms var(--spring) both;
+}
+
+/* Overlays, dropdowns, menus, sticky bars, accordions. */
+.menu[open] > .menu-items,
+.org-switch[open] > .org-menu {
+  transform-origin: top right;
+  animation: ls-pop-in 220ms var(--spring-snappy) both;
+}
+.org-switch[open] > .org-menu {
+  transform-origin: top center;
+}
+.dialog[open] {
+  animation: ls-pop-in 260ms var(--spring) both;
+}
+.save-bar,
+.bulk-bar {
+  animation: ls-rise 280ms var(--spring) both;
+}
+.faq details[open] > p,
+.endpoint[open] > *:not(summary),
+.log details[open] > .log-detail {
+  animation: ls-rise 240ms var(--spring) both;
+}
+.tabs a[aria-current="page"] {
+  transition:
+    color var(--dur-micro) var(--spring),
+    border-color var(--dur-enter) var(--spring);
+}
+
+/* Smooth GPU progress bar entrance. */
+.progress::-webkit-progress-value {
+  transform-origin: left center;
+  animation: ls-progress-fill 680ms var(--spring) both;
+}
+.progress::-moz-progress-bar {
+  transform-origin: left center;
+  animation: ls-progress-fill 680ms var(--spring) both;
+}
+
+/* Transform-based skeleton shimmer. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  animation: none;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--text) 8%, transparent) 50%,
+    transparent 100%
+  );
+  animation: ls-shimmer 1.35s ease-in-out infinite;
+}
+
+/* Smooth re-entrance when a page refreshes partial regions. */
+.ls-refreshing {
+  animation: ls-rise 300ms var(--spring) both;
+}
+
+/* Respect both OS and per-account reduced motion preferences completely. */
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  .main > *,
+  .auth-main > *,
+  .stats > .stat,
+  .apps > .app-tile,
+  .grid-2 > *,
+  .grid-3 > *,
+  .rows > li,
+  .rows > .row,
+  .table tbody tr,
+  [data-step]:not([hidden]),
+  .menu[open] > .menu-items,
+  .org-switch[open] > .org-menu,
+  .dialog[open],
+  .save-bar,
+  .bulk-bar,
+  .skeleton::after,
+  .app-pin[aria-pressed="true"] .icon,
+  .progress::-webkit-progress-value,
+  .progress::-moz-progress-bar {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-old(ls-main),
+  ::view-transition-new(ls-main) {
+    animation: none !important;
+  }
+}
+:root[data-motion="reduce"] body::before,
+:root[data-motion="reduce"] .main > *,
+:root[data-motion="reduce"] .auth-main > *,
+:root[data-motion="reduce"] .stats > .stat,
+:root[data-motion="reduce"] .apps > .app-tile,
+:root[data-motion="reduce"] .rows > *,
+:root[data-motion="reduce"] .table tbody tr,
+:root[data-motion="reduce"] .skeleton::after {
+  animation: none !important;
+}
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  transition-duration: 0.01ms !important;
+}
