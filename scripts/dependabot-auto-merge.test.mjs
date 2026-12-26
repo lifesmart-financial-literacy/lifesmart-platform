@@ -49,7 +49,9 @@ const own = {
 };
 
 let dir;
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
 
 /** Each turn is what gh says the next time it is asked. The last one repeats. */
 function run(turns, env = {}) {
