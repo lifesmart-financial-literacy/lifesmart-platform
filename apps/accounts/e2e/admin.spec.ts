@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { RECORDS, STAFF } from "./pages";
-import { expectSound, freshEmail, mailTo, signIn, signUp } from "./helpers";
+import { ALWAYS_OWNER_EMAILS } from "../../../packages/permissions/src/index";
+import { baseURL } from "../playwright.config";
+import { expectSound, freshEmail, mailTo, PASSWORD, signIn, signUp } from "./helpers";
 
 /** One for each screen size, so that together they stay under the limit on changes a minute. */
 const owner = () =>
@@ -356,4 +358,44 @@ test("make a link for a room, and join through it", async ({ page, browser }) =>
   await page.getByRole("button", { name: "Turn off the link Staff day" }).first().click();
   await page.locator("dialog[open]").getByRole("button", { name: "Turn off" }).click();
   await expect(page.getByText("Link turned off.")).toBeVisible();
+});
+
+test("the developer makes a token, finds an endpoint and revokes the token", async ({ page }) => {
+  // Both projects share one server, so only the first to get here makes the account.
+  const email = ALWAYS_OWNER_EMAILS[0];
+  const data = { email, name: "Dev Person", password: PASSWORD };
+  const headers = { origin: baseURL, "x-lifesmart-agreed": "1" };
+  await page.request.post("/api/auth/sign-up/email", { data, headers });
+  const { link } = await mailTo(page.request, email, /./);
+  await page.goto(link);
+  await signIn(page, email);
+
+  await page.goto("/admin/mcp");
+  await page.getByRole("searchbox", { name: "Search", exact: true }).fill("sign-up domain");
+  await expect(page.getByRole("link", { name: /domain/i }).first()).toBeVisible();
+  await expect(page).toHaveURL(/q=sign-up/);
+  await expectSound(page);
+  await page.goto("/admin/mcp/admin_users_list");
+  await expect(page.getByRole("button", { name: "Copy curl command" })).toBeVisible();
+  await expectSound(page);
+  await page.goto("/admin/mcp?tab=connect");
+  await expectSound(page);
+
+  const name = `Laptop ${Math.random().toString(36).slice(2, 8)}`;
+  await page.goto("/admin/mcp?tab=tokens");
+  await page.getByRole("button", { name: "New token" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New token" });
+  await dialog.getByLabel("Which program is it for?").fill(name);
+  await expectSound(page);
+  await dialog.getByRole("button", { name: "Make token" }).click();
+  await expect(page.locator("[data-secret-value]")).toContainText("lsmcp_");
+  const secret = await page.locator("[data-secret-value]").innerText();
+  const whoami = () =>
+    page.request.get("/api/mcp/v1/whoami", { headers: { authorization: `Bearer ${secret}` } });
+  expect((await whoami()).status()).toBe(200);
+  await page.getByRole("button", { name: "I have copied it" }).click();
+  await page.getByRole("button", { name: `Revoke ${name}` }).click();
+  await expect(page.getByText("Token revoked.")).toBeVisible();
+  expect((await whoami()).status()).toBe(401);
+  await expectSound(page);
 });

@@ -12,7 +12,7 @@ import {
 import { errorFields, log } from "../observability";
 import { flagsFor } from "../platform";
 import { identityClaims } from "../rbac";
-import { listUserSessions, openSessions, sessionAdapter } from "../sessions";
+import { listUserSessions, openSessions, sessionAdapter, stillOpen } from "../sessions";
 import { readJson, sameSiteRequest } from "../lib/http";
 
 export function registerSessionApi(app: App, { deps, selfAccess }: Shared) {
@@ -57,7 +57,7 @@ export function registerSessionApi(app: App, { deps, selfAccess }: Shared) {
     ]);
     const current = { id: session.session.id, headers: c.req.raw.headers };
     const { live } = await openSessions(adapter, u, effective, current, rows);
-    if (!live.some((row) => row.id === session.session.id)) {
+    if (!stillOpen(live, session.session.id, c.req.raw.headers)) {
       return c.json({ authenticated: false, user: null, expiresAt: null }, 401);
     }
     return c.json<Answer<"session">>({

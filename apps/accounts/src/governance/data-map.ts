@@ -24,6 +24,7 @@ export const KEEP = {
   alerts: 365,
   keyUse: 30,
   jobRuns: 30,
+  mcpTokens: 90,
   stripeEvents: 90,
 } as const;
 
@@ -331,6 +332,10 @@ export const DATA: { area: string; purpose: string; tables: Record<string, Held>
     area: "Running the service",
     purpose: "Nothing here is about a customer.",
     tables: {
+      mcp_token: nothing(
+        "Tokens for the developer tools",
+        `${days(KEEP.mcpTokens)} after they end`,
+      ),
       api_keys: nothing("Keys of our apps"),
       api_key_use: nothing("Use of those keys", days(KEEP.keyUse)),
       webhook_endpoint: nothing("Where apps are told about changes"),

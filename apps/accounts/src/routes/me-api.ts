@@ -16,6 +16,7 @@ import {
 import { oidcEnabled } from "../auth";
 import {
   openSessions,
+  stillOpen,
   sessionAdapter,
   sessionLifetimeCopy,
   sessionPolicy,
@@ -53,7 +54,7 @@ export function registerMeApi(app: App, { deps, selfAccess }: Shared) {
       headers: c.req.raw.headers,
     });
     const policy = sessionPolicy(adminPolicy);
-    if (!live.some((row) => row.id === session.session.id)) {
+    if (!stillOpen(live, session.session.id, c.req.raw.headers)) {
       return { error: c.json({ error: "UNAUTHENTICATED" }, 401) } as const;
     }
     return { auth, session, user: u, adapter, live, policy, adminPolicy };

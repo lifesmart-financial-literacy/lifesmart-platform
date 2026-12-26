@@ -1,5 +1,6 @@
 import type { Sql } from "../db";
 import { isFresh } from "../account/step-up";
+import { isMcpSession } from "../mcp/identity";
 
 /** After this long away from the console, someone proves it is them before going back in. */
 export const ADMIN_IDLE_MINUTES = 60;
@@ -24,6 +25,8 @@ export async function adminIsOpen(sql: Sql, session: Session): Promise<boolean> 
 
 /** At most one write a minute per session. */
 export async function markAdminSeen(sql: Sql, sessionId: string) {
+  // The MCP server has no session row to note this against.
+  if (isMcpSession(sessionId)) return;
   if ((await lastSeen(sql, sessionId))?.noted) return;
   await sql.query(
     `INSERT INTO admin_presence (session_id) VALUES ($1)

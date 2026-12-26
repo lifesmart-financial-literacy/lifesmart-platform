@@ -44,6 +44,8 @@ import { loadViewer } from "./viewer";
 import { readJson, sameSiteRequest } from "./lib/http";
 import { inLanguage } from "./i18n";
 import { chosenTheme } from "./theme";
+import { registerMcp } from "./mcp/routes";
+import { withMcpCaller } from "./mcp/identity";
 import { chosenLanguage, languagesOn } from "./i18n/choose";
 import { registerAccountApi } from "./routes/account-api";
 import { registerAccountPages } from "./routes/account";
@@ -108,7 +110,9 @@ type AppEnv = { Bindings: Env };
 
 /** Session shape returned by GET /api/session (and mirrored in @lifesmart-financial-literacy/auth-client). */
 export function createApp(overrides: Partial<Deps> = {}) {
-  const deps: Deps = { ...defaultDeps, ...overrides };
+  const given: Deps = { ...defaultDeps, ...overrides };
+  // Only a request the MCP server built in this process is treated differently. See mcp/identity.
+  const deps: Deps = { ...given, auth: (env) => withMcpCaller(given.auth(env)) };
   const app = new Hono<AppEnv>();
 
   /**
@@ -463,6 +467,7 @@ export function createApp(overrides: Partial<Deps> = {}) {
   registerOrgApi(app, shared);
   registerScim(app, shared);
   registerOrgPages(app, shared);
+  registerMcp(app, shared);
   registerAssets(app, shared);
 
   // An unknown page may be a mistyped link, so it gets the site's own page. An unknown API path

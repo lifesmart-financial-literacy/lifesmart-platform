@@ -345,7 +345,10 @@ export function memoryAccessStore() {
     },
     async countRecentActions(actorId, seconds) {
       const since = Date.now() - seconds * 1000;
-      return auditRows.filter((r) => r.actorId === actorId && r.createdAt.getTime() > since).length;
+      return auditRows.filter(
+        (r) =>
+          r.actorId === actorId && r.createdAt.getTime() > since && !r.action.startsWith("mcp."),
+      ).length;
     },
     async linkedApps(userId) {
       return firebaseApps.get(userId) ?? [];

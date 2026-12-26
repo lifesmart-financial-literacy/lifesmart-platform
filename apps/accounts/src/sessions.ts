@@ -1,3 +1,4 @@
+import { mcpCaller } from "./mcp/identity";
 import { m, t } from "./i18n";
 import { currentSecret } from "./secrets";
 import { wordedMail } from "./email-wording";
@@ -290,6 +291,13 @@ export async function deleteSessionById(
     return false;
   }
 }
+
+/**
+ * Whether the session asking is one of the live ones. A change made through the MCP server has no
+ * session: its token was checked, with the account behind it, when the request arrived.
+ */
+export const stillOpen = (live: StoredSession[], sessionId: string, headers: Headers): boolean =>
+  Boolean(mcpCaller(headers)) || live.some((row) => row.id === sessionId);
 
 /** Ends sessions that have been idle too long or outlived an organisation's rules. */
 export async function openSessions(
