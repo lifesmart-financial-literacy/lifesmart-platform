@@ -6015,7 +6015,7 @@
           "account"
         ],
         "summary": "How pages look for you",
-        "description": "Text size, contrast, motion and language on this site.\n\n**Use it when** the pages are hard to read or in the wrong language.\n\n**Not for** light or dark, which is themePreference in me_profile_update.\n\n**Left out:** Everything else the route says. Read the thing again to see it as it is.\n\n**Costs:** reads user_setting. Columns: The ones the change needs. The answer is only what is listed here. Rows: The one being changed, and what depends on it.\n\n**Changes:** Updates your settings row.\n\n**Written to the activity log:** mcp.call.",
+        "description": "Text size, contrast, motion, language and accent colour on this site.\n\n**Use it when** the pages are hard to read or in the wrong language, or you want a different accent.\n\n**Not for** light or dark, which is themePreference in me_profile_update.\n\n**Left out:** Everything else the route says. Read the thing again to see it as it is.\n\n**Costs:** reads user_setting. Columns: The ones the change needs. The answer is only what is listed here. Rows: The one being changed, and what depends on it.\n\n**Changes:** Updates your settings row.\n\n**Written to the activity log:** mcp.call.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6054,6 +6054,18 @@
                     "description": "A language the site has, for example en or cy.",
                     "type": "string",
                     "maxLength": 10
+                  },
+                  "accent": {
+                    "description": "A colour like #14616e, or null for the default.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": []

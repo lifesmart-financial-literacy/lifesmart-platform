@@ -183,6 +183,7 @@ export function Shell(
       notices={noticesFor(site.notices, viewer)}
       prefs={{
         theme: viewer.profile.themePreference,
+        accent: viewer.settings.accent,
         text: viewer.settings.textSize,
         contrast: viewer.settings.contrast,
         motion: viewer.settings.motion,

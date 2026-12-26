@@ -543,14 +543,20 @@ export const accountEndpoints: Endpoint[] = [
     kind: "write",
     idempotent: true,
     summary: "How pages look for you",
-    description: "Text size, contrast, motion and language on this site.",
-    when: "the pages are hard to read or in the wrong language.",
+    description: "Text size, contrast, motion, language and accent colour on this site.",
+    when: "the pages are hard to read or in the wrong language, or you want a different accent.",
     not: "light or dark, which is themePreference in me_profile_update.",
     input: {
       textSize: q.pick("Size of the text.", DISPLAY_OPTIONS.textSize).optional(),
       contrast: q.pick("How strong the colours are.", DISPLAY_OPTIONS.contrast).optional(),
       motion: q.pick("Whether things move.", DISPLAY_OPTIONS.motion).optional(),
       language: q.maybe("A language the site has, for example en or cy.", 10),
+      accent: z
+        .string()
+        .regex(/^#[0-9a-fA-F]{6}$/)
+        .nullable()
+        .optional()
+        .describe("A colour like #14616e, or null for the default."),
     },
     tables: ["user_setting"],
     effects: "Updates your settings row.",

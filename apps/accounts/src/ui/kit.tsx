@@ -360,6 +360,42 @@ export function Choices(props: {
   );
 }
 
+/** A native colour wheel for one accent, beside the chosen hex or its default name. */
+export function ColourField(props: {
+  name: string;
+  label: string;
+  value: string | null;
+  /** A valid colour for the wheel when none is chosen yet. */
+  fallback: string;
+  /** Shown beside the wheel instead of a hex value when none is chosen. */
+  defaultLabel: string;
+  hint?: Child;
+}) {
+  const id = `f-${props.name}`;
+  return (
+    <div class="field" data-field={props.name}>
+      <label for={id}>{props.label}</label>
+      <div class="colour-picker">
+        <input
+          class="input"
+          id={id}
+          name={props.name}
+          type="color"
+          value={props.value ?? props.fallback}
+          aria-describedby={cx(props.hint ? `${id}-hint` : null, `${id}-error`)}
+        />
+        <code>{props.value ?? props.defaultLabel}</code>
+      </div>
+      {props.hint ? (
+        <p class="hint" id={`${id}-hint`}>
+          {props.hint}
+        </p>
+      ) : null}
+      <p class="field-error" id={`${id}-error`} hidden />
+    </div>
+  );
+}
+
 // ---- Surfaces
 
 export function Card(

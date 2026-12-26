@@ -101,6 +101,44 @@ export function themeCss(colour: string) {
   ].join("\n");
 }
 
+// The accounts site's own page and card surfaces, so a chosen accent reads clearly on both.
+const ACCOUNTS_LIGHT = ["#ffffff", "#f6f6f7"];
+const ACCOUNTS_DARK = ["#070708", "#111113"];
+
+/** A person's chosen accent, darkened or lightened enough for WCAG AA on the accounts pages. */
+export function chosenAccents(colour: string) {
+  const lightSoft = mix(PAPER, colour, 0.14);
+  const darkSoft = mix(ACCOUNTS_DARK[1]!, colour, 0.24);
+  return {
+    light: {
+      accent: readable(colour, INK, [...ACCOUNTS_LIGHT, lightSoft]),
+      text: PAPER,
+      soft: lightSoft,
+    },
+    dark: {
+      accent: readable(colour, CREAM, [...ACCOUNTS_DARK, darkSoft]),
+      text: INK,
+      soft: darkSoft,
+    },
+  };
+}
+
+/** One person's accent, applied on every page they open in their own account. */
+export function accentThemeCss(colour: string) {
+  const { light, dark } = chosenAccents(colour);
+  const block = (a: typeof light) =>
+    `{--accent:${a.accent};--accent-text:${a.text};--accent-soft:${a.soft};--link:${a.accent};--focus:${a.accent}}`;
+  return [
+    `:root${block(light)}`,
+    `:root[data-theme="dark"]${block(dark)}`,
+    `@media (prefers-color-scheme:dark){:root[data-theme="system"]${block(dark)}}`,
+  ].join("\n");
+}
+
+/** Where the stylesheet for one person's accent lives. */
+export const accentPath = (colour: string | null | undefined) =>
+  colour && isColour(colour) ? `/brand/accent/${colour.slice(1)}.css` : undefined;
+
 // ---- Logo
 
 export const LOGO_MAX_BYTES = 200 * 1024;

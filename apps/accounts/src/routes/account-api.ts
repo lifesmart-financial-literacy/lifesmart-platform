@@ -24,7 +24,13 @@ import {
   stopOwnRecovery,
   stopRecovery,
 } from "../account/recovery";
-import { DISPLAY_OPTIONS, markSetupFinished, saveUserSettings } from "../account/settings";
+import {
+  DISPLAY_OPTIONS,
+  markSetupFinished,
+  parseAccent,
+  saveUserSettings,
+  type UserSettings,
+} from "../account/settings";
 import { SUPPORT_TOPICS } from "../account/support";
 import {
   emailCode,
@@ -358,7 +364,19 @@ export function registerAccountApi(app: App, shared: Shared) {
       if (!language) return invalid(c, "language", t("Choose one of the options."));
       rememberLanguage(c, language);
     }
-    await saveUserSettings(deps.sql(c.env), viewer.id, body);
+    if (body.accent !== undefined && parseAccent(body.accent) === undefined) {
+      return invalid(c, "accent", t("Enter a colour like #14616e."));
+    }
+    const patch: Partial<
+      Pick<UserSettings, "textSize" | "contrast" | "motion" | "language" | "accent">
+    > = {
+      ...(body.textSize !== undefined ? { textSize: String(body.textSize) } : {}),
+      ...(body.contrast !== undefined ? { contrast: String(body.contrast) } : {}),
+      ...(body.motion !== undefined ? { motion: String(body.motion) } : {}),
+      ...(body.language !== undefined ? { language: String(body.language) } : {}),
+      ...(body.accent !== undefined ? { accent: parseAccent(body.accent) ?? null } : {}),
+    };
+    await saveUserSettings(deps.sql(c.env), viewer.id, patch);
     return c.json({ ok: true });
   });
   mine("/api/me/setup/finish", async (c, viewer) => {

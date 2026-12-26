@@ -3,7 +3,7 @@ import type { App, Ctx, Shared } from "./context";
 import { CLIENT_ASSETS } from "../generated/client";
 import { brandAsset, webManifest } from "../brand-assets";
 import { fontBytes } from "../fonts";
-import { readLogo, themeCss } from "../orgs/brand";
+import { readLogo, accentThemeCss, themeCss } from "../orgs/brand";
 
 export function registerAssets(app: App, { deps }: Shared) {
   // The address changes with the content, so a browser never needs to ask twice.
@@ -46,6 +46,11 @@ export function registerAssets(app: App, { deps }: Shared) {
     c.header("content-type", "text/css; charset=utf-8");
     c.header("cache-control", "public, max-age=31536000, immutable");
     return c.body(themeCss(`#${c.req.param("colour").slice(0, 6)}`));
+  });
+  app.get("/brand/accent/:colour{[0-9a-f]{6}\\.css}", (c) => {
+    c.header("content-type", "text/css; charset=utf-8");
+    c.header("cache-control", "public, max-age=31536000, immutable");
+    return c.body(accentThemeCss(`#${c.req.param("colour").slice(0, 6)}`));
   });
   app.get("/brand/:name", (c) => {
     const name = c.req.param("name");

@@ -73,7 +73,7 @@ export const DATA: { area: string; purpose: string; tables: Record<string, Held>
     purpose: "Knowing who somebody is, and showing them their account.",
     tables: {
       user: own("Name, email, picture, job title, time zone, email choices", "account"),
-      user_setting: own("Text size, contrast, motion and language", "display"),
+      user_setting: own("Text size, contrast, motion, language and accent colour", "display"),
       onboarding_progress: own("Which first steps are done", "firstSteps"),
       saved_view: own("Searches they saved in Admin", "savedSearches"),
       account_deletion: own(

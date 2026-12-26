@@ -23,6 +23,7 @@ import {
   Card,
   Checkbox,
   Choices,
+  ColourField,
   EmptyState,
   Facts,
   Field,
@@ -237,6 +238,25 @@ export function profilePage(props: Base) {
               { value: "reduce", label: t("Less movement") },
             ]}
           />
+          <ColourField
+            name="accent"
+            label={t("Accent colour")}
+            value={settings.accent}
+            fallback={viewer.colour ?? "#0a0a0b"}
+            defaultLabel={t("Default")}
+            hint={t("We darken or lighten it where needed so text stays readable.")}
+          />
+          {settings.accent ? (
+            <div class="form-actions">
+              <ActionButton
+                action="/api/me/display"
+                payload={{ accent: null }}
+                done={t("Display saved.")}
+              >
+                {t("Use the default accent")}
+              </ActionButton>
+            </div>
+          ) : null}
         </Form>
       </Card>
       <NotificationsCard

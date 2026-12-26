@@ -1131,7 +1131,7 @@
   "Tell us a little more.": "Dywedwch ychydig mwy wrthym.",
   "Terms": "Telerau",
   "Text size": "Maint testun",
-  "Text size, contrast, motion and language": "Maint testun, cyferbyniad, symudiad ac iaith",
+  "Text size, contrast, motion, language and accent colour": "Maint testun, cyferbyniad, symudiad, iaith a lliw aciw",
   "Thank you. Your agreement is recorded.": "Diolch. Mae eich cytundeb wedi'i gofnodi.",
   "Thank you. Your payment went through and your tools are on.": "Diolch. Aeth eich taliad drwodd ac mae eich offer ymlaen.",
   "Thank you. Your tools come on as soon as the payment is confirmed, normally within a minute.": "Diolch. Daw eich offer ymlaen cyn gynted ag y bydd y taliad wedi'i gadarnhau, fel arfer o fewn munud.",
@@ -1845,5 +1845,8 @@
   "That tool is only for LifeSmart staff. Choose another.": "Dim ond i staff LifeSmart y mae'r offeryn hwnnw. Dewiswch un arall.",
   "Go back": "Mynd yn ôl",
   "That invitation is no longer waiting. Refresh the page.": "Nid yw'r gwahoddiad hwnnw'n aros mwyach. Adnewyddwch y dudalen.",
-  "That invitation has gone. Refresh the page.": "Mae'r gwahoddiad hwnnw wedi mynd. Adnewyddwch y dudalen."
+  "That invitation has gone. Refresh the page.": "Mae'r gwahoddiad hwnnw wedi mynd. Adnewyddwch y dudalen.",
+  "Accent colour": "Lliw aciw",
+  "Default": "Rhagosodedig",
+  "Use the default accent": "Defnyddio'r aciw rhagosodedig"
 }

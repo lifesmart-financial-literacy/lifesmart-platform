@@ -197,7 +197,15 @@ describe("/profile page", () => {
     const res = await app.request("/profile", { headers: { cookie } }, env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    for (const label of ["Photo", "Full name", "Job title", "Time zone", "Theme", "Text size"]) {
+    for (const label of [
+      "Photo",
+      "Full name",
+      "Job title",
+      "Time zone",
+      "Theme",
+      "Text size",
+      "Accent colour",
+    ]) {
       expect(html).toContain(label);
     }
     expect(html).toContain("Security alerts");

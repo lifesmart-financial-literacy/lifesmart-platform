@@ -5,6 +5,7 @@ import type { PropsWithChildren } from "hono/jsx";
 import { CLIENT_ASSETS } from "../generated/client";
 import type { ThemePreference } from "../staff";
 import type { Notice } from "../platform";
+import { accentPath } from "../orgs/brand";
 import { BAR_COLOURS } from "../theme";
 import { Icon } from "./icons";
 
@@ -33,6 +34,7 @@ export interface Site {
 
 export interface Preferences {
   theme?: ThemePreference | null;
+  accent?: string | null;
   text?: string | null;
   contrast?: string | null;
   motion?: string | null;
@@ -63,6 +65,7 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
   const url = new URL(site.path, site.origin).toString();
   const image = new URL("/brand/og-image.png", site.origin).toString();
   const theme = prefs?.theme || site.theme || "system";
+  const accent = accentPath(prefs?.accent);
   const bar = props.area === "admin" ? BAR_COLOURS.admin : theme !== "system" && BAR_COLOURS[theme];
   const title = t`${props.title} · LifeSmart Accounts`;
   return (
@@ -132,6 +135,7 @@ export function Document(props: PropsWithChildren<DocumentProps>) {
         />
         <link rel="stylesheet" href={assetUrl("styles.css")} />
         {props.theme ? <link rel="stylesheet" href={props.theme} id="org-theme" /> : null}
+        {accent ? <link rel="stylesheet" href={accent} id="accent-theme" /> : null}
         {language() === "en" ? null : (
           <script type="application/json" id="messages">
             {raw(JSON.stringify(messagesFor(CLIENT_MESSAGES)).replace(/</g, "\\u003c"))}

@@ -34,11 +34,18 @@ export async function refresh(url = location.href): Promise<void> {
       const then = next.getElementById(id);
       if (now && then) now.replaceWith(document.adoptNode(then));
     }
-    // Theme, text size and contrast live on <html>.
+    // Theme, accent, text size and contrast live on <html>, beside the head stylesheets.
     const root = document.documentElement;
     for (const { name, value } of next.documentElement.attributes) root.setAttribute(name, value);
     for (const { name } of [...root.attributes]) {
       if (!next.documentElement.hasAttribute(name)) root.removeAttribute(name);
+    }
+    for (const id of ["org-theme", "accent-theme"]) {
+      const old = document.getElementById(id);
+      const fresh = next.getElementById(id);
+      if (fresh && old) old.replaceWith(document.adoptNode(fresh));
+      else if (fresh) document.head.append(document.adoptNode(fresh));
+      else old?.remove();
     }
     document.title = next.title;
     if (focused) document.getElementById(focused)?.focus();

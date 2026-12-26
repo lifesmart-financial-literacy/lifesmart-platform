@@ -86,6 +86,34 @@ select.input {
   position: absolute;
   inset: 0 0 0 auto;
 }
+.colour-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.colour-picker .input[type="color"] {
+  width: 4.25rem;
+  flex: none;
+  padding: 0.1875rem;
+  cursor: pointer;
+}
+.colour-picker .input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.colour-picker .input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: calc(var(--radius) - 0.1875rem);
+}
+.colour-picker .input[type="color"]::-moz-color-swatch {
+  border: 0;
+  border-radius: calc(var(--radius) - 0.1875rem);
+}
+.colour-picker code {
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+}
 .hint {
   color: var(--muted);
   font-size: var(--text-sm);
