@@ -4,10 +4,12 @@ import type { ApiResult } from "./api";
 import { api, messageFor } from "./api";
 import { $, $$, h, isBusy, on, setBusy } from "./dom";
 import { bindForms, showFieldError, showFormError, validate, values } from "./forms";
+import { bindMotion } from "./motion";
 import { track } from "./track";
 import { passkeysSupported, usePasskey, wasCancelled } from "./webauthn";
 
 bindForms();
+bindMotion();
 
 const page = $("[data-auth]");
 const redirect = page?.dataset.redirect || "/";

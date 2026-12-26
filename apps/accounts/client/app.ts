@@ -6,12 +6,14 @@ import { bindAdmin } from "./admin";
 import { bindDialogs } from "./dialogs";
 import { $, $$, on } from "./dom";
 import { bindForms } from "./forms";
+import { bindMotion } from "./motion";
 import { bindPalette } from "./palette";
 import { bindShortcuts } from "./shortcuts";
 import { showPendingToast, toast } from "./toast";
 import { bindTooltips } from "./tooltip";
 
 bindForms();
+bindMotion();
 bindDialogs();
 bindActions();
 bindPalette();
