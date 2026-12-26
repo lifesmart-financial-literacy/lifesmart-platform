@@ -123,6 +123,7 @@ const SEALED = [
   { table: "webhook_endpoint", column: "secret", key: "id" },
   { table: "organisation_connection", column: "secret", key: "id" },
   { table: "organisation_directory", column: "secret", key: "organisation_id" },
+  { table: "mcp_token", column: "secret", key: "id" },
 ] as const;
 
 /** How a value starts when this version of the secret encrypted it. */

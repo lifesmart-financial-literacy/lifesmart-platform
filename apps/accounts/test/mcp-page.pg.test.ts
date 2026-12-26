@@ -94,7 +94,42 @@ describe("/admin/mcp", () => {
     const { html } = await open("/admin/mcp?tab=tokens");
     expect(html).toContain("My laptop");
     expect(html).toContain("Revoke");
+    expect(html).toContain("Copy");
     expect(html).not.toContain(made.secret);
+  });
+
+  it("has a page for one token with its settings and request analytics", async () => {
+    const made = (await (
+      await dev.post("/api/mcp/tokens", { name: "Analytics token", scopes: ["read"], days: null })
+    ).json()) as { secret: string; token: { id: string } };
+    expect(
+      (
+        await t.request("/api/mcp/v1/whoami", {
+          headers: { authorization: `Bearer ${made.secret}` },
+        })
+      ).status,
+    ).toBe(200);
+    const { status, html } = await open(`/admin/mcp/tokens/${made.token.id}`);
+    expect(status).toBe(200);
+    expect(html).toContain("Analytics token");
+    expect(html).toContain("Requests in 30 days");
+    expect(html).toContain("Request history");
+    expect(html).toContain("whoami");
+    expect(html).toContain("100%");
+    expect(html).toContain("Never");
+    expect(html).toContain("Copy token");
+    expect(html).toContain("Save expiration");
+    expect(html).not.toContain(made.secret);
+  });
+
+  it("hides another person's token page and an unknown one", async () => {
+    const other = await t.person(ALWAYS_OWNER_EMAILS[1]!, { roles: ["owner"] });
+    await t.sql.query(`UPDATE "user" SET email_verified = true`);
+    const made = (await (
+      await dev.post("/api/mcp/tokens", { name: "Mine", scopes: ["read"] })
+    ).json()) as { token: { id: string } };
+    expect((await open(`/admin/mcp/tokens/${made.token.id}`, other)).status).toBe(404);
+    expect((await open("/admin/mcp/tokens/not-a-token")).status).toBe(404);
   });
 });
 

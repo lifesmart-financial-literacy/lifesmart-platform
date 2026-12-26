@@ -19,8 +19,7 @@ The reference for every endpoint is at `/admin/mcp` on the site, and in [mcp-ope
 ## Connect a program
 
 1. Open **Admin, Developer MCP** and choose **New token**. Give it only the scopes that program needs.
-2. Copy the token. It is shown once.
-3. Put it in an environment variable named `LIFESMART_ACCOUNTS_TOKEN`. Do not write it in a settings file.
+2. Copy the token. You can copy it again from the token's page later. Put it in an environment variable named `LIFESMART_ACCOUNTS_TOKEN`. Do not write it in a settings file.
 
 **Claude Code**, in `.mcp.json` in the folder you work in:
 
@@ -91,10 +90,11 @@ Every endpoint can also be called as a tool by its own name. To have them listed
 | `write`       | Make everyday changes that can be put back                                                     |
 | `destructive` | Take things away or change who can get in. Each call also needs `confirm: true` and a `reason` |
 
-- A token lasts 30 days unless you choose otherwise, and never more than 90. Ten can work at once.
-- Making or replacing one asks you to prove it is you, because a token skips that step later.
+- A token lasts 30 days by default. Choose between 1 and 90 days, or set it to never end. You can change its name, scopes and expiration from its page. Ten can work at once.
+- Making, replacing or copying one asks you to prove it is you, because a token skips that step later.
 - Revoking one works at once, and never asks for anything first.
-- The database keeps a hash. Nobody can look a token up again, so replace one you lose.
+- The database keeps a hash to check the token and an encrypted copy so you can copy it again. An older token made before copies were kept must be replaced before it can be copied.
+- Every request made with a token is kept for 30 days and shown on its page, with daily charts, top endpoints, results, duration, address and a paged history.
 - A token does not work on the site's other routes, and cannot make, list or replace tokens.
 
 ## How a call works
@@ -127,6 +127,7 @@ The account is read from the database on every request, by joining the token to 
 | `endpoints/`                    | The endpoints                                               |
 | `registry.ts`                   | All of them. Tools, routes, OpenAPI and pages come from it  |
 | `call.ts`                       | Runs one: scope, input, output, audit                       |
+| `requests.ts`                   | Request history and analytics for each token                |
 | `routes.ts`, `rpc.ts`           | HTTP, and the MCP protocol                                  |
 | `withheld.ts`                   | Every site route not offered, and why                       |
 
@@ -167,6 +168,7 @@ A new route on the site also fails the tests until an endpoint covers it or `wit
 - The address is fixed in code. Do not make it a setting.
 - Never select `*`, and never return a secret, a hash, a private key or a webhook secret.
 - Never log a token, or put one in an error.
+- The encrypted copy of a developer token is readable only by the developer on the site. A token cannot read it through the API.
 - Changes go through the site's own route. Do not write to a table from an endpoint.
 - A refused account is told only that it is refused.
 

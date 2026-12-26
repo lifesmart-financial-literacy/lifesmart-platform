@@ -25,8 +25,8 @@ export interface McpCaller {
     createdAt: Date;
     updatedAt: Date;
   };
-  /** When the token stops working. The stand-in session ends with it. */
-  expiresAt: Date;
+  /** When the token stops working. Null when it never ends. */
+  expiresAt: Date | null;
 }
 
 const callers = new WeakMap<Headers, McpCaller>();
@@ -62,7 +62,7 @@ function standIn(caller: McpCaller) {
       token: "",
       createdAt: now,
       updatedAt: now,
-      expiresAt: caller.expiresAt,
+      expiresAt: caller.expiresAt ?? new Date("9999-12-31T23:59:59.000Z"),
       ipAddress: null,
       userAgent: null,
       impersonatedBy: null,

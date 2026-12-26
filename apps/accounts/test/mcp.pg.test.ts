@@ -85,6 +85,10 @@ describe("the owner lock", () => {
       () => other.post("/api/mcp/tokens", { name: "x", scopes: ["read"] }),
       () => other.post("/api/mcp/tokens/abc/rotate"),
       () => other.post("/api/mcp/tokens/abc/revoke"),
+      () => other.post("/api/mcp/tokens/abc/secret"),
+      () => other.post("/api/mcp/tokens/abc/settings"),
+      () => other.post("/api/mcp/tokens/abc/expiry"),
+      () => other.post("/api/mcp/tokens/abc/delete"),
       () => other.get("/api/mcp/openapi.json"),
     ];
     for (const attempt of tries) {
@@ -233,6 +237,131 @@ describe("tokens", () => {
       body: { error: "missing_scope", need: "destructive" },
     });
     expect((await audit("mcp.call")).at(-1)).toMatchObject({ detail: { error: "missing_scope" } });
+  });
+
+  it("can be made to last forever, and its end can be changed later", async () => {
+    const made = await dev.post("/api/mcp/tokens", {
+      name: "Forever",
+      scopes: ["read"],
+      days: null,
+    });
+    expect(made.status).toBe(201);
+    const { secret, token: created } = (await made.json()) as Body;
+    expect(created.expiresAt).toBeNull();
+    expect((await get("/whoami", secret)).body.token.expiresAt).toBeNull();
+
+    const timed = await dev.post(`/api/mcp/tokens/${created.id}/expiry`, { days: 7 });
+    expect(timed.status).toBe(200);
+    const timedBody = (await timed.json()) as Body;
+    expect(timedBody.token.expiresAt).toBeTruthy();
+    expect(new Date(timedBody.token.expiresAt).getTime()).toBeGreaterThan(Date.now());
+
+    const endless = await dev.post(`/api/mcp/tokens/${created.id}/expiry`, { days: null });
+    expect(endless.status).toBe(200);
+    expect(((await endless.json()) as Body).token.expiresAt).toBeNull();
+
+    const refused = await dev.post(`/api/mcp/tokens/${created.id}/expiry`, { days: 91 });
+    expect(refused.status).toBe(400);
+  });
+
+  it("can be copied later, while old tokens without a sealed copy say so", async () => {
+    const { secret, id } = await token();
+    const copied = await dev.post(`/api/mcp/tokens/${id}/secret`);
+    expect(copied.status).toBe(200);
+    expect(((await copied.json()) as Body).secret).toBe(secret);
+    expect(await audit("mcp.token_secret")).toHaveLength(1);
+
+    await t.sql.query("UPDATE mcp_token SET secret = NULL WHERE id = $1", [id]);
+    const old = await dev.post(`/api/mcp/tokens/${id}/secret`);
+    expect(old.status).toBe(409);
+    expect(((await old.json()) as Body).error).toBe("NOT_COPYABLE");
+  });
+
+  it("can be renamed, have its scopes changed and be deleted after it ends", async () => {
+    const { secret, id } = await token(["read"]);
+    const changed = await dev.post(`/api/mcp/tokens/${id}/settings`, {
+      name: "Renamed token",
+      scopes: ["read", "write"],
+    });
+    expect(changed.status).toBe(200);
+    expect(((await changed.json()) as Body).token).toMatchObject({
+      name: "Renamed token",
+      scopes: ["read", "write"],
+    });
+
+    // The new scope works straight away.
+    expect((await post("/me/profile", secret, { timezone: "Europe/London" })).status).toBe(200);
+    expect((await dev.post(`/api/mcp/tokens/${id}/delete`)).status).toBe(409);
+
+    await dev.post(`/api/mcp/tokens/${id}/revoke`);
+    expect((await dev.post(`/api/mcp/tokens/${id}/delete`)).status).toBe(200);
+    expect(await t.sql.query("SELECT 1 FROM mcp_token WHERE id = $1", [id])).toEqual([]);
+    expect(await audit("mcp.token_updated")).toHaveLength(1);
+    expect(await audit("mcp.token_deleted")).toHaveLength(1);
+  });
+
+  it("records every request for the token's own analytics", async () => {
+    const { secret, id } = await token(["read"]);
+    expect((await get("/whoami", secret)).status).toBe(200);
+    expect((await rpc(secret, "tools/list")).status).toBe(200);
+    expect(
+      (
+        await rpc(secret, "tools/call", {
+          name: "accounts_call_endpoint",
+          arguments: { name: "me_profile_get", input: {} },
+        })
+      ).status,
+    ).toBe(200);
+    expect((await post("/domains", secret, { domain: "x.example.com" })).status).toBe(403);
+    expect((await get("/whoami", "lsmcp_not_a_real_token")).status).toBe(401);
+
+    const rows = await t.sql.query(
+      `SELECT protocol, method, endpoint, status, outcome, error
+       FROM mcp_request WHERE token_id = $1 ORDER BY id`,
+      [id],
+    );
+    expect(rows.map((row) => ({ ...row }))).toEqual([
+      {
+        protocol: "http",
+        method: "GET",
+        endpoint: "accounts_whoami",
+        status: 200,
+        outcome: "ok",
+        error: null,
+      },
+      {
+        protocol: "mcp",
+        method: "tools/list",
+        endpoint: null,
+        status: 200,
+        outcome: "ok",
+        error: null,
+      },
+      {
+        protocol: "mcp",
+        method: "tools/call",
+        endpoint: "me_profile_get",
+        status: 200,
+        outcome: "ok",
+        error: null,
+      },
+      {
+        protocol: "http",
+        method: "POST",
+        endpoint: "admin_domains_add",
+        status: 403,
+        outcome: "error",
+        error: "missing_scope",
+      },
+    ]);
+
+    const list = (await (await dev.get("/api/mcp/tokens")).json()) as {
+      tokens: { id: string; requestCount: number; failureCount: number }[];
+    };
+    expect(list.tokens.find((row) => row.id === id)).toMatchObject({
+      requestCount: 4,
+      failureCount: 1,
+    });
   });
 });
 

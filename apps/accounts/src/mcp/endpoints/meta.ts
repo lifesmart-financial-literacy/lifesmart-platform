@@ -41,7 +41,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
           id: f.text("The token's id, as the audit log records it."),
           name: f.text("What you called it."),
           scopes: f.list("What it may do: read, write, destructive."),
-          expiresAt: f.time("When it stops working."),
+          expiresAt: f.timeOr("When it stops working. Null when it never ends."),
         })
         .describe("The token you are using. Never the token itself."),
     }),
@@ -61,7 +61,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
         id: caller.tokenId,
         name: tokenName,
         scopes,
-        expiresAt: caller.expiresAt.toISOString(),
+        expiresAt: caller.expiresAt?.toISOString() ?? null,
       },
     }),
   },

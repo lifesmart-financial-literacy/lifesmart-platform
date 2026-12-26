@@ -159,7 +159,8 @@ export function mcpOpenApi() {
         token: {
           type: "http",
           scheme: "bearer",
-          description: "A token that begins lsmcp_. Shown once, when it is made.",
+          description:
+            "A token that begins lsmcp_. Shown when it is made and can be copied from /admin/mcp.",
         },
       },
       schemas: {

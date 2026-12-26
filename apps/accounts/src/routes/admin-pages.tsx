@@ -21,10 +21,11 @@ import type { Delivery, Webhook } from "../developer/webhooks";
 import type { KeyUse } from "../keys";
 import { openApi } from "../openapi";
 import { apiReferencePage } from "../pages/admin/api-reference";
-import { mcpEndpointPage, mcpPage } from "../pages/admin/mcp";
+import { mcpEndpointPage, mcpPage, mcpTokenPage } from "../pages/admin/mcp";
 import { findEndpoint } from "../mcp/registry";
+import { requestDays, requestPage, tokenAnalytics } from "../mcp/requests";
 import { developerViewer, recordDenied } from "../mcp/routes";
-import { listTokens } from "../mcp/tokens";
+import { getToken, listTokens } from "../mcp/tokens";
 import * as governance from "../pages/admin/governance";
 import type { AuditSafety } from "../governance/audit-chain";
 import * as settings from "../pages/admin/settings";
@@ -458,6 +459,20 @@ export function registerAdminPages(app: App, shared: Shared) {
       origin: new URL(c.env.ACCOUNTS_URL).origin,
     }),
   );
+  developerPage("/admin/mcp/tokens/:id", async (base, _read, c) => {
+    const sql = deps.sql(c.env);
+    const token = await getToken(sql, base.viewer.id, c.req.param("id")!);
+    if (!token) return null;
+    return mcpTokenPage({
+      ...base,
+      origin: new URL(c.env.ACCOUNTS_URL).origin,
+      token,
+      analytics: await tokenAnalytics(sql, token.id, {
+        days: requestDays(c.req.query("days")),
+        page: requestPage(c.req.query("page")),
+      }),
+    });
+  });
   developerPage("/admin/mcp/:name", async (base, _read, c) => {
     const endpoint = findEndpoint(c.req.param("name")!);
     return endpoint

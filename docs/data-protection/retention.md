@@ -143,22 +143,23 @@ Showing what happened, and that rules were followed.
 
 Nothing here is about a customer.
 
-| Table                 | Holds                             | Kept                   | When the account is deleted | In the download |
-| --------------------- | --------------------------------- | ---------------------- | --------------------------- | --------------- |
-| `mcp_token`           | Tokens for the developer tools    | 90 days after they end | Nothing personal            |                 |
-| `api_keys`            | Keys of our apps                  | While it is in use     | Nothing personal            |                 |
-| `api_key_use`         | Use of those keys                 | 30 days                | Nothing personal            |                 |
-| `webhook_endpoint`    | Where apps are told about changes | While it is in use     | Nothing personal            |                 |
-| `webhook_event`       | What changed, by id only          | 30 days                | Nothing personal            |                 |
-| `webhook_delivery`    | Whether apps were told            | 30 days                | Nothing personal            |                 |
-| `job_run`             | Nightly jobs                      | 30 days                | Nothing personal            |                 |
-| `job_state`           | Nightly jobs                      | While it is in use     | Nothing personal            |                 |
-| `backup_run`          | Backups made                      | 1 year                 | Nothing personal            |                 |
-| `feature_flag`        | Features being tried              | While it is in use     | Nothing personal            |                 |
-| `platform_setting`    | Settings                          | While it is in use     | Nothing personal            |                 |
-| `log_settings`        | Settings                          | While it is in use     | Nothing personal            |                 |
-| `onboarding_settings` | Settings                          | While it is in use     | Nothing personal            |                 |
-| `schema_migrations`   | Versions of the database          | While it is in use     | Nothing personal            |                 |
+| Table                 | Holds                                               | Kept                   | When the account is deleted | In the download |
+| --------------------- | --------------------------------------------------- | ---------------------- | --------------------------- | --------------- |
+| `mcp_token`           | Tokens and encrypted copies for the developer tools | 90 days after they end | Nothing personal            |                 |
+| `mcp_request`         | Requests made with the developer tools              | 30 days                | Nothing personal            |                 |
+| `api_keys`            | Keys of our apps                                    | While it is in use     | Nothing personal            |                 |
+| `api_key_use`         | Use of those keys                                   | 30 days                | Nothing personal            |                 |
+| `webhook_endpoint`    | Where apps are told about changes                   | While it is in use     | Nothing personal            |                 |
+| `webhook_event`       | What changed, by id only                            | 30 days                | Nothing personal            |                 |
+| `webhook_delivery`    | Whether apps were told                              | 30 days                | Nothing personal            |                 |
+| `job_run`             | Nightly jobs                                        | 30 days                | Nothing personal            |                 |
+| `job_state`           | Nightly jobs                                        | While it is in use     | Nothing personal            |                 |
+| `backup_run`          | Backups made                                        | 1 year                 | Nothing personal            |                 |
+| `feature_flag`        | Features being tried                                | While it is in use     | Nothing personal            |                 |
+| `platform_setting`    | Settings                                            | While it is in use     | Nothing personal            |                 |
+| `log_settings`        | Settings                                            | While it is in use     | Nothing personal            |                 |
+| `onboarding_settings` | Settings                                            | While it is in use     | Nothing personal            |                 |
+| `schema_migrations`   | Versions of the database                            | While it is in use     | Nothing personal            |                 |
 
 ## Who else handles it
 
