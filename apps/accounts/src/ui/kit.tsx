@@ -328,6 +328,33 @@ export function Checkbox(props: {
   );
 }
 
+export function Switch(props: {
+  name: string;
+  label: Child;
+  hint?: Child;
+  checked?: boolean;
+  value?: string;
+  attrs?: Attrs;
+}) {
+  return (
+    <label class="switch">
+      <input
+        type="checkbox"
+        role="switch"
+        name={props.name}
+        value={props.value}
+        checked={props.checked}
+        {...props.attrs}
+      />
+      <span class="switch-track" aria-hidden="true" />
+      <span class="switch-copy">
+        {props.label}
+        {props.hint ? <small>{props.hint}</small> : null}
+      </span>
+    </label>
+  );
+}
+
 export function Choices(props: {
   name: string;
   legend: string;

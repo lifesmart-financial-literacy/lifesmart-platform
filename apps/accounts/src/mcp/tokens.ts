@@ -21,6 +21,8 @@ export interface TokenRow {
   name: string;
   prefix: string;
   scopes: Scope[];
+  /** Endpoint names this token is limited to inside its scopes. Empty means all. */
+  permissions: string[];
   status: TokenStatus;
   createdAt: string;
   /** Null means it never ends. */
@@ -37,8 +39,8 @@ export interface TokenRow {
 const iso = (value: unknown) => new Date(value as string).toISOString();
 const isoOrNull = (value: unknown) => (value ? iso(value) : null);
 
-const COLUMNS = `id, name, prefix, scopes, created_at, expires_at, last_used_at, revoked_at,
-  (secret IS NOT NULL) AS copyable`;
+const COLUMNS = `id, name, prefix, scopes, permissions, created_at, expires_at, last_used_at,
+  revoked_at, (secret IS NOT NULL) AS copyable`;
 
 const SUMMARY = `coalesce(r.request_count, 0)::int AS request_count,
   coalesce(r.failure_count, 0)::int AS failure_count, r.last_request_at`;
@@ -57,6 +59,7 @@ function toRow(row: Record<string, unknown>): TokenRow {
     name: String(row.name),
     prefix: String(row.prefix),
     scopes: row.scopes as Scope[],
+    permissions: Array.isArray(row.permissions) ? (row.permissions as string[]) : [],
     status: row.revoked_at ? "revoked" : expired ? "expired" : "active",
     createdAt: iso(row.created_at),
     expiresAt,
@@ -73,8 +76,8 @@ function toRow(row: Record<string, unknown>): TokenRow {
 export const listTokens = async (sql: Sql, userId: string): Promise<TokenRow[]> =>
   (
     await sql.query(
-      `SELECT t.id, t.name, t.prefix, t.scopes, t.created_at, t.expires_at, t.last_used_at,
-              t.revoked_at, (t.secret IS NOT NULL) AS copyable, ${SUMMARY}
+      `SELECT t.id, t.name, t.prefix, t.scopes, t.permissions, t.created_at, t.expires_at,
+              t.last_used_at, t.revoked_at, (t.secret IS NOT NULL) AS copyable, ${SUMMARY}
        FROM mcp_token t ${SUMMARY_JOIN}
        WHERE t.user_id = $1 ORDER BY t.created_at DESC, t.id LIMIT 100`,
       [userId],
@@ -83,8 +86,8 @@ export const listTokens = async (sql: Sql, userId: string): Promise<TokenRow[]> 
 
 export async function getToken(sql: Sql, userId: string, id: string): Promise<TokenRow | null> {
   const [row] = await sql.query(
-    `SELECT t.id, t.name, t.prefix, t.scopes, t.created_at, t.expires_at, t.last_used_at,
-            t.revoked_at, (t.secret IS NOT NULL) AS copyable, ${SUMMARY}
+    `SELECT t.id, t.name, t.prefix, t.scopes, t.permissions, t.created_at, t.expires_at,
+            t.last_used_at, t.revoked_at, (t.secret IS NOT NULL) AS copyable, ${SUMMARY}
      FROM mcp_token t ${SUMMARY_JOIN}
      WHERE t.id = $1 AND t.user_id = $2`,
     [id, userId],
@@ -95,8 +98,18 @@ export async function getToken(sql: Sql, userId: string, id: string): Promise<To
 export interface NewToken {
   name: string;
   scopes: Scope[];
+  permissions: string[];
   /** Null means it never ends. */
   days: number | null;
+}
+
+export type KnownEndpoint = (name: string) => boolean;
+
+function readAllPermissions(body: Record<string, unknown>): boolean {
+  return (
+    body.allPermissions === true ||
+    ["true", "on", "1", "yes"].includes(String(body.allPermissions ?? "").toLowerCase())
+  );
 }
 
 function readName(body: Record<string, unknown>): string | null {
@@ -108,6 +121,22 @@ function readScopes(body: Record<string, unknown>): Scope[] | null {
   const asked = [body.scopes].flat().filter((s) => s !== undefined && s !== null && s !== "");
   const scopes = SCOPES.filter((s) => asked.includes(s));
   return scopes.length && asked.every((s) => SCOPES.includes(s as Scope)) ? scopes : null;
+}
+
+function readPermissions(
+  body: Record<string, unknown>,
+  knownEndpoint: KnownEndpoint,
+): string[] | string {
+  const asked = [body.permissions].flat().filter((p) => p !== undefined && p !== null && p !== "");
+  const permissions: string[] = [];
+  for (const value of asked) {
+    if (typeof value !== "string") return "Choose endpoints from the list.";
+    const name = value.trim();
+    if (!name) continue;
+    if (!knownEndpoint(name)) return `There is no endpoint called ${name.slice(0, 80)}.`;
+    if (!permissions.includes(name)) permissions.push(name);
+  }
+  return permissions;
 }
 
 /** Days until a token ends. Null is no end, undefined is a value we cannot use. */
@@ -125,27 +154,37 @@ export function parseTokenDays(value: unknown): number | null | undefined {
 }
 
 /** Reads what the form or a program sent. A string is what to tell them. */
-export function parseNewToken(body: Record<string, unknown>): NewToken | string {
+export function parseNewToken(
+  body: Record<string, unknown>,
+  knownEndpoint: KnownEndpoint,
+): NewToken | string {
   const name = readName(body);
   if (!name) return "Give the token a name of up to 60 characters.";
-  const scopes = readScopes(body);
-  if (!scopes) return "Choose what the token may do: read, write or destructive.";
   const raw = body.days === undefined || body.days === "" ? TOKEN_DAYS.default : body.days;
   const days = parseTokenDays(raw);
   if (days === undefined) {
     return `A token lasts between 1 and ${TOKEN_DAYS.max} days, or it can have no end.`;
   }
-  return { name, scopes, days };
+  if (readAllPermissions(body)) return { name, scopes: [...SCOPES], permissions: [], days };
+  const scopes = readScopes(body);
+  if (!scopes) return "Choose what the token may do: read, write or destructive.";
+  const permissions = readPermissions(body, knownEndpoint);
+  if (typeof permissions === "string") return permissions;
+  return { name, scopes, permissions, days };
 }
 
 export function parseTokenSettings(
   body: Record<string, unknown>,
-): { name: string; scopes: Scope[] } | string {
+  knownEndpoint: KnownEndpoint,
+): { name: string; scopes: Scope[]; permissions: string[] } | string {
   const name = readName(body);
   if (!name) return "Give the token a name of up to 60 characters.";
+  if (readAllPermissions(body)) return { name, scopes: [...SCOPES], permissions: [] };
   const scopes = readScopes(body);
   if (!scopes) return "Choose what the token may do: read, write or destructive.";
-  return { name, scopes };
+  const permissions = readPermissions(body, knownEndpoint);
+  if (typeof permissions === "string") return permissions;
+  return { name, scopes, permissions };
 }
 
 const insert = (
@@ -156,12 +195,13 @@ const insert = (
   t: NewToken,
   sealed: string,
 ) => ({
-  text: `INSERT INTO mcp_token (id, user_id, name, token_hash, prefix, scopes, expires_at, secret)
-         VALUES ($1, $2, $3, $4, $5, $6,
-           CASE WHEN $7::int IS NULL THEN NULL ELSE now() + make_interval(days => $7::int) END,
-           $8)
+  text: `INSERT INTO mcp_token
+           (id, user_id, name, token_hash, prefix, scopes, permissions, expires_at, secret)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
+           CASE WHEN $8::int IS NULL THEN NULL ELSE now() + make_interval(days => $8::int) END,
+           $9)
          RETURNING ${COLUMNS}`,
-  params: [id, userId, t.name, hash, prefix, t.scopes, t.days, sealed],
+  params: [id, userId, t.name, hash, prefix, t.scopes, t.permissions, t.days, sealed],
 });
 
 async function fresh() {
@@ -210,7 +250,7 @@ export async function rotateToken(
   id: string,
 ): Promise<{ secret: string; token: TokenRow } | null> {
   const [old] = await sql.query(
-    `SELECT name, scopes,
+    `SELECT name, scopes, permissions,
             CASE WHEN expires_at IS NULL THEN NULL
                  ELSE greatest(1, round(extract(epoch FROM expires_at - created_at) / 86400))::int
             END AS days
@@ -229,6 +269,7 @@ export async function rotateToken(
       {
         name: String(old.name),
         scopes: old.scopes as Scope[],
+        permissions: ((old.permissions as string[] | null) ?? []).slice(),
         days: old.days === null ? null : Number(old.days),
       },
       await seal(env, made.secret),
@@ -246,13 +287,13 @@ export async function updateTokenSettings(
   sql: Sql,
   userId: string,
   id: string,
-  settings: { name: string; scopes: Scope[] },
+  settings: { name: string; scopes: Scope[]; permissions: string[] },
 ): Promise<TokenRow | null> {
   const [row] = await sql.query(
-    `UPDATE mcp_token SET name = $3, scopes = $4::text[]
+    `UPDATE mcp_token SET name = $3, scopes = $4::text[], permissions = $5::text[]
      WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
      RETURNING ${COLUMNS}`,
-    [id, userId, settings.name, settings.scopes],
+    [id, userId, settings.name, settings.scopes, settings.permissions],
   );
   return row ? toRow(row) : null;
 }
@@ -317,7 +358,13 @@ export async function revealTokenSecret(
 export type TokenRefusal = Refusal | "missing" | "unknown" | "revoked" | "expired";
 
 export type TokenCheck =
-  | { ok: true; caller: McpCaller; scopes: Scope[]; name: string }
+  | {
+      ok: true;
+      caller: McpCaller;
+      scopes: Scope[];
+      permissions: string[];
+      name: string;
+    }
   | { ok: false; why: TokenRefusal; tokenId?: string; user?: { id: string; email: string } };
 
 /** `Authorization: Bearer ...` and nowhere else: addresses end up in logs. */
@@ -334,7 +381,8 @@ export async function checkToken(sql: Sql, headers: Headers): Promise<TokenCheck
   const secret = bearer(headers);
   if (!secret) return { ok: false, why: "missing" };
   const [row] = await sql.query(
-    `SELECT t.id AS token_id, t.name AS token_name, t.scopes, t.expires_at, t.revoked_at,
+    `SELECT t.id AS token_id, t.name AS token_name, t.scopes, t.permissions,
+            t.expires_at, t.revoked_at,
             t.last_used_at, u.id, u.email, u.email_verified, u.name, u.image, u.role,
             coalesce(u.banned, false) AS banned, u.two_factor_enabled, u.created_at, u.updated_at,
             l.offboarded_at
@@ -363,6 +411,7 @@ export async function checkToken(sql: Sql, headers: Headers): Promise<TokenCheck
   return {
     ok: true,
     scopes: row.scopes as Scope[],
+    permissions: Array.isArray(row.permissions) ? (row.permissions as string[]) : [],
     name: String(row.token_name),
     caller: {
       tokenId,

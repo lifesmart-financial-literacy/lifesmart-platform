@@ -28,6 +28,17 @@ export type Category = keyof typeof CATEGORIES;
 /** `destructive` takes something away or changes who can get in. It needs its own scope. */
 export type Kind = "read" | "write" | "destructive";
 
+/** Quiet meta endpoints stay available so a restricted token can still discover what it may call. */
+export function tokenAllowsEndpoint(
+  token: { scopes: Scope[]; permissions?: TokenPermissions },
+  endpoint: Pick<Endpoint, "name" | "kind" | "quiet">,
+): boolean {
+  if (!token.scopes.includes(endpoint.kind)) return false;
+  if (endpoint.quiet) return true;
+  const only = token.permissions?.[endpoint.kind];
+  return !only || only.length === 0 || only.includes(endpoint.name);
+}
+
 export interface Fault {
   status: number;
   code: string;
@@ -36,6 +47,8 @@ export interface Fault {
 }
 
 /** One call, with everything a handler may use. */
+export type TokenPermissions = Record<Scope, string[] | null>;
+
 export interface Call {
   c: Context<{ Bindings: Env }>;
   env: Env;
@@ -43,6 +56,8 @@ export interface Call {
   access: AccessStore;
   caller: McpCaller;
   scopes: Scope[];
+  /** Per kind, the endpoint names the token is limited to. Null means no limit. */
+  permissions: TokenPermissions;
   tokenName: string;
   /** Asks one of the site's own routes, as the token's owner. */
   site: <T = Record<string, unknown>>(

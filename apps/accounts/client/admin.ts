@@ -153,6 +153,36 @@ export function bindAdmin() {
     location.assign(`/admin/roles/${role.id}`);
   });
 
+  // MCP token permissions: the all switch selects every category and endpoint. Ticking an
+  // endpoint also ticks its category; unticking a category clears the all switch.
+  on("change", "[data-all-permissions]", (_event, el) => {
+    const picker = el.closest("[data-permission-picker]");
+    if (!picker) return;
+    const on = (el as HTMLInputElement).checked;
+    for (const box of $$<HTMLInputElement>("[data-scope], [data-permission]", picker)) {
+      box.checked = on;
+    }
+  });
+  on("change", "[data-permission]", (_event, el) => {
+    const box = el as HTMLInputElement;
+    const picker = box.closest("[data-permission-picker]");
+    if (!picker) return;
+    if (box.checked) {
+      const scope = picker.querySelector<HTMLInputElement>(
+        `[data-scope="${box.dataset.permissionKind}"]`,
+      );
+      if (scope) scope.checked = true;
+    }
+    const all = picker.querySelector<HTMLInputElement>("[data-all-permissions]");
+    if (all) all.checked = false;
+  });
+  on("change", "[data-scope]", (_event, el) => {
+    const box = el as HTMLInputElement;
+    const picker = box.closest("[data-permission-picker]");
+    const all = picker?.querySelector<HTMLInputElement>("[data-all-permissions]");
+    if (all && !box.checked) all.checked = false;
+  });
+
   bindRole();
   bindInvites();
 

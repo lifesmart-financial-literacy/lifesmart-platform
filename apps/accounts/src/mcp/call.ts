@@ -14,7 +14,14 @@ import type { Env } from "../env";
 import { errorFields, log, reportError } from "../observability";
 import { actAs, type McpCaller } from "./identity";
 import type { Scope } from "./tokens";
-import { McpFault, type Call, type Endpoint, type Input } from "./types";
+import {
+  McpFault,
+  tokenAllowsEndpoint,
+  type Call,
+  type Endpoint,
+  type Input,
+  type TokenPermissions,
+} from "./types";
 
 type Ctx = Context<{ Bindings: Env }>;
 
@@ -28,6 +35,7 @@ export interface Answer {
 export interface Session {
   caller: McpCaller;
   scopes: Scope[];
+  permissions: TokenPermissions;
   tokenName: string;
 }
 
@@ -151,6 +159,7 @@ const targets = (endpoint: Endpoint, input: Input) =>
 /** Own-account reads are the only calls that leave no trace beyond the request log. */
 const audited = (endpoint: Endpoint, fault?: string) =>
   fault === "missing_scope" ||
+  fault === "endpoint_not_allowed" ||
   (!endpoint.quiet && (endpoint.kind !== "read" || endpoint.category !== "account"));
 
 /** Every entry a successful call leaves in the audit log. */
@@ -173,6 +182,14 @@ export async function runEndpoint(
       throw new McpFault(403, "missing_scope", `This token may not do that. It needs ${need}.`, {
         need,
       });
+    }
+    if (!tokenAllowsEndpoint(call, endpoint)) {
+      throw new McpFault(
+        403,
+        "endpoint_not_allowed",
+        `This token may not call ${endpoint.name}. Its permissions list limits that kind to other endpoints.`,
+        { endpoint: endpoint.name, allowed: call.permissions[need] ?? [] },
+      );
     }
     const input = readInput(endpoint, raw);
     const fields = readFields(endpoint, input);

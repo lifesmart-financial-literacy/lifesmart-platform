@@ -119,6 +119,8 @@ describe("/admin/mcp", () => {
     expect(html).toContain("Never");
     expect(html).toContain("Copy token");
     expect(html).toContain("Save expiration");
+    expect(html).toContain("All permissions");
+    expect(html).toContain("Choose specific endpoints");
     expect(html).not.toContain(made.secret);
   });
 

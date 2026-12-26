@@ -277,6 +277,76 @@ describe("tokens", () => {
     expect(((await old.json()) as Body).error).toBe("NOT_COPYABLE");
   });
 
+  it("can be limited to specific endpoints and its permissions can be changed later", async () => {
+    const made = await dev.post("/api/mcp/tokens", {
+      name: "Limited",
+      scopes: ["read"],
+      permissions: ["admin_users_list"],
+    });
+    expect(made.status).toBe(201);
+    const created = (await made.json()) as Body;
+    expect(created.token.permissions).toEqual(["admin_users_list"]);
+    const secret = String(created.secret);
+
+    expect((await get("/users", secret)).status).toBe(200);
+    expect(await get("/domains", secret)).toMatchObject({
+      status: 403,
+      body: { error: "endpoint_not_allowed" },
+    });
+    // Meta endpoints stay available so the program can still discover what it may call.
+    expect((await get("/whoami", secret)).status).toBe(200);
+    const tools = (await rpc(secret, "tools/list", {}, "?tools=all")).body.result.tools as Body[];
+    const names = tools.map((tool) => String(tool.name));
+    expect(names).toContain("admin_users_list");
+    expect(names).not.toContain("admin_domains_list");
+    expect(names).toContain("accounts_call_endpoint");
+
+    const changed = await dev.post(`/api/mcp/tokens/${created.token.id}/settings`, {
+      name: "Limited",
+      scopes: ["read"],
+      permissions: ["admin_domains_list"],
+    });
+    expect(changed.status).toBe(200);
+    expect(((await changed.json()) as Body).token.permissions).toEqual(["admin_domains_list"]);
+    expect((await get("/domains", secret)).status).toBe(200);
+    expect(await get("/users", secret)).toMatchObject({
+      status: 403,
+      body: { error: "endpoint_not_allowed" },
+    });
+
+    const all = await dev.post(`/api/mcp/tokens/${created.token.id}/settings`, {
+      name: "Limited",
+      allPermissions: true,
+    });
+    expect(all.status).toBe(200);
+    const allToken = ((await all.json()) as Body).token as Body;
+    expect(allToken.scopes).toEqual(["read", "write", "destructive"]);
+    expect(allToken.permissions).toEqual([]);
+  });
+
+  it("can be made with all permissions and refuses unknown endpoint names", async () => {
+    const made = await dev.post("/api/mcp/tokens", {
+      name: "Everything",
+      allPermissions: true,
+      days: null,
+    });
+    expect(made.status).toBe(201);
+    const { token } = (await made.json()) as Body;
+    expect(token.scopes).toEqual(["read", "write", "destructive"]);
+    expect(token.permissions).toEqual([]);
+    expect(token.expiresAt).toBeNull();
+
+    expect(
+      (
+        await dev.post("/api/mcp/tokens", {
+          name: "Typo",
+          scopes: ["read"],
+          permissions: ["not_a_real_endpoint"],
+        })
+      ).status,
+    ).toBe(400);
+  });
+
   it("can be renamed, have its scopes changed and be deleted after it ends", async () => {
     const { secret, id } = await token(["read"]);
     const changed = await dev.post(`/api/mcp/tokens/${id}/settings`, {

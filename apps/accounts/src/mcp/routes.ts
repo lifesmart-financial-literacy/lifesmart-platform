@@ -20,8 +20,9 @@ import { isMcpSession } from "./identity";
 import { mcpOpenApi } from "./openapi";
 import { recordRequest, type RequestOutcome } from "./requests";
 import { answerRpc } from "./rpc";
-import { matchEndpoint } from "./registry";
+import { matchEndpoint, findEndpoint } from "./registry";
 import { fromQuery } from "./schema";
+import type { TokenPermissions } from "./types";
 import {
   checkToken,
   deleteToken,
@@ -41,6 +42,17 @@ import {
 } from "./tokens";
 
 const MAX_BODY = 100_000;
+
+/** Turns the stored endpoint names into the per-kind limits a call checks. */
+function restrictions(permissions: string[]): TokenPermissions {
+  const out: TokenPermissions = { read: null, write: null, destructive: null };
+  for (const name of permissions) {
+    const endpoint = findEndpoint(name);
+    if (!endpoint) continue;
+    (out[endpoint.kind] ??= []).push(name);
+  }
+  return out;
+}
 
 interface Denied {
   why: TokenRefusal;
@@ -197,7 +209,7 @@ export function registerMcp(app: App, shared: Shared) {
   app.post("/api/mcp/tokens", async (c) => {
     const g = await browser(c, { change: true, fresh: true });
     if ("error" in g) return g.error;
-    const wanted = parseNewToken(await readJson(c));
+    const wanted = parseNewToken(await readJson(c), (name) => Boolean(findEndpoint(name)));
     if (typeof wanted === "string") return c.json({ error: "INVALID", message: wanted }, 400);
     const made = await mintToken(deps.sql(c.env), c.env, g.viewer.id, wanted);
     if (!made) {
@@ -205,7 +217,12 @@ export function registerMcp(app: App, shared: Shared) {
       return c.json({ error: "TOO_MANY_TOKENS", message }, 409);
     }
     const { id, name, scopes, expiresAt } = made.token;
-    await audit(c, g.viewer, "mcp.token_created", id, { name, scopes, expiresAt });
+    await audit(c, g.viewer, "mcp.token_created", id, {
+      name,
+      scopes,
+      permissions: made.token.permissions.length,
+      expiresAt,
+    });
     return c.json({ ok: true, secret: made.secret, token: made.token }, 201);
   });
 
@@ -234,13 +251,14 @@ export function registerMcp(app: App, shared: Shared) {
   app.post("/api/mcp/tokens/:id/settings", async (c) => {
     const g = await browser(c, { change: true, fresh: true });
     if ("error" in g) return g.error;
-    const next = parseTokenSettings(await readJson(c));
+    const next = parseTokenSettings(await readJson(c), (name) => Boolean(findEndpoint(name)));
     if (typeof next === "string") return c.json({ error: "INVALID", message: next }, 400);
     const token = await updateTokenSettings(deps.sql(c.env), g.viewer.id, c.req.param("id"), next);
     if (!token) return c.json({ error: "NOT_FOUND", message: "That token is not live." }, 404);
     await audit(c, g.viewer, "mcp.token_updated", token.id, {
       name: token.name,
       scopes: token.scopes,
+      permissions: token.permissions.length,
     });
     return c.json({ ok: true, token });
   });
@@ -388,7 +406,14 @@ export function registerMcp(app: App, shared: Shared) {
       }
       c.header("ratelimit-remaining", String(limit.max - hit.count));
     }
-    return { session: { caller: found.caller, scopes: found.scopes, tokenName: found.name } };
+    return {
+      session: {
+        caller: found.caller,
+        scopes: found.scopes,
+        permissions: restrictions(found.permissions),
+        tokenName: found.name,
+      },
+    };
   }
 
   async function record(

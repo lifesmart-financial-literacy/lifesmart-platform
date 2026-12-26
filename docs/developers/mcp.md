@@ -95,6 +95,8 @@ Every endpoint can also be called as a tool by its own name. To have them listed
 - Revoking one works at once, and never asks for anything first.
 - The database keeps a hash to check the token and an encrypted copy so you can copy it again. An older token made before copies were kept must be replaced before it can be copied.
 - Every request made with a token is kept for 30 days and shown on its page, with daily charts, top endpoints, results, duration, address and a paged history.
+- Within each scope category you can limit a token to individual endpoint names. An empty endpoint list for a category allows every endpoint of that kind. An **All permissions** switch grants every category and endpoint. You can change the list from the token's page at any time.
+- Meta endpoints used for discovery stay available when a category is limited, so the program can still call \`accounts_list_endpoints\` and \`accounts_whoami\`.
 - A token does not work on the site's other routes, and cannot make, list or replace tokens.
 
 ## How a call works
@@ -179,6 +181,7 @@ A new route on the site also fails the tests until an endpoint covers it or `wit
 | 401 `invalid_token`           | It is missing, mistyped, revoked or past its date. Check the variable is set where the program runs, then make a new token |
 | 403 `mcp_developer_only`      | The account is not the developer's, is unverified or is disabled. A new token will not help                                |
 | 403 `missing_scope`           | `need` names the scope. Make a token that has it                                                                           |
+| 403 `endpoint_not_allowed`    | `allowed` lists the endpoints that category may call. Edit the token's permissions or replace it                           |
 | 403 `forbidden_origin`        | A web page made the call. Use a program                                                                                    |
 | 400 `unknown_field`           | `allowed` lists the fields there are                                                                                       |
 | 400 `confirm_required`        | Get a yes from the person, then send `confirm: true` and a `reason`                                                        |

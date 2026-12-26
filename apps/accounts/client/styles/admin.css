@@ -243,6 +243,42 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.permission-picker {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.permission-group {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.permission-list {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 18rem;
+  overflow-y: auto;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.permission-list .label {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font: 700 var(--text-xs) / 1.375 var(--font-ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.permission-list .label:first-child {
+  margin-top: 0;
+}
+.permission-list .check {
+  min-height: 0;
+  padding: var(--space-1) 0;
+}
 .snippet {
   display: grid;
   gap: var(--space-2);

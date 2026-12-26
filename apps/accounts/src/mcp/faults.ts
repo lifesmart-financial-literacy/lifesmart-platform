@@ -55,6 +55,12 @@ export const STANDARD_FAULTS: (Fault & { for: (e: Endpoint) => boolean })[] = [
     for: always,
   },
   {
+    status: 403,
+    code: "endpoint_not_allowed",
+    why: "The token's permissions list limits this kind to other endpoints. allowed names the ones it may call.",
+    for: always,
+  },
+  {
     status: 404,
     code: "not_found",
     why: "Nothing has that id. It may have been removed, so list again.",

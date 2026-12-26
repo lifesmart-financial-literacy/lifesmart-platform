@@ -147,6 +147,64 @@ select.input {
   color: var(--muted);
   font-size: var(--text-sm);
 }
+.switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) 0;
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.switch-track {
+  position: relative;
+  width: 2.75rem;
+  height: 1.5rem;
+  flex: none;
+  border-radius: var(--ls-radius-pill);
+  background: var(--line-strong);
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: var(--surface-solid);
+  transition: transform var(--fast);
+}
+.switch input:checked + .switch-track {
+  background: var(--accent);
+}
+.switch input:checked + .switch-track::after {
+  transform: translateX(1.25rem);
+}
+.switch input:focus-visible + .switch-track {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.switch-copy {
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: var(--text-sm);
+}
+.switch-copy small {
+  display: block;
+  color: var(--muted);
+  font-family: var(--font);
+  font-weight: 400;
+  font-size: var(--text-sm);
+}
 .choices {
   display: flex;
   flex-wrap: wrap;

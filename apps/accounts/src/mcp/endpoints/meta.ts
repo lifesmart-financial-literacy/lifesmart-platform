@@ -4,7 +4,15 @@ import { APP_GIT_SHA } from "../../app-version";
 import { checkHealth } from "../../health";
 import { fieldsOf, scopeFor } from "../call";
 import { answerSchema, exampleAnswer, exampleInput, inputSchema } from "../schema";
-import { CATEGORIES, f, McpFault, q, type Category, type Endpoint } from "../types";
+import {
+  CATEGORIES,
+  f,
+  McpFault,
+  q,
+  tokenAllowsEndpoint,
+  type Category,
+  type Endpoint,
+} from "../types";
 import { STANDARD_FAULTS } from "../faults";
 
 const CATEGORY = Object.keys(CATEGORIES) as [Category, ...Category[]];
@@ -41,6 +49,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
           id: f.text("The token's id, as the audit log records it."),
           name: f.text("What you called it."),
           scopes: f.list("What it may do: read, write, destructive."),
+          permissions: f.list("Endpoints this token is limited to. Empty means all in its scopes."),
           expiresAt: f.timeOr("When it stops working. Null when it never ends."),
         })
         .describe("The token you are using. Never the token itself."),
@@ -53,7 +62,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
     omits: "The token, its hash, and every other token you have.",
     example: {},
     covers: [],
-    run: async ({ caller, scopes, tokenName }) => ({
+    run: async ({ caller, scopes, permissions, tokenName }) => ({
       id: caller.user.id,
       email: caller.user.email,
       name: caller.user.name,
@@ -61,6 +70,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
         id: caller.tokenId,
         name: tokenName,
         scopes,
+        permissions: Object.values(permissions).flatMap((names) => names ?? []),
         expiresAt: caller.expiresAt?.toISOString() ?? null,
       },
     }),
@@ -119,7 +129,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
             kind: f.text("read, write or destructive."),
             category: f.text("The part of the site it is about."),
             summary: f.text("What it does."),
-            allowed: f.yes("Whether this token's scopes cover it."),
+            allowed: f.yes("Whether this token may call it."),
           }),
         )
         .describe("The matches, in the order of the documents."),
@@ -128,7 +138,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
     omits: "Input, output and examples, to keep it small.",
     example: { category: "orgs", kind: "read" },
     covers: [],
-    run: async ({ scopes }, { category, kind, q: words }) => {
+    run: async ({ scopes, permissions }, { category, kind, q: words }) => {
       const need = String(words ?? "")
         .toLowerCase()
         .split(/\s+/)
@@ -145,7 +155,7 @@ export const metaEndpoints = (all: () => readonly Endpoint[]): Endpoint[] => [
             kind: e.kind,
             category: e.category,
             summary: e.summary,
-            allowed: scopes.includes(scopeFor(e)),
+            allowed: tokenAllowsEndpoint({ scopes, permissions }, e),
           })),
       };
     },

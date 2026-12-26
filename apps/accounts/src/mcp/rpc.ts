@@ -3,10 +3,10 @@
  * can answer any message, and a revoked token stops in the middle of a conversation.
  */
 import { APP_GIT_SHA } from "../app-version";
-import { runEndpoint, scopeFor } from "./call";
+import { runEndpoint } from "./call";
 import { findEndpoint, REGISTRY } from "./registry";
 import { inputSchema } from "./schema";
-import type { Call, Endpoint, Input } from "./types";
+import { tokenAllowsEndpoint, type Call, type Endpoint, type Input } from "./types";
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
@@ -57,12 +57,12 @@ export const toolOf = (e: Endpoint) => ({
 });
 
 /** `?tools=all` or `?tools=orgs,billing` on the address also lists those endpoints as tools. */
-export function listTools(call: Pick<Call, "scopes">, wanted?: string) {
+export function listTools(call: Pick<Call, "scopes" | "permissions">, wanted?: string) {
   const asked = (wanted ?? "").split(",").filter(Boolean);
   const more = REGISTRY.filter(
     (e) =>
       !e.quiet &&
-      call.scopes.includes(scopeFor(e)) &&
+      tokenAllowsEndpoint(call, e) &&
       (asked.includes("all") || asked.includes(e.category)),
   );
   return [...META_TOOLS.map((name) => toolOf(findEndpoint(name)!)), callTool, ...more.map(toolOf)];
