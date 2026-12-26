@@ -13,6 +13,17 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--specular), var(--shadow);
+  transition: transform var(--fast), box-shadow var(--base), border-color var(--fast);
+}
+@media (hover: hover) {
+  .app-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--line-strong);
+    box-shadow: var(--specular), var(--shadow-lift);
+  }
 }
 .app-icon {
   display: grid;
@@ -21,9 +32,10 @@
   height: 2.75rem;
   flex: none;
   border-radius: var(--radius);
-  background: var(--ls-color-navy);
-  color: var(--ls-color-green);
+  background: var(--accent);
+  color: var(--accent-text);
   font: 700 var(--text-lg) / 1 var(--font-ui);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.25);
 }
 .app-body {
   flex: 1;

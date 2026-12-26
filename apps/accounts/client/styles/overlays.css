@@ -6,14 +6,18 @@
   border: 1px solid var(--line);
   border-radius: var(--ls-radius-panel);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
   color: var(--text);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--specular), var(--shadow-lift);
 }
 .dialog-wide {
   width: min(52rem, calc(100vw - 2rem));
 }
 .dialog::backdrop {
   background: var(--backdrop);
+  backdrop-filter: var(--backdrop-blur);
+  -webkit-backdrop-filter: var(--backdrop-blur);
 }
 .dialog[open] {
   display: flex;
@@ -81,8 +85,11 @@
   gap: var(--space-3);
   max-width: 34rem;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: var(--radius);
   background: var(--pop);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   color: var(--pop-text);
   box-shadow: var(--shadow-lift);
   animation: ls-page-enter var(--base) both;
@@ -134,8 +141,10 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
   color: var(--text);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--specular), var(--shadow-lift);
 }
 .menu-item {
   display: flex;
@@ -225,7 +234,10 @@
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--pop);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   color: var(--pop-text);
   font-size: var(--text-xs);
+  box-shadow: var(--shadow);
   pointer-events: none;
 }

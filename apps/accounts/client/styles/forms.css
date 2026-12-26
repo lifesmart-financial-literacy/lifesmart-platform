@@ -191,7 +191,9 @@ select.input {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-lift);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  box-shadow: var(--specular), var(--shadow-lift);
 }
 @media (min-width: 960px) {
   .save-bar {

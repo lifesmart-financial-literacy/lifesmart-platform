@@ -29,7 +29,9 @@
   border: 1px solid var(--line);
   border-radius: var(--ls-radius-panel);
   background: var(--surface);
-  box-shadow: var(--shadow);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  box-shadow: var(--specular), var(--shadow-lift);
 }
 .auth-card > * + * {
   margin-top: var(--space-4);
