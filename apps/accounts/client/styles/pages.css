@@ -16,7 +16,10 @@
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--specular), var(--shadow);
-  transition: transform var(--fast), box-shadow var(--base), border-color var(--fast);
+  transition:
+    transform var(--fast),
+    box-shadow var(--base),
+    border-color var(--fast);
 }
 @media (hover: hover) {
   .app-tile:hover {
