@@ -1,5 +1,11 @@
 # LifeSmart infrastructure
 
+<p>
+  <a href="../../README.md"><img alt="LifeSmart Platform" src="https://img.shields.io/badge/LifeSmart-Platform-14616e?style=flat-square" /></a>
+  <a href="../README.md"><img alt="Docs hub" src="https://img.shields.io/badge/Docs-all%20guides-0f766e?style=flat-square" /></a>
+  <a href="https://github.com/lifesmart-financial-literacy/lifesmart-platform"><img alt="Repository" src="https://img.shields.io/badge/GitHub-lifesmart--platform-181717?style=flat-square&logo=github&logoColor=white" /></a>
+</p>
+
 This is the canonical guide to how the LifeSmart suite is hosted, how the apps
 connect, and where data, auth, analytics, email, secrets and deploys live.
 
@@ -7,9 +13,27 @@ App-specific pages live in each repo as `docs/LIFESMART-INFRASTRUCTURE.md` and
 link here for the shared picture. If an app doc and this guide disagree, treat
 this guide as the source of truth and open a docs PR.
 
-Verified against the repos, Cloudflare, Neon and live sites on 29 November
-2026 (Europe/London). The remaining gap is the SPZero Neon project name and
-id, which sit in a partner org this workspace cannot list.
+> [!NOTE]
+> Verified against the repos, Cloudflare, Neon and live sites on 29 November
+> 2026 (Europe/London). The remaining gap is the SPZero Neon project name and
+> id, which sit in a partner org this workspace cannot list.
+
+```mermaid
+flowchart LR
+  apps["LifeSmart apps"] --> cf["Cloudflare Workers + Pages"]
+  apps --> accounts["Accounts<br/>single sign-on"]
+  cf --> neon[(Neon Postgres)]
+  cf --> firebase[(Firebase)]
+  cf --> resend["Resend email"]
+  accounts --> neon
+  accounts --> resend
+  apps --> analytics["GA4 + Cloudflare Web Analytics"]
+  cf --> stripe["Stripe billing"]
+```
+
+> [!TIP]
+> New to the suite? Start with the [suite map](./suite-map.md), then read
+> [auth and SSO](./auth-and-sso.md) and [CI/CD](./ci-cd.md).
 
 ## Contents
 

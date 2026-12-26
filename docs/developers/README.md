@@ -1,6 +1,29 @@
 # Connect an app to LifeSmart accounts
 
+<p>
+  <a href="../../README.md"><img alt="LifeSmart Platform" src="https://img.shields.io/badge/LifeSmart-Platform-14616e?style=flat-square" /></a>
+  <a href="../README.md"><img alt="Docs hub" src="https://img.shields.io/badge/Docs-all%20guides-0f766e?style=flat-square" /></a>
+  <a href="mcp.md"><img alt="MCP" src="https://img.shields.io/badge/MCP-developer%20server-7c3aed?style=flat-square" /></a>
+  <a href="openapi.json"><img alt="OpenAPI" src="https://img.shields.io/badge/API-OpenAPI%203.1-1d4ed8?style=flat-square" /></a>
+  <a href="../data-protection/README.md"><img alt="Data protection" src="https://img.shields.io/badge/Data-protection-guide-b45309?style=flat-square" /></a>
+</p>
+
 Start here. LifeSmart accounts signs people in once for every LifeSmart app, and tells your app who they are, which organisation they belong to and what they can open.
+
+```mermaid
+flowchart LR
+  app(["Your app"]) --> where{"Where does it run?"}
+  where -->|"*.lifesmartfinance.com"| cookie["Shared cookie<br/>accounts-ui + auth-client"]
+  where -->|"Own domain or own sessions"| oidc["OpenID Connect<br/>auth-server or any OIDC library"]
+  where -->|"Browser reads Firestore"| firebase["Firebase bridge<br/>custom token"]
+  cookie --> check["Check on your server<br/>before giving anyone data"]
+  oidc --> check
+  firebase --> check
+```
+
+> [!TIP]
+> Build against staging at `https://staging-accounts.lifesmartfinance.com`, or run the whole
+> Accounts app locally with sample data: `npm run local --prefix apps/accounts`.
 
 - [Which way to connect](#which-way-to-connect)
 - [Quick starts](#quick-starts): [browser](#browser), [Hono on Workers](#hono-on-workers), [Express](#express), [Better Auth](#better-auth-oidc), [Firebase](#firebase), [anything else](#anything-else-oidc)
