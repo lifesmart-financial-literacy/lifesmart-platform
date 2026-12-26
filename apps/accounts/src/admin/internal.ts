@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import type { AppEnv } from "./context";
+import { carryCaller } from "../mcp/identity";
 
 /**
  * Pages and bulk actions use the same JSON endpoints as everything else, in process. Marking the
@@ -42,6 +43,7 @@ export async function callSelf<T = Record<string, unknown>>(
     headers,
     body: method === "GET" ? undefined : JSON.stringify(opts.body ?? {}),
   });
+  carryCaller(c.req.raw.headers, request.headers);
   if (opts.batch) batched.add(request);
   if (opts.memo && method === "GET") known.set(request, opts.memo);
   const res = await (app as Fetcher).request(request, undefined, c.env);

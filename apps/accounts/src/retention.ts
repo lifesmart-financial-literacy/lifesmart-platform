@@ -121,6 +121,10 @@ export async function purgeExpiredData(sql: Sql): Promise<Record<string, number>
   );
   await purge("sent_alert", older("at"), [KEEP.alerts]);
   await purge("api_key_use", older("at"), [KEEP.keyUse]);
+  // Ended tokens stay long enough to explain what they did in the audit log.
+  await purge("mcp_token", `least(revoked_at, expires_at) < now() - make_interval(days => $1)`, [
+    KEEP.mcpTokens,
+  ]);
   await purge("view_as", `expires_at < now()`, []);
   await purge("data_copy_link", `expires_at < now()`, []);
   await purge("job_run", older("finished_at"), [KEEP.jobRuns]);

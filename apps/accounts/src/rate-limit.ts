@@ -42,6 +42,11 @@ export const RATE_LIMITS = {
   // Mail services send these for many people from one address.
   unsubscribeIp: { scope: "unsubscribe:ip", max: 600, windowSec: 3600 },
   exportUser: { scope: "export:user", max: 5, windowSec: 3600 },
+  /** Each MCP token: a steady pace, and a short burst within it. */
+  mcpToken: { scope: "mcp:token", max: 120, windowSec: 60 },
+  mcpBurst: { scope: "mcp:burst", max: 30, windowSec: 5 },
+  /** Refused MCP calls that are written to the audit log. The rest are only counted. */
+  mcpDenied: { scope: "mcp:denied", max: 20, windowSec: 3600 },
   accessRequestUser: { scope: "access-request:user", max: 10, windowSec: 3600 },
 } as const satisfies Record<string, RateLimit>;
 

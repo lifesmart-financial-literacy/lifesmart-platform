@@ -13,6 +13,8 @@ Start here. LifeSmart accounts signs people in once for every LifeSmart app, and
 - [API reference](#api-reference)
 - [When something goes wrong](#when-something-goes-wrong)
 
+There is also a [developer MCP server](mcp.md) for running the site from your own programs. One person can use it.
+
 ## Which way to connect
 
 | Your app                                        | Use                | Why                                              |

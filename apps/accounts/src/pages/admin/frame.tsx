@@ -1,5 +1,6 @@
 import type { Child, PropsWithChildren } from "hono/jsx";
 import { t } from "../../i18n";
+import { isDeveloperEmail } from "../../mcp/guard";
 import { ACCESS_LEVELS, isAccessLevelId } from "../../rbac";
 import type { Site } from "../../ui/document";
 import type { IconName } from "../../ui/icons";
@@ -66,6 +67,7 @@ const NAV: [string | undefined, Item[]][] = [
       ["/admin/keys", "API keys", "key", "api_keys.manage"],
       ["/admin/webhooks", "Webhooks", "link", "accounts.clients.manage"],
       ["/admin/api", "API reference", "code", null],
+      ["/admin/mcp", "Developer MCP", "code", null],
       ["/admin/flags", "Feature flags", "flag", "accounts.platform.manage"],
       ["/admin/notices", "Notices", "bell", "accounts.platform.manage"],
     ],
@@ -91,10 +93,12 @@ const NAV: [string | undefined, Item[]][] = [
 ];
 
 export function adminNav(viewer: Viewer): NavGroup[] {
+  // Only a link. The page checks the account itself, and gives everybody else a 404.
+  const developer = viewer.emailVerified && isDeveloperEmail(viewer.email);
   return NAV.map(([title, items]) => ({
     title,
     items: items
-      .filter(([, , , need]) => !need || viewer.can(need))
+      .filter(([href, , , need]) => (href === "/admin/mcp" ? developer : !need || viewer.can(need)))
       .map(([href, label, icon, , dock]) => ({
         href,
         label,

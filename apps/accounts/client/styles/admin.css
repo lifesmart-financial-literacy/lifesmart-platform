@@ -221,6 +221,39 @@
   color: var(--muted);
 }
 
+/* Developer MCP */
+.mcp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mcp-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+.mcp-list > li:first-child {
+  border-top: 0;
+}
+.mcp-list .cell-2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.snippet {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.snippet > pre {
+  width: 100%;
+  margin: 0;
+}
+
 /* API reference */
 .endpoint {
   scroll-margin-top: 5rem;

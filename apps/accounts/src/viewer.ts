@@ -2,7 +2,7 @@ import { getCookie } from "hono/cookie";
 import { useLanguage } from "./i18n";
 import { alwaysEnglish, LANGUAGE_COOKIE, languagesOn, rememberLanguage } from "./i18n/choose";
 import type { SessionAdapter } from "./sessions";
-import { listUserSessions, sessionAdapter, openSessions } from "./sessions";
+import { listUserSessions, sessionAdapter, openSessions, stillOpen } from "./sessions";
 import type { StoredSession } from "./sessions";
 import type { Ctx, Shared } from "./routes/context";
 import { unseenEvents } from "./account/events";
@@ -124,7 +124,7 @@ export const loadViewer =
       viewedBy ? undefined : { id: found.session.id, headers: c.req.raw.headers },
       rows,
     );
-    if (!viewedBy && !sessions.some((row) => row.id === found.session.id)) return null;
+    if (!viewedBy && !stillOpen(sessions, found.session.id, c.req.raw.headers)) return null;
     return {
       id: user.id,
       name: user.name,

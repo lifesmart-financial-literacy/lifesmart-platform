@@ -21,6 +21,10 @@ import type { Delivery, Webhook } from "../developer/webhooks";
 import type { KeyUse } from "../keys";
 import { openApi } from "../openapi";
 import { apiReferencePage } from "../pages/admin/api-reference";
+import { mcpEndpointPage, mcpPage } from "../pages/admin/mcp";
+import { findEndpoint } from "../mcp/registry";
+import { developerViewer, recordDenied } from "../mcp/routes";
+import { listTokens } from "../mcp/tokens";
 import * as governance from "../pages/admin/governance";
 import type { AuditSafety } from "../governance/audit-chain";
 import * as settings from "../pages/admin/settings";
@@ -437,6 +441,29 @@ export function registerAdminPages(app: App, shared: Shared) {
     apiReferencePage({ ...base, doc: openApi(), origin: new URL(c.env.ACCOUNTS_URL).origin }),
   );
   page("/admin/api/openapi.json", async (_base, _read, c) => c.json(openApi()));
+  // Nobody else is told these exist: they get the same answer as for any wrong address.
+  const developerPage = (path: string, draw: Page) => {
+    app.get(path, async (c, next) => {
+      const found = await developerViewer(shared, c);
+      if (!found.viewer || !("why" in found)) return next();
+      await recordDenied(shared, c, { why: found.why, user: found.viewer });
+      return c.notFound();
+    });
+    page(path, draw);
+  };
+  developerPage("/admin/mcp", async (base, _read, c) =>
+    mcpPage({
+      ...base,
+      tokens: await listTokens(deps.sql(c.env), base.viewer.id),
+      origin: new URL(c.env.ACCOUNTS_URL).origin,
+    }),
+  );
+  developerPage("/admin/mcp/:name", async (base, _read, c) => {
+    const endpoint = findEndpoint(c.req.param("name")!);
+    return endpoint
+      ? mcpEndpointPage({ ...base, endpoint, origin: new URL(c.env.ACCOUNTS_URL).origin })
+      : null;
+  });
   page("/admin/flags", async (base, read) => {
     const [list, organisations] = await Promise.all([
       read.get<{ flags: Flag[] }>("/api/admin/flags"),

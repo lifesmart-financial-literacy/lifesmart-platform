@@ -130,7 +130,7 @@ export function neonRecords({
       const rows = (await sql.query(
         `SELECT count(*)::int AS n FROM audit_log
          WHERE actor_id = $1 AND created_at > now() - make_interval(secs => $2)
-           AND action <> 'view_as.page' AND coalesce(detail->>'bulk', '') <> 'true'`,
+           AND action <> 'view_as.page' AND action NOT LIKE 'mcp.%' AND coalesce(detail->>'bulk', '') <> 'true'`,
         [actorId, seconds],
       )) as { n: number }[];
       return rows[0]?.n ?? 0;
