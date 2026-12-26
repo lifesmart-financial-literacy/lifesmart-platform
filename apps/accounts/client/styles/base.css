@@ -8,12 +8,28 @@ html {
   scroll-padding-top: var(--space-6);
 }
 body {
+  position: relative;
   margin: 0;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
   font: var(--text-md) / 1.5 var(--font);
   overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/* Subtle monochrome ambient depth-of-field orbs behind frosted glass surfaces. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(52rem 40rem at 12% 8%, var(--ambient-1), transparent 68%),
+    radial-gradient(46rem 36rem at 88% 18%, var(--ambient-highlight), transparent 72%),
+    radial-gradient(50rem 44rem at 76% 88%, var(--ambient-2), transparent 68%),
+    radial-gradient(36rem 30rem at 22% 84%, var(--ambient-1), transparent 70%);
 }
 /* `hidden` always wins. The :not() adds an id's weight, so no component's display can beat it. */
 [hidden]:not(#_) {

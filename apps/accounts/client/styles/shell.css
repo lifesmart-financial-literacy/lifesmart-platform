@@ -14,8 +14,11 @@
   min-height: 3.5rem;
   padding: env(safe-area-inset-top) var(--space-4) 0;
   background: var(--rail-bg);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
   color: var(--rail-text);
   border-bottom: 1px solid var(--rail-line);
+  box-shadow: var(--specular);
 }
 .topbar .wordmark {
   margin-right: auto;
@@ -218,6 +221,8 @@
   grid-auto-columns: 1fr;
   padding: 0 var(--space-1) env(safe-area-inset-bottom);
   background: var(--rail-bg);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
   border-top: 1px solid var(--rail-line);
 }
 .dock a,
@@ -280,8 +285,10 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
   color: var(--text);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--specular), var(--shadow-lift);
 }
 
 @media (min-width: 960px) {
@@ -302,8 +309,11 @@
     padding: var(--space-4) var(--space-3);
     overflow-y: auto;
     background: var(--rail-bg);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
     color: var(--rail-text);
     border-right: 1px solid var(--rail-line);
+    box-shadow: var(--specular);
   }
   .rail-head {
     display: flex;
@@ -368,8 +378,8 @@
   color: inherit;
 }
 .banner-info {
-  background: var(--ls-color-teal);
-  color: var(--ls-color-paper);
+  background: var(--pop);
+  color: var(--pop-text);
 }
 .banner-critical {
   background: var(--ls-color-rust-600);

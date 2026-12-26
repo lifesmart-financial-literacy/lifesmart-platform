@@ -22,4 +22,4 @@ export function rememberTheme(c: C, theme: ThemePreference) {
 }
 
 /** The browser's own bar takes the colour of the page under it: --bg, or --rail-bg for staff. */
-export const BAR_COLOURS = { light: "#faf7f3", dark: "#06081a", admin: "#06081a" } as const;
+export const BAR_COLOURS = { light: "#f6f6f7", dark: "#070708", admin: "#0a0a0b" } as const;

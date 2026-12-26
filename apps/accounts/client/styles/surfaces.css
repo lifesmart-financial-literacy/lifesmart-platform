@@ -4,6 +4,10 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--specular), var(--shadow);
+  transition: box-shadow var(--base), border-color var(--fast), transform var(--fast);
 }
 .card-head {
   display: flex;
@@ -142,6 +146,9 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--line);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--specular), var(--shadow);
 }
 .stat {
   display: grid;

@@ -24,43 +24,61 @@
 :root {
   color-scheme: light;
 
-  --bg: var(--ls-color-cream);
-  --surface: var(--ls-color-paper);
-  --surface-2: var(--ls-color-sand);
-  --text: var(--ls-color-ink);
-  --muted: var(--ls-color-muted);
-  --line: var(--ls-color-line);
+  /* Monochrome light palette — pure black ink on soft alabaster & frosted white glass. */
+  --bg: #f6f6f7;
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-solid: #ffffff;
+  --surface-2: rgba(10, 10, 11, 0.048);
+  --text: #0a0a0b;
+  --muted: #52525b;
+  --line: rgba(10, 10, 11, 0.1);
   /* Borders of controls need 3:1 against the page (WCAG 1.4.11). */
-  --line-strong: color-mix(in srgb, var(--ls-color-muted) 78%, var(--ls-color-paper));
+  --line-strong: rgba(10, 10, 11, 0.28);
 
-  --accent: var(--ls-color-success);
-  --accent-text: var(--ls-color-paper);
-  --accent-soft: var(--ls-color-mint-100);
-  --link: var(--ls-color-teal-600);
-  --focus: var(--ls-color-teal-400);
+  --accent: #0a0a0b;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(10, 10, 11, 0.07);
+  --link: #0a0a0b;
+  --focus: #0a0a0b;
 
-  --ok: var(--ls-color-success);
-  --ok-soft: var(--ls-color-mint-100);
-  --warn: color-mix(in srgb, var(--ls-color-gold) 42%, var(--ls-color-ink));
-  --warn-soft: color-mix(in srgb, var(--ls-color-gold) 22%, var(--ls-color-paper));
-  --danger: var(--ls-color-error);
-  --danger-text: var(--ls-color-paper);
-  --danger-soft: color-mix(in srgb, var(--ls-color-rust) 11%, var(--ls-color-paper));
-  --info: var(--ls-color-teal);
-  --info-soft: color-mix(in srgb, var(--ls-color-teal-400) 12%, var(--ls-color-paper));
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.1);
+  --warn: #92400e;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --danger: #b91c1c;
+  --danger-text: #ffffff;
+  --danger-soft: rgba(185, 28, 28, 0.09);
+  --info: #18181b;
+  --info-soft: rgba(24, 24, 27, 0.06);
 
-  --rail-bg: var(--ls-color-cream);
-  --rail-text: var(--ls-color-ink);
-  --rail-muted: var(--ls-color-muted);
-  --rail-line: var(--ls-color-line);
-  --rail-active: var(--ls-color-paper);
-  --rail-active-text: var(--ls-color-success);
+  --rail-bg: rgba(255, 255, 255, 0.66);
+  --rail-text: #0a0a0b;
+  --rail-muted: #52525b;
+  --rail-line: rgba(10, 10, 11, 0.09);
+  --rail-active: #0a0a0b;
+  --rail-active-text: #ffffff;
 
-  --pop: var(--ls-color-ink);
-  --pop-text: var(--ls-color-cream);
-  --backdrop: color-mix(in srgb, var(--ls-color-ink) 48%, transparent);
-  --shadow: var(--ls-shadow-card);
-  --shadow-lift: var(--ls-shadow-lift);
+  --pop: rgba(10, 10, 11, 0.9);
+  --pop-text: #fafafa;
+  --backdrop: rgba(10, 10, 11, 0.34);
+
+  /* Depth-of-field blur & layered elevation */
+  --glass-blur: blur(20px) saturate(160%);
+  --glass-blur-heavy: blur(32px) saturate(180%);
+  --backdrop-blur: blur(14px) saturate(120%);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 10px 28px -10px rgba(0, 0, 0, 0.09),
+    0 24px 52px -20px rgba(0, 0, 0, 0.07);
+  --shadow-lift:
+    0 2px 8px rgba(0, 0, 0, 0.06),
+    0 20px 52px -14px rgba(0, 0, 0, 0.18),
+    0 40px 88px -28px rgba(0, 0, 0, 0.14);
+
+  --ambient-1: rgba(0, 0, 0, 0.055);
+  --ambient-2: rgba(0, 0, 0, 0.04);
+  --ambient-highlight: rgba(255, 255, 255, 0.95);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -92,53 +110,66 @@
   --base: var(--ls-duration-base) var(--ls-ease-out-soft);
 }
 
-/* The admin console: same parts, an ink rail and a cooler page, so staff know where they are. */
+/* The admin console: inverted obsidian rail & cooler platinum page, pure monochrome. */
 :root[data-area="admin"] {
-  --bg: color-mix(in srgb, var(--ls-color-navy) 4%, var(--ls-color-paper));
-  --surface-2: color-mix(in srgb, var(--ls-color-navy) 7%, var(--ls-color-paper));
-  --line: color-mix(in srgb, var(--ls-color-navy) 15%, var(--ls-color-paper));
-  --rail-bg: var(--ls-color-ink);
-  --rail-text: var(--ls-color-cream);
-  --rail-muted: var(--ls-color-muted-dark);
-  --rail-line: var(--ls-color-line-dark);
-  --rail-active: var(--ls-color-navy);
-  --rail-active-text: var(--ls-color-green);
+  --bg: #f1f1f3;
+  --surface: rgba(255, 255, 255, 0.8);
+  --surface-2: rgba(10, 10, 11, 0.06);
+  --line: rgba(10, 10, 11, 0.12);
+  --rail-bg: rgba(10, 10, 11, 0.9);
+  --rail-text: #f5f5f7;
+  --rail-muted: #a1a1aa;
+  --rail-line: rgba(255, 255, 255, 0.12);
+  --rail-active: #ffffff;
+  --rail-active-text: #0a0a0b;
 }
 
-/* The build repeats this block for data-theme="system" on devices set to dark. */
+/* Dark mode: exact black/white inversion with smoked obsidian frosted glass. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: var(--ls-color-ink);
-  --surface: var(--ls-color-ink-800);
-  --surface-2: var(--ls-color-navy);
-  --text: var(--ls-color-cream);
-  --muted: var(--ls-color-muted-dark);
-  --line: var(--ls-color-line-dark);
-  --line-strong: color-mix(in srgb, var(--ls-color-muted-dark) 62%, var(--ls-color-ink));
-  --accent: var(--ls-color-green);
-  --accent-text: var(--ls-color-ink);
-  --accent-soft: color-mix(in srgb, var(--ls-color-green) 16%, var(--ls-color-ink-800));
-  --link: var(--ls-color-green-200);
-  --focus: var(--ls-color-green);
-  --ok: var(--ls-color-green-200);
-  --ok-soft: color-mix(in srgb, var(--ls-color-green) 16%, var(--ls-color-ink-800));
-  --warn: var(--ls-color-gold);
-  --warn-soft: color-mix(in srgb, var(--ls-color-gold) 15%, var(--ls-color-ink-800));
-  --danger: color-mix(in srgb, var(--ls-color-rust) 55%, var(--ls-color-paper));
-  --danger-text: var(--ls-color-ink);
-  --danger-soft: color-mix(in srgb, var(--ls-color-rust) 17%, var(--ls-color-ink-800));
-  --info: var(--ls-color-cyan);
-  --info-soft: color-mix(in srgb, var(--ls-color-cyan) 13%, var(--ls-color-ink-800));
-  --rail-bg: var(--ls-color-ink);
-  --rail-text: var(--ls-color-cream);
-  --rail-muted: var(--ls-color-muted-dark);
-  --rail-line: var(--ls-color-line-dark);
-  --rail-active: var(--ls-color-navy);
-  --rail-active-text: var(--ls-color-green);
-  --pop: var(--ls-color-cream);
-  --pop-text: var(--ls-color-ink);
-  --backdrop: color-mix(in srgb, var(--ls-color-ink) 72%, transparent);
-  --shadow: none;
+  --bg: #070708;
+  --surface: rgba(20, 20, 23, 0.72);
+  --surface-solid: #111113;
+  --surface-2: rgba(255, 255, 255, 0.065);
+  --text: #f5f5f7;
+  --muted: #a1a1aa;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --accent: #ffffff;
+  --accent-text: #0a0a0b;
+  --accent-soft: rgba(255, 255, 255, 0.12);
+  --link: #f5f5f7;
+  --focus: #ffffff;
+  --ok: #4ade80;
+  --ok-soft: rgba(74, 222, 128, 0.14);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --danger: #f87171;
+  --danger-text: #0a0a0b;
+  --danger-soft: rgba(248, 113, 113, 0.15);
+  --info: #f4f4f5;
+  --info-soft: rgba(255, 255, 255, 0.08);
+  --rail-bg: rgba(12, 12, 14, 0.74);
+  --rail-text: #f5f5f7;
+  --rail-muted: #a1a1aa;
+  --rail-line: rgba(255, 255, 255, 0.1);
+  --rail-active: #ffffff;
+  --rail-active-text: #0a0a0b;
+  --pop: rgba(245, 245, 247, 0.94);
+  --pop-text: #0a0a0b;
+  --backdrop: rgba(0, 0, 0, 0.62);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 12px 32px -12px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-lift:
+    0 4px 12px rgba(0, 0, 0, 0.6),
+    0 24px 64px -14px rgba(0, 0, 0, 0.88),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+  --ambient-1: rgba(255, 255, 255, 0.07);
+  --ambient-2: rgba(255, 255, 255, 0.045);
+  --ambient-highlight: rgba(255, 255, 255, 0.04);
 }
 
 :root[data-text="large"] {
