@@ -7,7 +7,10 @@
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--specular), var(--shadow);
-  transition: box-shadow var(--base), border-color var(--fast), transform var(--fast);
+  transition:
+    box-shadow var(--base),
+    border-color var(--fast),
+    transform var(--fast);
 }
 .card-head {
   display: flex;

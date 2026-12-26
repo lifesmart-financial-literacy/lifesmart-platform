@@ -35,7 +35,7 @@ describe("the old admin column", () => {
     const file = new URL("../migrations/0030_admin_flag.sql", import.meta.url);
     // Twice, because a release that failed half way is run again.
     for (let n = 0; n < 2; n += 1) {
-      for (const statement of readFileSync(file, "utf8").split(";\n")) {
+      for (const statement of readFileSync(file, "utf8").split(/;\r?\n/)) {
         if (statement.trim()) await t.sql.query(statement);
       }
     }

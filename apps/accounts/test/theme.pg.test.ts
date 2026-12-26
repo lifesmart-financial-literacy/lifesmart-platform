@@ -60,12 +60,13 @@ describe("light and dark", () => {
   });
 
   it("gives the browser's bar the colour of the page under it", () => {
-    const css = readFileSync("client/styles/vendor/lifesmart-tokens.css", "utf8");
-    const token = (name: string) => new RegExp(`--ls-color-${name}: (#\\w+)`).exec(css)?.[1];
+    const css = readFileSync("client/styles/theme.css", "utf8");
+    const light = /:root\s*\{[\s\S]*?--bg:\s*(#[0-9a-f]{6})/i.exec(css)?.[1];
+    const dark = /:root\[data-theme="dark"\]\s*\{[\s\S]*?--bg:\s*(#[0-9a-f]{6})/i.exec(css)?.[1];
     expect(BAR_COLOURS).toEqual({
-      light: token("cream"),
-      dark: token("ink"),
-      admin: token("ink"),
+      light,
+      dark,
+      admin: "#0a0a0b",
     });
   });
 });

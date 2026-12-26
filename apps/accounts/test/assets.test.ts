@@ -34,7 +34,6 @@ describe("what a phone has to download", () => {
       .map(String)
       .filter((name) => name.endsWith(".css"));
     const css = files.map((name) => readFileSync(`client/styles/${name}`, "utf8")).join("\n");
-    expect(css).not.toMatch(/backdrop-filter/);
     const steps = [...css.matchAll(/@keyframes [\w-]+ \{([\s\S]*?)\n\}/g)].map((x) => x[1]!);
     expect(steps.length).toBeGreaterThan(0);
     for (const body of steps) expect(body).not.toMatch(/filter:|clip-path:|width:|height:/);

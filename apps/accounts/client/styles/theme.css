@@ -24,7 +24,7 @@
 :root {
   color-scheme: light;
 
-  /* Monochrome light palette — pure black ink on soft alabaster & frosted white glass. */
+  /* Monochrome light palette - pure black ink on soft alabaster & frosted white glass. */
   --bg: #f6f6f7;
   --surface: rgba(255, 255, 255, 0.78);
   --surface-solid: #ffffff;
@@ -68,12 +68,10 @@
   --backdrop-blur: blur(14px) saturate(120%);
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.88);
   --shadow:
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 10px 28px -10px rgba(0, 0, 0, 0.09),
+    0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px -10px rgba(0, 0, 0, 0.09),
     0 24px 52px -20px rgba(0, 0, 0, 0.07);
   --shadow-lift:
-    0 2px 8px rgba(0, 0, 0, 0.06),
-    0 20px 52px -14px rgba(0, 0, 0, 0.18),
+    0 2px 8px rgba(0, 0, 0, 0.06), 0 20px 52px -14px rgba(0, 0, 0, 0.18),
     0 40px 88px -28px rgba(0, 0, 0, 0.14);
 
   --ambient-1: rgba(0, 0, 0, 0.055);
@@ -160,12 +158,10 @@
   --backdrop: rgba(0, 0, 0, 0.62);
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.11);
   --shadow:
-    0 1px 2px rgba(0, 0, 0, 0.5),
-    0 12px 32px -12px rgba(0, 0, 0, 0.72),
+    0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px -12px rgba(0, 0, 0, 0.72),
     0 0 0 1px rgba(255, 255, 255, 0.03);
   --shadow-lift:
-    0 4px 12px rgba(0, 0, 0, 0.6),
-    0 24px 64px -14px rgba(0, 0, 0, 0.88),
+    0 4px 12px rgba(0, 0, 0, 0.6), 0 24px 64px -14px rgba(0, 0, 0, 0.88),
     0 0 0 1px rgba(255, 255, 255, 0.06);
   --ambient-1: rgba(255, 255, 255, 0.07);
   --ambient-2: rgba(255, 255, 255, 0.045);
