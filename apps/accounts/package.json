@@ -27,6 +27,7 @@
     "rotate-auth-secret": "node scripts/rotate-auth-secret.mjs",
     "smoke": "node scripts/smoke.mjs",
     "db:migrate": "node scripts/migrate.mjs",
+    "db:purge-audit": "node scripts/purge-audit.mjs",
     "db:backup": "node scripts/backup.mjs",
     "sso:add-client": "node scripts/sso-clients.mjs add",
     "sso:list-clients": "node scripts/sso-clients.mjs list",

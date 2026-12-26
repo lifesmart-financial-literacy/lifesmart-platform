@@ -2,7 +2,7 @@ import { normalizeCode } from "./labels";
 
 export const LOG_PAGE_MAX = 50;
 export const LOG_EXPORT_MAX = 5000;
-export const DEFAULT_AUDIT_RETENTION_DAYS = 365;
+export const DEFAULT_AUDIT_RETENTION_DAYS = 30;
 export const DEFAULT_EMAIL_RETENTION_DAYS = 180;
 export const MIN_RETENTION_DAYS = 30;
 export const MAX_RETENTION_DAYS = 3650;

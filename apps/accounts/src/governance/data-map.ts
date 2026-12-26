@@ -299,7 +299,7 @@ export const DATA: { area: string; purpose: string; tables: Record<string, Held>
       ),
       audit_log: {
         holds: "What staff and organisation admins did, and to whom",
-        keep: "Set in Admin, Settings. 365 days unless changed",
+        keep: "Set in Admin, Settings. 30 days unless changed",
         erase: "kept",
         file: "actionsYouTook",
         why: "It is evidence, sealed so that nobody can change it, and it goes when its time is up",

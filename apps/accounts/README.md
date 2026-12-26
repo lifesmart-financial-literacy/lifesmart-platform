@@ -97,7 +97,10 @@ The secret is written only to `--out` (hand it to the app's secret store, then d
 - **Scheduled jobs** (`src/jobs.ts`). The cron fires hourly, each job runs when it is due, and every
   run is kept in `job_run`. `GET /api/admin/system` shows the last result of each.
 - **Retention** (`src/retention.ts`). Expired sessions go after 30 days, expired tokens and codes after
-  7, audit and email logs after the admin setting. Analytics events are kept until an admin sets a limit.
+  7, audit logs after 30 days unless changed in Admin, and email logs after the admin setting. A
+  monthly GitHub Actions workflow (`.github/workflows/accounts-audit-cleanup.yml`) also deletes
+  audit rows past that limit in one database call (`npm run db:purge-audit`). Analytics events are
+  kept until an admin sets a limit.
 - **Rate limits** (`src/rate-limit.ts`). A Cloudflare binding per address first, then exact counts in
   Postgres, with addresses hashed.
 - **Migrations** run once each, in a transaction, and are recorded in `schema_migrations`. Never edit

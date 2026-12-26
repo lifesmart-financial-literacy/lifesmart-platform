@@ -1,0 +1,40 @@
+# Monthly: delete audit rows older than the retention setting (30 days by default) in one
+# database call, to keep the free Neon database small. Running it by hand is also allowed.
+name: Accounts audit cleanup
+
+on:
+  schedule:
+    - cron: "20 3 1 * *"
+  workflow_dispatch:
+
+concurrency:
+  group: accounts-audit-cleanup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  purge:
+    name: Purge audit log (production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    defaults:
+      run:
+        working-directory: apps/accounts
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/accounts/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/accounts/package-lock.json
+
+      - run: npm ci
+
+      - name: Delete old audit rows
+        env:
+          DATABASE_URL: ${{ secrets.ACCOUNTS_DATABASE_URL }}
+        run: npm run db:purge-audit

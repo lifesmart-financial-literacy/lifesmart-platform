@@ -5,6 +5,8 @@ import { AGREED_HEADER } from "../src/governance/policies";
 import { runDueJobs } from "../src/jobs";
 import { cookieFrom, json } from "./helpers";
 import { usePgApp } from "./pg";
+// @ts-expect-error plain .mjs script without types
+import { purgeAudit } from "../scripts/purge-audit.mjs";
 
 const t = usePgApp();
 const jobs = async (env = t.env) =>
@@ -204,6 +206,28 @@ describe("audit log", () => {
     expect(await breaks()).toEqual([]);
     await t.access().purgeExpiredLogs();
     expect(await breaks()).toEqual([]);
+  });
+
+  it("the monthly cleanup removes rows older than 30 days in one database call", async () => {
+    await add(4, 40);
+    await add(3);
+    let calls = 0;
+    const client = {
+      query: (text: string, params?: unknown[]) => {
+        calls += 1;
+        return t.sql.query(text, params);
+      },
+    };
+    const [result] = await purgeAudit(client);
+    expect(calls).toBe(1);
+    expect(Number(result.removed)).toBe(4);
+    const left = await t.sql.query(`SELECT seq FROM audit_log ORDER BY seq`);
+    expect(left.map((r) => Number(r.seq))).toEqual([5, 6, 7]);
+    expect(await breaks()).toEqual([]);
+    const [settings] = await t.sql.query(
+      `SELECT last_purged_at FROM log_settings WHERE id = 'default'`,
+    );
+    expect(settings?.last_purged_at).toBeTruthy();
   });
 
   it("copies rows out in order, signed, and keeps them until they arrive", async () => {
