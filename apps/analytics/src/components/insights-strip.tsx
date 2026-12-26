@@ -12,23 +12,20 @@ const TONE: Record<Insight["tone"], string> = {
 export function InsightsStrip({ insights, route }: { insights: Insight[]; route: Route }) {
   if (!insights.length) {
     return (
-      <p data-tour="insights" className="text-sm text-muted-foreground">
+      <p data-tour="insights" className="tile px-4 py-3 text-sm text-muted-foreground">
         Nothing unusual in this range.
       </p>
     );
   }
 
   return (
-    <div data-tour="insights" className="grid gap-3 sm:grid-cols-3">
+    <div data-tour="insights" className="ls-stagger grid gap-3 sm:grid-cols-3">
       {insights.map((insight) => {
-        const className = cn(
-          "block rounded-lg border bg-card p-4 text-sm shadow-card",
-          TONE[insight.tone],
-        );
+        const className = cn("card-surface block p-4 text-sm leading-relaxed", TONE[insight.tone]);
         if (!insight.appId) {
           return (
             <p key={insight.id} className={className}>
-              {insight.text}
+              <span className="relative z-[1]">{insight.text}</span>
             </p>
           );
         }
@@ -41,9 +38,9 @@ export function InsightsStrip({ insights, route }: { insights: Insight[]; route:
               e.preventDefault();
               navigate(to);
             }}
-            className={cn(className, "text-inherit no-underline hover:bg-accent")}
+            className={cn(className, "card-interactive text-inherit no-underline")}
           >
-            {insight.text}
+            <span className="relative z-[1]">{insight.text}</span>
           </a>
         );
       })}

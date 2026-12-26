@@ -9,18 +9,23 @@
       content="Visitors, top pages, events and enquiries across every LifeSmart app, in one place. Staff only."
     />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#faf7f3" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#06081a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f6f7" />
     <meta name="color-scheme" content="light dark" />
     <style>
       html {
         color-scheme: light dark;
-        background: #faf7f3;
+        background: #f6f6f7;
       }
       @media (prefers-color-scheme: dark) {
         html {
-          background: #06081a;
+          background: #070708;
         }
+      }
+      html[data-theme="light"] {
+        background: #f6f6f7;
+      }
+      html[data-theme="dark"] {
+        background: #070708;
       }
       body {
         margin: 0;

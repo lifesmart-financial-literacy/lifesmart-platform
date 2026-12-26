@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { AppMark } from "@/components/app-mark";
 import { ChangePill } from "@/components/change-pill";
 import { ExportWizard } from "@/components/export-wizard";
 import { InsightsStrip } from "@/components/insights-strip";
@@ -7,12 +8,13 @@ import { KpiCard } from "@/components/kpi-card";
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { NumberTicker } from "@/components/magicui/number-ticker";
 import { Shell } from "@/components/shell";
-import { Tour, markTourSeen, tourSeen } from "@/components/tour";
 import { Sparkline } from "@/components/sparkline";
 import { SpotlightCard } from "@/components/spotlight-card";
+import { Tour, markTourSeen, tourSeen } from "@/components/tour";
 import { TrendChart } from "@/components/trend-chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, type MeResponse, type OverviewResponse } from "@/lib/api";
 import { selectInsights } from "@/lib/insights";
 import type { Route } from "@/lib/router";
@@ -90,7 +92,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
       {!data && !error && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="shimmer h-28 rounded-lg bg-muted" />
+            <Skeleton key={i} className="h-28 rounded-lg" />
           ))}
         </div>
       )}
@@ -100,7 +102,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
           <BlurFade delay={0.02}>
             <div
               data-tour="export"
-              className="flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
+              className="card-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div>
                 <p className="font-ui text-base font-bold tracking-tight">Export for AI</p>
@@ -127,7 +129,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
           </BlurFade>
 
           <BlurFade delay={0.05}>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="ls-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KpiCard
                 label="GA4 visitors"
                 value={data.current.visitors}
@@ -176,7 +178,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
                     Aggregates from the marketing site form - no personal details
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <CardContent className="ls-stagger grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <EnquiryStat
                     label="Total"
                     value={data.enquiries.total}
@@ -208,7 +210,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
                     soft - the rest of the dashboard still loads.
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <CardContent className="ls-stagger grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {data.appApis.map((row) => {
                     const highlight =
                       row.metrics?.users_total ??
@@ -217,11 +219,7 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
                       row.metrics?.sessions ??
                       row.metrics?.page_views;
                     return (
-                      <div
-                        key={row.app}
-                        className="rounded-md border bg-muted/40 p-3"
-                        data-status={row.status}
-                      >
+                      <div key={row.app} className="tile p-3" data-status={row.status}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-ui font-bold tracking-tight">{row.name}</p>
@@ -271,53 +269,58 @@ export function OverviewPage({ me, route }: { me: MeResponse; route: Route }) {
                 const prev = app.hasGa4 ? app.previous.visitors : app.previous.cfVisits;
                 const to = href({ name: "app", appId: app.id }, route);
                 return (
-                  <BlurFade key={app.id} delay={0.04 + Math.min(i, 8) * 0.03}>
+                  <BlurFade key={app.id} delay={0.04 + Math.min(i, 8) * 0.04}>
                     <a
                       href={to}
                       onClick={(e) => {
                         e.preventDefault();
                         navigate(to);
                       }}
-                      className="block text-inherit no-underline"
+                      className="block h-full text-inherit no-underline"
                     >
-                      <SpotlightCard color={`color-mix(in srgb, ${app.color} 28%, transparent)`}>
-                        <div className="flex items-start gap-3 p-5">
-                          <span
-                            className="mt-1 size-2.5 shrink-0 rounded-full"
-                            style={{ background: app.color }}
-                            aria-hidden
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <h3 className="font-ui font-bold tracking-tight">{app.name}</h3>
-                                <p className="truncate text-xs text-muted-foreground">
-                                  {app.tagline}
-                                </p>
-                              </div>
-                              <Sparkline values={app.spark} color={app.color} />
-                            </div>
-                            <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
-                              <div>
-                                <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                                  {app.hasGa4 ? "Visitors" : "CF visits"}
-                                </p>
-                                <p className="font-ui text-xl font-bold tabular-nums">
-                                  <NumberTicker value={visitors} delay={0.05} />
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <ChangePill value={change(visitors, prev)} />
-                                <span className="text-xs text-muted-foreground tabular-nums">
-                                  {formatNumber(app.current.pageViews || app.current.cfPageViews)}{" "}
-                                  views
-                                </span>
+                      <SpotlightCard className="h-full">
+                        <div className="flex h-full flex-col gap-4 p-5">
+                          <div className="flex items-start gap-3">
+                            <AppMark name={app.name} />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h3 className="truncate font-ui font-bold tracking-tight">
+                                    {app.name}
+                                  </h3>
+                                  <p className="truncate text-xs text-muted-foreground">
+                                    {app.tagline}
+                                  </p>
+                                </div>
+                                <Sparkline
+                                  values={app.spark}
+                                  className="shrink-0 text-foreground/65"
+                                />
                               </div>
                             </div>
-                            {app.note && (
-                              <p className="mt-2 text-xs text-muted-foreground">{app.note}</p>
-                            )}
                           </div>
+                          <div className="mt-auto flex flex-wrap items-end justify-between gap-2">
+                            <div>
+                              <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.1em] text-muted-foreground">
+                                {app.hasGa4 ? "Visitors" : "CF visits"}
+                              </p>
+                              <p className="font-ui text-xl font-bold tabular-nums">
+                                <NumberTicker value={visitors} delay={0.05} />
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <ChangePill value={change(visitors, prev)} />
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                {formatNumber(app.current.pageViews || app.current.cfPageViews)}{" "}
+                                views
+                              </span>
+                            </div>
+                          </div>
+                          {app.note && (
+                            <p className="text-xs leading-relaxed text-muted-foreground">
+                              {app.note}
+                            </p>
+                          )}
                         </div>
                       </SpotlightCard>
                     </a>
@@ -344,8 +347,8 @@ function EnquiryStat({
   detail?: string;
 }) {
   return (
-    <div className="rounded-md border bg-muted/40 p-3">
-      <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
+    <div className="tile p-3">
+      <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.1em] text-muted-foreground">
         {label}
       </p>
       <div className="mt-1 flex items-center gap-2">

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 /** Tiny SVG sparkline. Paths only - no layout animation. */
 export function Sparkline({
   values,
-  color = "var(--chart-ga)",
+  color = "currentColor",
   className,
 }: {
   values: number[];
@@ -32,7 +32,7 @@ export function Sparkline({
       <polyline
         fill="none"
         stroke={color}
-        strokeWidth="2"
+        strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
         points={points}

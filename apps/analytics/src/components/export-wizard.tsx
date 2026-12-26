@@ -1,5 +1,6 @@
 import { Check, Copy, Download, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { api, ApiError, type MeResponse, type OverviewResponse } from "@/lib/api";
@@ -10,6 +11,7 @@ import {
   type AiExportSelection,
 } from "@/lib/ai-export";
 import type { Route } from "@/lib/router";
+import { cn } from "@/lib/utils";
 
 const RANGES: Route["range"][] = [7, 28, 90];
 
@@ -110,15 +112,15 @@ export function ExportWizard({
     URL.revokeObjectURL(url);
   }
 
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-black/50 p-0 sm:place-items-center sm:p-4 dark:bg-black/70">
+  return createPortal(
+    <div className="backdrop-layer ls-fade-in fixed inset-0 z-50 grid place-items-end p-0 sm:place-items-center sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-[100dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border bg-card shadow-card sm:max-h-[min(860px,92dvh)] sm:rounded-2xl"
+        className="dialog-panel dialog-sheet relative z-10 flex max-h-[100dvh] w-full max-w-2xl flex-col overflow-hidden sm:max-h-[min(860px,92dvh)]"
       >
-        <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div>
             <h2 id={titleId} className="font-ui text-xl font-bold tracking-tight">
               Export for AI
@@ -133,7 +135,7 @@ export function ExportWizard({
         </div>
 
         {phase === "choose" ? (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div key="choose" className="ls-page-enter flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
               <fieldset>
                 <legend className="font-ui text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
@@ -146,11 +148,12 @@ export function ExportWizard({
                       type="button"
                       aria-pressed={range === value}
                       onClick={() => setRange(value)}
-                      className={`min-h-10 rounded-full border-2 px-4 text-sm font-ui font-bold ${
+                      className={cn(
+                        "min-h-10 rounded-full border px-4 text-sm font-ui font-bold transition-[transform,background-color,border-color,color,box-shadow] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] motion-reduce:transform-none",
                         range === value
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-input bg-card"
-                      }`}
+                          ? "border-transparent bg-primary text-primary-foreground shadow-card"
+                          : "glass-button border-border-strong bg-card text-foreground hover:bg-accent",
+                      )}
                     >
                       {value} days
                     </button>
@@ -195,7 +198,7 @@ export function ExportWizard({
                   </legend>
                   <button
                     type="button"
-                    className="text-sm font-ui font-bold text-link"
+                    className="text-sm font-ui font-bold text-link hover:underline"
                     onClick={() => setAll(!allOn)}
                   >
                     {allOn ? "Clear all" : "Select all"}
@@ -223,7 +226,7 @@ export function ExportWizard({
                 </p>
               )}
             </div>
-            <div className="flex flex-col gap-2 border-t px-5 py-4 sm:flex-row sm:justify-end">
+            <div className="flex flex-col gap-2 border-t border-border px-5 py-4 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>
@@ -233,16 +236,16 @@ export function ExportWizard({
             </div>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap bg-muted/50 px-5 py-4 font-mono text-xs leading-relaxed text-foreground">
+          <div key="ready" className="ls-page-enter flex min-h-0 flex-1 flex-col">
+            <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap bg-muted px-5 py-4 font-mono text-xs leading-relaxed text-foreground">
               {brief}
             </pre>
             {error && (
-              <p className="px-5 text-sm text-warn" role="alert">
+              <p className="px-5 py-2 text-sm text-warn" role="alert">
                 Could not copy. Select the text above instead.
               </p>
             )}
-            <div className="flex flex-col gap-2 border-t px-5 py-4 sm:flex-row sm:justify-between">
+            <div className="flex flex-col gap-2 border-t border-border px-5 py-4 sm:flex-row sm:justify-between">
               <Button type="button" variant="ghost" onClick={() => setPhase("choose")}>
                 Change selection
               </Button>
@@ -260,7 +263,8 @@ export function ExportWizard({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -276,7 +280,12 @@ function CheckRow({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/30 px-3 py-2.5">
+    <label
+      className={cn(
+        "tile flex cursor-pointer items-start gap-3 px-3 py-2.5",
+        checked && "border-border-strong bg-card",
+      )}
+    >
       <input
         type="checkbox"
         className="mt-1 size-4 accent-primary"

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
@@ -100,7 +101,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const cardLeft = box ? Math.min(Math.max(12, box.left), window.innerWidth - 332) : 16;
   const last = step === STEPS.length - 1;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50">
       <div
         className="pointer-events-none fixed rounded-md ring-2 ring-primary"
@@ -111,24 +112,37 @@ export function Tour({ onClose }: { onClose: () => void }) {
                 left: box.left,
                 width: box.width,
                 height: box.height,
-                boxShadow: "0 0 0 9999px color-mix(in srgb, var(--foreground) 40%, transparent)",
+                boxShadow: "0 0 0 9999px var(--backdrop)",
               }
             : {
                 inset: 0,
-                boxShadow: "0 0 0 9999px color-mix(in srgb, var(--foreground) 40%, transparent)",
+                boxShadow: "0 0 0 9999px var(--backdrop)",
               }
         }
       />
       <div
+        key={step}
         role="dialog"
         aria-modal="true"
         aria-labelledby="tour-title"
-        className="fixed z-10 w-[20rem] max-w-[calc(100vw-1.5rem)] rounded-lg border bg-card p-4 shadow-card"
+        className="dialog-panel fixed z-10 w-[20rem] max-w-[calc(100vw-1.5rem)] rounded-lg p-4"
         style={{ top: cardTop, left: cardLeft }}
       >
-        <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
-          {step + 1} of {STEPS.length}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.1em] text-muted-foreground">
+            {step + 1} of {STEPS.length}
+          </p>
+          <div className="flex gap-1" aria-hidden>
+            {STEPS.map((item, index) => (
+              <span
+                key={item.id}
+                className={`h-1 w-4 rounded-full transition-colors duration-[180ms] ${
+                  index === step ? "bg-primary" : "bg-muted"
+                }`}
+              />
+            ))}
+          </div>
+        </div>
         <h2 id="tour-title" className="mt-1 font-ui text-base font-bold tracking-tight">
           {current.title}
         </h2>
@@ -149,6 +163,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

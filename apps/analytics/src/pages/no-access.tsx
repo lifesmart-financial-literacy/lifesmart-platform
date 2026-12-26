@@ -1,26 +1,17 @@
+import { AuthLayout } from "@/components/auth-layout";
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { Button } from "@/components/ui/button";
 import type { MeResponse } from "@/lib/api";
 
 export function NoAccessPage({ me }: { me: MeResponse }) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4 py-[calc(24px+var(--safe-top))] pb-[calc(28px+var(--safe-bottom))]">
+    <AuthLayout me={me}>
       <BlurFade>
-        <div className="mb-6 inline-flex items-baseline gap-2 font-display text-2xl tracking-tight">
-          <img
-            src="/lifesmart-mark.png"
-            alt=""
-            width={28}
-            height={28}
-            className="self-center object-contain"
-          />
-          LifeSmart
-        </div>
-        <div className="rounded-lg border bg-card p-6 shadow-card sm:p-8">
-          <p className="font-ui text-xs font-bold uppercase tracking-[0.14em] text-amber">
+        <div className="auth-card spotlight">
+          <p className="font-ui text-xs font-bold uppercase tracking-[0.14em] text-warn">
             No access
           </p>
-          <h1 className="mt-2 font-ui text-2xl font-bold tracking-tight">
+          <h1 className="mt-2 font-ui text-[clamp(1.5rem,1.25rem+0.7vw,1.9rem)] font-bold leading-tight tracking-tight">
             Analytics is limited to leadership
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -40,6 +31,6 @@ export function NoAccessPage({ me }: { me: MeResponse }) {
           </div>
         </div>
       </BlurFade>
-    </div>
+    </AuthLayout>
   );
 }

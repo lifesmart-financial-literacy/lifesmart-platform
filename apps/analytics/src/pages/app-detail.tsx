@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
+import { AppMark } from "@/components/app-mark";
 import { ChangePill } from "@/components/change-pill";
 import { FocusDialog } from "@/components/focus-dialog";
 import { KpiCard } from "@/components/kpi-card";
@@ -10,6 +11,7 @@ import { Shell } from "@/components/shell";
 import { TrendChart } from "@/components/trend-chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, type AppDetailResponse, type MeResponse } from "@/lib/api";
 import type { Breakdowns } from "../../worker/types";
 import type { Route } from "@/lib/router";
@@ -77,7 +79,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
       {!data && !error && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="shimmer h-28 rounded-lg bg-muted" />
+            <Skeleton key={i} className="h-28 rounded-lg" />
           ))}
         </div>
       )}
@@ -85,12 +87,8 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
       {data && (
         <>
           <BlurFade delay={0.04}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="size-2.5 rounded-full"
-                style={{ background: data.app.color }}
-                aria-hidden
-              />
+            <div className="flex flex-wrap items-center gap-3">
+              <AppMark name={data.app.name} size="sm" />
               <Button asChild variant="outline" size="sm">
                 <a href={data.app.url} target="_blank" rel="noreferrer">
                   Open app
@@ -102,7 +100,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
           </BlurFade>
 
           <BlurFade delay={0.06}>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="ls-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KpiCard
                 label={data.app.hasGa4 ? "Visitors" : "CF visits"}
                 value={data.app.hasGa4 ? data.current.visitors : data.current.cfVisits}
@@ -141,7 +139,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
 
           {data.app.hasGa4 && data.current.avgSessionSeconds > 0 && (
             <BlurFade delay={0.08}>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="ls-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <KpiCard
                   label="Avg session"
                   value={data.current.avgSessionSeconds}
@@ -180,10 +178,10 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                     {data.appApi.message ? ` - ${data.appApi.message}` : ""}
                   </p>
                   {data.appApi.status === "ok" && data.appApi.metrics && (
-                    <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <dl className="ls-stagger mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {Object.entries(data.appApi.metrics).map(([name, value]) => (
-                        <div key={name} className="rounded-md border bg-muted/40 p-3">
-                          <dt className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                        <div key={name} className="tile p-3">
+                          <dt className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.1em] text-muted-foreground">
                             {name.replace(/_/g, " ")}
                           </dt>
                           <dd className="mt-1 font-ui text-xl font-bold tabular-nums">
@@ -205,9 +203,9 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                   <CardTitle>Conversions</CardTitle>
                   <CardDescription>Key events for this app</CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <CardContent className="ls-stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {data.conversions.map((c) => (
-                    <div key={c.event} className="rounded-md border bg-muted/40 p-4">
+                    <div key={c.event} className="tile p-4">
                       <p className="text-sm font-ui font-bold">{c.label}</p>
                       <div className="mt-2 flex items-center gap-2">
                         <p className="font-ui text-2xl font-bold tabular-nums">
@@ -266,7 +264,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                   <CardDescription>GA4 event counts vs the previous period</CardDescription>
                 </CardHeader>
                 <CardContent className="overflow-x-auto">
-                  <table className="w-full min-w-[28rem] text-left text-sm">
+                  <table className="table-rows w-full min-w-[28rem] text-left text-sm">
                     <thead>
                       <tr className="border-b text-xs uppercase tracking-[0.06em] text-muted-foreground">
                         <th className="pb-2 font-ui font-bold">Event</th>
@@ -315,7 +313,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                   <CardDescription>Form submissions in this range</CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4">
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="ls-stagger grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <MiniStat
                       label="Total"
                       value={data.enquiries.total}
@@ -328,20 +326,20 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <h3 className="mb-2 font-ui text-sm font-bold">By organisation</h3>
-                      <ul className="space-y-1.5 text-sm">
-                        <li className="flex justify-between gap-2">
+                      <ul className="divide-y divide-border/70 text-sm">
+                        <li className="flex justify-between gap-2 py-1.5 first:pt-0">
                           <span>School</span>
                           <span className="tabular-nums font-ui font-bold">
                             {data.enquiries.byOrg.school}
                           </span>
                         </li>
-                        <li className="flex justify-between gap-2">
+                        <li className="flex justify-between gap-2 py-1.5">
                           <span>Business</span>
                           <span className="tabular-nums font-ui font-bold">
                             {data.enquiries.byOrg.business}
                           </span>
                         </li>
-                        <li className="flex justify-between gap-2">
+                        <li className="flex justify-between gap-2 py-1.5 last:pb-0">
                           <span>Charity</span>
                           <span className="tabular-nums font-ui font-bold">
                             {data.enquiries.byOrg.charity}
@@ -351,7 +349,7 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                     </div>
                     <div>
                       <h3 className="mb-2 font-ui text-sm font-bold">By status</h3>
-                      <ul className="space-y-1.5 text-sm">
+                      <ul className="divide-y divide-border/70 text-sm">
                         {(
                           [
                             ["new", data.enquiries.byStatus.new],
@@ -360,7 +358,10 @@ export function AppDetailPage({ me, route }: { me: MeResponse; route: Route }) {
                             ["closed", data.enquiries.byStatus.closed],
                           ] as const
                         ).map(([k, v]) => (
-                          <li key={k} className="flex justify-between gap-2 capitalize">
+                          <li
+                            key={k}
+                            className="flex justify-between gap-2 py-1.5 capitalize first:pt-0 last:pb-0"
+                          >
                             <span>{k}</span>
                             <span className="tabular-nums font-ui font-bold">{v}</span>
                           </li>
@@ -409,7 +410,7 @@ function BreakdownsCard({ breakdowns }: { breakdowns: Breakdowns }) {
   if (!groups.length) return null;
   return (
     <BlurFade delay={0.11}>
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="ls-stagger grid gap-3 lg:grid-cols-3">
         {groups.map((group) => {
           const max = Math.max(...group.rows.map((row) => row.value), 1);
           return (
@@ -421,16 +422,16 @@ function BreakdownsCard({ breakdowns }: { breakdowns: Breakdowns }) {
               <CardContent className="grid gap-2.5">
                 {group.rows.map((row) => (
                   <div key={row.label}>
-                    <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
+                    <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
                       <span className="truncate">{row.label}</span>
                       <span className="tabular-nums font-ui font-bold">
                         {formatNumber(row.value)}
                       </span>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="bar-track">
                       <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${Math.max(4, (row.value / max) * 100)}%` }}
+                        className="bar-fill"
+                        style={{ "--bar": Math.max(0.04, row.value / max) } as CSSProperties}
                       />
                     </div>
                   </div>
@@ -446,8 +447,8 @@ function BreakdownsCard({ breakdowns }: { breakdowns: Breakdowns }) {
 
 function MiniStat({ label, value, previous }: { label: string; value: number; previous?: number }) {
   return (
-    <div className="rounded-md border bg-muted/40 p-3">
-      <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.08em] text-muted-foreground">
+    <div className="tile p-3">
+      <p className="text-[0.7rem] font-ui font-bold uppercase tracking-[0.1em] text-muted-foreground">
         {label}
       </p>
       <div className="mt-1 flex items-center gap-2">
@@ -471,9 +472,11 @@ function PathTable({
   valueLabel?: string;
   onOpen?: (path: string) => void;
 }) {
-  if (!rows.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  if (!rows.length) {
+    return <p className="tile px-3 py-4 text-sm text-muted-foreground">{empty}</p>;
+  }
   return (
-    <table className="w-full text-left text-sm">
+    <table className="table-rows w-full text-left text-sm">
       <thead>
         <tr className="border-b text-xs uppercase tracking-[0.06em] text-muted-foreground">
           <th className="pb-2 font-ui font-bold">Path</th>

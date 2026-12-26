@@ -22,12 +22,12 @@ export function KpiCard({
   return (
     <Card className={cn("min-w-0", className)}>
       <CardHeader className="pb-2">
-        <CardTitle className="text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        <CardTitle className="text-[0.7rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
           {label}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex items-end justify-between gap-3">
-        <div className="font-ui text-2xl font-bold tracking-tight sm:text-3xl">
+        <div className="font-ui text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
           {format === "duration" ? (
             formatDuration(value)
           ) : format === "percent" ? (

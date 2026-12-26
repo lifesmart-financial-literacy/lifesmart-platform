@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { DashboardSkeleton } from "@/components/loading-skeleton";
+import { useSpotlight } from "@/hooks/use-spotlight";
 import { api, ApiError, type MeResponse } from "@/lib/api";
 import { useRoute } from "@/lib/router";
 import { AppDetailPage } from "@/pages/app-detail";
@@ -22,6 +23,7 @@ export function App() {
   const [bootError, setBootError] = useState<string | null>(null);
   const preview = previewMode();
   const errorParam = new URL(window.location.href).searchParams.get("error");
+  useSpotlight();
 
   useEffect(() => {
     const ac = new AbortController();
@@ -39,7 +41,7 @@ export function App() {
     return (
       <div className="grid min-h-dvh place-items-center px-4">
         <p
-          className="rounded-md border border-warn/30 bg-warn-bg px-4 py-3 text-sm text-warn"
+          className="card-surface max-w-md border-[color-mix(in_srgb,var(--warn)_35%,var(--border))] px-5 py-4 text-sm text-warn"
           role="alert"
         >
           Could not reach the analytics API ({bootError}).

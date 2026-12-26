@@ -18,7 +18,7 @@ const ToggleGroup = React.forwardRef<
   <ToggleGroupPrimitive.Root
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center gap-1 rounded-full bg-muted/70 p-1",
+      "glass-pill inline-flex items-center justify-center gap-1 rounded-full p-1",
       className,
     )}
     {...props}

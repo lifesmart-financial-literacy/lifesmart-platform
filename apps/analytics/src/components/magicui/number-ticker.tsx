@@ -40,7 +40,8 @@ export function NumberTicker({
   const reduced = usePrefersReducedMotion();
   const [display, setDisplay] = useState(() => (reduced ? value : startValue));
   const motionValue = useMotionValue(direction === "down" ? value : startValue);
-  const springValue = useSpring(motionValue, { damping: 60, stiffness: 100 });
+  // LifeSmart soft spring token (stiffness 260, damping 30, mass 0.9).
+  const springValue = useSpring(motionValue, { stiffness: 260, damping: 30, mass: 0.9 });
 
   useEffect(() => {
     if (reduced) {
